@@ -176,6 +176,7 @@ local function enregistrer (nom, p)
   end
   reglages.mode = mode
   reglages.sections = choisies(p.section, sections)
+  reglages.annexes = choisies(p.annexe, sections)
   reglages.periodes = choisies(p.periode, periodes)
   reglages.jours = choisies(p.jour, jours)
   reglages.profil = p.profil[1] or reglages.profil

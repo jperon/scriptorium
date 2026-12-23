@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# « scriptorium.com web » : serveur sur un port libre, document d'un seul jour
+# gravé jusqu'au bout, pièces exclues, arrêt, interruption, refus ; les données
+# d'origine ne changent pas.
+#
+#   web.sh scriptorium.com DEPOT_SCRIPTORIUM LIBERTINE EB_GARAMOND
+set -euo pipefail
+
+exe=$(realpath "$1") depot=$(realpath "$2") polices=$3 garamond=$4
+
+travail=$(mktemp -d)
+serveur=
+finir () {
+  if [ -n "$serveur" ]; then kill "$serveur" 2>/dev/null || true; wait 2>/dev/null || true; fi
+  rm -rf "$travail"
+}
+trap finir EXIT
+cd "$travail"
+mkdir donnees donnees/polices
+for d in cache ordo profils ressources; do
+  cp -r --no-preserve=mode "$depot/$d" donnees/
+done
+for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do
+  find -L "$polices" -name "$f.otf" -exec cp --no-preserve=mode {} donnees/polices/ \; -quit
+done
+find -L "$garamond" -name EBGaramond12-Regular.otf -exec \
+  cp --no-preserve=mode {} donnees/polices/EBGaramond-Regular.otf \; -quit
+# Un texte venu des données, à échapper.
+sed -i '0,/titre = "[^"]*"/s//titre = "<script>alert(1)<\/script>"/' donnees/ordo/periodes.lua
+grep -q '<script>' donnees/ordo/periodes.lua
+
+empreintes () {
+  find donnees/cache donnees/ordo donnees/profils donnees/ressources donnees/polices -type f |
+    sort | xargs sha256sum
+}
+empreintes > avant
+
+echec () {
+  echo "web : $*"
+  cat serveur.log message 2>/dev/null | tail -n 40
+  exit 1
+}
+
+demarrer () {
+  local i
+  for _ in 1 2 3 4 5; do
+    port=$((20000 + RANDOM % 20000))
+    # Dans son propre groupe : à l'arrêt, redbean signale tout son groupe.
+    set -m
+    sh "$exe" web --donnees donnees --port "$port" > serveur.log 2>&1 &
+    serveur=$!
+    set +m
+    for i in $(seq 100); do
+      url=http://127.0.0.1:$port
+      if grep -q "^scriptorium : $url/" serveur.log; then return; fi
+      kill -0 "$serveur" 2>/dev/null || break
+      sleep 0.1
+    done
+  done
+  echec "serveur non démarré"
+}
+
+arreter_serveur () {
+  kill "$serveur"
+  wait "$serveur" 2>/dev/null || true
+  serveur=
+}
+
+# obtenir CODE CHEMIN ARGS... : requête, code attendu, corps dans « message ».
+obtenir () {
+  local attendu=$1 chemin=$2 code
+  shift 2
+  code=$(curl -s --max-time 30 -o message -w '%{http_code}' "$@" "$url$chemin")
+  [ "$code" = "$attendu" ] || echec "$chemin $* : code $code (attendu $attendu)"
+}
+poster () {
+  local attendu=$1 chemin=$2
+  shift 2
+  obtenir "$attendu" "$chemin" -H "Origin: $url" "$@"
+}
+contient () {
+  grep -q -- "$1" message || echec "« $1 » absent de la réponse"
+}
+etat_de () {
+  sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' "donnees/documents/$1/etat.json"
+}
+attendre () {
+  local i
+  for i in $(seq 1200); do
+    [ "$(etat_de "$1")" = en-cours ] || break
+    sleep 0.5
+  done
+  [ "$(etat_de "$1")" = "$2" ] ||
+    { tail -n 20 "donnees/documents/$1/gravure.log"; echec "$1 : état $(etat_de "$1"), attendu $2"; }
+}
+# Aucun processus de gravure ne reste (les nôtres portent le dossier de travail).
+aucune_gravure () {
+  local i
+  for i in $(seq 100); do
+    grep -al "$travail" /proc/[0-9]*/cmdline 2>/dev/null |
+      xargs -r grep -al -e web-gravure -e livre.sil 2>/dev/null | grep -q . || return 0
+    sleep 0.2
+  done
+  echec "processus de gravure restants"
+}
+
+demarrer
+obtenir 200 /
+contient 'Aucun document'
+
+# Refus : origine étrangère ou absente, hôte étranger, noms, valeurs.
+obtenir 403 /documents -H 'Origin: http://exemple.invalid' -d nom=essai -d profil=manuel
+obtenir 403 /documents -d nom=essai -d profil=manuel
+obtenir 403 / -H "Host: exemple.invalid:$port"
+poster 400 /documents -d nom=../x -d profil=manuel
+contient 'nom de document refusé'
+obtenir 400 '/doc?nom=..%2Fx'
+poster 400 /documents -d nom=essai -d profil=../manuel
+test ! -e donnees/documents/essai
+test ! -e donnees/x
+
+poster 303 /documents -d nom=essai -d profil=manuel
+poster 409 /documents -d nom=essai -d profil=manuel
+obtenir 200 /doc?nom=essai
+contient '&lt;script&gt;alert(1)&lt;/script&gt;'
+! grep -q '<script>alert' message || echec "texte des données non échappé"
+choix=(-d profil=manuel -d mode=jours --data-urlencode 'jour=Credo I')
+poster 400 '/doc?nom=essai' "${choix[@]}" -d largeur=10 -d format=libre
+contient 'nombre de 90 à 420'
+poster 400 '/doc?nom=essai' "${choix[@]}" -d 'corps=10);os.exit()'
+poster 400 '/doc?nom=essai' "${choix[@]}" --data-urlencode 'section=<script>alert(2)</script>'
+contient '&lt;script&gt;alert(2)'
+! grep -q '<script>alert' message || echec "texte reçu non échappé"
+poster 400 '/doc?nom=essai' -d profil=manuel -d mode=jours -d graver=1
+contient 'aucun jour choisi'
+
+# Un jour d'une pièce, gravé jusqu'au bout, avec un réglage.
+poster 303 '/doc?nom=essai' "${choix[@]}" -d corps=11 -d graver=1
+attendre essai fini
+grep -q '^profil.font.size = 11$' donnees/documents/essai/donnees/profils/manuel-web.lua
+obtenir 200 /suivi?nom=essai
+contient 'Gravure terminée'
+obtenir 200 /pdf?nom=essai
+head -c 5 message | grep -q '%PDF-' || echec "pas un PDF"
+curl -s --max-time 30 -D entetes -o /dev/null "$url/pdf?nom=essai&telecharger=1"
+grep -qi 'content-disposition: attachment; filename="essai.pdf"' entetes
+
+# Pièces exclues : la séquence de Sep15, visée par un renvoi du temporal, n'y
+# est plus ; le temporal la grave alors lui-même.
+poster 303 /documents -d nom=pieces -d profil=manuel
+obtenir 200 '/pieces?nom=pieces&jour=Sep15'
+contient 'sequentia — Stabat Mater'
+poster 303 '/pieces?nom=pieces&jour=Sep15' -d piece=1 -d piece=2 -d piece=3 -d piece=5 -d piece=6
+grep -q '"exclues":{"Sep15":\[4\]}' donnees/documents/pieces/reglages.json
+poster 303 '/doc?nom=pieces' -d profil=manuel -d mode=jours -d jour=Quad5f_sd -d jour=Sep15 -d graver=1
+attendre pieces fini
+! grep -q 'renvoi = "Sep15"' donnees/documents/pieces/donnees/ordo/ordo.lua
+test "$(grep -c '^\\cantus.*gabc/681\.gabc' donnees/documents/pieces/livre/livre.sil)" = 1
+grep -q '^resume	renvois-non-resolus		0$' donnees/documents/pieces/livre/livre-rapport.tsv
+grep -q '^resume	pieces-manquantes		0$' donnees/documents/pieces/livre/livre-rapport.tsv
+
+# Arrêt demandé, puis serveur arrêté pendant une gravure.
+long=(-d profil=manuel -d mode=sections -d section=proprium-de-tempore -d graver=1)
+poster 303 '/doc?nom=essai' "${long[@]}"
+poster 409 /graver?nom=pieces -d ''
+contient 'déjà en cours'
+obtenir 200 /suivi?nom=essai
+contient 'Arrêter'
+poster 303 /arreter?nom=essai -d ''
+attendre essai arrete
+aucune_gravure
+poster 303 /graver?nom=essai -d ''
+arreter_serveur
+attendre essai interrompu
+aucune_gravure
+demarrer
+obtenir 200 /suivi?nom=essai
+contient 'Gravure interrompue'
+obtenir 200 /
+contient '>pieces</a>'
+arreter_serveur
+
+empreintes > apres
+diff avant apres || echec "données d'origine modifiées"
+echo "web : réussi"

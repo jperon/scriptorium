@@ -145,13 +145,25 @@ function M.sections_defaut (ordo, profil)
   return r
 end
 
+-- Sections jointes d'office à des périodes : Kyriale et tons du Gloria Patri,
+-- et les Toni communes si le profil les demande.
+function M.annexes_defaut (ordo, profil)
+  local r = {}
+  for _, id in ipairs(M.sections_defaut(ordo, profil)) do
+    if id == "kyriale" or id == "toni-gloria-patri" or id == "toni-communes" then
+      r[#r + 1] = id
+    end
+  end
+  return r
+end
+
 function M.reglages (racine, nom)
   local texte = lire(M.dossier(racine, nom) .. "/reglages.json")
   if not texte then
     M.refus("document inconnu : " .. nom, 404)
   end
   local r = assert(DecodeJson(texte))
-  for _, cle in ipairs({ "sections", "periodes", "jours", "exclues", "options" }) do
+  for _, cle in ipairs({ "sections", "annexes", "periodes", "jours", "exclues", "options" }) do
     r[cle] = r[cle] or {}
   end
   return r
@@ -168,10 +180,12 @@ function M.creer (racine, nom, profil)
   if not unix.mkdir(dossier) then
     M.refus("le document « " .. nom .. " » existe déjà.", 409)
   end
+  local ordo = M.ordo(racine)
   M.enregistrer(racine, nom, {
     profil = profil,
     mode = "sections",
-    sections = M.sections_defaut(M.ordo(racine), valeurs),
+    sections = M.sections_defaut(ordo, valeurs),
+    annexes = M.annexes_defaut(ordo, valeurs),
     periodes = {},
     jours = {},
     exclues = {},
@@ -278,7 +292,7 @@ function M.selection (ordo, reglages)
       M.refus("aucune période choisie.")
     end
     local sections = { M.TEMPS }
-    for _, id in ipairs(reglages.sections) do
+    for _, id in ipairs(reglages.annexes) do
       if id ~= M.TEMPS then
         sections[#sections + 1] = id
       end

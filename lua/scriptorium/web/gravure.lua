@@ -69,7 +69,8 @@ end
 -- Détache la gravure du document. Refus si une gravure est déjà en cours.
 function M.lancer (racine, nom, serveur)
   local dossier = donnees.dossier(racine, nom)
-  donnees.reglages(racine, nom)
+  -- Un choix vide est refusé tout de suite, pas au fond du journal.
+  donnees.selection(donnees.ordo(racine), donnees.reglages(racine, nom))
   local lecture, ecriture = assert(unix.pipe())
   local relais = assert(unix.fork())
   if relais == 0 then

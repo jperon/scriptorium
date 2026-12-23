@@ -106,9 +106,16 @@ end
 -- Formulaire du contenu : mode, sections, périodes, jours.
 function M.contenu (nom, ordo, periodes, reglages)
   local sections, choisis, p = ensemble(reglages.sections), ensemble(reglages.jours), ensemble(reglages.periodes)
-  local cases_sections = { h.legend("Sections (entières, ou ajoutées aux périodes)") }
+  local cases_sections = { h.legend("Sections (choix « les sections cochées »)") }
   for _, s in ipairs(ordo.sections) do
     cases_sections[#cases_sections + 1] = case("section", s.id, sections[s.id], s.title)
+  end
+  local annexes = ensemble(reglages.annexes)
+  local cases_annexes = { h.legend("Sections entières jointes aux périodes") }
+  for _, s in ipairs(ordo.sections) do
+    if s.id ~= donnees.TEMPS then
+      cases_annexes[#cases_annexes + 1] = case("annexe", s.id, annexes[s.id], s.title)
+    end
   end
   local noms = {}
   for periode in pairs(periodes) do
@@ -151,6 +158,7 @@ function M.contenu (nom, ordo, periodes, reglages)
     },
     h.fieldset(cases_sections),
     h.fieldset(cases_periodes),
+    h.fieldset(cases_annexes),
     h.fieldset(jours),
   }
 end
@@ -192,7 +200,12 @@ function M.reglages (profils, profil, reglages)
 end
 
 function M.document (nom, ordo, periodes, reglages, erreur, blocs_reglages)
-  local form = { method = "post", action = lien("/doc", nom) }
+  -- Un premier bouton en tête : la touche Entrée enregistre, et l'on enregistre
+  -- avant de suivre un lien « pièces » sans redescendre.
+  local form = { method = "post", action = lien("/doc", nom),
+    h.button { type = "submit", "Enregistrer" },
+    h.span { class = "note", " Enregistrez avant d'ouvrir les pièces d'un jour." },
+  }
   for _, bloc in ipairs(M.contenu(nom, ordo, periodes, reglages)) do
     form[#form + 1] = bloc
   end

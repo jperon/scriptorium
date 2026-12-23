@@ -402,6 +402,14 @@
         '';
 
         # La boucle de passes, sur un document d'une page.
+        # Interface web : serveur sur la boucle locale du bac à sable.
+        web = pkgs.runCommand "scriptorium-test-web" { nativeBuildInputs = [ pkgs.curl ]; } ''
+          export HOME=$TMPDIR
+          bash ${./tests/web.sh} ${scriptorium}/bin/scriptorium.com ${scriptorium-source} \
+            ${pkgs.libertine}/share/fonts ${pkgs.eb-garamond}/share/fonts
+          touch $out
+        '';
+
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''
           export HOME=$TMPDIR
           bash ${./tests/grave.sh} ${scriptorium}/bin/scriptorium.com ${./tests/grave} \
