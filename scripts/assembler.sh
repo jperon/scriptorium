@@ -41,6 +41,11 @@ install -m644 "$gabc/vendor/gabc/LICENSE" "$gabc/vendor/gabc/LICENSE-OFL.txt" \
 cp --no-preserve=mode "$scriptorium"/sile/packages/scriptorium/*.lua \
   "$scriptorium"/sile/packages/scriptorium/grave "$dest/sile/packages/scriptorium/"
 
+# Interface web : html.moon (copie de custos) compilé, /.init.lua à la racine.
+moonc -o "$dest/.lua/scriptorium/web/html.lua" "$notre/scriptorium/web/html.moon"
+rm "$dest/.lua/scriptorium/web/html.moon"
+mv "$dest/.lua/web-init.lua" "$dest/.init.lua"
+
 # sile-lilypond (LilyPond lui-même reste un programme de l'hôte).
 install -D -m644 "$lilypond/packages/lilypond/init.lua" "$dest/sile/packages/lilypond/init.lua"
 

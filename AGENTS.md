@@ -2,8 +2,8 @@
 
 But : un seul redbean contenant SILE 0.15.13, sile-gabc, gabc-engine et le
 paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de document), `scriptorium.com sile livre.sil` (une passe) et
-`scriptorium.com grave livre.sil` (boucle jusqu'au point fixe), voir `README.md` ;
-reste le web. Tout en français.
+`scriptorium.com grave livre.sil` (boucle jusqu'au point fixe) et `scriptorium.com web`
+(interface), voir `README.md`. Tout en français.
 
 ## Structure
 
@@ -11,7 +11,7 @@ reste le web. Tout en français.
   `bibliotheques`, `scoretk-lib` (Rust), `scoretk-programme` (vérifications
   seules), `natif`, `licences`, `contenu` (Lua de /zip), `scriptorium`
   (défaut) ; vérifications `natif`, `document`, `document-ecrire`, `grave`,
-  `scoretk` et `lilypond`.
+  `scoretk`, `lilypond` et `web`.
 - `cosmo/scriptorium.c` : redbean inclus tel quel, modules ajoutés à
   `package.preload` ; `cosmo/BUILD.mk` : cible `tool/scriptorium` de l'arbre.
 - `cosmo/scoretk/` : liaison C de scoretk (`src/lib.rs`, `Cargo.lock`),
@@ -25,9 +25,13 @@ reste le web. Tout en français.
   effet), sous-processus (`processus`), accès au système du générateur
   (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
+- `lua/web-init.lua` (devient `/.init.lua`) et `lua/scriptorium/web/` : serveur
+  (`init`), pages (`pages`, `html.moon` copié de custos), lecture des données et
+  des documents (`donnees`), profil et ordo dérivés (`derive`), gravure en
+  arrière-plan (`gravure`, relancée par `scriptorium.com web-gravure`).
 - `tests/natif.lua`, `tests/document.sh`,
   `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
-  `tests/scoretk.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
+  `tests/scoretk.sh`, `tests/web.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
 
 ## Commandes
 
@@ -73,3 +77,8 @@ reste le web. Tout en français.
   `scoretk-cli/src/main.rs`.
 - Ne jamais commiter de binaire ni de source tierce ; ne pas toucher à
   `/opt/cosmo`.
+- Web : `html.moon` n'échappe rien (`EscapeHtml` partout, attributs compris) et
+  l'ordre de ses attributs varie (ne pas le tester). Les fichiers d'origine ne
+  sont jamais écrits ; aucun texte reçu n'entre dans du Lua.
+- redbean signale son groupe de processus à l'arrêt (`SIGTERM`, `SIGHUP`), et
+  refuse un POST sans `Content-Length` (curl : `-d ''`).

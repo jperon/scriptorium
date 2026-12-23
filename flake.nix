@@ -401,6 +401,14 @@
             ${scoretk-programme}/bin/scoretk ${scoretk}/tests/corpus $out
         '';
 
+        # Interface web : serveur sur la boucle locale du bac à sable.
+        web = pkgs.runCommand "scriptorium-test-web" { nativeBuildInputs = [ pkgs.curl ]; } ''
+          export HOME=$TMPDIR
+          bash ${./tests/web.sh} ${scriptorium}/bin/scriptorium.com ${scriptorium-source} \
+            ${pkgs.libertine}/share/fonts ${pkgs.eb-garamond}/share/fonts
+          touch $out
+        '';
+
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''
           export HOME=$TMPDIR
