@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# « scriptorium.com document » sur les données du dépôt scriptorium, puis une passe
+# SILE sur le dossier écrit ; cas d'erreur sans rien effacer.
+#
+#   document-ecrire.sh scriptorium.com DEPOT_SCRIPTORIUM LIBERTINE EB_GARAMOND [SORTIE]
+set -euo pipefail
+
+exe=$(realpath "$1") depot=$(realpath "$2") polices=$3 garamond=$4 sortie=${5:-}
+
+travail=$(mktemp -d)
+trap 'rm -rf "$travail"' EXIT
+cd "$travail"
+mkdir donnees
+for d in cache ordo profils ressources; do
+  cp -r --no-preserve=mode "$depot/$d" donnees/
+done
+
+# attendre CODE MOTIF ARGS... : lance « document », vérifie code et message.
+attendre () {
+  local code=$1 motif=$2 rc=0
+  shift 2
+  sh "$exe" document "$@" > message 2>&1 || rc=$?
+  if [ "$rc" != "$code" ] || ! grep -q -- "$motif" message; then
+    cat message
+    echo "document $* : code $rc (attendu $code, « $motif »)"
+    exit 1
+  fi
+}
+
+essai=(--profil lutrin --donnees donnees)
+attendre 2 'requis' --profil lutrin
+attendre 1 'polices absentes' "${essai[@]}" -o doc
+test ! -e doc
+
+mkdir donnees/polices
+for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do
+  find -L "$polices" -name "$f.otf" -exec cp --no-preserve=mode {} donnees/polices/ \; -quit
+done
+find -L "$garamond" -name EBGaramond12-Regular.otf -exec \
+  cp --no-preserve=mode {} donnees/polices/EBGaramond-Regular.otf \; -quit
+
+attendre 1 'profil absent' --profil inconnu --donnees donnees -o doc
+attendre 1 'période inconnue' "${essai[@]}" --periode nulle -o doc
+attendre 1 'données absentes' --profil lutrin -o doc
+test ! -e doc
+mkdir autre && echo precieux > autre/fichier
+attendre 1 "n'est pas un document" "${essai[@]}" -o autre
+test "$(ls -A autre)" = fichier
+
+attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
+test "$(grep -c '^\\cantus' doc/livre.sil)" = 5
+grep -q '^sile-gabc	' doc/VERSIONS
+# Un document existant est réécrit à l'identique.
+cp -r doc premier
+attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
+diff -r premier doc
+
+sh "$exe" sile -q doc/livre.sil -o doc/livre.pdf
+test -s doc/livre.pdf
+if [ -n "$sortie" ]; then
+  mkdir -p "$sortie"
+  cp doc/livre.pdf doc/livre.sil "$sortie/"
+fi
+echo "document : réussi"

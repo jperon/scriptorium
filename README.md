@@ -4,8 +4,19 @@ Un seul exécutable [redbean](https://redbean.dev) destiné à contenir SILE
 0.15.13, sile-gabc, gabc-engine et le paquet scriptorium.
 
 ```sh
-sh scriptorium.com grave dossier-de-document/livre.sil   # jusqu'au point fixe
+sh scriptorium.com document --profil lutrin --periode avent -o avent   # écrire
+sh scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
 ```
+
+`document` fait le travail de `make document` de scriptorium, avec le même
+générateur (`src/livre.moon`), sans shell ni outil externe. Options :
+`--profil`, `--sections`, `--jours`, `--periode`, `--donnees <dossier>` (défaut :
+le dossier courant), `-o <dossier>`. Les données sont `cache/`, `ordo/`,
+`profils/`, `ressources/` et `polices/` :
+`LinLibertine_R.otf`, `LinLibertine_RI.otf`, `LinLibertine_RB.otf`,
+`LinLibertine_RBI.otf`, `EBGaramond-Regular.otf`, non embarquées. Le programme
+(paquet scriptorium, sile-gabc, moteur) vient de l'exécutable. Un dossier de
+sortie non vide qui n'est pas un document est refusé sans rien y toucher.
 
 `grave` remplace le script `grave` du dossier de document : mêmes options
 (`--passes-max N`, `--async`, `--help`), messages, codes de sortie, fichiers
@@ -77,6 +88,13 @@ Les documents minuscules de `tests/document` (une passe complète) et
 
 ```sh
 nix build .#checks.x86_64-linux.document .#checks.x86_64-linux.grave --cores 2 -j1
+```
+
+L'écriture d'un document (données de l'entrée `scriptorium-source`), ses erreurs et
+une passe sur le résultat :
+
+```sh
+nix build .#checks.x86_64-linux.document-ecrire --cores 2 -j1
 ```
 
 La même chose, pour le test natif, dans le bac à sable de Nix, avec contrôle du PDF :

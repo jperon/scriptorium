@@ -164,11 +164,16 @@
         '';
 
       # Contenu Lua de /zip : sa modification ne recompile rien en C.
-      contenu = pkgs.runCommand "scriptorium-contenu" { } ''
+      # Consignées par les documents que l'exécutable écrit.
+      versionSile = pkgs.sile.version;
+      revGabc = sile-gabc.rev or "inconnu";
+
+      contenu = pkgs.runCommand "scriptorium-contenu" { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; } ''
         bash ${./scripts/assembler.sh} $out ${./lua} \
           ${pkgs.sile}/share/sile \
           ${pkgs.sile.passthru.luaEnv}/share/lua/5.1 \
-          ${sile-gabc} ${scriptorium-source} ${licences}
+          ${sile-gabc} ${scriptorium-source} ${licences} \
+          ${versionSile} ${revGabc}
       '';
 
       scriptorium =
@@ -247,6 +252,15 @@
                 ${pkgs.libertine}/share/fonts $out
             '';
 
+        # Écriture d'un document depuis les données de scriptorium, puis une passe.
+        document-ecrire =
+          pkgs.runCommand "scriptorium-test-document-ecrire" { }
+            ''
+              export HOME=$TMPDIR
+              bash ${./tests/document-ecrire.sh} ${scriptorium}/bin/scriptorium.com ${scriptorium-source} \
+                ${pkgs.libertine}/share/fonts ${pkgs.eb-garamond}/share/fonts $out
+            '';
+
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''
           export HOME=$TMPDIR
@@ -274,6 +288,7 @@
         // {
           packages = [
             pkgs.gnumake
+            pkgs.luajitPackages.moonscript
             pkgs.unzip
             pkgs.poppler-utils
             pkgs.zip
@@ -284,6 +299,8 @@
           SCRIPTORIUM_SILE = "${pkgs.sile}/share/sile";
           SCRIPTORIUM_LUAENV = "${pkgs.sile.passthru.luaEnv}/share/lua/5.1";
           SCRIPTORIUM_SILE_GABC = sile-gabc;
+          SCRIPTORIUM_SILE_GABC_REV = revGabc;
+          SCRIPTORIUM_SILE_VERSION = versionSile;
           SCRIPTORIUM_POLICES_DOCUMENT = "${pkgs.libertine}/share/fonts";
           SCRIPTORIUM_PAQUET = scriptorium-source;
           SCRIPTORIUM_LICENCES = licences;

@@ -1,7 +1,7 @@
 # AGENTS.md
 
 But : un seul redbean contenant SILE 0.15.13, sile-gabc, gabc-engine et le
-paquet scriptorium. Fait : `scriptorium.com sile livre.sil` (une passe) et
+paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de document), `scriptorium.com sile livre.sil` (une passe) et
 `scriptorium.com grave livre.sil` (boucle jusqu'au point fixe), voir `README.md` ;
 reste le web. Tout en français.
 
@@ -9,17 +9,20 @@ reste le web. Tout en français.
 
 - `flake.nix` : dérivations `cosmocc`, `sources`, `arbre` (redbean compilé),
   `bibliotheques`, `natif`, `licences`, `contenu` (Lua de /zip), `scriptorium`
-  (défaut) ; vérifications `natif`, `document` et `grave`.
+  (défaut) ; vérifications `natif`, `document`, `document-ecrire` et `grave`.
 - `cosmo/scriptorium.c` : redbean inclus tel quel, modules ajoutés à
   `package.preload` ; `cosmo/BUILD.mk` : cible `tool/scriptorium` de l'arbre.
 - `cosmo/config/` : `config.h` écrits à la main (libtexpdf, expat).
 - `scripts/bibliotheques.sh` : toutes les bibliothèques en `libscriptorium.a` ;
   `scripts/construire.sh` : itération hors `nix build`.
-- `lua/` : lanceurs `scriptorium-sile.lua`, `scriptorium-grave.lua` et cales ;
+- `lua/` : lanceurs `scriptorium-document.lua`, `scriptorium-sile.lua`,
+  `scriptorium-grave.lua` et cales ;
   `lua/scriptorium/` : boucle (`grave`), calcul des contrôles (`controles`, sans
-  effet), sous-processus (`processus`) ; `scripts/assembler.sh`
+  effet), sous-processus (`processus`), accès au système du générateur
+  (`depot`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
-- `tests/natif.lua`, `tests/document.sh`, `tests/grave.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
+- `tests/natif.lua`, `tests/document.sh`,
+  `tests/document-ecrire.sh`, `tests/grave.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
 
 ## Commandes
 
@@ -29,6 +32,9 @@ reste le web. Tout en français.
 
 ## Pièges
 
+- Le générateur est celui de scriptorium (`src/*.moon`, compilés dans `.lua/`),
+  jamais une copie : ce qui touche au système passe par `lua/scriptorium/depot.lua`,
+  pendant de `src/depot.moon`.
 - Un fichier non suivi par git est invisible du flake : `git add` d'abord.
 - Objets liés à cosmopolitan : mêmes options d'ABI que l'arbre, puis
   `tlscc`/`fixupobj` (déjà fait par `compiler` dans `bibliotheques.sh`).

@@ -44,7 +44,7 @@ static void ScriptoriumOpenLibs(lua_State *L) {
 #define main RedbeanMain
 #include "tool/net/redbean.c"
 
-// « scriptorium.com sile ARGS... » et « scriptorium.com grave ARGS... » :
+// « scriptorium.com sile ARGS... », « grave ARGS... » et « document ARGS... » :
 // l'interpréteur de redbean (-i) sur le lanceur embarqué ; « -- » empêche
 // getopt de redbean de lire les options de la commande.
 //
@@ -70,8 +70,11 @@ static int Lancer(int argc, char *argv[], char *lanceur, int debut) {
 int main(int argc, char *argv[]) {
   static char sile[] = "/zip/.lua/scriptorium-sile.lua";
   static char grave[] = "/zip/.lua/scriptorium-grave.lua";
+  static char document[] = "/zip/.lua/scriptorium-document.lua";
   if (argc > 1 && !strcmp(argv[1], "sile")) return Lancer(argc, argv, sile, 2);
   if (argc > 1 && !strcmp(argv[1], "grave")) return Lancer(argc, argv, grave, 2);
+  if (argc > 1 && !strcmp(argv[1], "document"))
+    return Lancer(argc, argv, document, 2);
   if (argc > 1 && getenv("GABC_WORKER_ID") && getenv("GABC_TASK_DIR") &&
       endswith(argv[argc - 1], "async-worker.sil"))
     return Lancer(argc, argv, sile, 1);

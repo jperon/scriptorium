@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Assemble le contenu Lua de /zip (aucune police, aucune donnée, aucun profil).
 #
-#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES
+#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES VERSION REV
 #
+# Demande moonc (générateur de document de scriptorium). VERSION : version de
+# SILE ; REV : révision de sile-gabc (consignées dans les documents écrits).
 # LUA : dossier lua/ de ce dépôt ; SILE : share/sile du paquet sile ;
 # LUAENV : share/lua/5.1 de son environnement Lua ; SILE_GABC, SCRIPTORIUM :
 # sources de ces deux dépôts ; LICENCES : dossier des licences embarquées.
 set -euo pipefail
 
 dest=$1 notre=$2 sile=$3 luaenv=$4 gabc=$5 scriptorium=$6 licences=$7
+version_sile=$8 rev_gabc=$9
 
 mkdir -p "$dest/.lua" "$dest/sile/packages/gabc" "$dest/sile/vendor/gabc" "$dest/sile/packages/scriptorium"
 
 # Nos cales.
-cp -r "$notre/." "$dest/.lua/"
+cp -r --no-preserve=mode "$notre/." "$dest/.lua/"
 
 # Fermeture Lua de SILE (relevée par package.loaded sur une gravure).
 for m in pl cassowary cldr fluent vstruct lxp; do
@@ -34,6 +37,14 @@ cp -r --no-preserve=mode "$gabc/packages/gabc/." "$dest/sile/packages/gabc/"
 install -m644 "$gabc/vendor/gabc/LICENSE" "$gabc/vendor/gabc/LICENSE-OFL.txt" \
   "$gabc/vendor/gabc/README.md" "$dest/sile/vendor/gabc/"
 
-cp --no-preserve=mode "$scriptorium"/sile/packages/scriptorium/*.lua "$dest/sile/packages/scriptorium/"
+cp --no-preserve=mode "$scriptorium"/sile/packages/scriptorium/*.lua \
+  "$scriptorium"/sile/packages/scriptorium/grave "$dest/sile/packages/scriptorium/"
+
+# Générateur de document : les modules MoonScript de scriptorium.
+for m in livre liturgie psaume latin-psaume gabc_cache contexte; do
+  moonc -o "$dest/.lua/$m.lua" "$scriptorium/src/$m.moon"
+done
+printf 'return { sile = "%s", sile_gabc_rev = "%s" }\n' "$version_sile" "$rev_gabc" \
+  >"$dest/.lua/scriptorium/versions.lua"
 
 cp -r --no-preserve=mode "$licences" "$dest/LICENCES"
