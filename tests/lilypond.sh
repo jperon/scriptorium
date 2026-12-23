@@ -3,7 +3,10 @@
 # le SILE ordinaire, document mixte, « grave », erreurs.
 #
 #   lilypond.sh scriptorium.com SILE_LILYPOND SILE POLICES_LILYPOND.conf
-#               POLICES_DEMO POLICES_LIBERTINE POLICES_GARAMOND [SORTIE]
+#               POLICES_DEMO POLICES_LIBERTINE POLICES_GARAMOND SCORETK [SORTIE]
+#
+# SCORETK : le programme scoretk, pour le seul SILE ordinaire (et le cas d'un
+# « converter » nommé) ; scriptorium.com tourne sans lui.
 #
 # POLICES_LILYPOND.conf : la configuration fontconfig « de l'hôte » (celle de
 # LilyPond et du SILE ordinaire), sans EB Garamond. POLICES_DEMO : les polices
@@ -11,7 +14,8 @@
 set -euo pipefail
 
 exe=$(realpath "$1") paquet=$(realpath "$2") sile=$3 hote=$(realpath "$4")
-demo=$5 libertine=$6 garamond=$7 sortie=${8:-}
+demo=$5 libertine=$6 garamond=$7 scoretk=$(realpath "$8") sortie=${9:-}
+! command -v scoretk > /dev/null || { echo "lilypond : scoretk est dans le PATH"; exit 1; }
 ici=$(realpath "$(dirname "${BASH_SOURCE[0]}")")
 export FONTCONFIG_FILE=$hote
 
@@ -37,14 +41,16 @@ nu () { env PATH=/nulle-part /bin/sh "$exe" "$@"; }
 scriptorium () { /bin/sh "$exe" "$@"; }
 polices () { pdffonts "$1" | awk 'NR > 2 { sub(/^[A-Z]+\+/, "", $1); print $1 }' | sort; }
 
-# 1. examples/demo.sil, moins ce qui demande scoretk.
+# 1. examples/demo.sil entier, « D'autres formats » compris.
 ref=$travail/demo
 mkdir -p "$ref/fonts"
 cp -r --no-preserve=mode "$paquet/examples" "$paquet/packages" "$ref/"
-sed "/^D'autres formats/,/^\\\\end{raw}/d" "$ref/examples/demo.sil" > "$ref/demo.sil"
+cp --no-preserve=mode "$ref/examples/demo.sil" "$ref/demo.sil"
+grep -q '^\\musicfile.*melodie\.musicxml' "$ref/demo.sil" ||
+  { echo "lilypond : la démo n'a plus d'autres formats"; exit 1; }
 find -L "$demo" -name '*.ttf' -exec cp --no-preserve=mode {} "$ref/fonts/" \;
 cd "$ref"
-attendre 0 env SILE_PATH="$ref" "$sile" -o ref.pdf demo.sil
+attendre 0 env SILE_PATH="$ref" PATH="$(dirname "$scoretk"):$PATH" "$sile" -o ref.pdf demo.sil
 rm -r tmp-ly
 attendre 0 scriptorium sile -o com.pdf demo.sil
 for f in ref com; do pdftoppm -r 100 "$f.pdf" "page-$f"; done
@@ -113,9 +119,31 @@ attendre 1 nu sile absent.sil
 dire 'programme « lilypond » introuvable'
 [ ! -e absent.pdf ] || echouer "PDF tronqué laissé"
 
+# Conversion par la bibliothèque liée : sans scoretk, puis sans rien du tout
+# jusqu'à la gravure.
 sil abc.sil '\abc{C D E}'
-attendre 1 scriptorium sile abc.sil
-dire 'programme « scoretk » introuvable'
+attendre 1 nu sile abc.sil
+dire 'programme « lilypond » introuvable'
+attendre 0 scriptorium sile abc.sil
+
+printf 'pas une partition\n' > casse.musicxml
+sil casse.sil '\musicfile{casse.musicxml}'
+attendre 1 scriptorium sile casse.sil
+dire 'Music conversion failed'
+dire 'scoretk : .*conv-.*\.musicxml : '
+[ ! -e casse.pdf ] || echouer "PDF laissé après une conversion fautive"
+
+# Un « converter » nommé reste un programme externe.
+rm -rf tmp-ly
+sil autre.sil '\abc[converter=scoretk-absent]{D E F}'
+attendre 1 scriptorium sile autre.sil
+dire 'programme « scoretk-absent » introuvable'
+sil nomme.sil "\\abc[converter=$travail/bin/mon-scoretk]{D E F}"
+printf '#!/bin/sh\necho "$@" >> "%s"\nexec "%s" "$@"\n' "$travail/appels" "$scoretk" \
+  > "$travail/bin/mon-scoretk"
+chmod +x "$travail/bin/mon-scoretk"
+attendre 0 scriptorium sile nomme.sil
+grep -q -- '--from abc --to ly' "$travail/appels" || echouer "programme nommé non lancé"
 
 if [ -n "$sortie" ]; then
   mkdir -p "$sortie"

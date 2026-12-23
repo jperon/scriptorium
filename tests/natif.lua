@@ -1,5 +1,5 @@
 -- Test des modules natifs : scriptorium.com -i tests/natif.lua [OTF TTF [SORTIE]]
--- Charge les neuf modules, mesure un mot avec HarfBuzz avec une police OTF
+-- Charge les dix modules, convertit avec scoretk, mesure un mot avec HarfBuzz avec une police OTF
 -- (contours CFF) et une police TTF, puis écrit un PDF d'une page contenant ce
 -- mot dans les deux polices. Code de sortie non nul au premier échec.
 
@@ -11,6 +11,7 @@ end
 local modules = {
   "lpeg", "lfs", "lua-utf8", "lxp", "zlib",
   "justenoughharfbuzz", "justenoughlibtexpdf", "fontmetrics", "svg",
+  "scoretk",
 }
 local m = {}
 for _, nom in ipairs(modules) do
@@ -20,6 +21,23 @@ for _, nom in ipairs(modules) do
   end
   m[nom] = resultat
   print("module chargé : " .. nom)
+end
+
+-- scoretk : une conversion courte, puis des erreurs rendues sans arrêt.
+do
+  local abc = "X:1\nK:C\nCDEF|\n"
+  local ly, message = m.scoretk.convertir(abc, "abc", "ly")
+  if not (ly and ly:find("\\relative") or ly and ly:find("c", 1, true)) then
+    echec("scoretk : abc vers ly : " .. tostring(message))
+  end
+  local r, code
+  r, message, code = m.scoretk.convertir("pas une partition", "musicxml", "ly", "faux.xml")
+  if r or code ~= 1 or not message:find("^faux%.xml : ") then
+    echec("scoretk : entrée abîmée : " .. tostring(message))
+  end
+  r, message, code = m.scoretk.convertir(abc, "inconnu", "ly")
+  if r or code ~= 2 then echec("scoretk : format inconnu : " .. tostring(message)) end
+  print("scoretk " .. m.scoretk.version .. " : conversion et erreurs")
 end
 
 local otf = arg[1] or os.getenv("SCRIPTORIUM_POLICE_OTF")

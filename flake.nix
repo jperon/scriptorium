@@ -391,8 +391,15 @@
                   }
                 } \
                 ${demo}/share/fonts ${pkgs.libertine}/share/fonts \
-                ${pkgs.eb-garamond}/share/fonts $out
+                ${pkgs.eb-garamond}/share/fonts ${scoretk-programme}/bin/scoretk $out
             '';
+
+        # Le module scoretk rend ce que rend le programme des mêmes sources.
+        scoretk = pkgs.runCommand "scriptorium-test-scoretk" { } ''
+          export HOME=$TMPDIR
+          bash ${./tests}/scoretk.sh ${scriptorium}/bin/scriptorium.com \
+            ${scoretk-programme}/bin/scoretk ${scoretk}/tests/corpus $out
+        '';
 
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''
