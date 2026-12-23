@@ -1,0 +1,103 @@
+-- Sous-processus sans shell, par les fonctions « unix » de redbean.
+
+local processus = {}
+
+local interruption, enfant
+
+-- SIGINT, SIGTERM, SIGHUP : arrêter le sous-processus en cours et le noter.
+function processus.intercepter ()
+  for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP }) do
+    unix.sigaction(signal, function ()
+      interruption = signal
+      if enfant then
+        unix.kill(enfant, unix.SIGTERM)
+      end
+    end)
+  end
+  unix.sigaction(unix.SIGPIPE, unix.SIG_IGN)
+end
+
+-- Numéro du signal reçu, ou nil.
+function processus.interruption ()
+  return interruption
+end
+
+local function ecrire (fd, donnees)
+  while #donnees > 0 do
+    local n, erreur = unix.write(fd, donnees)
+    if n then
+      donnees = donnees:sub(n + 1)
+    elseif erreur:errno() ~= unix.EINTR then
+      return
+    end
+  end
+end
+
+-- Lance programme (chemin absolu) et passe sa sortie à recevoir, au fil de
+-- l'eau ; erreurs comprises si « erreurs ». demarrage(pid) est appelé après le
+-- lancement. Rend true s'il sort avec le code 0.
+function processus.executer (programme, arguments, environnement, erreurs, recevoir, demarrage)
+  local lecture, ecriture = assert(unix.pipe())
+  local pid = assert(unix.fork())
+  if pid == 0 then
+    unix.dup(ecriture, 1)
+    if erreurs then
+      unix.dup(ecriture, 2)
+    else
+      unix.dup(assert(unix.open("/dev/null", unix.O_WRONLY)), 2)
+    end
+    unix.close(lecture)
+    unix.close(ecriture)
+    local _, erreur = unix.execve(programme, arguments, environnement)
+    unix.write(2, "grave : " .. programme .. " : " .. tostring(erreur) .. "\n")
+    unix.exit(127)
+  end
+  enfant = pid
+  unix.close(ecriture)
+  if demarrage then
+    demarrage(pid)
+  end
+  while true do
+    local donnees, erreur = unix.read(lecture)
+    if donnees == "" or (not donnees and erreur:errno() ~= unix.EINTR) then
+      break
+    end
+    if donnees then
+      recevoir(donnees)
+    end
+  end
+  unix.close(lecture)
+  local fini, statut
+  repeat
+    fini, statut = unix.wait(pid)
+    -- En cas d'échec, unix.wait rend (nil, erreur).
+  until fini or statut:errno() ~= unix.EINTR
+  enfant = nil
+  return fini ~= nil and unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
+end
+
+-- os.execute par /bin/sh, mêmes retours.
+function processus.shell (commande)
+  if not commande then
+    return true
+  end
+  io.stdout:flush()
+  local pid = assert(unix.fork())
+  if pid == 0 then
+    unix.execve("/bin/sh", { "sh", "-c", commande }, unix.environ())
+    unix.exit(127)
+  end
+  local fini, statut
+  repeat
+    fini, statut = unix.wait(pid)
+  until fini or statut:errno() ~= unix.EINTR
+  if fini and unix.WIFEXITED(statut) then
+    local code = unix.WEXITSTATUS(statut)
+    return code == 0 or nil, "exit", code
+  end
+  return nil, "signal", fini and unix.WTERMSIG(statut) or 0
+end
+
+processus.ecrire = ecrire
+
+return processus

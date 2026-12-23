@@ -3,6 +3,7 @@
 // redbean.c est repris tel quel : son appel à luaL_openlibs() est détourné
 // pour inscrire nos modules dans package.preload (ouverts au premier
 // « require »), ce qui évite de modifier tool/net.
+#include "libc/cosmo.h"
 #include "third_party/lua/lauxlib.h"
 #include "third_party/lua/lualib.h"
 
@@ -34,31 +35,45 @@ static void ScriptoriumOpenLibs(lua_State *L) {
   luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_PRELOAD_TABLE);
   luaL_setfuncs(L, kModules, 0);
   lua_pop(L, 1);
+  // Chemin de l'exécutable, pour qu'il puisse se relancer.
+  lua_pushstring(L, GetProgramExecutableName());
+  lua_setglobal(L, "SCRIPTORIUM_EXE");
 }
 
 #define luaL_openlibs ScriptoriumOpenLibs
 #define main RedbeanMain
 #include "tool/net/redbean.c"
 
-// « scriptorium.com sile ARGS... » : l'interpréteur de redbean (-i) sur le
-// lanceur embarqué ; « -- » empêche getopt de redbean de lire les options de
-// SILE.
+// « scriptorium.com sile ARGS... » et « scriptorium.com grave ARGS... » :
+// l'interpréteur de redbean (-i) sur le lanceur embarqué ; « -- » empêche
+// getopt de redbean de lire les options de la commande.
+//
+// Les ouvriers asynchrones de sile-gabc relancent l'exécutable sans le mot
+// « sile » (« scriptorium.com -o … async-worker.sil ») : ils se reconnaissent à
+// leur environnement.
 #undef main
+static int Lancer(int argc, char *argv[], char *lanceur, int debut) {
+  static char interprete[] = "-i", fin[] = "--";
+  char **a = calloc(argc + 5, sizeof(char *));
+  int n = 0;
+  a[n++] = argv[0];
+  a[n++] = interprete;
+  a[n++] = fin;
+  a[n++] = lanceur;
+  for (int i = debut; i < argc; ++i) a[n++] = argv[i];
+  // redbean relit le script et ses arguments dans __argc et __argv.
+  __argc = n;
+  __argv = a;
+  return RedbeanMain(n, a);
+}
+
 int main(int argc, char *argv[]) {
-  if (argc > 1 && !strcmp(argv[1], "sile")) {
-    static char interprete[] = "-i", fin[] = "--";
-    static char lanceur[] = "/zip/.lua/scriptorium-sile.lua";
-    char **a = calloc(argc + 4, sizeof(char *));
-    int n = 0;
-    a[n++] = argv[0];
-    a[n++] = interprete;
-    a[n++] = fin;
-    a[n++] = lanceur;
-    for (int i = 2; i < argc; ++i) a[n++] = argv[i];
-    // redbean relit le script et ses arguments dans __argc et __argv.
-    __argc = n;
-    __argv = a;
-    return RedbeanMain(n, a);
-  }
+  static char sile[] = "/zip/.lua/scriptorium-sile.lua";
+  static char grave[] = "/zip/.lua/scriptorium-grave.lua";
+  if (argc > 1 && !strcmp(argv[1], "sile")) return Lancer(argc, argv, sile, 2);
+  if (argc > 1 && !strcmp(argv[1], "grave")) return Lancer(argc, argv, grave, 2);
+  if (argc > 1 && getenv("GABC_WORKER_ID") && getenv("GABC_TASK_DIR") &&
+      endswith(argv[argc - 1], "async-worker.sil"))
+    return Lancer(argc, argv, sile, 1);
   return RedbeanMain(argc, argv);
 }

@@ -102,18 +102,36 @@ package.path = table.concat({
 }, ";")
 package.cpath = ""
 
-_G.executablePath = arg[-1]
+_G.executablePath = SCRIPTORIUM_EXE
+-- sile-gabc relance « arg[0] » pour ses ouvriers asynchrones.
+arg[0] = SCRIPTORIUM_EXE
 _G.extendSilePath = function (chemin)
   for _, motif in ipairs({ "/?.lua", "/?/init.lua", "/sile/?.lua", "/sile/?/init.lua" }) do
     package.path = package.path .. ";" .. chemin .. motif
   end
 end
-_G.extendSilePathRocks = function ()
-  error("luarocks n'est pas pris en charge")
+-- SILE l'appelle pour tout document désigné avec son dossier, les ouvriers
+-- asynchrones de sile-gabc compris.
+_G.extendSilePathRocks = function (dossier)
+  if require("lfs").attributes(dossier, "mode") then
+    error("luarocks n'est pas pris en charge : " .. dossier)
+  end
+end
+
+-- Le bassin asynchrone de sile-gabc est écrit pour « sh » (rm -r, kill,
+-- tâches de fond), que le shell réduit de l'exécutable ne couvre pas.
+if os.getenv("GABC_ASYNC") == "1" and unix.access("/bin/sh", unix.X_OK) then
+  os.execute = require("scriptorium.processus").shell
 end
 
 local fontes = require("scriptorium.fontes")
-fontes.dossier(polices or ((entrees[1]:match("^(.*)/") or require("lfs").currentdir()) .. "/fonts"))
+-- Un document de l'exécutable (ouvrier asynchrone) prend les polices du
+-- dossier courant.
+local dossier = entrees[1]:match("^(.*)/")
+if not dossier or dossier:match("^/zip/") then
+  dossier = require("lfs").currentdir()
+end
+fontes.dossier(polices or dossier .. "/fonts")
 require("scriptorium.popen")
 
 local ok, message = xpcall(function ()
