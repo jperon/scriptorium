@@ -139,8 +139,32 @@
         '';
       };
 
+      # Polices du test : une OpenType à contours CFF et une TrueType.
+      polices = {
+        SCRIPTORIUM_POLICE_OTF = "${pkgs.libertinus}/share/fonts/opentype/LibertinusSerif-Regular.otf";
+        SCRIPTORIUM_POLICE_TTF = "${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSerif.ttf";
+      };
     in
     {
+      checks.${system}.natif =
+        pkgs.runCommand "scriptorium-test-natif"
+          (
+            polices
+            // {
+              nativeBuildInputs = [ pkgs.poppler-utils ];
+            }
+          )
+          ''
+            # Un APE se lance par le shell et dépose son chargeur dans HOME.
+            export HOME=$TMPDIR
+            sh ${scriptorium}/bin/scriptorium.com -i ${./tests/natif.lua} \
+              "$SCRIPTORIUM_POLICE_OTF" "$SCRIPTORIUM_POLICE_TTF" natif.pdf
+            test "$(pdftotext natif.pdf - | grep -c 'Glória')" = 2
+            test "$(pdffonts natif.pdf | grep -c 'Identity-H *yes yes yes')" = 2
+            mkdir $out
+            cp natif.pdf $out
+          '';
+
       packages.${system} = {
         default = scriptorium;
         inherit
@@ -153,7 +177,8 @@
       };
 
       devShells.${system}.default = pkgs.mkShell (
-        {
+        polices
+        // {
           packages = [
             pkgs.gnumake
             pkgs.unzip
