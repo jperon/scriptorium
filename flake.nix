@@ -218,33 +218,35 @@
       };
     in
     {
-      checks.${system}.natif =
-        pkgs.runCommand "scriptorium-test-natif"
-          (
-            polices
-            // {
-              nativeBuildInputs = [ pkgs.poppler-utils ];
-            }
-          )
-          ''
-            # Un APE se lance par le shell et dépose son chargeur dans HOME.
-            export HOME=$TMPDIR
-            sh ${scriptorium}/bin/scriptorium.com -i ${./tests/natif.lua} \
-              "$SCRIPTORIUM_POLICE_OTF" "$SCRIPTORIUM_POLICE_TTF" natif.pdf
-            test "$(pdftotext natif.pdf - | grep -c 'Glória')" = 2
-            test "$(pdffonts natif.pdf | grep -c 'Identity-H *yes yes yes')" = 2
-            mkdir $out
-            cp natif.pdf $out
-          '';
+      checks.${system} = {
+        natif =
+          pkgs.runCommand "scriptorium-test-natif"
+            (
+              polices
+              // {
+                nativeBuildInputs = [ pkgs.poppler-utils ];
+              }
+            )
+            ''
+              # Un APE se lance par le shell et dépose son chargeur dans HOME.
+              export HOME=$TMPDIR
+              sh ${scriptorium}/bin/scriptorium.com -i ${./tests/natif.lua} \
+                "$SCRIPTORIUM_POLICE_OTF" "$SCRIPTORIUM_POLICE_TTF" natif.pdf
+              test "$(pdftotext natif.pdf - | grep -c 'Glória')" = 2
+              test "$(pdffonts natif.pdf | grep -c 'Identity-H *yes yes yes')" = 2
+              mkdir $out
+              cp natif.pdf $out
+            '';
 
-      # Une passe SILE complète sur un document d'une page.
-      checks.${system}.document =
-        pkgs.runCommand "scriptorium-test-document" { nativeBuildInputs = [ pkgs.poppler-utils ]; }
-          ''
-            export HOME=$TMPDIR
-            bash ${./tests/document.sh} ${scriptorium}/bin/scriptorium.com ${./tests/document} \
-              ${pkgs.libertine}/share/fonts $out
-          '';
+        # Une passe SILE complète sur un document d'une page.
+        document =
+          pkgs.runCommand "scriptorium-test-document" { nativeBuildInputs = [ pkgs.poppler-utils ]; }
+            ''
+              export HOME=$TMPDIR
+              bash ${./tests/document.sh} ${scriptorium}/bin/scriptorium.com ${./tests/document} \
+                ${pkgs.libertine}/share/fonts $out
+            '';
+      };
 
       packages.${system} = {
         default = scriptorium;
