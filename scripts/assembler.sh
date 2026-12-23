@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Assemble le contenu Lua de /zip (aucune police, aucune donnée, aucun profil).
 #
-#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM
+#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES
 #
 # LUA : dossier lua/ de ce dépôt ; SILE : share/sile du paquet sile ;
 # LUAENV : share/lua/5.1 de son environnement Lua ; SILE_GABC, SCRIPTORIUM :
-# sources de ces deux dépôts.
+# sources de ces deux dépôts ; LICENCES : dossier des licences embarquées.
 set -euo pipefail
 
-dest=$1 notre=$2 sile=$3 luaenv=$4 gabc=$5 scriptorium=$6
+dest=$1 notre=$2 sile=$3 luaenv=$4 gabc=$5 scriptorium=$6 licences=$7
 
 mkdir -p "$dest/.lua" "$dest/sile/packages/gabc" "$dest/sile/vendor/gabc" "$dest/sile/packages/scriptorium"
 
@@ -35,3 +35,5 @@ install -m644 "$gabc/vendor/gabc/LICENSE" "$gabc/vendor/gabc/LICENSE-OFL.txt" \
   "$gabc/vendor/gabc/README.md" "$dest/sile/vendor/gabc/"
 
 cp --no-preserve=mode "$scriptorium"/sile/packages/scriptorium/*.lua "$dest/sile/packages/scriptorium/"
+
+cp -r --no-preserve=mode "$licences" "$dest/LICENCES"

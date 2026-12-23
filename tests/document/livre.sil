@@ -1,0 +1,10 @@
+\begin[papersize=a6,class=plain]{document}
+\use[module=packages.gabc]
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=la]
+Ad te levávi ánimam meam : Deus meus, in te confído.
+
+\begin[renderer=direct]{gabc}
+(c4) AL(g)le(gh)lú(hg)ia.(g) (::)
+\end{gabc}
+\end{document}

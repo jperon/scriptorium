@@ -1,5 +1,5 @@
 {
-  description = "scriptorium.com : redbean avec les modules natifs de SILE";
+  description = "scriptorium.com : redbean contenant SILE, sile-gabc et le paquet scriptorium";
 
   inputs = {
     # Les sources tierces sont les « .src » de ce nixpkgs : ce sont celles du
@@ -126,12 +126,49 @@
         '';
       };
 
+      # Licences de tout ce qui est embarqué, prises dans les sources.
+      licences =
+        let
+          tiers = lib.genAttrs [
+            "penlight"
+            "cassowary"
+            "cldr"
+            "fluent"
+            "loadkit"
+            "vstruct"
+            "luaepnf"
+          ] (nom: pkgs.luajitPackages.${nom}.src);
+          copies = lib.concatStrings (
+            lib.mapAttrsToList (nom: src: "copier ${nom} ${src}\n") (
+              tiers
+              // {
+                inherit cosmopolitan sile-gabc;
+              }
+            )
+          );
+        in
+        pkgs.runCommand "scriptorium-licences" { } ''
+          copier() {
+            mkdir -p $out/$1
+            trouve=0
+            for f in "$2"/LICEN* "$2"/COPYING* "$2"/lpeg.html "$2"/libtexpdf/COPYING*; do
+              [ -f "$f" ] || continue
+              cp --no-preserve=mode "$f" $out/$1/
+              trouve=1
+            done
+            # Sans fichier de licence, elle est annoncée dans le README.
+            [ $trouve = 1 ] || cp --no-preserve=mode "$2"/README* $out/$1/
+          }
+          for d in ${sources}/*; do copier "''${d##*/}" "$d"; done
+          ${copies}
+        '';
+
       # Contenu Lua de /zip : sa modification ne recompile rien en C.
       contenu = pkgs.runCommand "scriptorium-contenu" { } ''
         bash ${./scripts/assembler.sh} $out ${./lua} \
           ${pkgs.sile}/share/sile \
           ${pkgs.sile.passthru.luaEnv}/share/lua/5.1 \
-          ${sile-gabc} ${scriptorium-source}
+          ${sile-gabc} ${scriptorium-source} ${licences}
       '';
 
       scriptorium =
@@ -200,12 +237,22 @@
             cp natif.pdf $out
           '';
 
+      # Une passe SILE complète sur un document d'une page.
+      checks.${system}.document =
+        pkgs.runCommand "scriptorium-test-document" { nativeBuildInputs = [ pkgs.poppler-utils ]; }
+          ''
+            export HOME=$TMPDIR
+            bash ${./tests/document.sh} ${scriptorium}/bin/scriptorium.com ${./tests/document} \
+              ${pkgs.libertine}/share/fonts $out
+          '';
+
       packages.${system} = {
         default = scriptorium;
         inherit
           scriptorium
           natif
           contenu
+          licences
           cosmocc
           sources
           arbre
@@ -228,7 +275,9 @@
           SCRIPTORIUM_SILE = "${pkgs.sile}/share/sile";
           SCRIPTORIUM_LUAENV = "${pkgs.sile.passthru.luaEnv}/share/lua/5.1";
           SCRIPTORIUM_SILE_GABC = sile-gabc;
+          SCRIPTORIUM_POLICES_DOCUMENT = "${pkgs.libertine}/share/fonts";
           SCRIPTORIUM_PAQUET = scriptorium-source;
+          SCRIPTORIUM_LICENCES = licences;
           SCRIPTORIUM_ARBRE = arbre;
           SCRIPTORIUM_COSMOCC = cosmocc;
           SCRIPTORIUM_SOURCES = sources;
