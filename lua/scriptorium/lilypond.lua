@@ -1,5 +1,9 @@
 -- Cale autour de packages.lilypond (sile-lilypond), pour ses seules commandes :
--- LilyPond et les convertisseurs sont des programmes externes facultatifs.
+-- LilyPond et les convertisseurs sont des programmes externes facultatifs,
+-- sauf « scoretk », servi par la bibliothèque liée (module « scoretk »).
+--   * « scoretk » (le défaut de l'option « converter ») : aucun programme n'est
+--     lancé ; un « converter » nommé autrement (chemin, autre nom) reste
+--     externe ;
 --   * programme absent du PATH : arrêt avec un message qui le nomme, sans quoi
 --     le paquet peut (« showfailed ») produire un PDF privé de ses partitions ;
 --   * environnement de l'hôte : « grave » impose à SILE la configuration de
@@ -7,6 +11,7 @@
 --   * polices du document ajoutées à celles de LilyPond (option « pass-fonts »).
 
 local lfs = require("lfs")
+local scoretk = require("scoretk")
 local processus = require("scriptorium.processus")
 
 -- Variables posées par « grave », relatives au dossier du document (le dossier
@@ -76,6 +81,75 @@ local function retirer_pdf_tronque ()
   end
 end
 
+-- Mots d'une commande de sile-lilypond : mots nus et chaînes entre apostrophes
+-- (« shellquote » écrit une apostrophe « '\'' »).
+local function mots (commande)
+  local r, i = {}, 1
+  while true do
+    i = commande:find("%S", i)
+    if not i then
+      return r
+    end
+    local mot = {}
+    while i <= #commande and not commande:find("^%s", i) do
+      local c = commande:sub(i, i)
+      if c == "'" then
+        local j = assert(commande:find("'", i + 1, true), commande)
+        mot[#mot + 1], i = commande:sub(i + 1, j - 1), j + 1
+      elseif c == "\\" then
+        mot[#mot + 1], i = commande:sub(i + 1, i + 1), i + 2
+      else
+        mot[#mot + 1], i = c, i + 1
+      end
+    end
+    r[#r + 1] = table.concat(mot)
+  end
+end
+
+-- Écrit « contenu » ; rend vrai, ou rien et la raison.
+local function ecrire (nom, contenu)
+  local f, raison = io.open(nom, "wb")
+  if not f then
+    return nil, raison
+  end
+  f:write(contenu)
+  return f:close()
+end
+
+-- Ce que ferait le programme scoretk des deux commandes du paquet :
+--   'scoretk' --version
+--   'scoretk' SOURCE --from FORMAT --to ly -o SORTIE
+-- chacune suivie de « > JOURNAL 2>&1 ». Rend le code de sortie et le journal.
+local function scoretk_lie (m)
+  if #m == 4 and m[2] == "--version" then
+    return 0, "scoretk " .. scoretk.version .. "\n"
+  end
+  if not (#m == 11 and m[3] == "--from" and m[5] == "--to" and m[6] == "ly" and m[7] == "-o") then
+    return 2, "scriptorium.com : appel de scoretk que la bibliothèque liée ne reproduit pas : "
+      .. table.concat(m, " ", 1, #m - 3) .. "\n"
+  end
+  local source, de, vers, sortie = m[2], m[4], m[6], m[8]
+  local f, raison = io.open(source, "rb")
+  local octets
+  if f then
+    octets, raison = f:read("a")
+    f:close()
+  end
+  if not octets then
+    return 1, "scoretk : lecture de " .. source .. " impossible : " .. tostring(raison) .. "\n"
+  end
+  local resultat, message, code = scoretk.convertir(octets, de, vers, source)
+  if not resultat then
+    return code, "scoretk : " .. message .. "\n"
+  end
+  local ok
+  ok, raison = ecrire(sortie, resultat)
+  if not ok then
+    return 1, "scoretk : écriture de " .. sortie .. " impossible : " .. tostring(raison) .. "\n"
+  end
+  return 0, ""
+end
+
 return function (polices)
   local execute = os.execute
 
@@ -86,6 +160,15 @@ return function (polices)
     end
     local mot = commande:match("^('.-') ")
     local programme = mot and mot:sub(2, -2):gsub("'\\''", "'")
+    if programme == "scoretk" then
+      local m = mots(commande)
+      -- Les trois derniers mots : « > », le journal et « 2>&1 ».
+      assert(m[#m - 2] == ">" and m[#m] == "2>&1", commande)
+      local code, journal = scoretk_lie(m)
+      assert(ecrire(m[#m - 1], journal))
+      -- Les valeurs d'os.execute pour un programme sorti avec ce code.
+      return code == 0 or nil, "exit", code
+    end
     if programme and not unix.commandv(programme) then
       os.remove(commande:match("> '([^']*)' 2>&1$") or "")
       io.stderr:write("\nscriptorium.com : programme « ", programme, " » introuvable dans le PATH.\n",

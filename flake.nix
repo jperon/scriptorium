@@ -19,6 +19,11 @@
       url = "git+file:///home/utilisateur/programmes/texte/sile-lilypond?rev=9fadad818dabfa597bfd4f5afe2205e82e4d990d";
       flake = false;
     };
+    # Conversion de partitions vers LilyPond, liée dans l'exécutable.
+    scoretk = {
+      url = "git+file:///home/utilisateur/programmes/musique/scoretk?rev=fc86b05f01014c572dedc4f1880ba306554aa34c";
+      flake = false;
+    };
     scriptorium-source = {
       url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=607c65f68f17dceb603e7b741d91ce241df26cb4";
       flake = false;
@@ -33,6 +38,7 @@
       sile-gabc,
       scriptorium-source,
       sile-lilypond,
+      scoretk,
     }:
     let
       system = "x86_64-linux";
@@ -131,6 +137,73 @@
         '';
       };
 
+      versionScoretk = (lib.importTOML "${scoretk}/Cargo.toml").workspace.package.version;
+
+      # Crates de la liaison (empreintes de son Cargo.lock) et de la
+      # bibliothèque standard de Rust, pour « build-std » : elles sont fournies
+      # avec ses sources.
+      cratesScoretk = pkgs.rustPlatform.importCargoLock { lockFile = ./cosmo/scoretk/Cargo.lock; };
+      cratesTout = pkgs.runCommand "scoretk-crates" { } ''
+        mkdir $out
+        for d in ${pkgs.rustPlatform.rustLibSrc}/vendor/* ${cratesScoretk}/*-*; do
+          ln -sfn "$d" "$out/''${d##*/}"
+        done
+      '';
+
+      # scoretk en bibliothèque statique, sans la gravure. Cible musl, mais
+      # liée à cosmopolitan : sans zone rouge, adresses absolues et TLS émulé
+      # (cosmo/scoretk/emutls.c). « -Z » demande RUSTC_BOOTSTRAP.
+      scoretk-lib = stdenv.mkDerivation {
+        name = "libscoretk-${versionScoretk}";
+        src = lib.fileset.toSource {
+          root = ./cosmo/scoretk;
+          fileset = lib.fileset.unions [
+            ./cosmo/scoretk/Cargo.toml
+            ./cosmo/scoretk/Cargo.lock
+            ./cosmo/scoretk/src
+          ];
+        };
+        nativeBuildInputs = [
+          pkgs.cargo
+          pkgs.rustc
+        ];
+        dontConfigure = true;
+        dontFixup = true;
+        buildPhase = ''
+          mkdir -p $TMPDIR/b $TMPDIR/cargo
+          cp -r . $TMPDIR/b/liaison
+          cp -r --no-preserve=mode ${scoretk} $TMPDIR/b/scoretk
+          printf '%s\n' '[source.crates-io]' 'replace-with = "fige"' \
+            '[source.fige]' 'directory = "${cratesTout}"' > $TMPDIR/cargo/config.toml
+          CARGO_HOME=$TMPDIR/cargo CARGO_BUILD_JOBS=$NIX_BUILD_CORES \
+          CARGO_TARGET_DIR=$TMPDIR/cible \
+          __CARGO_TESTS_ONLY_SRC_ROOT=${pkgs.rustPlatform.rustLibSrc} \
+          RUSTC_BOOTSTRAP=1 SCORETK_VERSION=${versionScoretk} \
+          RUSTFLAGS="-C no-redzone=y -C relocation-model=static -Z tls-model=emulated" \
+            cargo build --offline --locked --release \
+              --manifest-path $TMPDIR/b/liaison/Cargo.toml \
+              --target x86_64-unknown-linux-musl -Z build-std=std,panic_unwind
+        '';
+        installPhase = ''
+          install -Dm644 $TMPDIR/cible/x86_64-unknown-linux-musl/release/libstk.a \
+            $out/libscoretk.a
+        '';
+      };
+
+      # Le programme « scoretk » des mêmes sources : pour les vérifications
+      # seulement, il n'est pas distribué.
+      scoretk-programme = pkgs.rustPlatform.buildRustPackage {
+        pname = "scoretk";
+        version = versionScoretk;
+        src = scoretk;
+        cargoLock.lockFile = "${scoretk}/Cargo.lock";
+        cargoBuildFlags = [
+          "-p"
+          "scoretk-cli"
+        ];
+        doCheck = false;
+      };
+
       # Licences de tout ce qui est embarqué, prises dans les sources.
       licences =
         let
@@ -165,6 +238,21 @@
             [ $trouve = 1 ] || cp --no-preserve=mode "$2"/README* $out/$1/
           }
           for d in ${sources}/*; do copier "''${d##*/}" "$d"; done
+          copier scoretk ${scoretk}
+          cp --no-preserve=mode ${scoretk}/NOTICE $out/scoretk/
+          # Les crates liées, et de quoi les construire.
+          for d in ${cratesScoretk}/*-*; do copier "crates/''${d##*/}" "$d"; done
+          # La bibliothèque standard de Rust et celles de ses dépendances que
+          # la cible musl lie.
+          std=${pkgs.rustPlatform.rustLibSrc}
+          copier crates/rust-std $std/portable-simd
+          cp --no-preserve=mode $std/compiler-builtins/LICENSE.txt \
+            $out/crates/rust-std/LICENSE-compiler-builtins.txt
+          for n in addr2line adler2 cfg-if gimli hashbrown libc memchr miniz_oxide \
+            object rustc-demangle; do
+            d=$(echo $std/vendor/$n-[0-9]*)
+            copier "crates/''${d##*/}" "$d"
+          done
           ${copies}
         '';
 
@@ -201,6 +289,8 @@
           fileset = lib.fileset.unions [
             ./cosmo/BUILD.mk
             ./cosmo/scriptorium.c
+            ./cosmo/scoretk/module.c
+            ./cosmo/scoretk/emutls.c
           ];
         };
         nativeBuildInputs = [ pkgs.gnumake ];
@@ -213,6 +303,9 @@
           chmod -R u+w ../arbre
           mkdir -p ../arbre/tool/scriptorium/lib
           cp BUILD.mk scriptorium.c ../arbre/tool/scriptorium/
+          cp scoretk/module.c ../arbre/tool/scriptorium/scoretk.c
+          cp scoretk/emutls.c ../arbre/tool/scriptorium/
+          cp ${scoretk-lib}/libscoretk.a ../arbre/tool/scriptorium/lib/
           cp ${bibliotheques}/libscriptorium.a ../arbre/tool/scriptorium/lib/
           make -C ../arbre -j$NIX_BUILD_CORES m= o//tool/scriptorium/scriptorium
         '';
@@ -298,8 +391,15 @@
                   }
                 } \
                 ${demo}/share/fonts ${pkgs.libertine}/share/fonts \
-                ${pkgs.eb-garamond}/share/fonts $out
+                ${pkgs.eb-garamond}/share/fonts ${scoretk-programme}/bin/scoretk $out
             '';
+
+        # Le module scoretk rend ce que rend le programme des mêmes sources.
+        scoretk = pkgs.runCommand "scriptorium-test-scoretk" { } ''
+          export HOME=$TMPDIR
+          bash ${./tests}/scoretk.sh ${scriptorium}/bin/scriptorium.com \
+            ${scoretk-programme}/bin/scoretk ${scoretk}/tests/corpus $out
+        '';
 
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''
@@ -320,6 +420,8 @@
           sources
           arbre
           bibliotheques
+          scoretk-lib
+          scoretk-programme
           ;
       };
 
@@ -345,6 +447,7 @@
           SCRIPTORIUM_ARBRE = arbre;
           SCRIPTORIUM_COSMOCC = cosmocc;
           SCRIPTORIUM_SOURCES = sources;
+          SCRIPTORIUM_SCORETK = scoretk-lib;
         }
       );
     };

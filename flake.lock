@@ -55,8 +55,26 @@
         "cosmopolitan": "cosmopolitan",
         "scriptorium-source": "scriptorium-source",
         "nixpkgs": "nixpkgs",
+        "scoretk": "scoretk",
         "sile-gabc": "sile-gabc",
         "sile-lilypond": "sile-lilypond"
+      }
+    },
+    "scoretk": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797257842,
+        "narHash": "sha256-Bq+aIQ21U8aEJB1DL7SNtND0Yq9W6V3UUfZ/0gYgYE0=",
+        "ref": "refs/heads/dev",
+        "rev": "fc86b05f01014c572dedc4f1880ba306554aa34c",
+        "revCount": 2495,
+        "type": "git",
+        "url": "file:///home/utilisateur/programmes/musique/scoretk"
+      },
+      "original": {
+        "rev": "fc86b05f01014c572dedc4f1880ba306554aa34c",
+        "type": "git",
+        "url": "file:///home/utilisateur/programmes/musique/scoretk"
       }
     },
     "sile-gabc": {

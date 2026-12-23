@@ -54,10 +54,21 @@ Différences avec le script :
 
 Le paquet [sile-lilypond](https://github.com/jperon/sile-lilypond) est embarqué :
 `\use[module=packages.lilypond]`, puis `sile document.sil`. LilyPond reste un
-programme externe facultatif, cherché dans le `PATH`.
+programme externe facultatif, cherché dans le `PATH`. La conversion des autres
+formats (ABC, MEI, MusicXML, MXL, MIDI, MuseScore) est faite par l'exécutable
+lui-même : [scoretk](https://github.com/jperon/scoretk) y est lié, aucun
+programme `scoretk` n'est nécessaire.
 
-- Programme absent (`lilypond`, ou `scoretk` pour ABC, MEI, MusicXML, non
-  embarqué) alors qu'il faudrait le lancer : arrêt, message qui le nomme, code
+- Un `converter` nommé autrement que `scoretk` (chemin, autre nom, ou
+  `lilypond` pour `abc2ly`, `musicxml2ly`, `midi2ly`) reste un programme
+  externe. `converter=scoretk` désigne la bibliothèque, même si un `scoretk`
+  est dans le `PATH`.
+- La bibliothèque fait ce que fait « `scoretk` SOURCE `--from` F `--to ly -o`
+  SORTIE », seul appel du paquet : mêmes sorties, messages et codes ; tout autre
+  appel est refusé en le citant. La gravure par scoretk n'est pas liée. Une
+  entrée à l'imbrication démesurée arrête le processus (débordement de pile,
+  comme dans le programme).
+- Programme absent (`lilypond`, ou convertisseur externe) alors qu'il faudrait le lancer : arrêt, message qui le nomme, code
   1, pas de PDF tronqué. Des partitions déjà dans `tmp-ly/` ne demandent rien
   (sauf avec `pass-fonts`). Code LilyPond fautif : arrêt du paquet, sauf
   `showfailed=true`, qui avertit et omet la partition.
@@ -69,17 +80,25 @@ programme externe facultatif, cherché dans le `PATH`.
 - `grave` est fait pour les documents scriptorium : sans ce paquet, il n'y a pas de
   `livre.aux` et il finit par « pas de point fixe » (code 1). Utiliser `sile`.
 
+## Licence
+
+scoretk est sous GPL-3.0-only : l'exécutable distribué, qui le contient, est
+donc sous **GPL v3**. Les licences de tout ce qui est embarqué sont dans
+`/zip/LICENCES` (`scoretk/`, `crates/` pour Rust et ses bibliothèques).
+
 ## Contenu
 
 - Natif (`cosmo/`) : `lpeg`, `lfs`, `lua-utf8`, `lxp`, `zlib`,
-  `justenoughharfbuzz`, `justenoughlibtexpdf`, `fontmetrics`, `svg`.
+  `justenoughharfbuzz`, `justenoughlibtexpdf`, `fontmetrics`, `svg`, `scoretk`
+  (`scoretk.convertir(octets, de, vers [, nom])`, bibliothèque Rust de
+  `cosmo/scoretk/`).
 - Lua (dérivation `contenu`, ajoutée au zip à dates fixes) : SILE 0.15.13 et sa
   fermeture Lua, sile-gabc et gabc-engine, sile-lilypond, le paquet scriptorium, les licences
   (`/zip/LICENCES`) ; aucune police ni donnée.
 - `lua/` : ce qui remplace le binaire Rust et les modules absents
   (`justenoughicu`, `justenoughfontconfig`, `rusile`, `bit`, cales Lua 5.4).
 
-Les révisions de sile-gabc, sile-lilypond et scriptorium sont fixées dans `flake.nix` ; pour en
+Les révisions de sile-gabc, sile-lilypond, scoretk et scriptorium sont fixées dans `flake.nix` ; pour en
 essayer d'autres : `--override-input scriptorium-source git+file:///…`.
 
 ## Construire
@@ -99,7 +118,7 @@ Architecture : x86_64-linux seulement.
 nix develop --command result/bin/scriptorium.com -i tests/natif.lua
 ```
 
-Le test charge les neuf modules, mesure « Glória » avec une police OpenType CFF
+Le test charge les dix modules, convertit avec scoretk, mesure « Glória » avec une police OpenType CFF
 (Libertinus Serif) et une TrueType (DejaVu Serif), puis écrit
 `build/natif.pdf`. Hors de `nix develop` :
 `scriptorium.com -i tests/natif.lua police.otf police.ttf [sortie.pdf]`.
@@ -116,6 +135,13 @@ une passe sur le résultat :
 
 ```sh
 nix build .#checks.x86_64-linux.document-ecrire --cores 2 -j1
+```
+
+Le module scoretk contre le programme des mêmes sources (construit pour les
+seules vérifications), sur le corpus de scoretk, et sile-lilypond :
+
+```sh
+nix build .#checks.x86_64-linux.scoretk .#checks.x86_64-linux.lilypond --cores 2 -j1
 ```
 
 La même chose, pour le test natif, dans le bac à sable de Nix, avec contrôle du PDF :

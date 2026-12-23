@@ -14,6 +14,7 @@ int luaopen_lfs(lua_State *);
 int luaopen_lpeg(lua_State *);
 int luaopen_luautf8(lua_State *);  // luaopen_utf8 renommée à la compilation
 int luaopen_lxp(lua_State *);
+int luaopen_scoretk(lua_State *);
 int luaopen_svg(lua_State *);
 int luaopen_zlib(lua_State *);
 
@@ -25,6 +26,7 @@ static const luaL_Reg kModules[] = {
     {"lpeg", luaopen_lpeg},
     {"lua-utf8", luaopen_luautf8},
     {"lxp", luaopen_lxp},
+    {"scoretk", luaopen_scoretk},
     {"svg", luaopen_svg},
     {"zlib", luaopen_zlib},
     {0},

@@ -8,11 +8,14 @@ reste le web. Tout en français.
 ## Structure
 
 - `flake.nix` : dérivations `cosmocc`, `sources`, `arbre` (redbean compilé),
-  `bibliotheques`, `natif`, `licences`, `contenu` (Lua de /zip), `scriptorium`
-  (défaut) ; vérifications `natif`, `document`, `document-ecrire`, `grave` et
-  `lilypond`.
+  `bibliotheques`, `scoretk-lib` (Rust), `scoretk-programme` (vérifications
+  seules), `natif`, `licences`, `contenu` (Lua de /zip), `scriptorium`
+  (défaut) ; vérifications `natif`, `document`, `document-ecrire`, `grave`,
+  `scoretk` et `lilypond`.
 - `cosmo/scriptorium.c` : redbean inclus tel quel, modules ajoutés à
   `package.preload` ; `cosmo/BUILD.mk` : cible `tool/scriptorium` de l'arbre.
+- `cosmo/scoretk/` : liaison C de scoretk (`src/lib.rs`, `Cargo.lock`),
+  module Lua (`module.c`) et TLS émulé (`emutls.c`).
 - `cosmo/config/` : `config.h` écrits à la main (libtexpdf, expat).
 - `scripts/bibliotheques.sh` : toutes les bibliothèques en `libscriptorium.a` ;
   `scripts/construire.sh` : itération hors `nix build`.
@@ -23,7 +26,8 @@ reste le web. Tout en français.
   (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
 - `tests/natif.lua`, `tests/document.sh`,
-  `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
+  `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
+  `tests/scoretk.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
 
 ## Commandes
 
@@ -58,5 +62,14 @@ reste le web. Tout en français.
 - Un ouvrier de sile-gabc relance l'exécutable sans le mot `sile` : `main` le
   reconnaît à son environnement.
 - L'APE se lance par le shell ; en bac à sable, `HOME` doit être inscriptible.
+- Rust (cible musl) lié à cosmopolitan : sans zone rouge, `relocation-model=
+  static`, `tls-model=emulated` (`__emutls_get_address` est le nôtre),
+  `build-std` avec `RUSTC_BOOTSTRAP`, libunwind de l'arbre. La bibliothèque ne
+  doit toucher ni aux fichiers ni aux fils : constantes et structures de musl
+  ne sont pas celles de cosmopolitan.
+- Changer de révision de scoretk : reprendre `cosmo/scoretk/Cargo.lock`
+  (`cargo metadata` à côté de ses sources, en partant de son `Cargo.lock`), la
+  liste des crates de `std` dans `licences`, et comparer `lib.rs` à
+  `scoretk-cli/src/main.rs`.
 - Ne jamais commiter de binaire ni de source tierce ; ne pas toucher à
   `/opt/cosmo`.
