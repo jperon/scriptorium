@@ -92,18 +92,43 @@ local function copier (source, cible)
   ecrire(cible, lire(source))
 end
 
-local function copier_arbre (source, cible)
-  local mode = verifie(mode_de(source, unix.AT_SYMLINK_NOFOLLOW), "absent", source)
-  if unix.S_ISLNK(mode) then
-    local vise = verifie(unix.readlink(source), "lien illisible", source)
-    verifie(unix.symlink(vise, cible), "lien impossible", cible)
-  elseif unix.S_ISDIR(mode) then
-    creer_dossier(cible)
-    for _, nom in ipairs(entrees(source)) do
-      copier_arbre(source .. "/" .. nom, cible .. "/" .. nom)
+-- Copie un arbre en suivant les liens symboliques : la copie n'en contient
+-- aucun, le document reste autonome. Sans « cible », vérifie seulement que la
+-- copie réussira (avant tout effacement) ; « interdit » : chemin réel du
+-- dossier que la copie va vider, où aucun lien ne doit mener.
+local function copier_arbre (source, cible, interdit, ancetres)
+  ancetres = ancetres or {}
+  local etat = unix.stat(source)
+  if not etat then
+    local lien = mode_de(source, unix.AT_SYMLINK_NOFOLLOW)
+    error((lien and "lien symbolique cassé ou en boucle : " or "absent : ") .. source, 0)
+  end
+  if interdit then
+    local reel = verifie(unix.realpath(source), "chemin illisible", source)
+    if reel == interdit or reel:sub(1, #interdit + 1) == interdit .. "/" then
+      error("données prises dans le dossier de sortie : " .. source, 0)
     end
-  else
+  end
+  local mode = etat:mode()
+  if unix.S_ISDIR(mode) then
+    local cle = etat:dev() .. ":" .. etat:ino()
+    if ancetres[cle] then
+      error("boucle de liens symboliques : " .. source, 0)
+    end
+    ancetres[cle] = true
+    if cible then
+      creer_dossier(cible)
+    end
+    for _, nom in ipairs(entrees(source)) do
+      copier_arbre(source .. "/" .. nom, cible and cible .. "/" .. nom, interdit, ancetres)
+    end
+    ancetres[cle] = nil
+  elseif not unix.S_ISREG(mode) then
+    error("ni fichier ni dossier : " .. source, 0)
+  elseif cible then
     copier(source, cible)
+  elseif not unix.access(source, unix.R_OK) then
+    error("fichier illisible : " .. source, 0)
   end
 end
 
@@ -166,6 +191,7 @@ function depot.verifier (reglages)
     error("données absentes de " .. (racine == "" and "./" or racine) .. " : "
       .. table.concat(absentes, ", ") .. " (voir --donnees)", 0)
   end
+  copier_arbre(racine .. "ressources", nil, (unix.realpath(sortie)))
   local dossier = racine .. "polices"
   local noms, manquantes = {}, {}
   for _, nom in pairs(polices) do

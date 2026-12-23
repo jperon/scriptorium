@@ -17,6 +17,10 @@ le dossier courant), `-o <dossier>`. Les données sont `cache/`, `ordo/`,
 `LinLibertine_RBI.otf`, `EBGaramond-Regular.otf`, non embarquées. Le programme
 (paquet scriptorium, sile-gabc, moteur) vient de l'exécutable. Un dossier de
 sortie non vide qui n'est pas un document est refusé sans rien y toucher.
+Les liens symboliques de `ressources/` (le dossier lui-même ou dedans) sont
+suivis : le document reçoit leur contenu, jamais un lien. Un lien cassé, en
+boucle ou menant dans le dossier de sortie arrête la commande avant toute
+écriture.
 
 `grave` remplace le script `grave` du dossier de document : mêmes options
 (`--passes-max N`, `--async`, `--help`), messages, codes de sortie, fichiers

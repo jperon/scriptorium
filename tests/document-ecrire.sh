@@ -55,6 +55,28 @@ cp -r doc premier
 attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
 diff -r premier doc
 
+# Liens symboliques dans les données : contenu copié, aucun lien dans le document.
+mv donnees/ressources res
+ln -s "$travail/res" donnees/ressources
+mkdir ailleurs && echo contenu > ailleurs/f
+ln -s "$travail/ailleurs" res/dossier-lie
+ln -s ../ailleurs/f res/fichier-lie
+attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
+test -z "$(find doc -type l)"
+test "$(cat doc/ressources/dossier-lie/f)" = contenu
+test "$(cat doc/ressources/fichier-lie)" = contenu
+diff -r res doc/ressources
+# Un lien cassé, en boucle ou vers la sortie : arrêt, document intact.
+cp -r doc intact
+ln -s nulle-part res/casse
+attendre 1 'cassé' "${essai[@]}" -o doc
+ln -sfn . res/casse
+attendre 1 'boucle' "${essai[@]}" -o doc
+ln -sfn "$travail/doc/ressources" res/casse
+attendre 1 'dossier de sortie' "${essai[@]}" -o doc
+diff -r intact doc
+rm res/casse res/fichier-lie res/dossier-lie
+
 sh "$exe" sile -q doc/livre.sil -o doc/livre.pdf
 test -s doc/livre.pdf
 if [ -n "$sortie" ]; then
