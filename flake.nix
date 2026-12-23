@@ -9,10 +9,26 @@
       url = "github:jperon/cosmopolitan/675370ee428bf48b77b22383679fcb9294d55fdb";
       flake = false;
     };
+    # Code Lua embarqué : mêmes révisions que le flake.lock de scriptorium.
+    # Remplaçables par « --override-input ».
+    sile-gabc = {
+      url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=355d578523eddefc676a5a93bbcfec2a3d23b169";
+      flake = false;
+    };
+    scriptorium-source = {
+      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=9ba2069e02844d263b1961fbf97ffdb9dfe3e520";
+      flake = false;
+    };
   };
 
   outputs =
-    { self, nixpkgs, cosmopolitan }:
+    {
+      self,
+      nixpkgs,
+      cosmopolitan,
+      sile-gabc,
+      scriptorium-source,
+    }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -110,9 +126,28 @@
         '';
       };
 
-      # L'exécutable : redbean relié à libscriptorium, à partir de l'arbre compilé.
-      scriptorium = stdenv.mkDerivation {
-        pname = "scriptorium";
+      # Contenu Lua de /zip : sa modification ne recompile rien en C.
+      contenu = pkgs.runCommand "scriptorium-contenu" { } ''
+        bash ${./scripts/assembler.sh} $out ${./lua} \
+          ${pkgs.sile}/share/sile \
+          ${pkgs.sile.passthru.luaEnv}/share/lua/5.1 \
+          ${sile-gabc} ${scriptorium-source}
+      '';
+
+      scriptorium =
+        pkgs.runCommand "scriptorium-0.1"
+          {
+            nativeBuildInputs = [ pkgs.zip ];
+            meta.mainProgram = "scriptorium.com";
+          }
+          ''
+            bash ${./scripts/emballer.sh} ${natif}/bin/scriptorium.com ${contenu} \
+              $out/bin/scriptorium.com
+          '';
+
+      # redbean relié à libscriptorium, à partir de l'arbre compilé.
+      natif = stdenv.mkDerivation {
+        pname = "scriptorium-natif";
         version = "0.1";
         src = lib.fileset.toSource {
           root = ./cosmo;
@@ -169,6 +204,8 @@
         default = scriptorium;
         inherit
           scriptorium
+          natif
+          contenu
           cosmocc
           sources
           arbre
@@ -183,7 +220,15 @@
             pkgs.gnumake
             pkgs.unzip
             pkgs.poppler-utils
+            pkgs.zip
+            # frises de scriptorium : outils externes, lancés par le paquet.
+            pkgs.librsvg
+            pkgs.ghostscript
           ];
+          SCRIPTORIUM_SILE = "${pkgs.sile}/share/sile";
+          SCRIPTORIUM_LUAENV = "${pkgs.sile.passthru.luaEnv}/share/lua/5.1";
+          SCRIPTORIUM_SILE_GABC = sile-gabc;
+          SCRIPTORIUM_PAQUET = scriptorium-source;
           SCRIPTORIUM_ARBRE = arbre;
           SCRIPTORIUM_COSMOCC = cosmocc;
           SCRIPTORIUM_SOURCES = sources;

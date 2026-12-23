@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Assemble le contenu Lua de /zip (aucune police, aucune donnée, aucun profil).
+#
+#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM
+#
+# LUA : dossier lua/ de ce dépôt ; SILE : share/sile du paquet sile ;
+# LUAENV : share/lua/5.1 de son environnement Lua ; SILE_GABC, SCRIPTORIUM :
+# sources de ces deux dépôts.
+set -euo pipefail
+
+dest=$1 notre=$2 sile=$3 luaenv=$4 gabc=$5 scriptorium=$6
+
+mkdir -p "$dest/.lua" "$dest/sile/packages/gabc" "$dest/sile/vendor/gabc" "$dest/sile/packages/scriptorium"
+
+# Nos cales.
+cp -r "$notre/." "$dest/.lua/"
+
+# Fermeture Lua de SILE (relevée par package.loaded sur une gravure).
+for m in pl cassowary cldr fluent vstruct lxp; do
+  cp -rL --no-preserve=mode "$luaenv/$m" "$dest/.lua/"
+done
+cp -L --no-preserve=mode "$luaenv/loadkit.lua" "$luaenv/epnf.lua" "$luaenv/re.lua" "$dest/.lua/"
+
+for d in classes core inputters languages lua-libraries outputters packages pagebuilders shapers types typesetters; do
+  cp -rL --no-preserve=mode "$sile/$d" "$dest/sile/"
+done
+
+# sile-gabc, comme l'installPhase de son flake.
+cp -r --no-preserve=mode "$gabc/packages/gabc/." "$dest/sile/packages/gabc/"
+(cd "$gabc/vendor/gabc" && find . -maxdepth 1 -name '*.lua' && find ./exsurge -name '*.lua') |
+  while read -r f; do
+    install -D -m644 "$gabc/vendor/gabc/$f" "$dest/sile/vendor/gabc/$f"
+  done
+install -m644 "$gabc/vendor/gabc/LICENSE" "$gabc/vendor/gabc/LICENSE-OFL.txt" \
+  "$gabc/vendor/gabc/README.md" "$dest/sile/vendor/gabc/"
+
+cp --no-preserve=mode "$scriptorium"/sile/packages/scriptorium/*.lua "$dest/sile/packages/scriptorium/"

@@ -2,7 +2,7 @@
 # Itération rapide hors de « nix build », à lancer depuis « nix develop » :
 # compile scriptorium.com dans un arbre cosmopolitan de travail
 # (externe/cosmopolitan, ignoré par git), sans recompiler ce qui l'est déjà.
-# Résultat : build/scriptorium.com.
+# Résultat : build/scriptorium.com (natif et contenu Lua de /zip).
 # JOBS : compilations simultanées (2 par défaut).
 set -euo pipefail
 
@@ -38,5 +38,8 @@ rm -rf "$travail/tool/scriptorium"
 mv "$travail/tool/scriptorium.tmp" "$travail/tool/scriptorium"
 
 make -C "$travail" -j"$jobs" m= o//tool/scriptorium/scriptorium
-install -m755 "$travail/o/tool/scriptorium/scriptorium" build/scriptorium.com
+rm -rf build/contenu
+bash scripts/assembler.sh build/contenu lua \
+  "$SCRIPTORIUM_SILE" "$SCRIPTORIUM_LUAENV" "$SCRIPTORIUM_SILE_GABC" "$SCRIPTORIUM_PAQUET"
+bash scripts/emballer.sh "$travail/o/tool/scriptorium/scriptorium" build/contenu build/scriptorium.com
 ls -l build/scriptorium.com
