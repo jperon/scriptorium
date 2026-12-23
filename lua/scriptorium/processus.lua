@@ -91,15 +91,16 @@ function processus.executer (programme, arguments, environnement, erreurs, recev
   return fini ~= nil and unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
 end
 
--- os.execute par /bin/sh, mêmes retours.
-function processus.shell (commande)
+-- os.execute par /bin/sh, mêmes retours ; environnement facultatif (liste de
+-- « NOM=valeur »).
+function processus.shell (commande, environnement)
   if not commande then
     return true
   end
   io.stdout:flush()
   local pid = assert(unix.fork())
   if pid == 0 then
-    unix.execve("/bin/sh", { "sh", "-c", commande }, unix.environ())
+    unix.execve("/bin/sh", { "sh", "-c", commande }, environnement or unix.environ())
     unix.exit(127)
   end
   local fini, statut

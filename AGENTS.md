@@ -9,7 +9,8 @@ reste le web. Tout en français.
 
 - `flake.nix` : dérivations `cosmocc`, `sources`, `arbre` (redbean compilé),
   `bibliotheques`, `natif`, `licences`, `contenu` (Lua de /zip), `scriptorium`
-  (défaut) ; vérifications `natif`, `document`, `document-ecrire` et `grave`.
+  (défaut) ; vérifications `natif`, `document`, `document-ecrire`, `grave` et
+  `lilypond`.
 - `cosmo/scriptorium.c` : redbean inclus tel quel, modules ajoutés à
   `package.preload` ; `cosmo/BUILD.mk` : cible `tool/scriptorium` de l'arbre.
 - `cosmo/config/` : `config.h` écrits à la main (libtexpdf, expat).
@@ -19,10 +20,10 @@ reste le web. Tout en français.
   `scriptorium-grave.lua` et cales ;
   `lua/scriptorium/` : boucle (`grave`), calcul des contrôles (`controles`, sans
   effet), sous-processus (`processus`), accès au système du générateur
-  (`depot`) ; `scripts/assembler.sh`
+  (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
 - `tests/natif.lua`, `tests/document.sh`,
-  `tests/document-ecrire.sh`, `tests/grave.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
+  `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
 
 ## Commandes
 
@@ -44,7 +45,10 @@ reste le web. Tout en français.
 - zlib de l'arbre : `z_off_t` y est remplacé par `int64_t`.
 - L'édition des liens inverse l'ordre des prérequis de `BUILD.mk`.
 - Le `re` de redbean est déjà dans `package.loaded` : le lanceur le retire.
-- Ne pas modifier SILE, sile-gabc, gabc-engine ni scriptorium : cales dans `lua/`.
+- Ne pas modifier SILE, sile-gabc, sile-lilypond, gabc-engine ni scriptorium :
+  cales dans `lua/`.
+- LilyPond : ajouter des polices par la configuration fontconfig ;
+  `ly:font-config-add-directory` est oublié au `set-global-staff-size` suivant.
 - Du Lua écrit pour le `bit` de LuaJIT est très lent avec `lua/bit.lua` : le
   SHA-1 de sile-gabc est remplacé par celui de redbean (`package.preload`).
 - Le `os.execute` de redbean passe par un shell réduit (ni `rm -r` ni tâches

@@ -55,7 +55,8 @@
         "cosmopolitan": "cosmopolitan",
         "scriptorium-source": "scriptorium-source",
         "nixpkgs": "nixpkgs",
-        "sile-gabc": "sile-gabc"
+        "sile-gabc": "sile-gabc",
+        "sile-lilypond": "sile-lilypond"
       }
     },
     "sile-gabc": {
@@ -75,6 +76,23 @@
         "submodules": true,
         "type": "git",
         "url": "file:///home/utilisateur/programmes/texte/sile-gabc"
+      }
+    },
+    "sile-lilypond": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797084255,
+        "narHash": "sha256-yZuD0gexBrADduQoDAj38YV5IX2JZRmYqVbcTPMkOx0=",
+        "ref": "refs/heads/master",
+        "rev": "9fadad818dabfa597bfd4f5afe2205e82e4d990d",
+        "revCount": 50,
+        "type": "git",
+        "url": "file:///home/utilisateur/programmes/texte/sile-lilypond"
+      },
+      "original": {
+        "rev": "9fadad818dabfa597bfd4f5afe2205e82e4d990d",
+        "type": "git",
+        "url": "file:///home/utilisateur/programmes/texte/sile-lilypond"
       }
     }
   },

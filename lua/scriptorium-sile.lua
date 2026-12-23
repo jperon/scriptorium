@@ -133,6 +133,7 @@ if not dossier or dossier:match("^/zip/") then
 end
 fontes.dossier(polices or dossier .. "/fonts")
 require("scriptorium.popen")
+require("scriptorium.lilypond")(polices or dossier .. "/fonts")
 
 local ok, message = xpcall(function ()
   require("core.sile")

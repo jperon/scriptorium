@@ -41,6 +41,7 @@ make -C "$travail" -j"$jobs" m= o//tool/scriptorium/scriptorium
 rm -rf build/contenu
 bash scripts/assembler.sh build/contenu lua \
   "$SCRIPTORIUM_SILE" "$SCRIPTORIUM_LUAENV" "$SCRIPTORIUM_SILE_GABC" "$SCRIPTORIUM_PAQUET" \
-  "$SCRIPTORIUM_LICENCES" "$SCRIPTORIUM_SILE_VERSION" "$SCRIPTORIUM_SILE_GABC_REV"
+  "$SCRIPTORIUM_LICENCES" "$SCRIPTORIUM_SILE_VERSION" "$SCRIPTORIUM_SILE_GABC_REV" \
+  "$SCRIPTORIUM_SILE_LILYPOND"
 bash scripts/emballer.sh "$travail/o/tool/scriptorium/scriptorium" build/contenu build/scriptorium.com
 ls -l build/scriptorium.com

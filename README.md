@@ -49,17 +49,36 @@ Différences avec le script :
   charge arrête la gravure avec son nom.
 - Les autres invocations sont celles de redbean (serveur, `-i script.lua`).
 
+## LilyPond
+
+Le paquet [sile-lilypond](https://github.com/jperon/sile-lilypond) est embarqué :
+`\use[module=packages.lilypond]`, puis `sile document.sil`. LilyPond reste un
+programme externe facultatif, cherché dans le `PATH`.
+
+- Programme absent (`lilypond`, ou `scoretk` pour ABC, MEI, MusicXML, non
+  embarqué) alors qu'il faudrait le lancer : arrêt, message qui le nomme, code
+  1, pas de PDF tronqué. Des partitions déjà dans `tmp-ly/` ne demandent rien
+  (sauf avec `pass-fonts`). Code LilyPond fautif : arrêt du paquet, sauf
+  `showfailed=true`, qui avertit et omet la partition.
+- LilyPond prend ses polices de texte dans la configuration fontconfig de
+  l'hôte, à laquelle la cale ajoute `fonts/` (ou `--fonts`) du document. Sans
+  police nommée, le texte des partitions **dépend donc de l'hôte** ; une police
+  nommée doit être dans `fonts/`, et une police de même famille installée sur
+  l'hôte peut lui être préférée.
+- `grave` est fait pour les documents scriptorium : sans ce paquet, il n'y a pas de
+  `livre.aux` et il finit par « pas de point fixe » (code 1). Utiliser `sile`.
+
 ## Contenu
 
 - Natif (`cosmo/`) : `lpeg`, `lfs`, `lua-utf8`, `lxp`, `zlib`,
   `justenoughharfbuzz`, `justenoughlibtexpdf`, `fontmetrics`, `svg`.
 - Lua (dérivation `contenu`, ajoutée au zip à dates fixes) : SILE 0.15.13 et sa
-  fermeture Lua, sile-gabc et gabc-engine, le paquet scriptorium, les licences
+  fermeture Lua, sile-gabc et gabc-engine, sile-lilypond, le paquet scriptorium, les licences
   (`/zip/LICENCES`) ; aucune police ni donnée.
 - `lua/` : ce qui remplace le binaire Rust et les modules absents
   (`justenoughicu`, `justenoughfontconfig`, `rusile`, `bit`, cales Lua 5.4).
 
-Les révisions de sile-gabc et de scriptorium sont fixées dans `flake.nix` ; pour en
+Les révisions de sile-gabc, sile-lilypond et scriptorium sont fixées dans `flake.nix` ; pour en
 essayer d'autres : `--override-input scriptorium-source git+file:///…`.
 
 ## Construire

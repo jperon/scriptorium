@@ -15,6 +15,10 @@
       url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=355d578523eddefc676a5a93bbcfec2a3d23b169";
       flake = false;
     };
+    sile-lilypond = {
+      url = "git+file:///home/utilisateur/programmes/texte/sile-lilypond?rev=9fadad818dabfa597bfd4f5afe2205e82e4d990d";
+      flake = false;
+    };
     scriptorium-source = {
       url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=4331852bfefd94f3475b5d321d75011329fd6459";
       flake = false;
@@ -28,6 +32,7 @@
       cosmopolitan,
       sile-gabc,
       scriptorium-source,
+      sile-lilypond,
     }:
     let
       system = "x86_64-linux";
@@ -142,7 +147,7 @@
             lib.mapAttrsToList (nom: src: "copier ${nom} ${src}\n") (
               tiers
               // {
-                inherit cosmopolitan sile-gabc;
+                inherit cosmopolitan sile-gabc sile-lilypond;
               }
             )
           );
@@ -173,7 +178,7 @@
           ${pkgs.sile}/share/sile \
           ${pkgs.sile.passthru.luaEnv}/share/lua/5.1 \
           ${sile-gabc} ${scriptorium-source} ${licences} \
-          ${versionSile} ${revGabc}
+          ${versionSile} ${revGabc} ${sile-lilypond}
       '';
 
       scriptorium =
@@ -261,6 +266,41 @@
                 ${pkgs.libertine}/share/fonts ${pkgs.eb-garamond}/share/fonts $out
             '';
 
+        # sile-lilypond avec le LilyPond de nixpkgs, qui n'entre pas dans
+        # l'exécutable : comparaison au SILE ordinaire, « grave », erreurs.
+        lilypond =
+          let
+            demo = pkgs.symlinkJoin {
+              name = "polices-demo";
+              paths = [
+                pkgs.gentium-plus
+                pkgs.hack-font
+              ];
+            };
+          in
+          pkgs.runCommand "scriptorium-test-lilypond"
+            {
+              nativeBuildInputs = [
+                pkgs.lilypond
+                pkgs.poppler-utils
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${./tests}/lilypond.sh ${scriptorium}/bin/scriptorium.com ${sile-lilypond} \
+                ${pkgs.sile}/bin/sile \
+                ${
+                  pkgs.makeFontsConf {
+                    fontDirectories = [
+                      demo
+                      pkgs.gyre-fonts
+                    ];
+                  }
+                } \
+                ${demo}/share/fonts ${pkgs.libertine}/share/fonts \
+                ${pkgs.eb-garamond}/share/fonts $out
+            '';
+
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''
           export HOME=$TMPDIR
@@ -303,6 +343,7 @@
           SCRIPTORIUM_SILE_VERSION = versionSile;
           SCRIPTORIUM_POLICES_DOCUMENT = "${pkgs.libertine}/share/fonts";
           SCRIPTORIUM_PAQUET = scriptorium-source;
+          SCRIPTORIUM_SILE_LILYPOND = sile-lilypond;
           SCRIPTORIUM_LICENCES = licences;
           SCRIPTORIUM_ARBRE = arbre;
           SCRIPTORIUM_COSMOCC = cosmocc;

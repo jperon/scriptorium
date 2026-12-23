@@ -1,0 +1,20 @@
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.gabc]
+\use[module=packages.lilypond]
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=la]
+Ad te levávi \lilypond{\relative c' \{ c4 d e f \}} ánimam meam.
+
+\begin[renderer=direct]{gabc}
+(c4) AL(g)le(gh)lú(hg)ia.(g) (::)
+\end{gabc}
+
+\begin[system-count=2]{lilypond}
+\relative c' \{ c4 d e f g1 c,4 d e f g1 \}
+\end{lilypond}
+
+\lilypondfile[staffsize=14]{air.ly}
+
+% Police que seul le dossier « fonts/ » du document fournit.
+\lilypond[rmfamily=EB Garamond]{\relative c' \{ c1^"Police du document" \}}
+\end{document}
