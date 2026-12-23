@@ -208,6 +208,26 @@ function M.document (nom, ordo, periodes, reglages, erreur, blocs_reglages)
   })
 end
 
+function M.pieces (nom, jour, pieces, exclues)
+  local hors = {}
+  for _, rang in ipairs(exclues or {}) do
+    hors[rang] = true
+  end
+  local bloc = { h.legend("Pièces à intégrer") }
+  for _, p in ipairs(pieces) do
+    bloc[#bloc + 1] = case("piece", p.rang, not hors[p.rang],
+      p.partie .. " — " .. (p.incipit or ("pièce " .. p.id)))
+  end
+  return M.page((jour.title or jour.key):gsub("\194\160", " "), {
+    h.p { h.a { href = lien("/doc", nom), "Retour au document " .. E(nom) } },
+    h.form { method = "post", action = lien("/pieces", nom) .. "&amp;jour=" .. E(EscapeParam(jour.key)),
+      h.fieldset(bloc),
+      h.button { type = "submit", "Enregistrer" },
+    },
+    h.p { class = "note", "Le choix vaut pour ce jour. Un jour sans pièce cochée garde son titre." },
+  })
+end
+
 -- Bloc d'état, relu par le script de la page.
 function M.bloc_etat (nom, etat, pdf)
   local blocs = { id = "etat", ["data-etat"] = E(etat.etat) }

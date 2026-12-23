@@ -193,6 +193,13 @@ local function page_document (nom, erreur, code)
     { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) }), code)
 end
 
+local function jour_demande (p)
+  local ordo = donnees.ordo(racine)
+  local _, jours = donnees.index(ordo)
+  local j = jours[p.jour[1] or ""] or donnees.refus("jour inconnu.", 404)
+  return j.jour
+end
+
 local function pdf_present (nom, etat)
   return etat.etat ~= "en-cours" and unix.stat(donnees.dossier(racine, nom) .. "/livre/livre.pdf") ~= nil
 end
@@ -201,6 +208,10 @@ local routes = {
   GET = {
     ["/"] = function () accueil() end,
     ["/doc"] = function (nom) page_document(nom) end,
+    ["/pieces"] = function (nom, p)
+      local jour = jour_demande(p)
+      html(pages.pieces(nom, jour, donnees.pieces(racine, jour), donnees.reglages(racine, nom).exclues[jour.key]))
+    end,
     ["/suivi"] = function (nom)
       donnees.reglages(racine, nom)
       local etat = gravure.etat(racine, nom)
@@ -235,6 +246,22 @@ local routes = {
       else
         rediriger("/doc?nom=" .. nom)
       end
+    end,
+    ["/pieces"] = function (nom, p)
+      local jour = jour_demande(p)
+      local reglages = donnees.reglages(racine, nom)
+      local gardees, rangs = {}, {}
+      for _, v in ipairs(p.piece) do
+        gardees[v] = true
+      end
+      for _, piece in ipairs(donnees.pieces(racine, jour)) do
+        if not gardees[tostring(piece.rang)] then
+          rangs[#rangs + 1] = piece.rang
+        end
+      end
+      reglages.exclues[jour.key] = #rangs > 0 and rangs or nil
+      donnees.enregistrer(racine, nom, reglages)
+      rediriger("/doc?nom=" .. nom)
     end,
     ["/graver"] = function (nom)
       gravure.lancer(racine, nom, serveur)

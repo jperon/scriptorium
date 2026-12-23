@@ -79,6 +79,42 @@ local function changements (options, profil)
   return lignes
 end
 
+-- Retire de l'ordo les pièces exclues, puis les renvois vers une pièce qui n'y
+-- est plus (la pièce est alors gravée à sa première occurrence).
+local function elaguer (ordo, exclues)
+  local _, jours = donnees.index(ordo)
+  for cle, rangs in pairs(exclues) do
+    local j = jours[cle]
+    if j then
+      local hors = {}
+      for _, rang in ipairs(rangs) do
+        hors[rang] = true
+      end
+      local gardees = {}
+      for rang, partie in ipairs(j.jour.parts or {}) do
+        if not hors[rang] then
+          gardees[#gardees + 1] = partie
+        end
+      end
+      j.jour.parts = gardees
+    end
+  end
+  for _, j in pairs(jours) do
+    for _, partie in ipairs(j.jour.parts or {}) do
+      local cible = partie.renvoi and jours[partie.renvoi]
+      if cible then
+        local presente = false
+        for _, p in ipairs(cible.jour.parts or {}) do
+          presente = presente or p.id == partie.id
+        end
+        if not presente then
+          partie.renvoi = nil
+        end
+      end
+    end
+  end
+end
+
 return function (racine, dossier, reglages)
   local derive = dossier .. "/donnees"
   local function lien (chemin)
@@ -95,6 +131,13 @@ return function (racine, dossier, reglages)
     "ordo/tons-psaume.lua", "ordo/ordo.lua" }) do
     lien(chemin)
   end
+  local ordo = donnees.ordo(racine)
+  local selection = donnees.selection(ordo, reglages)
+  if next(reglages.exclues) then
+    elaguer(ordo, reglages.exclues)
+    unix.unlink(derive .. "/ordo/ordo.lua")
+    donnees.ecrire(derive .. "/ordo/ordo.lua", "return " .. assert(EncodeLua(ordo)) .. "\n")
+  end
   -- Profil dérivé : le texte d'origine, puis les seuls champs qui changent.
   local nom = reglages.profil
   local lignes = changements(reglages.options, donnees.profil(racine, nom))
@@ -110,6 +153,6 @@ return function (racine, dossier, reglages)
   return {
     racine = derive,
     profil = nom,
-    selection = donnees.selection(donnees.ordo(racine), reglages),
+    selection = selection,
   }
 end

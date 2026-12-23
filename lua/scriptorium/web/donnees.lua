@@ -86,6 +86,26 @@ function M.index (ordo)
   return sections, jours
 end
 
+-- Pièces d'un jour : partie et incipit (en-tête « name: » du GABC).
+function M.pieces (racine, jour)
+  local sqlite = require("lsqlite3")
+  local cache = require("gabc_cache")
+  local db = sqlite.open(racine .. "/cache/gregobase.sqlite", sqlite.OPEN_READONLY)
+  if not db then
+    M.refus("cache illisible.", 500)
+  end
+  local r = {}
+  for rang, partie in ipairs(jour.parts or {}) do
+    if partie.id then
+      local gabc = cache.read_gabc(db, partie.id, racine .. "/") or ""
+      local incipit = gabc:match("^name:%s*(.-)%s*;") or gabc:match("\nname:%s*(.-)%s*;")
+      r[#r + 1] = { rang = rang, partie = partie.part, id = partie.id, incipit = incipit }
+    end
+  end
+  db:close()
+  return r
+end
+
 -- Documents -----------------------------------------------------------------
 
 function M.nom_valide (nom)
