@@ -74,25 +74,6 @@ local function cacheVide ()
   return true
 end
 
--- Vrai si le profil du document demande des frises et qu'aucune n'est encore
--- convertie dans le cache.
-local function frisesAConvertir (sil)
-  local profil = (lire(sil) or ""):match("forma=([^],%s]+)")
-  local charge = profil and loadfile(profil, "t", {})
-  local ok, reglages = pcall(charge or error)
-  if not (ok and type(reglages) == "table" and reglages.frises) then
-    return false
-  end
-  if lfs.attributes(CACHE, "mode") == "directory" then
-    for entree in lfs.dir(CACHE) do
-      if entree:match("^frise%-.*%.pdf$") then
-        return false
-      end
-    end
-  end
-  return true
-end
-
 -- Environnement d'une passe : tout reste dans le dossier du document, l'heure
 -- est universelle.
 local function environnement (document)
@@ -223,11 +204,6 @@ local function boucle (ctx, passesMax)
       dire(("grave : SILE a échoué à la passe %d (%s)"):format(i, JOURNAL))
       return 1
     end
-    -- Le paquet n'émet qu'un avertissement et change la mise en page.
-    if (lire(JOURNAL) or ""):find("frise non convertie", 1, true) then
-      dire(("grave : frise non convertie à la passe %d (rsvg-convert et gs requis, %s)"):format(i, JOURNAL))
-      return 1
-    end
     local trace = os.getenv("SCRIPTORIUM_TRACE")
     if trace and trace ~= "" then
       tracer(trace, i)
@@ -260,10 +236,6 @@ return function (options)
   }
   processus.intercepter()
   local reprise = preparerEtat(sil)
-  if not unix.commandv("rsvg-convert") and frisesAConvertir(sil) then
-    dire("grave : rsvg-convert introuvable dans le PATH (requis par les frises du profil)")
-    return 127
-  end
   -- Préchauffage à cache froid seulement : une gravure reprise ou un cache
   -- rempli n'a rien de neuf à graver.
   if options.async and not reprise and cacheVide() then

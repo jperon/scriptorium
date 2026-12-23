@@ -16,7 +16,7 @@
       flake = false;
     };
     scriptorium-source = {
-      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=9ba2069e02844d263b1961fbf97ffdb9dfe3e520";
+      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=4331852bfefd94f3475b5d321d75011329fd6459";
       flake = false;
     };
   };
@@ -292,7 +292,7 @@
             pkgs.unzip
             pkgs.poppler-utils
             pkgs.zip
-            # frises de scriptorium : outils externes, lancés par le paquet.
+            # sile-gabc : lettrine image et paroles condensées hors rendu direct.
             pkgs.librsvg
             pkgs.ghostscript
           ];

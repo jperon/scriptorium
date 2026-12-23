@@ -32,9 +32,6 @@ Différences avec le script :
 
 - `sil.etat` porte une empreinte SHA-256 : un état écrit par le script fait
   repartir de zéro.
-- `rsvg-convert` absent alors que le profil a des frises non converties : arrêt
-  avant la première passe (code 127) ; une frise non convertie (p. ex. sans
-  `gs`) est une erreur à la fin de la passe.
 - Une interruption (SIGINT, SIGTERM, SIGHUP) arrête la passe et ses ouvriers,
   code 128 + signal.
 - `--async` demande `/bin/sh` (bassin d'ouvriers de sile-gabc).
@@ -44,10 +41,10 @@ Différences avec le script :
 - Polices : uniquement celles du dossier `fonts/` à côté du document (ou
   `--fonts`) ; aucune police de l'hôte.
 - Le Lua vient de l'exécutable et prime sur celui du dossier de document.
-- Outils externes, attendus dans le `PATH` : `rsvg-convert` (gabc hors moteur
-  `direct`, frises) et `gs` (frises, paroles condensées) ; `pdftotext`, s'il est
-  là, sert au contrôle des « ?? ». Avec `sile`, sans `rsvg-convert`, les frises
-  manquent (avertissement) et la mise en page diffère.
+- Outils externes, attendus dans le `PATH` seulement par sile-gabc, pour la
+  lettrine image et les paroles condensées hors moteur `direct`
+  (`rsvg-convert`, `gs`) ; `pdftotext`, s'il est là, sert au contrôle des
+  « ?? ». Les frises sont des PDF, sans outil.
 - Langues : latin, français, anglais. Une fonction ou une écriture non prise en
   charge arrête la gravure avec son nom.
 - Les autres invocations sont celles de redbean (serveur, `-i script.lua`).
