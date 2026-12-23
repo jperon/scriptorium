@@ -8,7 +8,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 : "${SCRIPTORIUM_ARBRE:?à lancer depuis « nix develop »}"
-: "${SCRIPTORIUM_COSMOCC:?}" "${SCRIPTORIUM_SOURCES:?}"
+: "${SCRIPTORIUM_COSMOCC:?}" "${SCRIPTORIUM_SOURCES:?}" "${SCRIPTORIUM_SCORETK:?}"
 jobs=${JOBS:-2}
 travail=${TRAVAIL:-externe/cosmopolitan}
 
@@ -34,6 +34,11 @@ mkdir -p "$travail/tool/scriptorium.tmp/lib"
 # -p : une date inchangée évite une recompilation.
 cp -p cosmo/BUILD.mk cosmo/scriptorium.c "$travail/tool/scriptorium.tmp/"
 cp -p "$bibliotheque" "$travail/tool/scriptorium.tmp/lib/"
+# Le module Lua de scoretk ; la bibliothèque Rust vient de Nix (le devShell la
+# reconstruit quand cosmo/scoretk change).
+cp -p cosmo/scoretk/module.c "$travail/tool/scriptorium.tmp/scoretk.c"
+cp -p cosmo/scoretk/emutls.c "$travail/tool/scriptorium.tmp/"
+cp -p "$SCRIPTORIUM_SCORETK/libscoretk.a" "$travail/tool/scriptorium.tmp/lib/"
 rm -rf "$travail/tool/scriptorium"
 mv "$travail/tool/scriptorium.tmp" "$travail/tool/scriptorium"
 
