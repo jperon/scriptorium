@@ -1,0 +1,13 @@
+\begin[papersize=a6,class=plain]{document}
+\use[module=packages.gabc]
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=la]
+Ad te levávi ánimam meam ℣.
+
+\begin[renderer=direct]{gabc}
+(c4) AL(g)le(gh)lú(hg)ia.(g) (::)
+\end{gabc}
+
+% Tient lieu du fichier de passe qu'écrit le paquet scriptorium.
+\lua{ local f = io.open("livre.aux", "w") f:write("return {}") f:close() }
+\end{document}

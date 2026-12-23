@@ -246,6 +246,13 @@
               bash ${./tests/document.sh} ${scriptorium}/bin/scriptorium.com ${./tests/document} \
                 ${pkgs.libertine}/share/fonts $out
             '';
+
+        # La boucle de passes, sur un document d'une page.
+        grave = pkgs.runCommand "scriptorium-test-grave" { } ''
+          export HOME=$TMPDIR
+          bash ${./tests/grave.sh} ${scriptorium}/bin/scriptorium.com ${./tests/grave} \
+            ${pkgs.libertine}/share/fonts $out
+        '';
       };
 
       packages.${system} = {
