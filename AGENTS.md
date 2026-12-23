@@ -1,22 +1,25 @@
 # AGENTS.md
 
 But : un seul redbean contenant SILE 0.15.13, sile-gabc, gabc-engine et le
-paquet scriptorium. Fait : une passe SILE (`scriptorium.com sile livre.sil`, voir
-`README.md`) ; restent la boucle de `grave` et le web. Tout en français.
+paquet scriptorium. Fait : `scriptorium.com sile livre.sil` (une passe) et
+`scriptorium.com grave livre.sil` (boucle jusqu'au point fixe), voir `README.md` ;
+reste le web. Tout en français.
 
 ## Structure
 
 - `flake.nix` : dérivations `cosmocc`, `sources`, `arbre` (redbean compilé),
   `bibliotheques`, `natif`, `licences`, `contenu` (Lua de /zip), `scriptorium`
-  (défaut) ; vérifications `natif` et `document`.
+  (défaut) ; vérifications `natif`, `document` et `grave`.
 - `cosmo/scriptorium.c` : redbean inclus tel quel, modules ajoutés à
   `package.preload` ; `cosmo/BUILD.mk` : cible `tool/scriptorium` de l'arbre.
 - `cosmo/config/` : `config.h` écrits à la main (libtexpdf, expat).
 - `scripts/bibliotheques.sh` : toutes les bibliothèques en `libscriptorium.a` ;
   `scripts/construire.sh` : itération hors `nix build`.
-- `lua/` : lanceur `scriptorium-sile.lua` et cales ; `scripts/assembler.sh`
+- `lua/` : lanceurs `scriptorium-sile.lua`, `scriptorium-grave.lua` et cales ;
+  `lua/scriptorium/` : boucle (`grave`), calcul des contrôles (`controles`, sans
+  effet), sous-processus (`processus`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
-- `tests/natif.lua`, `tests/document.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
+- `tests/natif.lua`, `tests/document.sh`, `tests/grave.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
 
 ## Commandes
 
@@ -38,6 +41,10 @@ paquet scriptorium. Fait : une passe SILE (`scriptorium.com sile livre.sil`, voi
 - Ne pas modifier SILE, sile-gabc, gabc-engine ni scriptorium : cales dans `lua/`.
 - Du Lua écrit pour le `bit` de LuaJIT est très lent avec `lua/bit.lua` : le
   SHA-1 de sile-gabc est remplacé par celui de redbean (`package.preload`).
+- Le `os.execute` de redbean passe par un shell réduit (ni `rm -r` ni tâches
+  de fond fiables) : la passe asynchrone utilise `/bin/sh`.
+- Un ouvrier de sile-gabc relance l'exécutable sans le mot `sile` : `main` le
+  reconnaît à son environnement.
 - L'APE se lance par le shell ; en bac à sable, `HOME` doit être inscriptible.
 - Ne jamais commiter de binaire ni de source tierce ; ne pas toucher à
   `/opt/cosmo`.

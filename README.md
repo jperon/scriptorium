@@ -4,21 +4,35 @@ Un seul exécutable [redbean](https://redbean.dev) destiné à contenir SILE
 0.15.13, sile-gabc, gabc-engine et le paquet scriptorium.
 
 ```sh
-cd dossier-de-document        # livre.sil, profils/, gabc/, fonts/…
-sh scriptorium.com sile livre.sil
+sh scriptorium.com grave dossier-de-document/livre.sil   # jusqu'au point fixe
 ```
 
-Cela fait **une** passe SILE et écrit `livre.pdf`. La boucle jusqu'au point fixe
-(script `grave` du dossier de document) et l'interface web ne sont pas faites.
+`grave` remplace le script `grave` du dossier de document : mêmes options
+(`--passes-max N`, `--async`, `--help`), messages, codes de sortie, fichiers
+écrits, contrôles de fin et `SCRIPTORIUM_TRACE`, sans shell ni awk/grep/sed.
+`sile livre.sil` (dans le dossier) fait **une** seule passe. L'interface web
+n'est pas faite.
 
-- Options : `-o sortie.pdf`, `-u module`, `-d drapeau`, `-q`, `-t`,
+Différences avec le script :
+
+- `sil.etat` porte une empreinte SHA-256 : un état écrit par le script fait
+  repartir de zéro.
+- `rsvg-convert` absent alors que le profil a des frises non converties : arrêt
+  avant la première passe (code 127) ; une frise non convertie (p. ex. sans
+  `gs`) est une erreur à la fin de la passe.
+- Une interruption (SIGINT, SIGTERM, SIGHUP) arrête la passe et ses ouvriers,
+  code 128 + signal.
+- `--async` demande `/bin/sh` (bassin d'ouvriers de sile-gabc).
+
+- Options de `sile` : `-o sortie.pdf`, `-u module`, `-d drapeau`, `-q`, `-t`,
   `--fonts=DOSSIER`, `-h`.
 - Polices : uniquement celles du dossier `fonts/` à côté du document (ou
   `--fonts`) ; aucune police de l'hôte.
 - Le Lua vient de l'exécutable et prime sur celui du dossier de document.
 - Outils externes, attendus dans le `PATH` : `rsvg-convert` (gabc hors moteur
-  `direct`, frises) et `gs` (frises, paroles condensées). Sans `rsvg-convert`,
-  les frises manquent (avertissement) et la mise en page diffère.
+  `direct`, frises) et `gs` (frises, paroles condensées) ; `pdftotext`, s'il est
+  là, sert au contrôle des « ?? ». Avec `sile`, sans `rsvg-convert`, les frises
+  manquent (avertissement) et la mise en page diffère.
 - Langues : latin, français, anglais. Une fonction ou une écriture non prise en
   charge arrête la gravure avec son nom.
 - Les autres invocations sont celles de redbean (serveur, `-i script.lua`).
@@ -58,10 +72,11 @@ Le test charge les neuf modules, mesure « Glória » avec une police OpenType C
 `build/natif.pdf`. Hors de `nix develop` :
 `scriptorium.com -i tests/natif.lua police.otf police.ttf [sortie.pdf]`.
 
-Le document minuscule de `tests/document` (une passe complète) :
+Les documents minuscules de `tests/document` (une passe complète) et
+`tests/grave` (boucle, contrôles, erreurs, `--async`) :
 
 ```sh
-nix build .#checks.x86_64-linux.document --cores 2 -j1
+nix build .#checks.x86_64-linux.document .#checks.x86_64-linux.grave --cores 2 -j1
 ```
 
 La même chose, pour le test natif, dans le bac à sable de Nix, avec contrôle du PDF :
@@ -86,6 +101,10 @@ Sur le document de référence (Avent 1, 9 pages, profil lutrin) : mêmes
 positions (`pages.tsv`, `tournes.tsv`, `pieces-pages.tsv`, `livre.aux`,
 `retournements.tsv`), mêmes images à 100 ppp, même texte extrait.
 
+- Comparé à un SILE sous LuaJIT sur l'Avent (37 pages) : seules différences,
+  trois lignes de `livre.aux` où `references[…].page` est un nombre et non une
+  chaîne (`page = 30` / `page = "30"`), car scriptorium l'écrit par `%q` sans
+  `tostring` (`sile/packages/scriptorium/sorties.lua:75`).
 - Le `Producer` du PDF dit « (Lua 5.4) [scriptorium] ».
 - Les noms du cache `tmp-gabc` diffèrent (les SVG sont identiques) : Lua 5.4
   écrit un flottant entier `1.0` et LuaJIT `1`, dans la clé de cache
