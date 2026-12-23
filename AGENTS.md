@@ -43,6 +43,8 @@ reste le web. Tout en français.
   `harfbuzz.cc` (symboles en double).
 - `lua-utf8` : `luaopen_utf8` est renommé, Lua a déjà ce symbole.
 - zlib de l'arbre : `z_off_t` y est remplacé par `int64_t`.
+- lua-zlib est retouché à la construction (`bibliotheques.sh`) : sans cela,
+  toute sortie plus longue que le tampon de lauxlib avorte sous Lua 5.4.
 - L'édition des liens inverse l'ordre des prérequis de `BUILD.mk`.
 - Le `re` de redbean est déjà dans `package.loaded` : le lanceur le retire.
 - Ne pas modifier SILE, sile-gabc, sile-lilypond, gabc-engine ni scriptorium :

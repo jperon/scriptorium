@@ -82,6 +82,22 @@ end
 pdf.endpage()
 pdf.finish()
 
+-- Une sortie bien plus longue que le tampon de lauxlib (cas des PNG de
+-- lettrine) : voir scripts/bibliotheques.sh.
+do
+  local clair = string.rep("scriptorium ", 200000)
+  local comprime = m.zlib.deflate()(clair, "finish")
+  if m.zlib.inflate()(comprime) ~= clair then echec("zlib : aller-retour") end
+  -- Entrée non compressible : la sortie de deflate dépasse aussi le tampon.
+  local octets = {}
+  for i = 1, 200000 do octets[i] = string.char(math.random(0, 255)) end
+  clair = table.concat(octets)
+  if m.zlib.inflate()((m.zlib.deflate()(clair, "finish"))) ~= clair then
+    echec("zlib : aller-retour incompressible")
+  end
+  print("zlib : grands aller-retours")
+end
+
 local taille = m.lfs.attributes(sortie, "size")
 if not taille or taille == 0 then echec("PDF non écrit : " .. sortie) end
 print(string.format("PDF écrit : %s (%d octets)", sortie, taille))

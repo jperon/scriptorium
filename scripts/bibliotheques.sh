@@ -96,8 +96,16 @@ compiler lfs.o c "$sources/luafilesystem/src/lfs.c" "${lua[@]}"
 compiler lxplib.o c "$sources/luaexpat/src/lxplib.c" "${lua[@]}" \
   -I"$racine/cosmo/config/expat" -I"$sources/expat/lib"
 # Le zlib de l'arbre a remplacé z_off_t par int64_t dans ses prototypes.
-compiler lua_zlib.o c "$sources/lua-zlib/lua_zlib.c" "${lua[@]}" "${zlib[@]}" \
-  -Dz_off_t=int64_t
+# lua-zlib ouvre son luaL_Buffer puis empile des valeurs : sous Lua 5.4, le
+# tampon doit rester au sommet, et une sortie plus longue que lui fait avorter
+# l'exécutable (assertion de lauxlib.c). Ouvrir le tampon juste avant la boucle.
+sed '/^static int lz_filter_impl/,/^}/{
+  /^    luaL_buffinit(L, &buff);$/d
+  s/^    do {$/    luaL_buffinit(L, \&buff);\n&/
+}' "$sources/lua-zlib/lua_zlib.c" >"$sortie/obj/lua_zlib.c"
+[ "$(grep -A1 '^    luaL_buffinit(L, &buff);$' "$sortie/obj/lua_zlib.c" | tail -1)" = '    do {' ]
+compiler lua_zlib.o c "$sortie/obj/lua_zlib.c" "${lua[@]}" "${zlib[@]}" \
+  -I"$sources/lua-zlib" -Dz_off_t=int64_t
 
 xargs -d '\n' -P "${JOBS:-2}" -I{} bash -c '{}' <"$sortie/obj/commandes"
 "$cosmocc/bin/x86_64-linux-cosmo-ar" rcsD "$sortie/libscriptorium.a" "$sortie"/obj/*.o
