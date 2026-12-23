@@ -237,7 +237,7 @@ function M.pieces (nom, jour, pieces, exclues)
       h.fieldset(bloc),
       h.button { type = "submit", "Enregistrer" },
     },
-    h.p { class = "note", "Le choix vaut pour ce jour. Un jour sans pièce cochée garde son titre." },
+    h.p { class = "note", "Le choix vaut pour ce jour ; gardez au moins une pièce." },
   })
 end
 

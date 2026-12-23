@@ -25,8 +25,7 @@ boucle ou menant dans le dossier de sortie arrête la commande avant toute
 `grave` remplace le script `grave` du dossier de document : mêmes options
 (`--passes-max N`, `--async`, `--help`), messages, codes de sortie, fichiers
 écrits, contrôles de fin et `SCRIPTORIUM_TRACE`, sans shell ni awk/grep/sed.
-`sile livre.sil` (dans le dossier) fait **une** seule passe. L'interface web
-n'est pas faite.
+`sile livre.sil` (dans le dossier) fait **une** seule passe.
 
 Différences avec le script :
 
@@ -49,6 +48,38 @@ Différences avec le script :
 - Langues : latin, français, anglais. Une fonction ou une écriture non prise en
   charge arrête la gravure avec son nom.
 - Les autres invocations sont celles de redbean (serveur, `-i script.lua`).
+
+## Interface web
+
+```sh
+sh scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE]
+```
+
+puis ouvrir `http://127.0.0.1:8080/`. On y crée un document (nom en
+minuscules, chiffres et tirets), on choisit son contenu et sa mise en page, on
+le grave en arrière-plan et l'on récupère le PDF.
+
+- Données : `cache/`, `ordo/`, `profils/`, `ressources/`, `polices/` (comme pour
+  `document`) dans `--donnees`, par défaut le dossier `donnees/` à côté de
+  l'exécutable. Elles sont seulement lues ; les documents vont dans
+  `documents/<nom>/` (`reglages.json`, `etat.json`, `gravure.log`, `donnees/`
+  dérivées, `livre/` avec le PDF). Supprimer un document : effacer son dossier.
+- Contenu : des sections entières, des périodes du temporal (avec des sections
+  jointes, par défaut Kyriale et tons du Gloria Patri) ou des jours choisis ;
+  les pièces d'un jour se décochent (au moins une reste). Un renvoi vers une
+  pièce écartée disparaît : la pièce est gravée là où on la demande.
+- Mise en page : profil de départ, format, marges, corps du texte (titres et
+  index en proportion), taille de la notation. Ce qui change va dans un profil
+  dérivé ; titre courant et folio suivent le format et les marges. Les valeurs
+  sont bornées, mais toute combinaison n'a pas été essayée : une gravure peut
+  échouer aux contrôles de scriptorium (le message est affiché).
+- Une gravure à la fois. Elle s'arrête sur demande ou avec le serveur ; elle est
+  alors dite arrêtée ou interrompue, et se relance.
+- Accès : boucle locale seulement par défaut, en-têtes `Host` et `Origin`
+  vérifiés. Pas de mot de passe : `--adresse` ouvre l'interface au réseau.
+- À l'arrêt par `SIGTERM` ou `SIGHUP`, redbean signale tout son groupe de
+  processus : un script qui lance le serveur doit lui donner le sien
+  (`setsid`, ou `set -m` en bash).
 
 ## LilyPond
 

@@ -255,10 +255,15 @@ local routes = {
       for _, v in ipairs(p.piece) do
         gardees[v] = true
       end
-      for _, piece in ipairs(donnees.pieces(racine, jour)) do
+      local pieces = donnees.pieces(racine, jour)
+      for _, piece in ipairs(pieces) do
         if not gardees[tostring(piece.rang)] then
           rangs[#rangs + 1] = piece.rang
         end
+      end
+      -- Un titre sans pièce fait échouer le contrôle des titres de scriptorium.
+      if #pieces > 0 and #rangs == #pieces then
+        donnees.refus("gardez au moins une pièce ; pour retirer tout le jour, choisissez les jours.")
       end
       reglages.exclues[jour.key] = #rangs > 0 and rangs or nil
       donnees.enregistrer(racine, nom, reglages)

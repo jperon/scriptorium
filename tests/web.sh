@@ -150,6 +150,8 @@ grep -qi 'content-disposition: attachment; filename="essai.pdf"' entetes
 poster 303 /documents -d nom=pieces -d profil=manuel
 obtenir 200 '/pieces?nom=pieces&jour=Sep15'
 contient 'sequentia — Stabat Mater'
+poster 400 '/pieces?nom=pieces&jour=Sep15' -d ''
+contient 'au moins une pièce'
 poster 303 '/pieces?nom=pieces&jour=Sep15' -d piece=1 -d piece=2 -d piece=3 -d piece=5 -d piece=6
 grep -q '"exclues":{"Sep15":\[4\]}' donnees/documents/pieces/reglages.json
 poster 303 '/doc?nom=pieces' -d profil=manuel -d mode=jours -d jour=Quad5f_sd -d jour=Sep15 -d graver=1
