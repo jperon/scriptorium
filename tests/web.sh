@@ -171,6 +171,7 @@ contient 'Arrêter'
 poster 303 /arreter?nom=essai -d ''
 attendre essai arrete
 aucune_gravure
+obtenir 404 /pdf?nom=essai
 poster 303 /graver?nom=essai -d ''
 arreter_serveur
 attendre essai interrompu

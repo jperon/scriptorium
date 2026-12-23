@@ -202,7 +202,8 @@ local function jour_demande (p)
 end
 
 local function pdf_present (nom, etat)
-  return etat.etat ~= "en-cours" and unix.stat(donnees.dossier(racine, nom) .. "/livre/livre.pdf") ~= nil
+  -- Après un échec ou un arrêt, le PDF d'une passe n'est pas le document.
+  return etat.etat == "fini" and unix.stat(donnees.dossier(racine, nom) .. "/livre/livre.pdf") ~= nil
 end
 
 local routes = {
