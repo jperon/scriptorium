@@ -25,6 +25,10 @@ details>div{padding-left:1rem}
 pre{overflow-x:auto;font-size:.8rem;background:#8882;padding:.5rem}
 .erreur{border-left:4px solid #c00;padding:.3rem .8rem}
 .note{font-size:.9rem;opacity:.8}
+form:has(input[value=sections][name=mode]:checked) .bloc-periodes{display:none}
+form:has(input[value=periodes][name=mode]:checked) .bloc-sections{display:none}
+form:has(input[value=jours][name=mode]:checked) .bloc-sections{display:none}
+form:has(input[value=jours][name=mode]:checked) .bloc-periodes{display:none}
 ]]
 
 function M.page (titre, corps, tete)
@@ -54,6 +58,13 @@ local function case (nom, valeur, coche, texte, genre)
     h.input { type = genre or "checkbox", name = nom, value = E(valeur), checked = coche and "checked" or nil },
     " " .. E(texte),
   }
+end
+
+-- Titre d'un jour, espaces insécables ordinaires. Une seule valeur rendue :
+-- gsub en rend deux, que la fin d'une liste d'arguments garderait.
+local function titre_jour (jour)
+  local titre = (jour.title or jour.key):gsub("\194\160", " ")
+  return titre
 end
 
 local function ensemble (liste)
@@ -128,7 +139,7 @@ function M.contenu (nom, ordo, periodes, reglages)
     cases_periodes[#cases_periodes + 1] = case("periode", periode, p[periode],
       titre and (titre .. " (" .. periode .. ")") or periode)
   end
-  local jours = { h.legend("Jours") }
+  local jours = { h.legend("Jours (cochés : mode « jours choisis ») et pièces de chaque jour (tous les modes)") }
   for _, s in ipairs(ordo.sections) do
     local n, cases = 0, {}
     for _, j in ipairs(s.days or {}) do
@@ -137,7 +148,7 @@ function M.contenu (nom, ordo, periodes, reglages)
       end
       local exclues = reglages.exclues[j.key]
       cases[#cases + 1] = h.div {
-        case("jour", j.key, choisis[j.key], (j.title or j.key):gsub("\194\160", " ")),
+        case("jour", j.key, choisis[j.key], titre_jour(j)),
         h.a { class = "note", href = lien("/pieces", nom) .. "&amp;jour=" .. E(EscapeParam(j.key)),
           "pièces" .. (exclues and #exclues > 0 and (" (" .. #exclues .. " exclue(s))") or "") },
       }
@@ -156,9 +167,8 @@ function M.contenu (nom, ordo, periodes, reglages)
       case("mode", "periodes", reglages.mode == "periodes", "Des périodes", "radio"),
       case("mode", "jours", reglages.mode == "jours", "Des jours choisis", "radio"),
     },
-    h.fieldset(cases_sections),
-    h.fieldset(cases_periodes),
-    h.fieldset(cases_annexes),
+    h.div { class = "bloc-sections", h.fieldset(cases_sections) },
+    h.div { class = "bloc-periodes", h.fieldset(cases_periodes), h.fieldset(cases_annexes) },
     h.fieldset(jours),
   }
 end
@@ -231,7 +241,7 @@ function M.pieces (nom, jour, pieces, exclues)
     bloc[#bloc + 1] = case("piece", p.rang, not hors[p.rang],
       p.partie .. " — " .. (p.incipit or ("pièce " .. p.id)))
   end
-  return M.page((jour.title or jour.key):gsub("\194\160", " "), {
+  return M.page(titre_jour(jour), {
     h.p { h.a { href = lien("/doc", nom), "Retour au document " .. E(nom) } },
     h.form { method = "post", action = lien("/pieces", nom) .. "&amp;jour=" .. E(EscapeParam(jour.key)),
       h.fieldset(bloc),

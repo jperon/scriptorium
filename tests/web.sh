@@ -104,6 +104,24 @@ aucune_gravure () {
   echec "processus de gravure restants"
 }
 
+# types : tous les « type= » de la réponse sont ceux que les pages emploient
+# (un champ au type inconnu est pour le navigateur un champ texte, toujours envoyé).
+types () {
+  local intrus
+  intrus=$(grep -o ' type="[^"]*"' message | sort -u |
+    grep -vE '^ type="(checkbox|radio|number|text|submit)"$' || true)
+  [ -z "$intrus" ] || echec "types inattendus :" $intrus
+}
+cat > compter.lua <<'FIN'
+local n = 0
+for _, section in ipairs(dofile("donnees/ordo/ordo.lua").sections) do
+  n = n + #(section.days or {})
+end
+io.write(n, "\n")
+FIN
+jours=$(sh "$exe" -i compter.lua)
+[ "$jours" -gt 100 ] || echec "jours de l'ordo : $jours"
+
 demarrer
 obtenir 200 /
 contient 'Aucun document'
@@ -122,6 +140,9 @@ test ! -e donnees/x
 poster 303 /documents -d nom=essai -d profil=manuel
 poster 409 /documents -d nom=essai -d profil=manuel
 obtenir 200 /doc?nom=essai
+types
+cases=$(grep -o '<input [^>]*>' message | grep 'name="jour"' | grep -c 'type="checkbox"' || true)
+[ "$cases" = "$jours" ] || echec "cases « jour » : $cases, jours de l'ordo : $jours"
 contient '&lt;script&gt;alert(1)&lt;/script&gt;'
 ! grep -q '<script>alert' message || echec "texte des données non échappé"
 choix=(-d profil=manuel -d mode=jours --data-urlencode 'jour=Credo I')
@@ -150,6 +171,7 @@ grep -qi 'content-disposition: attachment; filename="essai.pdf"' entetes
 poster 303 /documents -d nom=pieces -d profil=manuel
 obtenir 200 '/pieces?nom=pieces&jour=Sep15'
 contient 'sequentia — Stabat Mater'
+types
 poster 400 '/pieces?nom=pieces&jour=Sep15' -d ''
 contient 'au moins une pièce'
 poster 303 '/pieces?nom=pieces&jour=Sep15' -d piece=1 -d piece=2 -d piece=3 -d piece=5 -d piece=6
