@@ -1,0 +1,233 @@
+-- Pages HTML. html.moon n'échappe rien : tout texte venu des données ou de
+-- l'utilisateur passe par E (EscapeHtml), attributs compris.
+
+local h = require("scriptorium.web.html")
+local donnees = require("scriptorium.web.donnees")
+
+local function E (texte)
+  return EscapeHtml(tostring(texte))
+end
+
+local M = {}
+M.E = E
+
+local style = [[
+:root{color-scheme:light dark}
+body{font-family:serif;max-width:46rem;margin:0 auto;padding:0 1rem 3rem;line-height:1.45}
+h1{font-size:1.6rem}h2{font-size:1.25rem;margin-top:2rem}
+fieldset{margin:1rem 0;border:1px solid #888;border-radius:4px}
+label{display:block;padding:.15rem 0}
+input[type=text],input[type=number],select{font:inherit;max-width:100%}
+input[type=number]{width:6rem}
+button{font:inherit;padding:.4rem 1rem;margin:.3rem .3rem .3rem 0}
+summary{cursor:pointer;padding:.3rem 0}
+details>div{padding-left:1rem}
+pre{overflow-x:auto;font-size:.8rem;background:#8882;padding:.5rem}
+.erreur{border-left:4px solid #c00;padding:.3rem .8rem}
+.note{font-size:.9rem;opacity:.8}
+]]
+
+function M.page (titre, corps, tete)
+  local contenu = { lang = "fr",
+    h.head {
+      h.meta { charset = "utf-8" },
+      h.meta { name = "viewport", content = "width=device-width, initial-scale=1" },
+      h.title(E(titre) .. " — scriptorium"),
+      h.style(style),
+      tete or "",
+    },
+  }
+  local body = { h.nav(h.a { href = "/", "Documents" }), h.h1(E(titre)) }
+  for _, bloc in ipairs(corps) do
+    body[#body + 1] = bloc
+  end
+  contenu[#contenu + 1] = h.body(body)
+  return "<!DOCTYPE html>\n" .. h.html(contenu)
+end
+
+function M.erreur (message)
+  return h.p { class = "erreur", role = "alert", E(message) }
+end
+
+local function case (nom, valeur, coche, texte, genre)
+  return h.label {
+    h.input { type = genre or "checkbox", name = nom, value = E(valeur), checked = coche and "checked" or nil },
+    " " .. E(texte),
+  }
+end
+
+local function ensemble (liste)
+  local r = {}
+  for _, v in ipairs(liste) do
+    r[v] = true
+  end
+  return r
+end
+
+local etats = {
+  jamais = "Jamais gravé.",
+  ["en-cours"] = "Gravure en cours",
+  fini = "Gravure terminée.",
+  echec = "La gravure a échoué.",
+  arrete = "Gravure arrêtée à votre demande.",
+  interrompu = "Gravure interrompue.",
+}
+
+local function lien (chemin, nom)
+  return chemin .. "?nom=" .. E(nom)
+end
+
+function M.accueil (documents, profils, erreur)
+  local liste = {}
+  for _, d in ipairs(documents) do
+    liste[#liste + 1] = h.li { h.a { href = lien("/doc", d.nom), E(d.nom) },
+      " — " .. E(d.profil) .. ", " .. E(etats[d.etat]) }
+  end
+  local options = {}
+  for _, p in ipairs(profils) do
+    options[#options + 1] = h.option { value = E(p), E(p) }
+  end
+  options.id, options.name = "profil", "profil"
+  return M.page("Documents", {
+    erreur and M.erreur(erreur) or "",
+    #liste > 0 and h.ul(liste) or h.p("Aucun document."),
+    h.h2("Nouveau document"),
+    h.form { method = "post", action = "/documents",
+      h.label { ["for"] = "nom", "Nom (minuscules sans accent, chiffres, tirets)" },
+      h.input { type = "text", id = "nom", name = "nom", required = "required",
+        pattern = "[a-z0-9\\-]{1,64}", autocomplete = "off" },
+      h.label { ["for"] = "profil", "Profil de départ" },
+      h.select(options),
+      h.button { type = "submit", "Créer" },
+    },
+  })
+end
+
+-- Formulaire du contenu : mode, sections, périodes, jours.
+function M.contenu (nom, ordo, periodes, reglages)
+  local sections, choisis, p = ensemble(reglages.sections), ensemble(reglages.jours), ensemble(reglages.periodes)
+  local cases_sections = { h.legend("Sections (entières, ou ajoutées aux périodes)") }
+  for _, s in ipairs(ordo.sections) do
+    cases_sections[#cases_sections + 1] = case("section", s.id, sections[s.id], s.title)
+  end
+  local noms = {}
+  for periode in pairs(periodes) do
+    noms[#noms + 1] = periode
+  end
+  table.sort(noms)
+  local cases_periodes = { h.legend("Périodes du temporal") }
+  for _, periode in ipairs(noms) do
+    local titre = periodes[periode].titre
+    cases_periodes[#cases_periodes + 1] = case("periode", periode, p[periode],
+      titre and (titre .. " (" .. periode .. ")") or periode)
+  end
+  local jours = { h.legend("Jours") }
+  for _, s in ipairs(ordo.sections) do
+    local n, cases = 0, {}
+    for _, j in ipairs(s.days or {}) do
+      if choisis[j.key] then
+        n = n + 1
+      end
+      local exclues = reglages.exclues[j.key]
+      cases[#cases + 1] = h.div {
+        case("jour", j.key, choisis[j.key], (j.title or j.key):gsub("\194\160", " ")),
+        h.a { class = "note", href = lien("/pieces", nom) .. "&amp;jour=" .. E(EscapeParam(j.key)),
+          "pièces" .. (exclues and #exclues > 0 and (" (" .. #exclues .. " exclue(s))") or "") },
+      }
+    end
+    if #cases > 0 then
+      jours[#jours + 1] = h.details {
+        h.summary(E(s.title) .. (n > 0 and (" (" .. n .. " choisi(s))") or "")),
+        h.div(cases),
+      }
+    end
+  end
+  return {
+    h.fieldset {
+      h.legend("Contenu du document"),
+      case("mode", "sections", reglages.mode == "sections", "Les sections cochées", "radio"),
+      case("mode", "periodes", reglages.mode == "periodes", "Des périodes", "radio"),
+      case("mode", "jours", reglages.mode == "jours", "Des jours choisis", "radio"),
+    },
+    h.fieldset(cases_sections),
+    h.fieldset(cases_periodes),
+    h.fieldset(jours),
+  }
+end
+
+function M.document (nom, ordo, periodes, reglages, erreur, blocs_reglages)
+  local form = { method = "post", action = lien("/doc", nom) }
+  for _, bloc in ipairs(M.contenu(nom, ordo, periodes, reglages)) do
+    form[#form + 1] = bloc
+  end
+  for _, bloc in ipairs(blocs_reglages or {}) do
+    form[#form + 1] = bloc
+  end
+  form[#form + 1] = h.button { type = "submit", "Enregistrer" }
+  form[#form + 1] = h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" }
+  return M.page("Document " .. nom, {
+    erreur and M.erreur(erreur) or "",
+    h.p { h.a { href = lien("/suivi", nom), "Suivi de la gravure et PDF" } },
+    h.form(form),
+  })
+end
+
+-- Bloc d'état, relu par le script de la page.
+function M.bloc_etat (nom, etat, pdf)
+  local blocs = { id = "etat", ["data-etat"] = E(etat.etat) }
+  local texte = etats[etat.etat]
+  if etat.etat == "en-cours" then
+    texte = texte .. " : " .. (etat.phase == "gravure"
+      and ("passe " .. (etat.passe or 1) .. (etat.page and (", page " .. etat.page) or ""))
+      or "écriture du document") .. "…"
+  end
+  blocs[#blocs + 1] = h.p { role = "status", E(texte) }
+  if etat.message then
+    blocs[#blocs + 1] = M.erreur(etat.message)
+  end
+  if etat.etat == "en-cours" then
+    blocs[#blocs + 1] = h.form { method = "post", action = lien("/arreter", nom),
+      h.button { type = "submit", "Arrêter" } }
+  else
+    blocs[#blocs + 1] = h.form { method = "post", action = lien("/graver", nom),
+      h.button { type = "submit", "Graver" } }
+    if pdf then
+      blocs[#blocs + 1] = h.p {
+        h.a { href = lien("/pdf", nom), "Voir le PDF" }, " · ",
+        h.a { href = lien("/pdf", nom) .. "&amp;telecharger=1", "Télécharger" },
+      }
+    end
+  end
+  if etat.journal and etat.journal ~= "" and etat.etat ~= "fini" then
+    local fin = etat.journal:sub(-1500):gsub("^[\128-\191]*", "")
+    blocs[#blocs + 1] = h.details { h.summary("Journal"), h.pre(E(fin)) }
+  end
+  return h.div(blocs)
+end
+
+-- Sans script, la page se recharge ; avec, seul le bloc d'état est relu.
+local script = [[
+(function () {
+  function relire () {
+    fetch(location.href).then(function (r) { return r.text(); }).then(function (t) {
+      var neuf = new DOMParser().parseFromString(t, "text/html").getElementById("etat");
+      var ancien = document.getElementById("etat");
+      var ouvert = ancien.querySelector("details[open]");
+      if (ouvert && neuf.querySelector("details")) neuf.querySelector("details").open = true;
+      ancien.replaceWith(neuf);
+      if (neuf.dataset.etat === "en-cours") setTimeout(relire, 2000);
+    }).catch(function () { setTimeout(relire, 5000); });
+  }
+  if (document.getElementById("etat").dataset.etat === "en-cours") setTimeout(relire, 2000);
+})();
+]]
+
+function M.suivi (nom, etat, pdf)
+  return M.page("Gravure de " .. nom, {
+    h.p { h.a { href = lien("/doc", nom), "Contenu et réglages" } },
+    M.bloc_etat(nom, etat, pdf),
+    h.script(script),
+  }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
+end
+
+return M

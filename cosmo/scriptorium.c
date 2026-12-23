@@ -32,6 +32,9 @@ static const luaL_Reg kModules[] = {
     {0},
 };
 
+// « scriptorium.com web » : seul cas où /.init.lua ouvre l'interface.
+static int scriptoriumweb;
+
 static void ScriptoriumOpenLibs(lua_State *L) {
   luaL_openlibs(L);
   luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_PRELOAD_TABLE);
@@ -40,6 +43,10 @@ static void ScriptoriumOpenLibs(lua_State *L) {
   // Chemin de l'exécutable, pour qu'il puisse se relancer.
   lua_pushstring(L, GetProgramExecutableName());
   lua_setglobal(L, "SCRIPTORIUM_EXE");
+  if (scriptoriumweb) {
+    lua_pushboolean(L, 1);
+    lua_setglobal(L, "SCRIPTORIUM_WEB");
+  }
 }
 
 #define luaL_openlibs ScriptoriumOpenLibs
@@ -69,6 +76,24 @@ static int Lancer(int argc, char *argv[], char *lanceur, int debut) {
   return RedbeanMain(n, a);
 }
 
+// « scriptorium.com web ARGS... » : le serveur redbean, sans TLS (-X, et -% :
+// pas de clef RSA) ; ARGS est lu par /.init.lua, qui fixe adresse et port.
+static int Web(int argc, char *argv[]) {
+  static char brut[] = "-X", sansclef[] = "-%", calme[] = "-s", fin[] = "--";
+  char **a = calloc(argc + 5, sizeof(char *));
+  int n = 0;
+  a[n++] = argv[0];
+  a[n++] = brut;
+  a[n++] = sansclef;
+  a[n++] = calme;
+  a[n++] = fin;
+  for (int i = 2; i < argc; ++i) a[n++] = argv[i];
+  scriptoriumweb = 1;
+  __argc = n;
+  __argv = a;
+  return RedbeanMain(n, a);
+}
+
 int main(int argc, char *argv[]) {
   static char sile[] = "/zip/.lua/scriptorium-sile.lua";
   static char grave[] = "/zip/.lua/scriptorium-grave.lua";
@@ -77,6 +102,10 @@ int main(int argc, char *argv[]) {
   if (argc > 1 && !strcmp(argv[1], "grave")) return Lancer(argc, argv, grave, 2);
   if (argc > 1 && !strcmp(argv[1], "document"))
     return Lancer(argc, argv, document, 2);
+  static char webgravure[] = "/zip/.lua/scriptorium-web-gravure.lua";
+  if (argc > 1 && !strcmp(argv[1], "web")) return Web(argc, argv);
+  if (argc > 1 && !strcmp(argv[1], "web-gravure"))
+    return Lancer(argc, argv, webgravure, 2);
   if (argc > 1 && getenv("GABC_WORKER_ID") && getenv("GABC_TASK_DIR") &&
       endswith(argv[argc - 1], "async-worker.sil"))
     return Lancer(argc, argv, sile, 1);
