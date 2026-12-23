@@ -64,6 +64,13 @@ function M.profils (racine)
 end
 
 function M.profil (racine, nom)
+  local connu = false
+  for _, p in ipairs(M.profils(racine)) do
+    connu = connu or p == nom
+  end
+  if not connu then
+    M.refus("profil inconnu.")
+  end
   return table_lua(racine .. "/profils/" .. nom .. ".lua")
 end
 
@@ -136,13 +143,7 @@ end
 
 function M.creer (racine, nom, profil)
   local dossier = M.dossier(racine, nom)
-  local connu = false
-  for _, p in ipairs(M.profils(racine)) do
-    connu = connu or p == profil
-  end
-  if not connu then
-    M.refus("profil inconnu.")
-  end
+  local valeurs = M.profil(racine, profil)
   assert(unix.makedirs(racine .. "/documents"))
   if not unix.mkdir(dossier) then
     M.refus("le document « " .. nom .. " » existe déjà.", 409)
@@ -150,12 +151,86 @@ function M.creer (racine, nom, profil)
   M.enregistrer(racine, nom, {
     profil = profil,
     mode = "sections",
-    sections = M.sections_defaut(M.ordo(racine), M.profil(racine, profil)),
+    sections = M.sections_defaut(M.ordo(racine), valeurs),
     periodes = {},
     jours = {},
     exclues = {},
     options = {},
   })
+end
+
+-- Réglages de mise en page ----------------------------------------------------
+
+M.formats = {
+  { "A3", 297, 420 }, { "A4", 210, 297 }, { "B5", 176, 250 }, { "A5", 148, 210 }, { "B6", 125, 176 },
+}
+
+-- Champs numériques : bornes et libellé ; une valeur vide laisse le profil.
+M.champs = {
+  { nom = "largeur", min = 90, max = 420, libelle = "Largeur (mm, format libre)" },
+  { nom = "hauteur", min = 120, max = 600, libelle = "Hauteur (mm, format libre)" },
+  { nom = "haut", min = 5, max = 60, libelle = "Marge de tête (mm)" },
+  { nom = "bas", min = 5, max = 60, libelle = "Marge de pied (mm)" },
+  { nom = "gauche", min = 5, max = 60, libelle = "Marge gauche (mm)" },
+  { nom = "droite", min = 5, max = 60, libelle = "Marge droite (mm)" },
+  { nom = "corps", min = 7, max = 36, libelle = "Corps du texte (pt), titres et index en proportion" },
+  { nom = "notation", min = 50, max = 150, libelle = "Taille de la notation et des paroles (% du profil)" },
+}
+
+local function nombre (texte, champ)
+  local t = texte:gsub(",", ".")
+  local n = (t:match("^%d+$") or t:match("^%d+%.%d+$")) and tonumber(t)
+  if not n or n < champ.min or n > champ.max then
+    M.refus(("%s : nombre de %d à %d attendu."):format(champ.libelle, champ.min, champ.max))
+  end
+  return n
+end
+
+-- Largeur et hauteur du format demandé, ou celles du profil.
+function M.format (options, profil)
+  if options.format == "libre" then
+    return options.largeur or profil.format.width, options.hauteur or profil.format.height
+  end
+  for _, f in ipairs(M.formats) do
+    if f[1] == options.format then
+      return f[2], f[3]
+    end
+  end
+  return profil.format.width, profil.format.height
+end
+
+-- valeurs : textes reçus, par nom. Rend les options à conserver.
+function M.options (valeurs, profil)
+  local r = {}
+  local format = valeurs.format or ""
+  if format ~= "" then
+    local connu = format == "libre"
+    for _, f in ipairs(M.formats) do
+      connu = connu or f[1] == format
+    end
+    if not connu then
+      M.refus("format inconnu.")
+    end
+    r.format = format
+  end
+  for _, champ in ipairs(M.champs) do
+    local v = valeurs[champ.nom]
+    if v and v ~= "" then
+      r[champ.nom] = nombre(v, champ)
+    end
+  end
+  if r.format ~= "libre" then
+    r.largeur, r.hauteur = nil, nil
+  end
+  local m = profil.margins
+  local l, h = M.format(r, profil)
+  if l - (r.gauche or m.left) - (r.droite or m.right) < 70 then
+    M.refus("il reste moins de 70 mm de largeur entre les marges.")
+  end
+  if h - (r.haut or m.top) - (r.bas or m.bottom) < 90 then
+    M.refus("il reste moins de 90 mm de hauteur entre les marges.")
+  end
+  return r
 end
 
 -- Réglages de livre.ecrire (sections, jours, periode) pour ce choix.

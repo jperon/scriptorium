@@ -178,12 +178,19 @@ local function enregistrer (nom, p)
   reglages.sections = choisies(p.section, sections)
   reglages.periodes = choisies(p.periode, periodes)
   reglages.jours = choisies(p.jour, jours)
+  reglages.profil = p.profil[1] or reglages.profil
+  local valeurs = { format = p.format[1] }
+  for _, champ in ipairs(donnees.champs) do
+    valeurs[champ.nom] = p[champ.nom][1]
+  end
+  reglages.options = donnees.options(valeurs, donnees.profil(racine, reglages.profil))
   donnees.enregistrer(racine, nom, reglages)
 end
 
 local function page_document (nom, erreur, code)
-  html(pages.document(nom, donnees.ordo(racine), donnees.periodes(racine),
-    donnees.reglages(racine, nom), erreur), code)
+  local reglages = donnees.reglages(racine, nom)
+  html(pages.document(nom, donnees.ordo(racine), donnees.periodes(racine), reglages, erreur,
+    { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) }), code)
 end
 
 local function pdf_present (nom, etat)

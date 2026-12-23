@@ -155,6 +155,42 @@ function M.contenu (nom, ordo, periodes, reglages)
   }
 end
 
+-- Formulaire des réglages ; les valeurs du profil sont en filigrane.
+function M.reglages (profils, profil, reglages)
+  local o = reglages.options
+  local function liste (nom, choix, choisi)
+    local options = { id = nom, name = nom }
+    for _, c in ipairs(choix) do
+      options[#options + 1] = h.option { value = E(c[1]), selected = c[1] == choisi and "selected" or nil, E(c[2]) }
+    end
+    return h.select(options)
+  end
+  local p = {}
+  for _, nom in ipairs(profils) do
+    p[#p + 1] = { nom, nom }
+  end
+  local f = { { "", "Celui du profil" } }
+  for _, c in ipairs(donnees.formats) do
+    f[#f + 1] = { c[1], c[1] .. " (" .. c[2] .. " × " .. c[3] .. " mm)" }
+  end
+  f[#f + 1] = { "libre", "Libre" }
+  local bloc = {
+    h.legend("Mise en page"),
+    h.label { ["for"] = "profil", "Profil de départ" }, liste("profil", p, reglages.profil),
+    h.label { ["for"] = "format", "Format de page" }, liste("format", f, o.format or ""),
+    h.p { class = "note", "Un champ vide garde la valeur du profil (en filigrane). Les grands corps d'un profil conviennent mal à une petite page." },
+  }
+  local m = profil.margins
+  local defauts = { largeur = profil.format.width, hauteur = profil.format.height, haut = m.top,
+    bas = m.bottom, gauche = m.left, droite = m.right, corps = profil.font.size, notation = 100 }
+  for _, c in ipairs(donnees.champs) do
+    bloc[#bloc + 1] = h.label { ["for"] = c.nom, E(c.libelle) }
+    bloc[#bloc + 1] = h.input { type = "number", id = c.nom, name = c.nom, min = c.min, max = c.max,
+      step = "any", value = E(o[c.nom] or ""), placeholder = E(defauts[c.nom]) }
+  end
+  return h.fieldset(bloc)
+end
+
 function M.document (nom, ordo, periodes, reglages, erreur, blocs_reglages)
   local form = { method = "post", action = lien("/doc", nom) }
   for _, bloc in ipairs(M.contenu(nom, ordo, periodes, reglages)) do
