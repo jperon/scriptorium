@@ -13,7 +13,7 @@ M.E = E
 
 local style = [[
 :root{color-scheme:light dark}
-body{font-family:serif;max-width:46rem;margin:0 auto;padding:0 1rem 3rem;line-height:1.45}
+body{font-family:serif;max-width:46rem;margin:0 auto;padding:0 1rem 3rem;line-height:1.45;overflow-wrap:anywhere}
 h1{font-size:1.6rem}h2{font-size:1.25rem;margin-top:2rem}
 fieldset{margin:1rem 0;border:1px solid #888;border-radius:4px}
 label{display:block;padding:.15rem 0}
@@ -22,7 +22,8 @@ input[type=number]{width:6rem}
 button{font:inherit;padding:.4rem 1rem;margin:.3rem .3rem .3rem 0}
 summary{cursor:pointer;padding:.3rem 0}
 details>div{padding-left:1rem}
-pre{overflow-x:auto;font-size:.8rem;background:#8882;padding:.5rem}
+pre{white-space:pre-wrap;font-size:.8rem;background:#8882;padding:.5rem}
+.jour label{display:inline;margin-right:.6rem}
 .erreur{border-left:4px solid #c00;padding:.3rem .8rem}
 .note{font-size:.9rem;opacity:.8}
 form:has(input[value=sections][name=mode]:checked) .bloc-periodes{display:none}
@@ -147,14 +148,15 @@ function M.contenu (nom, ordo, periodes, reglages)
         n = n + 1
       end
       local exclues = reglages.exclues[j.key]
-      cases[#cases + 1] = h.div {
+      cases[#cases + 1] = h.div { class = "jour",
         case("jour", j.key, choisis[j.key], titre_jour(j)),
         h.a { class = "note", href = lien("/pieces", nom) .. "&amp;jour=" .. E(EscapeParam(j.key)),
           "pièces" .. (exclues and #exclues > 0 and (" (" .. #exclues .. " exclue(s))") or "") },
       }
     end
     if #cases > 0 then
-      jours[#jours + 1] = h.details {
+      -- Une section où un jour est choisi reste dépliée.
+      jours[#jours + 1] = h.details { open = n > 0 and "open" or nil,
         h.summary(E(s.title) .. (n > 0 and (" (" .. n .. " choisi(s))") or "")),
         h.div(cases),
       }
@@ -214,6 +216,7 @@ function M.document (nom, ordo, periodes, reglages, erreur, blocs_reglages)
   -- avant de suivre un lien « pièces » sans redescendre.
   local form = { method = "post", action = lien("/doc", nom),
     h.button { type = "submit", "Enregistrer" },
+    h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" },
     h.span { class = "note", " Enregistrez avant d'ouvrir les pièces d'un jour." },
   }
   for _, bloc in ipairs(M.contenu(nom, ordo, periodes, reglages)) do

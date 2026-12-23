@@ -209,6 +209,8 @@ end
 local routes = {
   GET = {
     ["/"] = function () accueil() end,
+    -- Pas d'icône : sans cela, chaque navigateur reçoit un refus.
+    ["/favicon.ico"] = function () SetStatus(204) end,
     ["/doc"] = function (nom) page_document(nom) end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
@@ -304,7 +306,7 @@ local function traiter ()
   local p = parametres()
   local nom = p.nom[1]
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
-  if chemin ~= "/" and chemin ~= "/documents" then
+  if chemin ~= "/" and chemin ~= "/documents" and chemin ~= "/favicon.ico" then
     donnees.dossier(racine, nom)
   end
   route(nom, p)
