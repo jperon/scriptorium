@@ -2,15 +2,15 @@
 
 local processus = {}
 
-local interruption, enfant
+local interruption, cible
 
 -- SIGINT, SIGTERM, SIGHUP : arrêter le sous-processus en cours et le noter.
 function processus.intercepter ()
   for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP }) do
     unix.sigaction(signal, function ()
       interruption = signal
-      if enfant then
-        unix.kill(enfant, unix.SIGTERM)
+      if cible then
+        unix.kill(cible, unix.SIGTERM)
       end
     end)
   end
@@ -35,11 +35,19 @@ end
 
 -- Lance programme (chemin absolu) et passe sa sortie à recevoir, au fil de
 -- l'eau ; erreurs comprises si « erreurs ». demarrage(pid) est appelé après le
--- lancement. Rend true s'il sort avec le code 0.
-function processus.executer (programme, arguments, environnement, erreurs, recevoir, demarrage)
+-- lancement. Avec « groupe », le sous-processus mène un groupe de processus et
+-- l'interruption les arrête tous (les tâches de fond d'un shell ignorent le
+-- SIGINT du terminal). Rend true s'il sort avec le code 0.
+function processus.executer (programme, arguments, environnement, erreurs, recevoir, demarrage, groupe)
+  if interruption then
+    return false
+  end
   local lecture, ecriture = assert(unix.pipe())
   local pid = assert(unix.fork())
   if pid == 0 then
+    if groupe then
+      unix.setpgid(0, 0)
+    end
     unix.dup(ecriture, 1)
     if erreurs then
       unix.dup(ecriture, 2)
@@ -52,7 +60,14 @@ function processus.executer (programme, arguments, environnement, erreurs, recev
     unix.write(2, "grave : " .. programme .. " : " .. tostring(erreur) .. "\n")
     unix.exit(127)
   end
-  enfant = pid
+  if groupe then
+    -- Des deux côtés : le groupe existe avant tout signal.
+    unix.setpgid(pid, pid)
+  end
+  cible = groupe and -pid or pid
+  if interruption then
+    unix.kill(cible, unix.SIGTERM)
+  end
   unix.close(ecriture)
   if demarrage then
     demarrage(pid)
@@ -72,7 +87,7 @@ function processus.executer (programme, arguments, environnement, erreurs, recev
     fini, statut = unix.wait(pid)
     -- En cas d'échec, unix.wait rend (nil, erreur).
   until fini or statut:errno() ~= unix.EINTR
-  enfant = nil
+  cible = nil
   return fini ~= nil and unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
 end
 

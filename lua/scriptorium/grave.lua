@@ -139,7 +139,7 @@ local function passe (ctx, numero, asynchrone, options)
     processus.ecrire(1, donnees)
   end, function (pid)
     ctx.progression(numero, pid)
-  end)
+  end, asynchrone)
   journal:close()
   return reussie
 end
@@ -244,7 +244,8 @@ end
 
 -- Grave options.sil (fichier existant) et rend le code de sortie. options :
 -- sil, passesMax, async, progression(passe, pid) facultatif. Le processus se
--- place dans le dossier du document.
+-- place dans le dossier du document et intercepte les signaux : à appeler dans
+-- un processus à lui ; SIGTERM l'arrête avec ses passes.
 return function (options)
   local dossier, sil = options.sil:match("^(.*/)([^/]*)$")
   if dossier then
