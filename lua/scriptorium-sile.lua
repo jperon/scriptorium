@@ -75,6 +75,15 @@ end
 package.loaded.re, _G.re = nil, nil
 
 require("scriptorium.lua54")
+-- Le SHA-1 de sile-gabc est écrit pour le `bit` de LuaJIT : émulé, il coûte plus
+-- de dix secondes par passe (empreinte du moteur, ~500 ko). Celui de redbean
+-- rend la même chaîne hexadécimale minuscule.
+do
+  local sha1, hex = Sha1, EncodeHex
+  package.preload.gabc_sha1 = function()
+    return function(donnees) return hex(sha1(donnees)) end
+  end
+end
 
 -- Le Lua vient de l'exécutable ; le dossier du document ne sert que pour ce
 -- que l'exécutable n'a pas (profils, paquets propres au document).
