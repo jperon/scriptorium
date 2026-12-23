@@ -86,10 +86,38 @@
           cp -a . $out
         '';
       };
+
+      # Bibliothèques et modules C : ne dépend que des sources cosmopolitan,
+      # pas de l'arbre compilé.
+      bibliotheques = stdenv.mkDerivation {
+        name = "libscriptorium";
+        src = lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions [
+            ./cosmo/config
+            ./scripts/bibliotheques.sh
+          ];
+        };
+        dontConfigure = true;
+        dontFixup = true;
+        buildPhase = ''
+          JOBS=$NIX_BUILD_CORES bash scripts/bibliotheques.sh \
+            ${cosmopolitan} ${cosmocc} ${sources} build
+        '';
+        installPhase = ''
+          mkdir -p $out
+          cp build/libscriptorium.a $out
+        '';
+      };
     in
     {
       packages.${system} = {
-        inherit cosmocc sources arbre;
+        inherit
+          cosmocc
+          sources
+          arbre
+          bibliotheques
+          ;
       };
 
       devShells.${system}.default = pkgs.mkShell {
