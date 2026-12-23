@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Itération rapide hors de « nix build », à lancer depuis « nix develop » :
+# compile scriptorium.com dans un arbre cosmopolitan de travail
+# (externe/cosmopolitan, ignoré par git), sans recompiler ce qui l'est déjà.
+# Résultat : build/scriptorium.com.
+# JOBS : compilations simultanées (2 par défaut).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+: "${SCRIPTORIUM_ARBRE:?à lancer depuis « nix develop »}"
+: "${SCRIPTORIUM_COSMOCC:?}" "${SCRIPTORIUM_SOURCES:?}"
+jobs=${JOBS:-2}
+travail=${TRAVAIL:-externe/cosmopolitan}
+
+if [ ! -d "$travail" ]; then
+  mkdir -p "$(dirname "$travail")"
+  # cp -a garde les dates : make ne recompile pas l'arbre copié du store.
+  cp -a "$SCRIPTORIUM_ARBRE" "$travail"
+  chmod -R u+w "$travail"
+fi
+
+bibliotheque=build/lib/libscriptorium.a
+if [ ! -f "$bibliotheque" ] ||
+  [ -n "$(find cosmo/config scripts/bibliotheques.sh -newer "$bibliotheque")" ]; then
+  JOBS=$jobs bash scripts/bibliotheques.sh \
+    "$travail" "$SCRIPTORIUM_COSMOCC" "$SCRIPTORIUM_SOURCES" build/lib
+fi
+
+# Arbre de travail préparé à la main : le Makefile doit inclure notre BUILD.mk.
+grep -q '^-include tool/scriptorium/BUILD.mk$' "$travail/Makefile" ||
+  sed -i 's|^include tool/net/BUILD.mk$|&\n-include tool/scriptorium/BUILD.mk|' "$travail/Makefile"
+
+mkdir -p "$travail/tool/scriptorium.tmp/lib"
+# -p : une date inchangée évite une recompilation.
+cp -p cosmo/BUILD.mk cosmo/scriptorium.c "$travail/tool/scriptorium.tmp/"
+cp -p "$bibliotheque" "$travail/tool/scriptorium.tmp/lib/"
+rm -rf "$travail/tool/scriptorium"
+mv "$travail/tool/scriptorium.tmp" "$travail/tool/scriptorium"
+
+make -C "$travail" -j"$jobs" m= o//tool/scriptorium/scriptorium
+install -m755 "$travail/o/tool/scriptorium/scriptorium" build/scriptorium.com
+ls -l build/scriptorium.com

@@ -109,10 +109,42 @@
           cp build/libscriptorium.a $out
         '';
       };
+
+      # L'exécutable : redbean relié à libscriptorium, à partir de l'arbre compilé.
+      scriptorium = stdenv.mkDerivation {
+        pname = "scriptorium";
+        version = "0.1";
+        src = lib.fileset.toSource {
+          root = ./cosmo;
+          fileset = lib.fileset.unions [
+            ./cosmo/BUILD.mk
+            ./cosmo/scriptorium.c
+          ];
+        };
+        nativeBuildInputs = [ pkgs.gnumake ];
+        dontConfigure = true;
+        # Un exécutable APE ne supporte ni strip ni patchelf.
+        dontFixup = true;
+        buildPhase = ''
+          # cp -a garde les dates : make ne recompile pas l'arbre.
+          cp -a ${arbre} ../arbre
+          chmod -R u+w ../arbre
+          mkdir -p ../arbre/tool/scriptorium/lib
+          cp BUILD.mk scriptorium.c ../arbre/tool/scriptorium/
+          cp ${bibliotheques}/libscriptorium.a ../arbre/tool/scriptorium/lib/
+          make -C ../arbre -j$NIX_BUILD_CORES m= o//tool/scriptorium/scriptorium
+        '';
+        installPhase = ''
+          install -Dm755 ../arbre/o/tool/scriptorium/scriptorium $out/bin/scriptorium.com
+        '';
+      };
+
     in
     {
       packages.${system} = {
+        default = scriptorium;
         inherit
+          scriptorium
           cosmocc
           sources
           arbre
@@ -120,15 +152,17 @@
           ;
       };
 
-      devShells.${system}.default = pkgs.mkShell {
-        packages = [
-          pkgs.gnumake
-          pkgs.unzip
-          pkgs.poppler-utils
-        ];
-        SCRIPTORIUM_COSMOPOLITAN = cosmopolitan;
-        SCRIPTORIUM_COSMOCC = cosmocc;
-        SCRIPTORIUM_SOURCES = sources;
-      };
+      devShells.${system}.default = pkgs.mkShell (
+        {
+          packages = [
+            pkgs.gnumake
+            pkgs.unzip
+            pkgs.poppler-utils
+          ];
+          SCRIPTORIUM_ARBRE = arbre;
+          SCRIPTORIUM_COSMOCC = cosmocc;
+          SCRIPTORIUM_SOURCES = sources;
+        }
+      );
     };
 }

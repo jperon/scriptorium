@@ -52,12 +52,10 @@ compiler() {
 lua=(-isystem third_party/lua)
 zlib=(-isystem third_party/zlib)
 
-# HarfBuzz : les deux amalgamations (le sous-ensembleur sert à instancier les
-# polices variables).
-for n in harfbuzz harfbuzz-subset; do
-  compiler "$n.o" c++ "$sources/harfbuzz/src/$n.cc" \
-    -include cmath -DHB_NO_MT
-done
+# HarfBuzz : l'amalgamation du sous-ensembleur (qui instancie les polices
+# variables) contient aussi tout le cœur de harfbuzz.cc.
+compiler harfbuzz.o c++ "$sources/harfbuzz/src/harfbuzz-subset.cc" \
+  -include cmath -DHB_NO_MT
 
 texpdf="$sources/sile/libtexpdf"
 opts_texpdf=(-I"$racine/cosmo/config/texpdf" -I"$texpdf" -I"$sources/libpng"
@@ -74,7 +72,7 @@ for n in png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil \
     -I"$sortie/obj" "${zlib[@]}"
 done
 
-for n in xmlparse xmlrole xmltok random_getrandom; do
+for n in xmlparse xmlrole xmltok random_getrandom xcs; do
   compiler "expat-$n.o" c "$sources/expat/lib/$n.c" \
     -I"$racine/cosmo/config/expat" -I"$sources/expat/lib"
 done
