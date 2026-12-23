@@ -79,6 +79,27 @@ rm res/casse res/fichier-lie res/dossier-lie
 
 sh "$exe" sile -q doc/livre.sil -o doc/livre.pdf
 test -s doc/livre.pdf
+
+# Lettrine image en rendu direct, sans aucun outil (PATH vide) : PNG embarqué,
+# sans repli.
+mkdir lettrine && cd lettrine
+cp --no-preserve=mode "$depot/ressources/lettrines/puer-natus.png" .
+cp -r ../doc/fonts .
+cat > lettrine.sil <<'FIN'
+\begin[papersize=a6,class=plain]{document}
+\use[module=packages.gabc]
+\font[family=Linux Libertine O,language=la]
+\begin[renderer=direct,initial=3,initialimage=puer-natus.png]{gabc}
+(c4) PU(g)er(d') na(h)tus(hiH'F) est(h') no(hjh)bis.(g.) (::)
+\end{gabc}
+\end{document}
+FIN
+env PATH=/nulle-part /bin/sh "$exe" sile -q lettrine.sil > journal 2>&1 ||
+  { cat journal; exit 1; }
+! grep -q 'falling back' journal || { cat journal; exit 1; }
+pdfimages -list lettrine.pdf | grep -q ' image .* 713 *1033 ' ||
+  { pdfimages -list lettrine.pdf; echo "lettrine absente du PDF"; exit 1; }
+cd ..
 if [ -n "$sortie" ]; then
   mkdir -p "$sortie"
   cp doc/livre.pdf doc/livre.sil "$sortie/"

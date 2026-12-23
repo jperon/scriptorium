@@ -12,7 +12,7 @@
     # Code Lua embarqué : mêmes révisions que le flake.lock de scriptorium.
     # Remplaçables par « --override-input ».
     sile-gabc = {
-      url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=355d578523eddefc676a5a93bbcfec2a3d23b169";
+      url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=edb2bca0ba65569693ecfd9ff25aa80e91373de2";
       flake = false;
     };
     sile-lilypond = {
@@ -20,7 +20,7 @@
       flake = false;
     };
     scriptorium-source = {
-      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=4331852bfefd94f3475b5d321d75011329fd6459";
+      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=607c65f68f17dceb603e7b741d91ce241df26cb4";
       flake = false;
     };
   };
@@ -259,7 +259,7 @@
 
         # Écriture d'un document depuis les données de scriptorium, puis une passe.
         document-ecrire =
-          pkgs.runCommand "scriptorium-test-document-ecrire" { }
+          pkgs.runCommand "scriptorium-test-document-ecrire" { nativeBuildInputs = [ pkgs.poppler-utils ]; }
             ''
               export HOME=$TMPDIR
               bash ${./tests/document-ecrire.sh} ${scriptorium}/bin/scriptorium.com ${scriptorium-source} \
@@ -332,9 +332,6 @@
             pkgs.unzip
             pkgs.poppler-utils
             pkgs.zip
-            # sile-gabc : lettrine image et paroles condensées hors rendu direct.
-            pkgs.librsvg
-            pkgs.ghostscript
           ];
           SCRIPTORIUM_SILE = "${pkgs.sile}/share/sile";
           SCRIPTORIUM_LUAENV = "${pkgs.sile.passthru.luaEnv}/share/lua/5.1";

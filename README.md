@@ -41,10 +41,11 @@ Différences avec le script :
 - Polices : uniquement celles du dossier `fonts/` à côté du document (ou
   `--fonts`) ; aucune police de l'hôte.
 - Le Lua vient de l'exécutable et prime sur celui du dossier de document.
-- Outils externes, attendus dans le `PATH` seulement par sile-gabc, pour la
-  lettrine image et les paroles condensées hors moteur `direct`
-  (`rsvg-convert`, `gs`) ; `pdftotext`, s'il est là, sert au contrôle des
-  « ?? ». Les frises sont des PDF, sans outil.
+- Outils externes de sile-gabc : le rendu `renderer=direct` (celui des profils
+  de scriptorium) dessine lui-même notes, paroles et lettrines, sans outil. Le
+  rendu par défaut de sile-gabc, et `direct` quand il s'y rabat avec un
+  avertissement (NABC, par exemple), demandent `rsvg-convert` et `gs` dans le
+  `PATH`. `pdftotext`, s'il est là, sert au contrôle des « ?? ».
 - Langues : latin, français, anglais. Une fonction ou une écriture non prise en
   charge arrête la gravure avec son nom.
 - Les autres invocations sont celles de redbean (serveur, `-i script.lua`).

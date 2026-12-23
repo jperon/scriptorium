@@ -95,23 +95,25 @@ dire 'pas de point fixe'
 rm fonts.conf
 
 # 4. Erreurs.
-entete='\use[module=packages.lilypond]\n\\font[family=Linux Libertine O]\n'
-printf "$entete"'\\lilypond{\\nimporte \\{ c }\n' > faute.sil
+entete=('\use[module=packages.lilypond]' '\font[family=Linux Libertine O]')
+# sil FICHIER LIGNE... : les lignes sont écrites telles quelles après l'en-tête.
+sil () { printf '%s\n' "${entete[@]}" "${@:2}" > "$1"; }
+sil faute.sil '\lilypond{\nimporte \{ c }'
 attendre 1 scriptorium sile faute.sil
 dire 'LilyPond compilation failed'
 [ ! -e faute.pdf ] || echouer "PDF laissé après une faute LilyPond"
 
 # Partitions en cache : aucun programme n'est nécessaire.
-printf "$entete"'\\lilypond{c d}\n' > cache.sil
+sil cache.sil '\lilypond{c d}'
 attendre 0 scriptorium sile cache.sil
 attendre 0 nu sile cache.sil
 
-printf "$entete"'Un.\\par\\eject\nDeux.\\par\\eject\n\\lilypond[showfailed=true]{e f}\n' > absent.sil
+sil absent.sil 'Un.\par\eject' 'Deux.\par\eject' '\lilypond[showfailed=true]{e f}'
 attendre 1 nu sile absent.sil
 dire 'programme « lilypond » introuvable'
 [ ! -e absent.pdf ] || echouer "PDF tronqué laissé"
 
-printf "$entete"'\\abc{C D E}\n' > abc.sil
+sil abc.sil '\abc{C D E}'
 attendre 1 scriptorium sile abc.sil
 dire 'programme « scoretk » introuvable'
 
