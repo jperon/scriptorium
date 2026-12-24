@@ -10,7 +10,6 @@ local svg = require("svg")
 local M = {}
 
 local POUCE = 25.4
-local PT_MM = POUCE / 72.0
 -- Un point LilyPond (\pt, set-global-staff-size) vaut 1/72,27 pouce.
 local PT_LILYPOND = 72.0 / 72.27
 
@@ -76,30 +75,6 @@ local function papier(nom)
   return nil
 end
 
-local function dernier_motif(source, motif)
-  local dernier, position = nil, 1
-  while true do
-    local debut, fin = source:find(motif, position)
-    if not debut then
-      return dernier
-    end
-    dernier = source:sub(debut, fin)
-    position = fin + 1
-  end
-end
-
-local function dernier_nombre(source, motif)
-  local dernier, position = nil, 1
-  while true do
-    local debut, fin, valeur = source:find(motif, position)
-    if not debut then
-      return dernier
-    end
-    dernier = tonumber(valeur)
-    position = fin + 1
-  end
-end
-
 local function dossier(chemin)
   return chemin:match("^(.*)/[^/]*$") or "."
 end
@@ -121,9 +96,6 @@ end
 function M.analyser(source, chemin_principal, dossiers)
   local texte = sans_commentaires(source)
   local valeurs = affectations(texte)
-
-  local portee = (dernier_nombre(texte, "#%s*%(%s*set%-global%-staff%-size%s+([%d%.]+)")
-    or 20.0) * PT_LILYPOND
 
   local taille_papier
   local nom_papier, paysage = texte:match('#%s*%(%s*set%-paper%-size%s+"([^"]+)"%s*([^%)]*)')
@@ -169,8 +141,6 @@ function M.analyser(source, chemin_principal, dossiers)
     retrait = nombre_pt(valeurs["indent"], 15.0 * 72 / POUCE)
   end
 
-  local drapeau = booleen(valeurs["ragged-right"]) or booleen(valeurs["ragged-last"])
-
   local options = {}
   local vues = {}
   local function signaler(nom)
@@ -201,9 +171,6 @@ function M.analyser(source, chemin_principal, dossiers)
     or texte:find("fonts%.serif") then
     signaler("pass-fonts/rmfamily/sffamily/ttfamily (polices de texte)")
   end
-  if booleen(valeurs["ragged-right"]) then
-    signaler("ragged-right (seul le dernier système est non justifié)")
-  end
   if booleen(valeurs["print-page-number"]) then
     signaler("print-page-number")
   end
@@ -212,11 +179,9 @@ function M.analyser(source, chemin_principal, dossiers)
   end
 
   local geometrie = {
-    portee = portee,
     largeur = largeur,
     retrait = retrait,
     hauteur = pleine_page and hauteur or nil,
-    drapeau = drapeau,
     gauche = gauche,
     droite = droite,
     haut = haut,
@@ -269,40 +234,11 @@ local function nombre_pdf(x)
   return (s:gsub(",", "."))
 end
 
--- Corrige width/height du SVG d'après le viewBox et le spatium réel (les
--- en-têtes de scoretk valent 1,75 mm/sp quelle que soit la portée), puis rend
--- les opérateurs de tracé et la taille en points.
-local function svg_vers_flux(texte, spatium_mm)
-  local vb = texte:match('viewBox="([^"]+)"')
-  if not vb then
-    return nil, "SVG sans viewBox"
-  end
-  local vx, vy, vw, vh = vb:match("^([%-%+%.%d]+)[%s,]+([%-%+%.%d]+)[%s,]+([%-%+%.%d]+)[%s,]+([%-%+%.%d]+)$")
-  if not vx then
-    return nil, "viewBox illisible"
-  end
-  local largeur_mm = tonumber(vw) * spatium_mm / 1024.0
-  local hauteur_mm = tonumber(vh) * spatium_mm / 1024.0
-  local avant, attributs, apres = texte:match("^(.-<svg)([^>]*)(>.*)$")
-  if not avant then
-    return nil, "balise svg absente"
-  end
-  local function attribut(nom, valeur)
-    local motif = "(%s" .. nom .. '=")[^"]*(")'
-    local remplace = attributs:gsub(motif, function(a, b)
-      return a .. valeur .. b
-    end, 1)
-    if remplace == attributs then
-      attributs = attributs .. ' ' .. nom .. '="' .. valeur .. '"'
-    else
-      attributs = remplace
-    end
-  end
-  attribut("width", string.format("%.4fmm", largeur_mm))
-  attribut("height", string.format("%.4fmm", hauteur_mm))
-  -- Retire la déclaration XML (inutile à nanosvg) et copie la chaîne : le
-  -- parseur SVG de SILE écrit dans son tampon.
-  local sans_declaration = (avant .. attributs .. apres):gsub("^%s*<%?xml[^>]*%?>\n?", "")
+-- Retire la déclaration XML (inutile à nanosvg), copie la chaîne (le parseur
+-- SVG de SILE écrit dans son tampon) et rend les opérateurs de tracé et la
+-- taille en points ; scoretk donne déjà width/height en mm justes.
+local function svg_vers_flux(texte)
+  local sans_declaration = texte:gsub("^%s*<%?xml[^>]*%?>\n?", "")
   local copie = " " .. sans_declaration
   local ok, figure, largeur, hauteur = pcall(svg.svg_to_ps, copie, 72)
   if not ok or type(figure) ~= "string" then
@@ -375,15 +311,14 @@ local function nettoyer_anciens(prefixe, garder)
   end
 end
 
-local function ecrire_pdfs(dessins, geometrie, prefixe, nom)
-  local spatium_mm = (geometrie.portee or 20.0) / 4.0 * PT_MM
+local function ecrire_pdfs(dessins, prefixe, nom)
   local contenus = {}
   for i, dessin in ipairs(dessins) do
     local genre = dessin:sub(1, 1)
     if genre ~= "T" and genre ~= "S" and genre ~= "P" then
       return nil, "dessin inconnu : " .. genre
     end
-    local figure, largeur, hauteur = svg_vers_flux(dessin:sub(2), spatium_mm)
+    local figure, largeur, hauteur = svg_vers_flux(dessin:sub(2))
     if not figure then
       return nil, largeur .. " (dessin " .. i .. ")"
     end
@@ -430,7 +365,7 @@ function M.graver(octets, nom, prep, prefixe)
   if not dessins then
     return nil, message or "gravure impossible", code or 1
   end
-  local ok, resultat = ecrire_pdfs(dessins, prep.geometrie, prefixe, nom)
+  local ok, resultat = ecrire_pdfs(dessins, prefixe, nom)
   if not ok then
     return nil, resultat, 1
   end

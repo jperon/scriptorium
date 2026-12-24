@@ -106,16 +106,19 @@ y est lié, aucun programme `scoretk` n'est nécessaire.
   par le lecteur SVG de SILE. Un programme `lilypond` présent n'est pas
   concerné. Les PDF produits par scoretk ne sont jamais mis en cache (`PREFIXE.files`
   n'est pas écrit) ; les PDF de LilyPond déjà en cache restent réutilisés.
-- Le repli lit la taille de portée `#(set-global-staff-size N)`, `line-width`,
-  `indent`, `ragged-right` et `ragged-last` ; en `fullpage` il suit aussi
-  `paper-width`, `paper-height` et les marges (`*-margin`), avec un PDF par
-  page. Les systèmes sont justifiés comme ceux de LilyPond ; un système unique
-  garde sa largeur naturelle. Ce que scoretk ne suit pas quand le paquet le
-  demande est signalé sur stderr (`system-count`, `noclef`, `notimesig`,
+- Le repli lit la taille de portée `#(set-global-staff-size N)` ; scoretk lit
+  lui-même `line-width`, `indent`, `ragged-right` et `ragged-last` dans
+  `\paper` et `\layout`. En `fullpage`, il suit aussi `paper-width`,
+  `paper-height`, les marges (`*-margin`) et `#(set-paper-size …)`, avec un PDF
+  par page. Les systèmes sont justifiés comme ceux de LilyPond ; `ragged-right`
+  laisse tous les systèmes à leur largeur naturelle, et un système unique la
+  garde par défaut. Le cadre de titre, aux tailles de LilyPond, est un SVG de
+  la largeur de la ligne (titre centré, compositeur au bord droit) dont la
+  hauteur est serrée sur l'encre. Ce que scoretk ne suit pas quand le paquet le demande
+  est signalé sur stderr (`system-count`, `noclef`, `notimesig`,
   `nostaffsymbol`, `notiming`, `fixbrackets`, polices de texte `pass-fonts` et
   familles `rmfamily`/`sffamily`/`ttfamily`, numéros de page), ainsi que les
-  éléments lus mais non gravés. `ragged-right` n'est suivi que pour le dernier
-  système (scoretk ne sait pas rendre les précédents non justifiés).
+  éléments lus mais non gravés.
 - Partition refusée par scoretk : la commande échoue, avec le message de
   scoretk suivi de « installer LilyPond pour la graver » ; le paquet s'arrête,
   ou avertit et omet la partition avec `showfailed=true`. Aucun PDF tronqué

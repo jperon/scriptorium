@@ -7,12 +7,11 @@
 //       -> dessins, omissions | nil, nil, message, code
 //
 // « nom » est le nom d'entrée cité dans les messages.
-// « geometrie » : { portee = pt, largeur = pt, retrait = pt,
-//                   hauteur = pt ou nil, drapeau = booléen,
+// « geometrie » : { largeur = pt, retrait = pt,
+//                   hauteur = pt ou nil,
 //                   gauche = pt, droite = pt, haut = pt, bas = pt } (fullpage).
 // « inclure(chemin, depuis) » rend le texte d'un \include ou nil.
-// « dessins » : { hauteur_titre = 1/1024 d'espace,
-//                 [i] = "T" (titre), "S" (système) ou "P" (page) .. SVG }.
+// « dessins » : { [i] = "T" (titre), "S" (système) ou "P" (page) .. SVG }.
 #include <stddef.h>
 #include <stdlib.h>
 #include "third_party/lua/lauxlib.h"
@@ -26,7 +25,7 @@ typedef const char *(*stk_resoudre)(void *, const char *, const char *, size_t *
 typedef void (*stk_liberer_include)(void *, const char *, size_t);
 
 int stk_graver(const unsigned char *, size_t, const char *, double, double,
-               double, double, int, double, double, double, double,
+               double, double, double, double, double,
                stk_resoudre, stk_liberer_include, void *, char **, size_t *);
 
 static int Convertir(lua_State *L) {
@@ -78,15 +77,12 @@ static void LibererInclude(void *contexte, const char *texte, size_t taille) {
 
 static int Graver(lua_State *L) {
   size_t n, m = 0;
-  double portee, largeur, retrait, hauteur = 0;
+  double largeur, retrait, hauteur = 0;
   double gauche = 0, droite = 0, haut = 0, bas = 0;
   char *sortie = NULL;
   const char *octets = luaL_checklstring(L, 1, &n);
   const char *nom = luaL_checkstring(L, 2);
   luaL_checktype(L, 3, LUA_TTABLE);
-  lua_getfield(L, 3, "portee");
-  portee = luaL_checknumber(L, -1);
-  lua_pop(L, 1);
   lua_getfield(L, 3, "largeur");
   largeur = luaL_checknumber(L, -1);
   lua_pop(L, 1);
@@ -95,9 +91,6 @@ static int Graver(lua_State *L) {
   lua_pop(L, 1);
   lua_getfield(L, 3, "hauteur");
   if (!lua_isnil(L, -1)) hauteur = luaL_checknumber(L, -1);
-  lua_pop(L, 1);
-  lua_getfield(L, 3, "drapeau");
-  int drapeau = lua_toboolean(L, -1);
   lua_pop(L, 1);
   lua_getfield(L, 3, "gauche");
   gauche = luaL_optnumber(L, -1, 0);
@@ -113,9 +106,9 @@ static int Graver(lua_State *L) {
   lua_pop(L, 1);
   luaL_checktype(L, 4, LUA_TFUNCTION);
   lua_pushvalue(L, 4);
-  int code = stk_graver((const unsigned char *)octets, n, nom, portee, largeur,
-                        retrait, hauteur, drapeau, gauche, droite, haut, bas,
-                        ResoudreInclude, LibererInclude, L, &sortie, &m);
+  int code = stk_graver((const unsigned char *)octets, n, nom, largeur, retrait,
+                        hauteur, gauche, droite, haut, bas, ResoudreInclude,
+                        LibererInclude, L, &sortie, &m);
   lua_pop(L, 1);
   if (code) {
     lua_pushnil(L);
@@ -125,7 +118,7 @@ static int Graver(lua_State *L) {
     lua_pushinteger(L, code);
     return 4;
   }
-  // Champs séparés par zéro : hauteur du titre, omissions, puis les dessins.
+  // Champs séparés par zéro : omissions, puis les dessins.
   lua_newtable(L);
   int table = lua_gettop(L);
   size_t debut = 0;
@@ -134,16 +127,13 @@ static int Graver(lua_State *L) {
     if (sortie[i] != '\0') continue;
     size_t longueur = i - debut;
     if (numero == 0) {
-      lua_pushinteger(L, strtol(sortie + debut, NULL, 10));
-      lua_setfield(L, table, "hauteur_titre");
-    } else if (numero == 1) {
       if (longueur) {
         lua_pushlstring(L, sortie + debut, longueur);
         omissions = 1;
       }
     } else {
       lua_pushlstring(L, sortie + debut, longueur);
-      lua_rawseti(L, table, numero - 1);
+      lua_rawseti(L, table, numero);
     }
     numero++;
     debut = i + 1;
