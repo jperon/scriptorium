@@ -47,21 +47,26 @@ Différences avec le script :
   `PATH`. `pdftotext`, s'il est là, sert au contrôle des « ?? ».
 - Langues : latin, français, anglais. Une fonction ou une écriture non prise en
   charge arrête la gravure avec son nom.
-- Les autres invocations sont celles de redbean (serveur, `-i script.lua`).
+- Hors lancement sans argument et commandes ci-dessus, les autres invocations
+  sont celles de redbean (serveur, `-i script.lua`).
 
 ## Interface web
 
 ```sh
-sh scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE]
+sh scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE] [--sans-navigateur]
 ```
 
-puis ouvrir `http://127.0.0.1:8080/`. On y crée un document (nom en
-minuscules, chiffres et tirets), de type « Modele » (par défaut) ou « Document
-libre », on le grave en arrière-plan et l'on récupère le PDF.
+ou simplement `sh scriptorium.com` : l'interface démarre et le navigateur s'ouvre
+sur `http://127.0.0.1:<port>/` (`--sans-navigateur` ne l'ouvre pas). Sans
+`--port`, le premier port libre de 8080 à 8099 est pris ; avec `--port`, le
+port demandé. On y crée un document (nom en minuscules, chiffres et tirets),
+de type « Modele » (par défaut) ou « Document libre », on le grave en
+arrière-plan et l'on récupère le PDF.
 
 - Données : `cache/`, `ordo/`, `profils/`, `ressources/`, `polices/` (comme pour
   `document`) dans `--donnees`, par défaut le dossier `donnees/` à côté de
-  l'exécutable. Elles sont seulement lues ; les documents vont dans
+  l'exécutable, créé s'il n'existe pas ; un dossier `--donnees` explicite absent
+  est une erreur. Elles sont seulement lues ; les documents vont dans
   `documents/<nom>/` (`reglages.json`, `etat.json`, `gravure.log`, `donnees/`
   dérivées, `livre/` avec le PDF). Le type est dans `reglages.json` ; un
   document sans type est un modele. Un document libre se crée même sans

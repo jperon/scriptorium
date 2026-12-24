@@ -1,4 +1,5 @@
--- « scriptorium.com web » : serveur redbean de l'interface.
+-- « scriptorium.com web » et « scriptorium.com » sans argument : serveur redbean de
+-- l'interface.
 --
 -- N'écoute que 127.0.0.1 sans --adresse. Tout ce qui écrit ou lance est un
 -- POST ; les en-têtes Host (toujours) et Origin (POST) doivent désigner ce
@@ -13,12 +14,16 @@ local M = {}
 local aide = [[
 Interface web de scriptorium.com.
 
-  scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE]
+  scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE] [--sans-navigateur]
+  scriptorium.com
 
---donnees (défaut : dossier « donnees » à côté de l'exécutable) contient cache/,
-ordo/, profils/, ressources/, polices/ ; les documents composés vont dans
-documents/. --port : 8080 par défaut. --adresse : 127.0.0.1 par défaut ; toute
-autre adresse ouvre l'interface, sans mot de passe, à qui peut la joindre.
+Sans argument, scriptorium.com lance l'interface et ouvre le navigateur.
+--donnees (défaut : dossier « donnees » à côté de l'exécutable, créé au besoin)
+contient cache/, ordo/, profils/, ressources/, polices/ ; les documents
+composés vont dans documents/. Sans --port, le premier port libre de 8080 à
+8099 est pris. --adresse : 127.0.0.1 par défaut ; toute autre adresse ouvre
+l'interface, sans mot de passe, à qui peut la joindre. --sans-navigateur :
+ne pas ouvrir le navigateur.
 ]]
 
 local racine, port, adresse, serveur
@@ -38,32 +43,72 @@ local function lire_arguments (args)
       io.stdout:flush()
       unix.exit(0)
     end
-    local nom, valeur = a:match("^(%-%-%a+)=(.*)$")
-    nom = nom or a
-    if nom ~= "--port" and nom ~= "--adresse" and nom ~= "--donnees" then
-      echec("option inconnue : " .. a .. " (voir --help)")
-    end
-    if not valeur then
+    if a == "--sans-navigateur" then
+      reglages[a] = true
       i = i + 1
-      valeur = args[i] or echec("valeur manquante pour " .. a)
+    else
+      local nom, valeur = a:match("^(%-%-%a+)=(.*)$")
+      nom = nom or a
+      if nom ~= "--port" and nom ~= "--adresse" and nom ~= "--donnees" then
+        echec("option inconnue : " .. a .. " (voir --help)")
+      end
+      if not valeur then
+        i = i + 1
+        valeur = args[i] or echec("valeur manquante pour " .. a)
+      end
+      reglages[nom] = valeur
+      i = i + 1
     end
-    reglages[nom] = valeur
-    i = i + 1
   end
   return reglages
 end
 
+-- Vrai si le port est libre sur l'adresse (essai par unix.bind, socket
+-- refermée aussitôt).
+local function port_libre (ip, p)
+  local fd = unix.socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+  if not fd then
+    return false
+  end
+  local libre = unix.bind(fd, ip, p)
+  unix.close(fd)
+  return libre and true or false
+end
+
+local function choisir_port (ip)
+  for p = 8080, 8099 do
+    if port_libre(ip, p) then
+      return p
+    end
+  end
+  echec("aucun port libre de 8080 à 8099")
+end
+
 function M.demarrer (args)
   local r = lire_arguments(args)
-  port = math.tointeger(tonumber(r["--port"]))
-  if not port or port < 1 or port > 65535 then
-    echec("--port attend un nombre de 1 à 65535")
-  end
   adresse = r["--adresse"]
-  if not ParseIp or ParseIp(adresse) == -1 then
+  local ip = ParseIp and ParseIp(adresse)
+  if not ip or ip == -1 then
     echec("--adresse attend une adresse IPv4")
   end
-  local dossier = r["--donnees"] or (SCRIPTORIUM_EXE:match("^(.*)/") or ".") .. "/donnees"
+  if r["--port"] then
+    port = math.tointeger(tonumber(r["--port"]))
+    if not port or port < 1 or port > 65535 then
+      echec("--port attend un nombre de 1 à 65535")
+    end
+  else
+    port = choisir_port(ip)
+  end
+  local dossier = r["--donnees"]
+  if not dossier then
+    dossier = (SCRIPTORIUM_EXE:match("^(.*)/") or ".") .. "/donnees"
+    if not unix.stat(dossier) then
+      local fait, erreur = unix.makedirs(dossier, 493) -- 0755
+      if not fait then
+        echec("création impossible du dossier de données " .. dossier .. " : " .. tostring(erreur))
+      end
+    end
+  end
   racine = unix.realpath(dossier) or echec("dossier de données absent : " .. dossier)
   local etat_racine = unix.stat(racine)
   if not etat_racine or not unix.S_ISDIR(etat_racine:mode()) then
@@ -72,6 +117,9 @@ function M.demarrer (args)
   serveur = unix.getpid()
   ProgramAddr(adresse)
   ProgramPort(port)
+  if not r["--sans-navigateur"] then
+    LaunchBrowser("/")
+  end
   ProgramMaxPayloadSize(donnees.TAILLE_FICHIER_MAX + 4 * 1024 * 1024)
   ProgramBrand("scriptorium")
   function OnServerStart ()
