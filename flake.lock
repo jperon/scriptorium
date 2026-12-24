@@ -20,16 +20,16 @@
     "scriptorium-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798121925,
-        "narHash": "sha256-8Ravg5o1Xzvnvv7KFzxDtkYn2x3oap0DpeUZbpohYHI=",
+        "lastModified": 1798122888,
+        "narHash": "sha256-cmhoKY2N4PG6XBE4/dPSVKAdfULtTD1rwUPw2oAUCTo=",
         "ref": "refs/heads/master",
-        "rev": "567d0d8ebbc2d9976161ee42e448531507a80b66",
-        "revCount": 830,
+        "rev": "4dd9baeff828b22ba6dba09f53ad8f4e3b97ecf0",
+        "revCount": 831,
         "type": "git",
         "url": "file:///home/utilisateur/programmes/musique/scriptorium"
       },
       "original": {
-        "rev": "567d0d8ebbc2d9976161ee42e448531507a80b66",
+        "rev": "4dd9baeff828b22ba6dba09f53ad8f4e3b97ecf0",
         "type": "git",
         "url": "file:///home/utilisateur/programmes/musique/scriptorium"
       }
