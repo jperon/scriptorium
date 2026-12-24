@@ -32,26 +32,40 @@ form:has(input[value=periodes][name=mode]:checked) .bloc-sections{display:none}
 form:has(input[value=jours][name=mode]:checked) .bloc-sections{display:none}
 form:has(input[value=jours][name=mode]:checked) .bloc-periodes{display:none}
 .quitter{display:inline;margin-left:1rem}
-body.page-document{max-width:none;margin:0;padding:0;height:100vh;overflow:hidden}
-.disposition-document{height:100vh;display:flex;flex-direction:column}
-.barre-vue{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.25rem .5rem;border-bottom:1px solid #8884;flex:none}
-.onglets-vue{display:none;gap:.25rem}
-.onglets-vue button[aria-selected=true]{font-weight:bold;border-color:currentColor}
-.controles-large{display:flex;gap:.25rem;margin-left:auto}
-.controles-large button{margin:0}
+body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;overflow:hidden}
+.disposition-document{height:100%;display:flex;flex-direction:column}
+.disposition-document.glisse{cursor:col-resize;user-select:none;-webkit-user-select:none}
+.disposition-document button{margin:0;padding:.25rem .6rem}
+.barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;padding:.3rem .6rem;border-bottom:1px solid #8886;flex:none}
+.barre-vue h1{font-size:1.05rem;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem}
+.actions-document{margin-left:.5rem}
+.onglets-vue{display:none}
+.onglets-vue button[aria-selected=true]{font-weight:bold;border:2px solid currentColor}
+.controles-large{margin-left:auto}
+.barre-vue .quitter{margin-left:0}
+label.case-auto{display:flex;align-items:center;gap:.3rem;padding:0}
 .panneaux{flex:1;min-height:0;display:flex}
-.panneau{overflow:auto;padding:0 1rem 2rem;box-sizing:border-box;min-width:0}
-.panneau h1{margin-top:.5rem}
-.panneau-saisie{flex:0 0 var(--largeur-saisie,50%)}
-.panneau-apercu{flex:1 1 0;display:flex;flex-direction:column;overflow:hidden;padding:0}
-.separateur{flex:0 0 .5rem;cursor:col-resize;background:#8884;position:relative;touch-action:none}
-.separateur:hover,.separateur:focus-visible,.separateur.actif{background:#8888}
-.separateur:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
-.separateur::after{content:"";position:absolute;top:50%;left:50%;width:2px;height:2rem;transform:translate(-50%,-50%);background:#6668}
+.panneau{min-width:0;min-height:0;box-sizing:border-box;display:flex;flex-direction:column}
+.panneau-saisie{flex:0 0 calc(var(--largeur-saisie,50%) - 6px);padding:0 .6rem;overflow:auto}
+.panneau-apercu{flex:1 1 0;overflow:hidden}
+.panneau-saisie>.erreur,#message-document{flex:none;margin:.3rem 0}
+#message-document{min-height:1.45em;font-size:.9rem}
+.reglages-document{flex:1 1 0;min-height:10rem;overflow:auto}
+.saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;padding-top:.3rem}
+.saisie-source label{flex:none}
+.saisie-source textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;resize:none}
+.zone-editeur{flex:1;min-height:0;display:flex;flex-direction:column}
+.zone-editeur .cm-editor{flex:1;min-height:0}
+.complements{flex:none;max-height:50%;overflow:auto;margin-bottom:.3rem}
+.separateur{flex:0 0 12px;cursor:col-resize;background:#8883;border-inline:1px solid #8886;position:relative;touch-action:none}
+.separateur::after{content:"";position:absolute;top:50%;left:50%;width:6px;height:3.5rem;border-radius:3px;transform:translate(-50%,-50%);background:currentColor;opacity:.6}
+.separateur:hover,.separateur.actif{background:#8886}
+.separateur:hover::after,.separateur.actif::after,.separateur:focus-visible::after{opacity:1}
+.separateur:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
 .apercu{display:flex;flex-direction:column;flex:1;min-height:0}
 .barre-apercu{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.25rem .5rem;border-bottom:1px solid #8884;flex:none}
 .groupe-apercu{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
-.barre-apercu button{margin:0;padding:.25rem .6rem}
 .barre-apercu label{display:inline;padding:0}
 .barre-apercu input[type=number]{width:4.5rem}
 .apercu-defilement{flex:1;min-height:0;overflow:auto;background:#8882;padding:.5rem;box-sizing:border-box}
@@ -62,9 +76,11 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;overflow:hidde
 .apercu-lien{position:absolute;display:block;background:transparent;border:0;cursor:pointer}
 .apercu-lien:hover,.apercu-lien:focus-visible{background:#ff0;outline:2px solid #000}
 .apercu-mention{padding:.25rem .5rem;margin:0;border-bottom:1px solid #8884}
-.etat-gravure{padding:.25rem 1rem .75rem;border-top:1px solid #8884;overflow:auto;max-height:40%;flex:none}
-.etat-gravure h2{margin-top:.5rem}
-label.case-auto{display:flex;align-items:center;gap:.4rem}
+.etat-gravure{flex:none;max-height:50%;overflow:auto;border-top:1px solid #8886;padding:.3rem .6rem}
+.etat-gravure .etat{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem}
+.etat-gravure p{margin:0}
+.etat-gravure .erreur,.etat-gravure details{flex-basis:100%}
+.etat-gravure pre{max-height:12rem;overflow:auto;margin:.3rem 0}
 [hidden]{display:none!important}
 @media (min-width:60rem){
   .disposition-document[data-disposition=masque] .panneau-apercu,
@@ -72,14 +88,15 @@ label.case-auto{display:flex;align-items:center;gap:.4rem}
   .disposition-document[data-disposition=masque] .panneau-saisie{flex:1 1 auto}
   .disposition-document[data-disposition=agrandi] .panneau-saisie,
   .disposition-document[data-disposition=agrandi] .separateur{display:none}
-  .disposition-document[data-disposition=agrandi] .panneau-apercu{flex:1 1 auto}
 }
 @media (max-width:59.99rem){
-  .onglets-vue{display:flex}
+  .onglets-vue{display:flex;order:1;flex-basis:100%}
   .controles-large{display:none}
+  .barre-vue .quitter{margin-left:auto}
+  .actions-document{margin-left:0;flex-basis:100%;order:1}
   .panneaux{display:block;overflow:hidden}
   .panneau{display:none;height:100%}
-  .disposition-document[data-vue=saisie] .panneau-saisie{display:block}
+  .disposition-document[data-vue=saisie] .panneau-saisie,
   .disposition-document[data-vue=apercu] .panneau-apercu{display:flex}
   .separateur{display:none}
 }
@@ -92,13 +109,20 @@ label.case-auto{display:flex;align-items:center;gap:.4rem}
 -- ouvert au réseau, n'importe quel visiteur pourrait arrêter le serveur.
 M.quitter = false
 
-local function nav ()
-  local elements = { h.a { href = "/", "Documents" } }
-  if M.quitter then
-    elements[#elements + 1] = h.form { method = "post", action = "/quitter", class = "quitter",
-      h.button { type = "submit", "Quitter" } }
+local function lien_documents ()
+  return h.a { href = "/", "Documents" }
+end
+
+local function formulaire_quitter ()
+  if not M.quitter then
+    return ""
   end
-  return h.nav(elements)
+  return h.form { method = "post", action = "/quitter", class = "quitter",
+    h.button { type = "submit", "Quitter" } }
+end
+
+local function nav ()
+  return h.nav { lien_documents(), formulaire_quitter() }
 end
 
 local function balise (nom, attributs, enfants)
@@ -392,7 +416,7 @@ function M.pieces (nom, jour, pieces, exclues)
 end
 
 -- Bloc d'état, mis à jour par le script à partir de GET /etat.
-function M.bloc_etat (nom, etat, pdf, apercu)
+function M.bloc_etat (nom, etat, pdf, apercu, graver)
   local en_cours = etat.etat == "en-cours"
   local journal = M.journal_etat(etat)
   local blocs = { id = "etat", class = "etat", ["data-etat"] = E(etat.etat),
@@ -405,8 +429,10 @@ function M.bloc_etat (nom, etat, pdf, apercu)
     action = lien("/arreter", nom), hidden = not en_cours and "hidden" or nil },
     h.button { type = "submit", "Arrêter" })
   local actions = { id = "etat-actions", hidden = en_cours and "hidden" or nil }
-  actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
-    action = lien("/graver", nom), h.button { type = "submit", "Graver" } }
+  if graver then
+    actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
+      action = lien("/graver", nom), h.button { type = "submit", "Graver" } }
+  end
   actions[#actions + 1] = h.p({ id = "etat-liens", hidden = not pdf and "hidden" or nil },
     h.a { id = "etat-voir", href = lien("/pdf", nom), "Voir le PDF" }, " · ",
     h.a { id = "etat-telecharger", href = lien("/pdf", nom) .. "&amp;telecharger=1",
@@ -487,13 +513,30 @@ local script_etat = [[
 function M.suivi (nom, etat, pdf, apercu)
   return M.page("Gravure de " .. nom, {
     h.p { h.a { href = lien("/doc", nom), "Contenu et réglages" } },
-    M.bloc_etat(nom, etat, pdf, apercu),
+    M.bloc_etat(nom, etat, pdf, apercu, true),
     h.script(script_etat),
   }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
 end
 
-local function barre_vue ()
-  return h.div { class = "barre-vue",
+-- Identifiant du formulaire de la page d'un document : les boutons de la barre
+-- s'y rattachent par l'attribut « form », avec ou sans script.
+local FORMULAIRE = "formulaire-doc"
+
+-- Barre unique en tête de la page d'un document ; « options » ajoute ce qui
+-- suit les boutons d'enregistrement.
+local function barre_vue (titre, options)
+  local actions = { class = "actions-document",
+    h.button { type = "submit", form = FORMULAIRE, "Enregistrer" },
+    h.button { type = "submit", form = FORMULAIRE, name = "graver", value = "1",
+      "Enregistrer et graver" },
+  }
+  if options then
+    actions[#actions + 1] = options
+  end
+  return h.header { class = "barre-vue",
+    lien_documents(),
+    h.h1(E(titre)),
+    h.div(actions),
     h.div { class = "onglets-vue", role = "tablist", ["aria-label"] = "Vue",
       h.button { type = "button", role = "tab", id = "onglet-saisie",
         ["aria-controls"] = "panneau-saisie", ["aria-selected"] = "true", "Saisie" },
@@ -504,6 +547,7 @@ local function barre_vue ()
       h.button { type = "button", id = "bascule-apercu", ["aria-pressed"] = "false", "Masquer l'aperçu" },
       h.button { type = "button", id = "agrandir-apercu", ["aria-pressed"] = "false", "Agrandir l'aperçu" },
     },
+    formulaire_quitter(),
   }
 end
 
@@ -544,40 +588,39 @@ local function bloc_apercu (nom, etat, apercu)
     ["data-apercu"] = apercu and "1" or "0" }, elements)
 end
 
-local function page_document (titre, saisie, apercu, tete)
-  local enfants_saisie = { nav(), h.h1(E(titre)) }
-  for _, bloc in ipairs(saisie) do
-    enfants_saisie[#enfants_saisie + 1] = bloc
-  end
+local function page_document (titre, saisie, apercu, tete, options)
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
-    id = "panneau-saisie", ["aria-label"] = "Saisie" }, enfants_saisie)
+    id = "panneau-saisie", ["aria-label"] = "Saisie" }, saisie)
   local separateur = h.div { class = "separateur", id = "separateur", role = "separator",
     ["aria-orientation"] = "vertical", ["aria-valuemin"] = "20", ["aria-valuemax"] = "80",
     ["aria-valuenow"] = "50", tabindex = "0",
+    title = "Glisser pour ajuster la largeur ; double-clic pour rétablir la moitié",
     ["aria-label"] = "Ajuster la largeur de la saisie et de l'aperçu" }
   local panneau_apercu = balise("section", { class = "panneau panneau-apercu",
     id = "panneau-apercu", ["aria-label"] = "Aperçu du PDF et gravure" }, apercu)
   local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
     ["data-vue"] = "saisie", ["data-disposition"] = "normal" }, {
-    barre_vue(),
+    barre_vue(titre, options),
     balise("div", { class = "panneaux" }, { panneau_saisie, separateur, panneau_apercu }),
   })
   return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
 end
 
 local function bloc_etat_gravure (nom, etat, pdf, apercu)
-  return balise("div", { class = "etat-gravure" }, {
-    h.h2("Gravure"),
+  return h.div { class = "etat-gravure", ["aria-label"] = "Gravure",
     M.bloc_etat(nom, etat, pdf, apercu),
-  })
+  }
 end
 
-local function messages_document ()
-  return {
-    h.p({ id = "erreur-document", class = "erreur", role = "alert", hidden = "hidden" }, ""),
-    h.p({ id = "message-document", class = "note", role = "status",
-      ["aria-live"] = "polite", hidden = "hidden" }, ""),
-  }
+local function erreur_document (erreur)
+  return (erreur and M.erreur(erreur) or "")
+    .. h.p({ id = "erreur-document", class = "erreur", role = "alert", hidden = "hidden" }, "")
+end
+
+-- Ligne d'état de l'enregistrement, toujours présente pour ne rien déplacer.
+local function message_document ()
+  return h.p({ id = "message-document", class = "note", role = "status",
+    ["aria-live"] = "polite" }, "")
 end
 
 function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
@@ -591,34 +634,34 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
       },
     }
   end
+  local explication = "1,5 s après la dernière frappe, enregistre et lance la gravure."
+  local case_auto = h.label { class = "case-auto", title = explication,
+    h.input { type = "checkbox", id = "graver_auto", name = "graver_auto", value = "1",
+      form = FORMULAIRE, checked = auto and "checked" or nil },
+    " Graver automatiquement" }
   local saisie = {
-    erreur and M.erreur(erreur) or "",
-  }
-  for _, bloc in ipairs(messages_document()) do
-    saisie[#saisie + 1] = bloc
-  end
-  saisie[#saisie + 1] = balise("p", { class = "note" }, { "Un document SILE peut exécuter du Lua avec les droits "
-    .. "de l'utilisateur ; le serveur doit rester sur la boucle locale." })
-  saisie[#saisie + 1] = h.form {
-    method = "post", action = lien("/doc", nom),
-    h.button { type = "submit", "Enregistrer" },
-    h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" },
-    h.label { class = "case-auto",
-      h.input { type = "checkbox", id = "graver_auto", name = "graver_auto", value = "1",
-        checked = auto and "checked" or nil },
-      " Graver automatiquement" },
-    h.p { class = "note", "1,5 s après la dernière frappe, enregistre et lance la gravure." },
-    h.label { ["for"] = "source", "Source SILE (document.sil)" },
-    h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
-      spellcheck = "false" }, E(source)),
-  }
-  saisie[#saisie + 1] = h.h2("Fichiers joints")
-  saisie[#saisie + 1] = #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint.")
-  saisie[#saisie + 1] = h.form { method = "post", action = lien("/fichier", nom),
-    enctype = "multipart/form-data",
-    h.label { ["for"] = "fichier", "Ajouter un fichier" },
-    h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
-    h.button { type = "submit", "Envoyer" },
+    erreur_document(erreur),
+    h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
+      h.label { ["for"] = "source", "Source SILE (document.sil)" },
+      h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
+        spellcheck = "false" }, E(source)),
+    },
+    message_document(),
+    h.details { class = "complements",
+      h.summary("Fichiers joints (" .. #fichiers .. "), aide et avertissement"),
+      h.h2("Fichiers joints"),
+      #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
+      h.form { method = "post", action = lien("/fichier", nom),
+        enctype = "multipart/form-data",
+        h.label { ["for"] = "fichier", "Ajouter un fichier" },
+        h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
+        h.button { type = "submit", "Envoyer" },
+      },
+      h.div({ id = "aide-saisie" }, ""),
+      h.p { class = "note", "Graver automatiquement : " .. explication },
+      h.p { class = "note", "Un document SILE peut exécuter du Lua avec les droits "
+        .. "de l'utilisateur ; le serveur doit rester sur la boucle locale." },
+    },
   }
   local apercu_elements = {
     bloc_apercu(nom, etat, apercu),
@@ -627,34 +670,29 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
   local tete = h.script({ src = "/editeur.js", defer = "defer" }, "")
     .. h.script({ src = "/apercu.js", defer = "defer" }, "")
     .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or "")
-  return page_document("Document libre " .. nom, saisie, apercu_elements, tete)
+  return page_document("Document libre " .. nom, saisie, apercu_elements, tete, case_auto)
 end
 
 -- Complète M.document avec l'aperçu et l'état de gravure (défini plus bas).
 local function document_page (nom, ordo, periodes, reglages, erreur, blocs_reglages, etat, pdf, apercu)
-  -- Un premier bouton en tête : la touche Entrée enregistre, et l'on enregistre
-  -- avant de suivre un lien « pièces » sans redescendre.
-  local form = { method = "post", action = lien("/doc", nom),
-    h.button { type = "submit", "Enregistrer" },
-    h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" },
-    h.span { class = "note", " Enregistrez avant d'ouvrir les pièces d'un jour." },
-  }
+  -- Les boutons de la barre précèdent le formulaire : la touche Entrée
+  -- enregistre.
+  local form = { method = "post", action = lien("/doc", nom), id = FORMULAIRE }
   for _, bloc in ipairs(M.contenu(nom, ordo, periodes, reglages)) do
     form[#form + 1] = bloc
   end
   for _, bloc in ipairs(blocs_reglages or {}) do
     form[#form + 1] = bloc
   end
-  form[#form + 1] = h.button { type = "submit", "Enregistrer" }
-  form[#form + 1] = h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" }
   local saisie = {
-    erreur and M.erreur(erreur) or "",
+    erreur_document(erreur),
+    h.div { class = "reglages-document",
+      h.p { h.a { href = lien("/suivi", nom), "Suivi de la gravure et PDF" } },
+      h.p { class = "note", "Enregistrez avant d'ouvrir les pièces d'un jour." },
+      h.form(form),
+    },
+    message_document(),
   }
-  for _, bloc in ipairs(messages_document()) do
-    saisie[#saisie + 1] = bloc
-  end
-  saisie[#saisie + 1] = h.p { h.a { href = lien("/suivi", nom), "Suivi de la gravure et PDF" } }
-  saisie[#saisie + 1] = h.form(form)
   local apercu_elements = {
     bloc_apercu(nom, etat, apercu),
     bloc_etat_gravure(nom, etat, pdf, apercu),

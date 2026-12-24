@@ -209,27 +209,16 @@ function initialiser() {
   }
   const form = textarea.form;
 
-  const style = document.createElement("style");
-  style.textContent =
-    ".zone-editeur{margin:.5rem 0;max-width:100%}" +
-    ".statut-editeur{min-height:1.2em;font-size:.9rem;margin:.3rem 0}" +
-    ".editeur-aide{font-size:.85rem;opacity:.8;margin:.2rem 0 .5rem}";
-  document.head.appendChild(style);
-
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
   textarea.parentNode.insertBefore(zone, textarea);
-  const statut = document.createElement("p");
-  statut.className = "statut-editeur";
-  statut.setAttribute("role", "status");
-  statut.setAttribute("aria-live", "polite");
-  zone.parentNode.insertBefore(statut, textarea);
+  // L'aide des touches va dans le bloc repliable sous l'éditeur.
   const aide = document.createElement("p");
-  aide.className = "editeur-aide";
+  aide.className = "note";
   aide.textContent =
     "Tab indente ; Échap puis Tab déplace le focus hors de l'éditeur. " +
     "Ctrl+S enregistre, Ctrl+Entrée enregistre et grave.";
-  zone.parentNode.insertBefore(aide, textarea);
+  (document.getElementById("aide-saisie") || form).appendChild(aide);
 
   const theme = new Compartment();
   const coloration = new Compartment();
@@ -238,9 +227,6 @@ function initialiser() {
   const estSombre = () => Boolean(media && media.matches);
   let sourceEnregistree = textarea.value;
 
-  const majStatut = (message) => {
-    statut.textContent = message;
-  };
   const contenu = () => vue.state.doc.toString();
   const synchroniser = () => {
     textarea.value = contenu();
@@ -255,9 +241,11 @@ function initialiser() {
       window.scriptoriumDocument.enregistrer(graver);
       return;
     }
-    const bouton = graver
-      ? form.querySelector('button[name="graver"]')
-      : form.querySelector('button[type="submit"]:not([name])');
+    // Les boutons sont hors du formulaire (attribut « form »).
+    const bouton = Array.from(form.elements).find(
+      (element) =>
+        element.type === "submit" && element.name === (graver ? "graver" : ""),
+    );
     if (form.requestSubmit) {
       form.requestSubmit(bouton || undefined);
     } else {
@@ -360,9 +348,7 @@ function initialiser() {
     });
   } catch (erreur) {
     zone.remove();
-    statut.remove();
     aide.remove();
-    style.remove();
     return;
   }
 
@@ -374,7 +360,6 @@ function initialiser() {
     marquerEnregistre: (texte) => {
       sourceEnregistree = typeof texte === "string" ? texte : contenu();
     },
-    statut: (message) => majStatut(message || ""),
   };
 
   if (media) {

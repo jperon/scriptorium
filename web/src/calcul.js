@@ -89,3 +89,20 @@ export function decalagePage(hauteurs, page) {
   }
   return haut;
 }
+
+// Largeur du panneau de saisie, en pourcentage, à partir de la valeur
+// mémorisée (texte, ou null si rien ne l'est). « Number(null) » vaut 0 : sans
+// ce contrôle, la saisie s'ouvrirait à la largeur minimale.
+export const LARGEUR_SAISIE = { min: 20, max: 80, defaut: 50 };
+
+export function borneLargeur(valeur) {
+  return Math.max(LARGEUR_SAISIE.min, Math.min(LARGEUR_SAISIE.max, valeur));
+}
+
+export function largeurMemorisee(texte) {
+  if (texte === null || texte === undefined || String(texte).trim() === "") {
+    return LARGEUR_SAISIE.defaut;
+  }
+  const valeur = Number(texte);
+  return Number.isFinite(valeur) ? borneLargeur(valeur) : LARGEUR_SAISIE.defaut;
+}

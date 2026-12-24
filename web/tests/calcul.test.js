@@ -2,8 +2,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  borneLargeur,
   decalagePage,
   defilementPourPosition,
+  largeurMemorisee,
   pageCourante,
   pagesVisibles,
   positionDepuisDefilement,
@@ -67,4 +69,16 @@ test("position : bornes et pages de hauteurs différentes", () => {
   assert.equal(decalagePage(hauteurs, 3), 1000);
   assert.equal(defilementPourPosition([], 0, 0.5), 0);
   assert.equal(defilementPourPosition(hauteurs, 99, 0.5), 900);
+});
+
+test("largeur mémorisée : la moitié sans valeur lisible, bornée sinon", () => {
+  for (const absente of [null, undefined, "", "  ", "abc", "NaN", "Infinity"]) {
+    assert.equal(largeurMemorisee(absente), 50, String(absente));
+  }
+  assert.equal(largeurMemorisee("35"), 35);
+  assert.equal(largeurMemorisee("0"), 20);
+  assert.equal(largeurMemorisee("-5"), 20);
+  assert.equal(largeurMemorisee("100"), 80);
+  assert.equal(borneLargeur(10), 20);
+  assert.equal(borneLargeur(90), 80);
 });

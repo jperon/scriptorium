@@ -4,7 +4,10 @@
 import * as pdfjs from "pdfjs-dist/build/pdf.mjs";
 import { creerEtatAuto, prochaineEcheance, reduireAuto } from "./auto.js";
 import {
+  LARGEUR_SAISIE,
+  borneLargeur,
   defilementPourPosition,
+  largeurMemorisee,
   pageCourante,
   pagesVisibles,
   positionDepuisDefilement,
@@ -581,19 +584,15 @@ function initialiserPanneaux() {
   const panneaux = disposition.querySelector(".panneaux");
   const separateur = document.getElementById("separateur");
   const CLE = "scriptorium.largeur-saisie";
-  const MIN = 20;
-  const MAX = 80;
+  const { min: MIN, max: MAX, defaut: MOITIE } = LARGEUR_SAISIE;
 
   const lireLargeur = () => {
     try {
-      const valeur = Number(localStorage.getItem(CLE));
-      if (Number.isFinite(valeur)) {
-        return Math.max(MIN, Math.min(MAX, valeur));
-      }
+      return largeurMemorisee(localStorage.getItem(CLE));
     } catch (_ignorer) {
       // Stockage local indisponible.
+      return MOITIE;
     }
-    return 50;
   };
   const enregistrerLargeur = (valeur) => {
     try {
@@ -605,7 +604,7 @@ function initialiserPanneaux() {
 
   let largeur = lireLargeur();
   const appliquerLargeur = (valeur) => {
-    largeur = Math.max(MIN, Math.min(MAX, valeur));
+    largeur = borneLargeur(valeur);
     disposition.style.setProperty("--largeur-saisie", largeur + "%");
     if (separateur) {
       separateur.setAttribute("aria-valuenow", String(Math.round(largeur)));
@@ -621,6 +620,7 @@ function initialiserPanneaux() {
       if (evenement && evenement.pointerId !== glissement) return;
       glissement = null;
       separateur.classList.remove("actif");
+      disposition.classList.remove("glisse");
       if (evenement && separateur.releasePointerCapture) {
         try {
           separateur.releasePointerCapture(evenement.pointerId);
@@ -641,6 +641,8 @@ function initialiserPanneaux() {
         // Sans capture, pointermove sur le séparateur suffit souvent.
       }
       separateur.classList.add("actif");
+      // Pas de sélection de texte pendant le glisser.
+      disposition.classList.add("glisse");
       evenement.preventDefault();
     });
     separateur.addEventListener("pointermove", (evenement) => {
@@ -652,6 +654,10 @@ function initialiserPanneaux() {
     });
     separateur.addEventListener("pointerup", finGlissement);
     separateur.addEventListener("pointercancel", finGlissement);
+    separateur.addEventListener("dblclick", () => {
+      appliquerLargeur(MOITIE);
+      enregistrerLargeur(largeur);
+    });
     separateur.addEventListener("keydown", (evenement) => {
       let pas = 0;
       if (evenement.key === "ArrowLeft") pas = -2;
@@ -762,12 +768,6 @@ function initialiserDocument() {
   const afficherMessageDoc = (texte) => {
     if (!messageDoc) return;
     messageDoc.textContent = texte || "";
-    messageDoc.hidden = !texte;
-  };
-  const statutEditeur = (texte) => {
-    if (window.editeurScriptorium) {
-      window.editeurScriptorium.statut(texte);
-    }
   };
   const contenuActuel = () => {
     if (window.editeurScriptorium) {
@@ -870,7 +870,6 @@ function initialiserDocument() {
       ? "Enregistrement et gravure…"
       : "Enregistrement…";
     afficherMessageDoc(messageAttente);
-    statutEditeur(messageAttente);
     try {
       const reponse = await fetch(formDoc.action, {
         method: "POST",
@@ -899,7 +898,6 @@ function initialiserDocument() {
         }
         afficherErreur(message);
         afficherMessageDoc("");
-        statutEditeur(message);
         return false;
       }
       if (window.editeurScriptorium) {
@@ -919,10 +917,8 @@ function initialiserDocument() {
           traiterActionsAuto(resultat.actions);
         }
         afficherMessageDoc("Gravure lancée.");
-        statutEditeur("Enregistrement et gravure lancés.");
       } else {
         afficherMessageDoc("Enregistré.");
-        statutEditeur("Enregistré.");
       }
       await demanderRafraichissement();
       return true;
@@ -932,7 +928,6 @@ function initialiserDocument() {
         (erreur && erreur.message ? erreur.message : String(erreur));
       afficherErreur(message);
       afficherMessageDoc("");
-      statutEditeur(message);
       return false;
     }
   }
@@ -1017,14 +1012,13 @@ function initialiserDocument() {
       envoyerDocument(graver);
       return;
     }
-    if (chemin === "/graver" || chemin === "/arreter") {
+    if (chemin === "/arreter") {
       evenement.preventDefault();
       const donnees = new FormData(formulaire);
       const params = new URLSearchParams();
       for (const [cle, valeur] of donnees.entries()) {
         if (typeof valeur === "string") params.append(cle, valeur);
       }
-      if (chemin === "/graver") gravureAttendue = true;
       afficherErreur("");
       fetch(formulaire.action, {
         method: "POST",
@@ -1054,15 +1048,6 @@ function initialiserDocument() {
             }
             afficherErreur(message);
             return;
-          }
-          if (chemin === "/graver") {
-            const resultat = reduireAuto(etatAuto, {
-              type: "gravure-manuelle",
-              texte: contenuActuel(),
-            });
-            etatAuto = resultat.etat;
-            programmerAuto();
-            traiterActionsAuto(resultat.actions);
           }
           await demanderRafraichissement();
         })

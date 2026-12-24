@@ -101,8 +101,10 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
   avant.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
-  d'un document libre ou modele : séparateur déplaçable à la souris et au
-  clavier (position mémorisée par `localStorage`), boutons pour masquer ou
+  d'un document libre ou modele : moitié-moitié au départ, séparateur
+  déplaçable à la souris et au clavier, double-clic pour rétablir la moitié
+  (position mémorisée par `localStorage`), une seule barre d'actions en tête
+  (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
   agrandir l'aperçu ; sur écran étroit, panneaux empilés avec sélecteur
   « Saisie / Aperçu ». L'aperçu PDF.js (`/apercu.js`, `/pdf.worker.js`,
   licence Apache-2.0 embarquée) défile en continu, ne dessine que les pages
