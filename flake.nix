@@ -205,23 +205,26 @@
         doCheck = false;
       };
 
-      # Éditeur CodeMirror 6 empaqueté hors ligne : un seul editeur.js
-      # minifié (IIFE, sans source map), plus les licences de ses paquets.
+      # Éditeur CodeMirror 6 et afficheur PDF.js empaquetés hors ligne : des
+      # scripts minifiés (IIFE, sans source map), plus les licences des paquets.
       editeur = pkgs.buildNpmPackage {
         pname = "scriptorium-editeur";
         version = "0.1";
         src = ./web;
-        npmDepsHash = "sha256-9DdV92xwtPNqWe0fniDC09fBmTi9mWcj+B6ZLT36jTs=";
+        npmDepsHash = "sha256-ckUR+cmvCVLg3GBnh5ml0E9JnxeIrav1oxSwS1l/31s=";
         npmBuildScript = "build";
         doCheck = true;
         checkPhase = ''
           runHook preCheck
-          node --test tests/langage.test.js
+          node --test tests/*.test.js
           runHook postCheck
         '';
         installPhase = ''
           runHook preInstall
           install -Dm644 dist/editeur.js $out/editeur.js
+          install -Dm644 dist/apercu.js $out/apercu.js
+          install -Dm644 dist/pdf.worker.js $out/pdf.worker.js
+          cp --no-preserve=mode node_modules/pdfjs-dist/LICENSE $out/pdfjs-dist-LICENSE
           for f in node_modules/*/LICENSE* node_modules/*/*/LICENSE*; do
             [ -f "$f" ] || continue
             rel=''${f#node_modules/}
@@ -281,9 +284,10 @@
             copier "crates/''${d##*/}" "$d"
           done
           ${copies}
-          # CodeMirror et les paquets de l'éditeur (licences MIT).
+          # CodeMirror (MIT) et PDF.js (Apache-2.0) de l'interface web.
           mkdir -p $out/editeur
           cp -r --no-preserve=mode ${editeur}/licences/. $out/editeur/
+          cp --no-preserve=mode ${editeur}/pdfjs-dist-LICENSE $out/editeur/pdfjs-dist-LICENSE
         '';
 
       # Contenu Lua de /zip : sa modification ne recompile rien en C.
@@ -296,7 +300,8 @@
           ${pkgs.sile}/share/sile \
           ${pkgs.sile.passthru.luaEnv}/share/lua/5.1 \
           ${sile-gabc} ${scriptorium-source} ${licences} \
-          ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js
+          ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js \
+          ${editeur}/apercu.js ${editeur}/pdf.worker.js
       '';
 
       scriptorium =

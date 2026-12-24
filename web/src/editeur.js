@@ -209,27 +209,16 @@ function initialiser() {
   }
   const form = textarea.form;
 
-  const style = document.createElement("style");
-  style.textContent =
-    ".zone-editeur{margin:.5rem 0;max-width:100%}" +
-    ".statut-editeur{min-height:1.2em;font-size:.9rem;margin:.3rem 0}" +
-    ".editeur-aide{font-size:.85rem;opacity:.8;margin:.2rem 0 .5rem}";
-  document.head.appendChild(style);
-
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
   textarea.parentNode.insertBefore(zone, textarea);
-  const statut = document.createElement("p");
-  statut.className = "statut-editeur";
-  statut.setAttribute("role", "status");
-  statut.setAttribute("aria-live", "polite");
-  zone.parentNode.insertBefore(statut, textarea);
+  // L'aide des touches va dans le bloc repliable sous l'éditeur.
   const aide = document.createElement("p");
-  aide.className = "editeur-aide";
+  aide.className = "note";
   aide.textContent =
     "Tab indente ; Échap puis Tab déplace le focus hors de l'éditeur. " +
     "Ctrl+S enregistre, Ctrl+Entrée enregistre et grave.";
-  zone.parentNode.insertBefore(aide, textarea);
+  (document.getElementById("aide-saisie") || form).appendChild(aide);
 
   const theme = new Compartment();
   const coloration = new Compartment();
@@ -237,76 +226,30 @@ function initialiser() {
     window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
   const estSombre = () => Boolean(media && media.matches);
   let sourceEnregistree = textarea.value;
-  let enCours = false;
-  let soumissionEnCours = false;
 
-  const majStatut = (message) => {
-    statut.textContent = message;
-  };
   const contenu = () => vue.state.doc.toString();
   const synchroniser = () => {
     textarea.value = contenu();
   };
   const estModifie = () => contenu() !== sourceEnregistree;
 
-  const enregistrer = async (graver) => {
-    if (enCours) {
-      return false;
+  const demanderEnregistrement = (graver) => {
+    if (
+      window.scriptoriumDocument &&
+      typeof window.scriptoriumDocument.enregistrer === "function"
+    ) {
+      window.scriptoriumDocument.enregistrer(graver);
+      return;
     }
-    const instantane = contenu();
-    synchroniser();
-    const params = new URLSearchParams();
-    params.set("source", instantane);
-    if (graver) {
-      params.set("graver", "1");
-    }
-    enCours = true;
-    majStatut(graver ? "Enregistrement et gravure…" : "Enregistrement…");
-    try {
-      const reponse = await fetch(form.action, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-        },
-        body: params.toString(),
-        credentials: "same-origin",
-      });
-      if (!reponse.ok) {
-        let message =
-          "Échec de l'enregistrement (code " + reponse.status + ").";
-        try {
-          const texte = await reponse.text();
-          const doc = new DOMParser().parseFromString(texte, "text/html");
-          const erreur = doc.querySelector(".erreur");
-          if (erreur && erreur.textContent.trim()) {
-            message = erreur.textContent.trim();
-          }
-        } catch (_ignorer) {
-          // Garde le message avec le code HTTP.
-        }
-        majStatut(message);
-        return false;
-      }
-      sourceEnregistree = instantane;
-      if (graver) {
-        soumissionEnCours = true;
-        const adresse = new URL(form.action, location.href);
-        const nom = adresse.searchParams.get("nom");
-        location.assign(
-          nom ? "/suivi?nom=" + encodeURIComponent(nom) : adresse.pathname + adresse.search,
-        );
-      } else {
-        majStatut("Enregistré.");
-      }
-      return true;
-    } catch (erreur) {
-      majStatut(
-        "Enregistrement impossible : " +
-          (erreur && erreur.message ? erreur.message : String(erreur)),
-      );
-      return false;
-    } finally {
-      enCours = false;
+    // Les boutons sont hors du formulaire (attribut « form »).
+    const bouton = Array.from(form.elements).find(
+      (element) =>
+        element.type === "submit" && element.name === (graver ? "graver" : ""),
+    );
+    if (form.requestSubmit) {
+      form.requestSubmit(bouton || undefined);
+    } else {
+      form.submit();
     }
   };
 
@@ -315,7 +258,7 @@ function initialiser() {
       key: "Mod-s",
       preventDefault: true,
       run: () => {
-        enregistrer(false);
+        demanderEnregistrement(false);
         return true;
       },
     },
@@ -323,7 +266,7 @@ function initialiser() {
       key: "Mod-Enter",
       preventDefault: true,
       run: () => {
-        enregistrer(true);
+        demanderEnregistrement(true);
         return true;
       },
     },
@@ -331,7 +274,7 @@ function initialiser() {
       key: "Ctrl-s",
       preventDefault: true,
       run: () => {
-        enregistrer(false);
+        demanderEnregistrement(false);
         return true;
       },
     },
@@ -339,7 +282,7 @@ function initialiser() {
       key: "Ctrl-Enter",
       preventDefault: true,
       run: () => {
-        enregistrer(true);
+        demanderEnregistrement(true);
         return true;
       },
     },
@@ -370,6 +313,17 @@ function initialiser() {
           search({ top: true }),
           highlightSelectionMatches(),
           EditorView.lineWrapping,
+          EditorView.updateListener.of((maj) => {
+            if (maj.docChanged) {
+              synchroniser();
+              form.dispatchEvent(
+                new CustomEvent("scriptorium-modification", {
+                  bubbles: true,
+                  detail: { contenu: contenu() },
+                }),
+              );
+            }
+          }),
           EditorView.contentAttributes.of({
             "aria-label": "Source SILE (document.sil)",
             spellcheck: "false",
@@ -394,13 +348,19 @@ function initialiser() {
     });
   } catch (erreur) {
     zone.remove();
-    statut.remove();
     aide.remove();
-    style.remove();
     return;
   }
 
   textarea.hidden = true;
+  window.editeurScriptorium = {
+    contenu: () => contenu(),
+    synchroniser,
+    estModifie,
+    marquerEnregistre: (texte) => {
+      sourceEnregistree = typeof texte === "string" ? texte : contenu();
+    },
+  };
 
   if (media) {
     const majTheme = () => {
@@ -422,12 +382,10 @@ function initialiser() {
 
   form.addEventListener("submit", () => {
     synchroniser();
-    sourceEnregistree = contenu();
-    soumissionEnCours = true;
   });
 
   window.addEventListener("beforeunload", (evenement) => {
-    if (soumissionEnCours || !estModifie()) {
+    if (!estModifie()) {
       return;
     }
     evenement.preventDefault();

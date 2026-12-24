@@ -32,6 +32,23 @@ function M.ecrire (chemin, contenu)
   assert(unix.rename(tmp, chemin))
 end
 
+-- Copie atomique d'un fichier par blocs (sans le charger en mémoire).
+function M.copier_atomique (source, destination)
+  local entree = assert(io.open(source, "rb"))
+  local tmp = destination .. ".tmp" .. unix.getpid()
+  local sortie = assert(io.open(tmp, "wb"))
+  while true do
+    local bloc = entree:read(65536)
+    if not bloc then
+      break
+    end
+    assert(sortie:write(bloc))
+  end
+  assert(sortie:close())
+  assert(entree:close())
+  assert(unix.rename(tmp, destination))
+end
+
 local function table_lua (chemin)
   local f = loadfile(chemin)
   if not f then
@@ -386,6 +403,11 @@ function M.pdf (racine, nom)
     return M.dossier_libre(racine, nom) .. "/document.pdf"
   end
   return M.dossier(racine, nom) .. "/livre/livre.pdf"
+end
+
+-- Dernier PDF réussi, copié à part pour rester affichable pendant une gravure.
+function M.apercu_pdf (racine, nom)
+  return M.dossier(racine, nom) .. "/dernier.pdf"
 end
 
 -- Réglages de mise en page ----------------------------------------------------

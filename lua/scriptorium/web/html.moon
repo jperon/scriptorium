@@ -2,13 +2,16 @@
 -- Copyright (c) 2025 jperon
 -- Copié de custos (src/auth/html.moon, licence MIT), sans changement du code.
 
+-- Tags without children render as self-closing (`<br/>`) only for HTML void
+-- elements (input, meta, br, img, link, hr…) ; all others keep a closing tag.
+
 --- Concise HTML DSL.
 -- `h = require "auth.html"` then `h.<tag> ...` returns an HTML string.
 -- Each call accepts any mix of:
 --   * tables — array part = children, key/value part = attributes
 --   * strings / numbers — appended as children
 --   * functions — called with no argument, result appended as child
--- Tags without children render as self-closing (`<br/>`).
+-- Tags without children render as self-closing for HTML void elements only.
 --
 -- Example:
 --   with require "auth.html"
@@ -19,6 +22,12 @@
 concat   = table.concat
 remove   = table.remove
 insert   = table.insert
+
+elements_vides = {
+  area: true, base: true, br: true, col: true, embed: true, hr: true,
+  img: true, input: true, link: true, meta: true, param: true,
+  source: true, track: true, wbr: true
+}
 
 --- Renders an HTML tag.
 -- @tparam string tag Tag name (e.g. "div", "br")
@@ -45,7 +54,7 @@ render_tag = (tag, ...) ->
         insert children, arg
 
   attr_html = concat attrs
-  if #children == 0
+  if #children == 0 and elements_vides[tag]
     "<#{tag}#{attr_html}/>"
   else
     "<#{tag}#{attr_html}>#{concat children, '\n'}</#{tag}>"

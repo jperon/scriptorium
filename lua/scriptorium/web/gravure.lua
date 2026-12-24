@@ -253,6 +253,14 @@ function M.superviser (racine, nom, serveur)
   if etat.etat == "echec" then
     etat.message = dernier_message(donnees.lire(dossier .. "/gravure.log"))
       or "la gravure s'est arrêtée sans message."
+  elseif etat.etat == "fini" then
+    -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
+    -- relu tout de suite, et reste affiché pendant la gravure suivante.
+    local ok, erreur = pcall(donnees.copier_atomique,
+      donnees.pdf(racine, nom), donnees.apercu_pdf(racine, nom))
+    if not ok then
+      etat = { etat = "echec", message = "copie de l'aperçu impossible : " .. tostring(erreur) }
+    end
   end
   noter(dossier, etat)
   unix.unlink(dossier .. "/arreter")

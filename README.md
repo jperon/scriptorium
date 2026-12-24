@@ -100,6 +100,26 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   enregistrées avant de quitter. Tab indente ; Échap puis Tab rend le focus au
   navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
   avant.
+- Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
+  d'un document libre ou modele : moitié-moitié au départ, séparateur
+  déplaçable à la souris et au clavier, double-clic pour rétablir la moitié
+  (position mémorisée par `localStorage`), une seule barre d'actions en tête
+  (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
+  agrandir l'aperçu ; sur écran étroit, panneaux empilés avec sélecteur
+  « Saisie / Aperçu ». L'aperçu PDF.js (`/apercu.js`, `/pdf.worker.js`,
+  licence Apache-2.0 embarquée) défile en continu, ne dessine que les pages
+  proches de la vue, se règle en pages et en zoom, suit `devicePixelRatio` et
+  rend les liens internes cliquables. `GET /pdf` accepte `Range` (206, 416 si
+  plage invalide) ; `GET /pdf?nom=…&apercu=1` sert la copie `dernier.pdf` du
+  dernier PDF réussi, conservée pendant et après une gravure ou un échec, avec
+  la mention « Aperçu de la gravure précédente ». À la fin d'une gravure,
+  l'aperçu se recharge en gardant page, position et zoom. « Enregistrer »,
+  « Enregistrer et graver » et Ctrl+Entrée agissent par `fetch` sans quitter
+  la page ; l'état suit par `GET /etat?nom=…` (JSON). Pour un document libre,
+  la case « Graver automatiquement » (éteinte par défaut, mémorisée par
+  document) enregistre et grave 1,5 s après la dernière frappe, en attendant
+  la fin d'une gravure en cours sans jamais lancer deux gravures pour le même
+  texte. Sans script, redirections et `/suivi` restent comme avant.
 - Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
   les droits de l'utilisateur. Aussi tout ce qui concerne un document libre
   (création, enregistrement, fichiers joints, gravure, page et PDF) est refusé
