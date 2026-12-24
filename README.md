@@ -63,6 +63,11 @@ port demandé. On y crée un document (nom en minuscules, chiffres et tirets),
 de type « Modele » (par défaut) ou « Document libre », on le grave en
 arrière-plan et l'on récupère le PDF.
 
+Double-clic sous Linux : le format portable (APE) n'est exécutable directement
+que si le système l'enregistre (binfmt) ; sinon, « Exec format error ». Convertir
+une copie locale en ELF, à placer à côté de `donnees/` (elle ne tourne alors
+plus que sous Linux) : `sh scriptorium.com --assimilate`.
+
 - Données : `cache/`, `ordo/`, `profils/`, `ressources/`, `polices/` (comme pour
   `document`) dans `--donnees`, par défaut le dossier `donnees/` à côté de
   l'exécutable, créé s'il n'existe pas ; un dossier `--donnees` explicite absent
