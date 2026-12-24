@@ -20,6 +20,7 @@ import {
   history,
   historyKeymap,
   indentWithTab,
+  isolateHistory,
 } from "@codemirror/commands";
 import {
   highlightSelectionMatches,
@@ -35,6 +36,18 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { langueSile } from "./langage.js";
+import { creerBarre } from "./barre.js";
+import { inserer } from "./insertion.js";
+
+// Listes données par la page (attributs « data-… » du <textarea>).
+function liste(element, nom) {
+  try {
+    const valeur = JSON.parse(element.dataset[nom] || "[]");
+    return Array.isArray(valeur) ? valeur : [];
+  } catch (erreur) {
+    return [];
+  }
+}
 
 // Interface de recherche, remplacement et navigation en français.
 const phrasesFr = {
@@ -208,6 +221,7 @@ function initialiser() {
     return;
   }
   const form = textarea.form;
+  const fichiers = liste(textarea, "fichiers");
 
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
@@ -351,6 +365,18 @@ function initialiser() {
     aide.remove();
     return;
   }
+
+  const barre = creerBarre(fichiers, (action, fichier) => {
+    const { from, to } = vue.state.selection.main;
+    vue.dispatch({
+      ...inserer(contenu(), from, to, action, fichier),
+      annotations: isolateHistory.of("full"),
+      scrollIntoView: true,
+      userEvent: "input",
+    });
+    vue.focus();
+  });
+  zone.insertBefore(barre, zone.firstChild);
 
   textarea.hidden = true;
   window.editeurScriptorium = {

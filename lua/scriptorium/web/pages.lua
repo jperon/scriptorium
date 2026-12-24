@@ -58,6 +58,15 @@ label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:
 .saisie-source textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;resize:none}
 .zone-editeur{flex:1;min-height:0;display:flex;flex-direction:column}
 .zone-editeur .cm-editor{flex:1;min-height:0}
+.barre-insertion{flex:none;position:relative;margin:0 0 2px}
+.barre-insertion [role=toolbar]{display:flex;gap:2px;overflow-x:auto}
+.disposition-document .barre-insertion button{font-size:.8rem;line-height:1.2;height:26px;padding:0 .4rem;white-space:nowrap}
+.barre-insertion [data-action=gras]{font-weight:700;min-width:1.8rem}
+.barre-insertion [data-action=italique]{font-style:italic;min-width:1.8rem}
+.barre-insertion [data-action=rouge]{color:light-dark(#b00000,#ff8a8a)}
+.choix-image{position:absolute;z-index:10;top:100%;right:0;max-width:100%;max-height:14rem;overflow:auto;display:flex;flex-direction:column;background:Canvas;border:1px solid #888;border-radius:4px}
+.choix-image[hidden]{display:none}
+.disposition-document .choix-image button{flex:none;text-align:left}
 .complements{flex:none;max-height:50%;overflow:auto;margin:0 0 .3rem}
 .complements h2{font-size:1.1rem;margin:.3rem 0}
 .complements>div{padding-left:0}
@@ -653,7 +662,7 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
     h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
       h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (document.sil)" },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
-        spellcheck = "false" }, E(source)),
+        spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)) }, E(source)),
     },
     message_document(),
     h.details { class = "complements",
