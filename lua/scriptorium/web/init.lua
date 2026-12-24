@@ -315,7 +315,7 @@ local function page_document (nom, erreur, code)
   local apercu = chemin_apercu(nom, etat) ~= nil
   if donnees.type(reglages) == "libre" then
     html(pages.libre(nom, donnees.lire_libre(racine, nom), donnees.fichiers(racine, nom),
-      etat, pdf_present(nom, etat), erreur, apercu, reglages.graver_auto == true), code)
+      donnees.polices(racine, nom), etat, pdf_present(nom, etat), erreur, apercu, reglages.graver_auto == true), code)
   else
     html(pages.document(nom, donnees.ordo(racine), donnees.periodes(racine), reglages, erreur,
       { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) },

@@ -28,7 +28,11 @@ import {
   searchKeymap,
   selectNextOccurrence,
 } from "@codemirror/search";
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+} from "@codemirror/autocomplete";
 import {
   HighlightStyle,
   bracketMatching,
@@ -37,6 +41,7 @@ import {
 import { tags } from "@lezer/highlight";
 import { langueSile } from "./langage.js";
 import { creerBarre } from "./barre.js";
+import { sourceCompletion } from "./completion.js";
 import { inserer } from "./insertion.js";
 
 // Listes données par la page (attributs « data-… » du <textarea>).
@@ -222,6 +227,7 @@ function initialiser() {
   }
   const form = textarea.form;
   const fichiers = liste(textarea, "fichiers");
+  const polices = liste(textarea, "polices");
 
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
@@ -324,6 +330,7 @@ function initialiser() {
           history(),
           bracketMatching(),
           closeBrackets(),
+          autocompletion({ override: [sourceCompletion({ polices, fichiers })] }),
           search({ top: true }),
           highlightSelectionMatches(),
           EditorView.lineWrapping,

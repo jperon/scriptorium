@@ -636,7 +636,7 @@ local function message_document ()
     ["aria-live"] = "polite" }, "")
 end
 
-function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
+function M.libre (nom, source, fichiers, polices, etat, pdf, erreur, apercu, auto)
   local liste = {}
   for _, fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
@@ -662,7 +662,8 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
     h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
       h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (document.sil)" },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
-        spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)) }, E(source)),
+        spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
+        ["data-polices"] = E(EncodeJson(polices)) }, E(source)),
     },
     message_document(),
     h.details { class = "complements",
