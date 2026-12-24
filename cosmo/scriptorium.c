@@ -32,7 +32,8 @@ static const luaL_Reg kModules[] = {
     {0},
 };
 
-// « scriptorium.com web » : seul cas où /.init.lua ouvre l'interface.
+// « scriptorium.com web » et lancement sans argument : seuls cas où /.init.lua
+// ouvre l'interface.
 static int scriptoriumweb;
 
 static void ScriptoriumOpenLibs(lua_State *L) {
@@ -76,8 +77,10 @@ static int Lancer(int argc, char *argv[], char *lanceur, int debut) {
   return RedbeanMain(n, a);
 }
 
-// « scriptorium.com web ARGS... » : le serveur redbean, sans TLS (-X, et -% :
-// pas de clef RSA) ; ARGS est lu par /.init.lua, qui fixe adresse et port.
+// « scriptorium.com web ARGS... » et « scriptorium.com » sans argument : le serveur
+// redbean, sans TLS (-X, et -% : pas de clef RSA) ; ARGS est lu par
+// /.init.lua, qui fixe adresse et port. Sans argument (argc == 1), la boucle
+// ci-dessous ne copie rien : argv est lu à partir de 2.
 static int Web(int argc, char *argv[]) {
   static char brut[] = "-X", sansclef[] = "-%", calme[] = "-s", fin[] = "--";
   char **a = calloc(argc + 5, sizeof(char *));
@@ -103,7 +106,7 @@ int main(int argc, char *argv[]) {
   if (argc > 1 && !strcmp(argv[1], "document"))
     return Lancer(argc, argv, document, 2);
   static char webgravure[] = "/zip/.lua/scriptorium-web-gravure.lua";
-  if (argc > 1 && !strcmp(argv[1], "web")) return Web(argc, argv);
+  if (argc == 1 || (argc > 1 && !strcmp(argv[1], "web"))) return Web(argc, argv);
   if (argc > 1 && !strcmp(argv[1], "web-gravure"))
     return Lancer(argc, argv, webgravure, 2);
   if (argc > 1 && getenv("GABC_WORKER_ID") && getenv("GABC_TASK_DIR") &&

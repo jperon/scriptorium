@@ -48,7 +48,7 @@ demarrer () {
     port=$((20000 + RANDOM % 20000))
     # Dans son propre groupe : à l'arrêt, redbean signale tout son groupe.
     set -m
-    sh "$exe" web --donnees "$source" --port "$port" "$@" > serveur.log 2>&1 &
+    sh "$exe" web --sans-navigateur --donnees "$source" --port "$port" "$@" > serveur.log 2>&1 &
     serveur=$!
     set +m
     for i in $(seq 100); do
@@ -321,6 +321,43 @@ obtenir 200 '/pdf?nom=sans'
 head -c 5 message | grep -q '%PDF-' || echec "pas de PDF libre sans ordo"
 arreter_serveur
 donnees_web=donnees
+
+# Sans argument : le programme copié dans un dossier temporaire ouvre
+# l'interface et le navigateur (faux xdg-open), choisit un port libre de 8080
+# à 8099 et crée donnees/ à côté de lui.
+mkdir -p defaut faux-bin
+cp "$exe" defaut/scriptorium.com
+chmod +x defaut/scriptorium.com
+cat > faux-bin/xdg-open <<'FIN'
+#!/bin/sh
+printf '%s\n' "$1" > "$XDG_OPEN_SORTIE"
+FIN
+chmod +x faux-bin/xdg-open
+adresse_ouverte="$travail/adresse-ouverte"
+export XDG_OPEN_SORTIE="$adresse_ouverte"
+port=
+set -m
+PATH="$travail/faux-bin:$PATH" sh "$travail/defaut/scriptorium.com" > serveur.log 2>&1 &
+serveur=$!
+set +m
+for i in $(seq 100); do
+  port=$(sed -n 's/^scriptorium : http:\/\/127\.0\.0\.1:\([0-9][0-9]*\)\/ .*/\1/p' serveur.log | head -n 1)
+  [ -n "$port" ] && break
+  kill -0 "$serveur" 2>/dev/null || break
+  sleep 0.1
+done
+[ -n "$port" ] || echec "serveur sans argument non démarré"
+url=http://127.0.0.1:$port
+for i in $(seq 100); do
+  [ -s "$adresse_ouverte" ] && break
+  sleep 0.1
+done
+[ "$(cat "$adresse_ouverte" 2>/dev/null)" = "$url/" ] ||
+  echec "adresse ouverte : $(cat "$adresse_ouverte" 2>/dev/null) (attendu $url/)"
+test -d "$travail/defaut/donnees" || echec "donnees/ non créé"
+obtenir 200 /
+contient 'Aucun document'
+arreter_serveur
 
 empreintes > apres
 diff avant apres || echec "données d'origine modifiées"
