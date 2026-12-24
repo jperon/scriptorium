@@ -16,8 +16,6 @@ use std::panic::{self, AssertUnwindSafe};
 
 use scoretk::{Format, Options};
 use scoretk::{EngraveOptions, SvgOptions};
-use scoretk_engrave::{DisplayList, ItemKind, SourceRef};
-use scoretk_render_svg::render_page_with;
 
 /// Échec : code de sortie du programme et son message.
 type Echec = (c_int, String);
@@ -142,19 +140,19 @@ pub type StkLibererInclude =
     unsafe extern "C" fn(contexte: *mut c_void, texte: *mut c_char, taille: usize);
 
 /// Géométrie d'une gravure, en points typographiques (1/72 de pouce).
+///
+/// Pour un score ordinaire, scoretk lit lui-même `line-width`, `indent`,
+/// `ragged-right` et `ragged-last` ; seuls la page `fullpage` (que scoretk ne
+/// lit ni en `set-paper-size` ni en `\pt`) et les marges viennent d'ici.
 #[derive(Clone, Copy)]
 struct Geometrie {
-    /// Taille de portée (`#(set-global-staff-size N)`) : `spatium_mm` vaut N/4.
-    portee_pt: f64,
-    /// Largeur de ligne.
+    /// Largeur de la page (`fullpage`).
     largeur_pt: f64,
     /// Retrait du premier système.
     retrait_pt: f64,
-    /// Hauteur de page, ou 0 pour une page très haute (tous les systèmes).
+    /// Hauteur de page, ou 0 pour un score ordinaire (systèmes séparés).
     hauteur_pt: f64,
-    /// `ragged-right` / `ragged-last` : le dernier système n'est pas justifié.
-    drapeau: bool,
-    /// Marges de la page (fullpage : `paper-width` et `*-margin`), en points.
+    /// Marges de la page (`fullpage`), en points.
     gauche_pt: f64,
     droite_pt: f64,
     haut_pt: f64,
@@ -230,51 +228,43 @@ fn graver(
             (1, format!("{nom} : {e}"))
         }
     })?;
-    // Un point vaut 1/72 de pouce ; le spatium est le quart de la portée.
-    let spatium_mm = (geometrie.portee_pt.max(1.0) / 4.0) * 25.4 / 72.0;
-    let spatium_pt = spatium_mm * 72.0 / 25.4;
     let pleine_page = geometrie.hauteur_pt > 0.0;
     {
         let style = &mut score.engraving.style;
-        style.spatium_mm = spatium_mm;
-        style.page_width_in = geometrie.largeur_pt / 72.0;
-        let (gauche, droite, haut, bas) = if pleine_page {
-            (
+        // Un score ordinaire garde la géométrie lue par scoretk : `line-width`,
+        // `indent` et `ragged-right`/`ragged-last` ne sont pas réécrits. Pour
+        // `fullpage`, scoretk ne lit ni `set-paper-size` ni `paper-height`,
+        // `top-margin` ou `bottom-margin` écrits en `\pt` : la page vient de
+        // l'appelant.
+        if pleine_page {
+            let (gauche, droite, haut, bas) = (
                 geometrie.gauche_pt.max(0.0),
                 geometrie.droite_pt.max(0.0),
                 geometrie.haut_pt.max(0.0),
                 geometrie.bas_pt.max(0.0),
-            )
-        } else {
-            (0.0, 0.0, 0.0, 0.0)
-        };
-        style.page_printable_width_in =
-            ((geometrie.largeur_pt - gauche - droite).max(1.0)) / 72.0;
-        style.page_odd_left_margin_in = gauche / 72.0;
-        style.page_even_left_margin_in = gauche / 72.0;
-        style.page_odd_right_margin_in = droite / 72.0;
-        style.page_even_right_margin_in = droite / 72.0;
-        style.page_odd_top_margin_in = haut / 72.0;
-        style.page_even_top_margin_in = haut / 72.0;
-        style.page_odd_bottom_margin_in = bas / 72.0;
-        style.page_even_bottom_margin_in = bas / 72.0;
-        if pleine_page {
+            );
+            style.page_width_in = geometrie.largeur_pt / 72.0;
+            style.page_printable_width_in =
+                ((geometrie.largeur_pt - gauche - droite).max(1.0)) / 72.0;
+            style.page_odd_left_margin_in = gauche / 72.0;
+            style.page_even_left_margin_in = gauche / 72.0;
+            style.page_odd_right_margin_in = droite / 72.0;
+            style.page_even_right_margin_in = droite / 72.0;
+            style.page_odd_top_margin_in = haut / 72.0;
+            style.page_even_top_margin_in = haut / 72.0;
+            style.page_odd_bottom_margin_in = bas / 72.0;
+            style.page_even_bottom_margin_in = bas / 72.0;
             style.page_height_in = geometrie.hauteur_pt / 72.0;
-        } else {
-            // Une page très haute (sans débordement de i32 en 1/1024 sp)
-            // contient tous les systèmes, rendus ensuite un par un.
-            let max_in = (i32::MAX as f64) * spatium_mm / (1024.0 * 25.4);
-            style.page_height_in = 1000.0_f64.min(max_in / 4.0).max(1.0);
+            let spatium_pt = style.spatium_mm.max(0.1) * 72.0 / 25.4;
+            style.enable_indentation_on_first_system = geometrie.retrait_pt > 0.0;
+            style.first_system_indentation_sp = if geometrie.retrait_pt > 0.0 {
+                geometrie.retrait_pt / spatium_pt
+            } else {
+                0.0
+            };
         }
         // La page ne répartit pas les systèmes verticalement.
         style.enable_vertical_spread = false;
-        style.last_system_fill_limit = if geometrie.drapeau { 100.0 } else { 0.0 };
-        style.enable_indentation_on_first_system = geometrie.retrait_pt > 0.0;
-        style.first_system_indentation_sp = if geometrie.retrait_pt > 0.0 {
-            geometrie.retrait_pt / spatium_pt
-        } else {
-            0.0
-        };
     }
     let options = EngraveOptions {
         adjust_page_height: !pleine_page,
@@ -285,17 +275,8 @@ fn graver(
         text_outlines: true,
         background: false,
     };
-    // La partition est rendue deux fois au plus : le nombre de systèmes ne se
-    // connaît qu'après gravure, et un système unique garde sa largeur naturelle.
-    let copie = score.clone();
-    let mut graveur = scoretk::engrave(score, &options)
+    let graveur = scoretk::engrave(score, &options)
         .map_err(|e| (1, format!("{nom} : gravure impossible : {e}")))?;
-    if graveur.systems().len() == 1 && !geometrie.drapeau {
-        let mut copie = copie;
-        copie.engraving.style.last_system_fill_limit = 100.0;
-        graveur = scoretk::engrave(copie, &options)
-            .map_err(|e| (1, format!("{nom} : gravure impossible : {e}")))?;
-    }
     let hauteur_titre = graveur.spec().title_frame_height;
     let mut sortie = Vec::new();
     champ(&mut sortie, hauteur_titre.to_string().as_bytes());
@@ -313,30 +294,11 @@ fn graver(
             champ(&mut sortie, &dessin);
         }
     } else {
-        if hauteur_titre > 0 {
-            let page = graveur.page(0);
-            let mut titre = DisplayList::new(0);
-            let mut haut = i32::MAX;
-            let mut bas = i32::MIN;
-            for item in page.items.iter() {
-                if item.kind == ItemKind::Text && item.source == SourceRef::none() {
-                    if let Some((_, y0, _, y1)) = item.bbox(&page) {
-                        haut = haut.min(y0);
-                        bas = bas.max(y1);
-                    }
-                    titre.items.push(item.clone());
-                }
-            }
-            if haut <= bas {
-                let mut spec = graveur.spec().clone();
-                spec.page_height = hauteur_titre;
-                let svg = render_page_with(&titre, &spec, &rendu);
-                let svg = recadrer_viewbox(&svg, haut, bas - haut);
-                let mut dessin = Vec::with_capacity(svg.len() + 1);
-                dessin.push(b'T');
-                dessin.extend_from_slice(svg.as_bytes());
-                champ(&mut sortie, &dessin);
-            }
+        if let Some(titre) = scoretk::engrave_title_svg(&graveur, &rendu) {
+            let mut dessin = Vec::with_capacity(titre.svg.len() + 1);
+            dessin.push(b'T');
+            dessin.extend_from_slice(titre.svg.as_bytes());
+            champ(&mut sortie, &dessin);
         }
         for systeme in tous_les_systemes(&graveur, &rendu) {
             let mut dessin = Vec::with_capacity(systeme.svg.len() + 1);
@@ -348,33 +310,16 @@ fn graver(
     Ok(sortie)
 }
 
-/// Recadre le viewBox vertical d'un SVG sur la boîte d'encre du titre.
-fn recadrer_viewbox(svg: &str, haut: i32, hauteur: i32) -> String {
-    let Some(debut) = svg.find("viewBox=\"") else {
-        return svg.to_owned();
-    };
-    let debut = debut + 9;
-    let Some(fin) = svg[debut..].find('"') else {
-        return svg.to_owned();
-    };
-    let fin = debut + fin;
-    let champs: Vec<&str> = svg[debut..fin].split_whitespace().collect();
-    if champs.len() != 4 {
-        return svg.to_owned();
-    }
-    let nouveau = format!("{} {} {} {}", champs[0], haut, champs[2], hauteur.max(1));
-    format!("{}{}{}", &svg[..debut], nouveau, &svg[fin..])
-}
-
 /// Grave un `.ly` de `len` octets et rend, dans `sortie` (à libérer par
 /// [`stk_liberer`]), des champs séparés par zéro : hauteur du cadre de titre
 /// (1/1024 d'espace de portée), éléments non gravés (texte, peut être vide),
 /// puis un dessin par champ : « T » suivi du SVG de la page pour le cadre de
 /// titre, « S » suivi du SVG d'un système.
 ///
-/// `portee`, `largeur`, `retrait` et `hauteur` sont en points (1/72 de pouce) ;
-/// `hauteur` nulle (ou négative) met tous les systèmes sur une page très
-/// haute. `drapeau` non nul est `ragged-right`.
+/// `largeur`, `retrait` et `hauteur` sont en points (1/72 de pouce) ;
+/// `hauteur` nulle (ou négative) grave un score ordinaire (systèmes séparés) ;
+/// positive, c'est la page `fullpage`, avec ses marges `gauche`, `droite`,
+/// `haut` et `bas`.
 ///
 /// Rend 0 ou un code de sortie (1 échec, 3 non pris en charge, 101 panique) et
 /// le message dans `sortie`.
@@ -388,11 +333,9 @@ pub unsafe extern "C" fn stk_graver(
     ly: *const u8,
     len: usize,
     nom: *const c_char,
-    portee: f64,
     largeur: f64,
     retrait: f64,
     hauteur: f64,
-    drapeau: c_int,
     gauche: f64,
     droite: f64,
     haut: f64,
@@ -406,11 +349,9 @@ pub unsafe extern "C" fn stk_graver(
     let nom = CStr::from_ptr(nom).to_string_lossy().into_owned();
     let octets = std::slice::from_raw_parts(ly, len);
     let geometrie = Geometrie {
-        portee_pt: portee,
         largeur_pt: largeur,
         retrait_pt: retrait,
         hauteur_pt: hauteur,
-        drapeau: drapeau != 0,
         gauche_pt: gauche,
         droite_pt: droite,
         haut_pt: haut,
