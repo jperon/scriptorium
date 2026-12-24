@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Assemble le contenu Lua de /zip (aucune police, aucune donnée, aucun profil).
 #
-#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES VERSION REV SILE_LILYPOND
+#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES VERSION REV SILE_LILYPOND EDITEUR
 #
 # Demande moonc (générateur de document de scriptorium). VERSION : version de
 # SILE ; REV : révision de sile-gabc (consignées dans les documents écrits).
 # LUA : dossier lua/ de ce dépôt ; SILE : share/sile du paquet sile ;
 # LUAENV : share/lua/5.1 de son environnement Lua ; SILE_GABC, SCRIPTORIUM :
 # sources de ces deux dépôts ; LICENCES : dossier des licences embarquées ;
-# SILE_LILYPOND : sources de sile-lilypond.
+# SILE_LILYPOND : sources de sile-lilypond ; EDITEUR : editeur.js minifié
+# (CodeMirror empaqueté par la dérivation editeur), servi à /editeur.js.
 set -euo pipefail
 
 dest=$1 notre=$2 sile=$3 luaenv=$4 gabc=$5 scriptorium=$6 licences=$7
-version_sile=$8 rev_gabc=$9 lilypond=${10}
+version_sile=$8 rev_gabc=$9 lilypond=${10} editeur=${11}
 
 mkdir -p "$dest/.lua" "$dest/sile/packages/gabc" "$dest/sile/vendor/gabc" "$dest/sile/packages/scriptorium"
 
@@ -48,6 +49,9 @@ mv "$dest/.lua/web-init.lua" "$dest/.init.lua"
 
 # sile-lilypond (LilyPond lui-même reste un programme de l'hôte).
 install -D -m644 "$lilypond/packages/lilypond/init.lua" "$dest/sile/packages/lilypond/init.lua"
+
+# Éditeur de la page d'un document libre (un seul fichier, sans accès réseau).
+install -m644 "$editeur" "$dest/editeur.js"
 
 # Générateur de document : les modules MoonScript de scriptorium.
 for m in livre liturgie psaume latin-psaume gabc_cache contexte; do

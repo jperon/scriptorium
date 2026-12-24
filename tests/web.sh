@@ -274,8 +274,22 @@ grep -q '"type":"libre"' donnees/documents/libre/reglages.json
 obtenir 200 '/doc?nom=libre'
 contient 'Document libre'
 contient 'name="source"'
+contient '<textarea'
+contient 'src="/editeur.js"'
 contient 'name="fichier"'
 contient_quitter
+# L'éditeur CodeMirror embarqué, sans nom de document, avec revalidation ETag.
+code=$(curl -s --max-time 30 -D entetes -o editeur-servi.js -w '%{http_code}' "$url/editeur.js")
+[ "$code" = 200 ] || echec "/editeur.js : code $code (attendu 200)"
+grep -qi '^content-type: text/javascript; charset=utf-8' entetes ||
+  echec "type de /editeur.js incorrect"
+grep -qi '^x-content-type-options: nosniff' entetes ||
+  echec "nosniff absent de /editeur.js"
+grep -qi '^etag: "' entetes || echec "ETag absent de /editeur.js"
+[ -s editeur-servi.js ] || echec "/editeur.js vide"
+etag=$(sed -n 's/^[Ee][Tt]ag: //p' entetes | tr -d '\r')
+code=$(curl -s --max-time 30 -H "If-None-Match: $etag" -o /dev/null -w '%{http_code}' "$url/editeur.js")
+[ "$code" = 304 ] || echec "revalidation ETag de /editeur.js : code $code (attendu 304)"
 grep -qF '\use[module=packages.gabc]' message || echec "modèle sans sile-gabc"
 grep -qF '\lilypond' message || echec "modèle sans LilyPond"
 types

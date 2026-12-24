@@ -169,7 +169,7 @@ local function html (corps, code)
   SetHeader("Cache-Control", "no-store")
   SetHeader("X-Content-Type-Options", "nosniff")
   SetHeader("Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'")
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'")
   Write(corps)
 end
 
@@ -305,11 +305,49 @@ local function jour_demande (p)
   return j.jour
 end
 
+-- Éditeur CodeMirror embarqué dans /zip, lu une fois ; ETag pour revalider
+-- sans le retélécharger à chaque page.
+local editeur_contenu, editeur_etag
+
+local function lire_editeur ()
+  if editeur_contenu == nil then
+    local f = io.open("/zip/editeur.js", "rb")
+    if not f then
+      donnees.refus("éditeur absent de l'exécutable.", 500)
+    end
+    local contenu = f:read("a") or ""
+    f:close()
+    local h = 0
+    for i = 1, #contenu do
+      h = (h * 131 + contenu:byte(i)) % 2147483647
+    end
+    editeur_contenu = contenu
+    editeur_etag = ('"%d-%d"'):format(#contenu, h)
+  end
+  return editeur_contenu, editeur_etag
+end
+
 local routes = {
   GET = {
     ["/"] = function () accueil() end,
     -- Pas d'icône : sans cela, chaque navigateur reçoit un refus.
     ["/favicon.ico"] = function () SetStatus(204) end,
+    ["/editeur.js"] = function ()
+      local contenu, etag = lire_editeur()
+      if GetHeader("If-None-Match") == etag then
+        SetStatus(304)
+        SetHeader("ETag", etag)
+        SetHeader("Cache-Control", "no-cache")
+        SetHeader("X-Content-Type-Options", "nosniff")
+        return
+      end
+      SetStatus(200)
+      SetHeader("Content-Type", "text/javascript; charset=utf-8")
+      SetHeader("X-Content-Type-Options", "nosniff")
+      SetHeader("Cache-Control", "no-cache")
+      SetHeader("ETag", etag)
+      Write(contenu)
+    end,
     ["/doc"] = function (nom) page_document(nom) end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
@@ -447,7 +485,8 @@ local function traiter ()
   local p = parametres()
   local nom = p.nom[1]
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
-  if chemin ~= "/" and chemin ~= "/documents" and chemin ~= "/favicon.ico" and chemin ~= "/quitter" then
+  if chemin ~= "/" and chemin ~= "/documents" and chemin ~= "/favicon.ico"
+    and chemin ~= "/quitter" and chemin ~= "/editeur.js" then
     local dossier = donnees.dossier(racine, nom)
     if unix.stat(dossier .. "/reglages.json")
       and donnees.type(donnees.reglages(racine, nom)) == "libre" then

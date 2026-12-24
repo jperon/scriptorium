@@ -26,6 +26,9 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   effet), sous-processus (`processus`), accès au système du générateur
   (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
+- `web/` : éditeur CodeMirror 6 (`src/editeur.js`, `src/langage.js`,
+  `tests/langage.test.js`) ; la dérivation `editeur` (esbuild, `buildNpmPackage`)
+  produit `editeur.js` minifié, assemblé dans /zip et servi à `/editeur.js`.
 - `lua/web-init.lua` (devient `/.init.lua`) et `lua/scriptorium/web/` : serveur
   (`init`), pages (`pages`, `html.moon` copié de custos), lecture des données et
   des documents (`donnees`), profil et ordo dérivés (`derive`), gravure en
