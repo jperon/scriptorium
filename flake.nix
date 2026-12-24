@@ -22,7 +22,7 @@
     # Conversion de partitions vers LilyPond et gravure de secours, liées dans
     # l'exécutable.
     scoretk = {
-      url = "git+file:///home/utilisateur/programmes/musique/scoretk?rev=fc858d026dc2ceeec736d3fb21a585529d584f63";
+      url = "git+file:///home/utilisateur/programmes/musique/scoretk?rev=fbef1975da4c4ec1081b257f5c3a49ec2aac5f55";
       flake = false;
     };
     scriptorium-source = {
