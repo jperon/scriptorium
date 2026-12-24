@@ -61,9 +61,12 @@ sh scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE] [--san
 ou simplement `sh scriptorium.com` : l'interface démarre et le navigateur s'ouvre
 sur `http://127.0.0.1:<port>/` (`--sans-navigateur` ne l'ouvre pas). Sans
 `--port`, le premier port libre de 8080 à 8099 est pris ; avec `--port`, le
-port demandé. On y crée un document (nom en minuscules, chiffres et tirets),
-de type « Modele » (par défaut) ou « Document libre », on le grave en
-arrière-plan et l'on récupère le PDF. Sur la boucle locale, un bouton
+port demandé. On y crée un document en lui donnant un titre libre et en
+choisissant un modèle (page blanche, feuille de chants, partition, feuille de
+messe, ou modele : jours, période, livre entier), on le grave en arrière-plan
+et l'on récupère le PDF. L'identifiant du dossier est déduit du titre
+(`messe-de-noel`, puis `-2`…). L'accueil liste les documents et permet de les
+renommer, dupliquer (sans le PDF) ou mettre à la corbeille. Sur la boucle locale, un bouton
 « Quitter » dans le bandeau arrête proprement le serveur (avec confirmation
 si une gravure est en cours) ; il n'est pas proposé quand le serveur écoute
 au réseau.
@@ -83,7 +86,9 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `documents/<nom>/` (`reglages.json`, `etat.json`, `gravure.log`, `donnees/`
   dérivées, `livre/` avec le PDF). Le type est dans `reglages.json` ; un
   document sans type est un modele. Un document libre se crée même sans
-  `ordo/` ni `cache/`. Supprimer un document : effacer son dossier.
+  `ordo/` ni `cache/`. La corbeille de l'interface déplace le dossier vers
+  `corbeille/<identifiant>-<date>-<heure>/` : rien n'est effacé ; pour
+  restaurer, remettre le dossier dans `documents/` sous son identifiant.
 - Document libre : `documents/<nom>/libre/` contient `document.sil`, les
   fichiers joints et `fonts/` (copie des polices de `polices/` et des polices
   jointes `.otf`/`.ttf`), et le PDF `document.pdf`. La page donne le source

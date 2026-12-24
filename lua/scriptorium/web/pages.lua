@@ -2,7 +2,6 @@
 -- l'utilisateur passe par E (EscapeHtml), attributs compris.
 
 local h = require("scriptorium.web.html")
-local donnees = require("scriptorium.web.donnees")
 
 local function E (texte)
   return EscapeHtml(tostring(texte))
@@ -10,6 +9,8 @@ end
 
 local M = {}
 M.E = E
+
+local styles_pages = require("scriptorium.web.styles")
 
 local style = [[
 :root{color-scheme:light dark}
@@ -154,7 +155,7 @@ local function page (titre, corps, tete, avec_nav, classe, sans_titre)
       h.meta { charset = "utf-8" },
       h.meta { name = "viewport", content = "width=device-width, initial-scale=1" },
       h.title(E(titre) .. " — Scriptorium"),
-      h.style(style),
+      h.style(style .. styles_pages),
       tete or "",
     },
   }
@@ -209,27 +210,20 @@ function M.erreur (message)
   return h.p { class = "erreur", role = "alert", E(message) }
 end
 
-local function case (nom, valeur, coche, texte, genre)
+function M.case (nom, valeur, coche, texte, genre)
   return h.label {
     h.input { type = genre or "checkbox", name = nom, value = E(valeur), checked = coche and "checked" or nil },
     " " .. E(texte),
   }
 end
 
--- Titre d'un jour, espaces insécables ordinaires. Une seule valeur rendue :
--- gsub en rend deux, que la fin d'une liste d'arguments garderait.
-local function titre_jour (jour)
-  local titre = (jour.title or jour.key):gsub("\194\160", " ")
-  return titre
-end
+local BULLE_GRAVER = "Compose le document et crée le PDF"
+M.APERCU_VIDE = "Cliquez sur « Enregistrer et graver » : votre document apparaîtra ici."
 
-local function ensemble (liste)
-  local r = {}
-  for _, v in ipairs(liste) do
-    r[v] = true
-  end
-  return r
-end
+-- Identifiant du formulaire de la page d'un document : les boutons de la barre
+-- s'y rattachent par l'attribut « form », avec ou sans script.
+local FORMULAIRE = "formulaire-doc"
+M.FORMULAIRE = FORMULAIRE
 
 local etats = {
   jamais = "Jamais gravé.",
@@ -264,175 +258,8 @@ end
 local function lien (chemin, nom)
   return chemin .. "?nom=" .. E(nom)
 end
-
-function M.accueil (documents, profils, erreur, racine)
-  local liste = {}
-  for _, d in ipairs(documents) do
-    local genre = d.type == "libre" and "document libre" or (d.profil or "modele")
-    liste[#liste + 1] = h.li { h.a { href = lien("/doc", d.nom), E(d.nom) },
-      " — " .. E(genre) .. ", " .. E(etats[d.etat]) }
-  end
-  local formulaire
-  if #profils == 0 then
-    formulaire = h.form { method = "post", action = "/documents",
-      h.input { type = "hidden", name = "type", value = "libre" },
-      h.p { "Type de document : Document libre." },
-      h.label { ["for"] = "nom", "Nom (minuscules sans accent, chiffres, tirets)" },
-      h.input { type = "text", id = "nom", name = "nom", required = "required",
-        pattern = "[a-z0-9\\-]{1,64}", autocomplete = "off" },
-      h.button { type = "submit", "Créer" },
-    }
-  else
-    local options = {}
-    for _, p in ipairs(profils) do
-      options[#options + 1] = h.option { value = E(p), E(p) }
-    end
-    options.id, options.name = "profil", "profil"
-    formulaire = h.form { method = "post", action = "/documents",
-      h.label { ["for"] = "nom", "Nom (minuscules sans accent, chiffres, tirets)" },
-      h.input { type = "text", id = "nom", name = "nom", required = "required",
-        pattern = "[a-z0-9\\-]{1,64}", autocomplete = "off" },
-      h.label { ["for"] = "type", "Type de document" },
-      h.select { id = "type", name = "type",
-        h.option { value = "modele", "Modele" },
-        h.option { value = "libre", "Document libre" },
-      },
-      h.label { ["for"] = "profil", "Profil de départ (modele)" },
-      h.select(options),
-      h.button { type = "submit", "Créer" },
-    }
-  end
-  local blocs = {
-    erreur and M.erreur(erreur) or "",
-    #liste > 0 and h.ul(liste) or h.p("Aucun document."),
-  }
-  if #profils == 0 then
-    blocs[#blocs + 1] = h.p { class = "note",
-      "Les données du modele n'ont pas été trouvées. Placez cache/, ordo/, "
-        .. "profils/, ressources/ et polices/ dans le dossier de données"
-        .. (racine and (" : " .. E(racine)) or "")
-        .. ", ou indiquez leur dossier avec l'option --donnees." }
-  end
-  blocs[#blocs + 1] = h.h2("Nouveau document")
-  blocs[#blocs + 1] = formulaire
-  return M.page("Documents", blocs)
-end
-
--- Formulaire du contenu : mode, sections, périodes, jours.
-function M.contenu (nom, ordo, periodes, reglages)
-  local sections, choisis, p = ensemble(reglages.sections), ensemble(reglages.jours), ensemble(reglages.periodes)
-  local cases_sections = { h.legend("Sections (choix « les sections cochées »)") }
-  for _, s in ipairs(ordo.sections) do
-    cases_sections[#cases_sections + 1] = case("section", s.id, sections[s.id], s.title)
-  end
-  local annexes = ensemble(reglages.annexes)
-  local cases_annexes = { h.legend("Sections entières jointes aux périodes") }
-  for _, s in ipairs(ordo.sections) do
-    if s.id ~= donnees.TEMPS then
-      cases_annexes[#cases_annexes + 1] = case("annexe", s.id, annexes[s.id], s.title)
-    end
-  end
-  local noms = {}
-  for periode in pairs(periodes) do
-    noms[#noms + 1] = periode
-  end
-  table.sort(noms)
-  local cases_periodes = { h.legend("Périodes du temporal") }
-  for _, periode in ipairs(noms) do
-    local titre = periodes[periode].titre
-    cases_periodes[#cases_periodes + 1] = case("periode", periode, p[periode],
-      titre and (titre .. " (" .. periode .. ")") or periode)
-  end
-  local jours = { h.legend("Jours (cochés : mode « jours choisis ») et pièces de chaque jour (tous les modes)") }
-  for _, s in ipairs(ordo.sections) do
-    local n, cases = 0, {}
-    for _, j in ipairs(s.days or {}) do
-      if choisis[j.key] then
-        n = n + 1
-      end
-      local exclues = reglages.exclues[j.key]
-      cases[#cases + 1] = h.div { class = "jour",
-        case("jour", j.key, choisis[j.key], titre_jour(j)),
-        h.a { class = "note", href = lien("/pieces", nom) .. "&amp;jour=" .. E(EscapeParam(j.key)),
-          "pièces" .. (exclues and #exclues > 0 and (" (" .. #exclues .. " exclue(s))") or "") },
-      }
-    end
-    if #cases > 0 then
-      -- Une section où un jour est choisi reste dépliée.
-      jours[#jours + 1] = h.details { open = n > 0 and "open" or nil,
-        h.summary(E(s.title) .. (n > 0 and (" (" .. n .. " choisi(s))") or "")),
-        h.div(cases),
-      }
-    end
-  end
-  return {
-    h.fieldset {
-      h.legend("Contenu du document"),
-      case("mode", "sections", reglages.mode == "sections", "Les sections cochées", "radio"),
-      case("mode", "periodes", reglages.mode == "periodes", "Des périodes", "radio"),
-      case("mode", "jours", reglages.mode == "jours", "Des jours choisis", "radio"),
-    },
-    h.div { class = "bloc-sections", h.fieldset(cases_sections) },
-    h.div { class = "bloc-periodes", h.fieldset(cases_periodes), h.fieldset(cases_annexes) },
-    h.fieldset(jours),
-  }
-end
-
--- Formulaire des réglages ; les valeurs du profil sont en filigrane.
-function M.reglages (profils, profil, reglages)
-  local o = reglages.options
-  local function liste (nom, choix, choisi)
-    local options = { id = nom, name = nom }
-    for _, c in ipairs(choix) do
-      options[#options + 1] = h.option { value = E(c[1]), selected = c[1] == choisi and "selected" or nil, E(c[2]) }
-    end
-    return h.select(options)
-  end
-  local p = {}
-  for _, nom in ipairs(profils) do
-    p[#p + 1] = { nom, nom }
-  end
-  local f = { { "", "Celui du profil" } }
-  for _, c in ipairs(donnees.formats) do
-    f[#f + 1] = { c[1], c[1] .. " (" .. c[2] .. " × " .. c[3] .. " mm)" }
-  end
-  f[#f + 1] = { "libre", "Libre" }
-  local bloc = {
-    h.legend("Mise en page"),
-    h.label { ["for"] = "profil", "Profil de départ" }, liste("profil", p, reglages.profil),
-    h.label { ["for"] = "format", "Format de page" }, liste("format", f, o.format or ""),
-    h.p { class = "note", "Un champ vide garde la valeur du profil (en filigrane). Les grands corps d'un profil conviennent mal à une petite page." },
-  }
-  local m = profil.margins
-  local defauts = { largeur = profil.format.width, hauteur = profil.format.height, haut = m.top,
-    bas = m.bottom, gauche = m.left, droite = m.right, corps = profil.font.size, notation = 100 }
-  for _, c in ipairs(donnees.champs) do
-    bloc[#bloc + 1] = h.label { ["for"] = c.nom, E(c.libelle) }
-    bloc[#bloc + 1] = h.input { type = "number", id = c.nom, name = c.nom, min = c.min, max = c.max,
-      step = "any", value = E(o[c.nom] or ""), placeholder = E(defauts[c.nom]) }
-  end
-  return h.fieldset(bloc)
-end
-
-function M.pieces (nom, jour, pieces, exclues)
-  local hors = {}
-  for _, rang in ipairs(exclues or {}) do
-    hors[rang] = true
-  end
-  local bloc = { h.legend("Pièces à intégrer") }
-  for _, p in ipairs(pieces) do
-    bloc[#bloc + 1] = case("piece", p.rang, not hors[p.rang],
-      p.partie .. " — " .. (p.incipit or ("pièce " .. p.id)))
-  end
-  return M.page(titre_jour(jour), {
-    h.p { h.a { href = lien("/doc", nom), "Retour au document " .. E(nom) } },
-    h.form { method = "post", action = lien("/pieces", nom) .. "&amp;jour=" .. E(EscapeParam(jour.key)),
-      h.fieldset(bloc),
-      h.button { type = "submit", "Enregistrer" },
-    },
-    h.p { class = "note", "Le choix vaut pour ce jour ; gardez au moins une pièce." },
-  })
-end
+M.lien = lien
+M.etats = etats
 
 -- Bloc d'état, mis à jour par le script à partir de GET /etat.
 function M.bloc_etat (nom, etat, pdf, apercu, graver)
@@ -455,7 +282,8 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver)
   local actions = { id = "etat-actions", hidden = en_cours and "hidden" or nil }
   if graver then
     actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
-      action = lien("/graver", nom), h.button { type = "submit", "Graver" } }
+      action = lien("/graver", nom),
+      h.button { type = "submit", title = BULLE_GRAVER, "Graver" } }
   end
   actions[#actions + 1] = h.p({ id = "etat-liens", hidden = not pdf and "hidden" or nil },
     h.a { id = "etat-voir", href = lien("/pdf", nom), "Voir le PDF" }, " · ",
@@ -542,17 +370,13 @@ local script_etat = [[
 })();
 ]]
 
-function M.suivi (nom, etat, pdf, apercu)
-  return M.page("Gravure de " .. nom, {
+function M.suivi (nom, titre, etat, pdf, apercu)
+  return M.page("Gravure de " .. titre, {
     h.p { h.a { href = lien("/doc", nom), "Contenu et réglages" } },
     M.bloc_etat(nom, etat, pdf, apercu, true),
     h.script(script_etat),
   }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
 end
-
--- Identifiant du formulaire de la page d'un document : les boutons de la barre
--- s'y rattachent par l'attribut « form », avec ou sans script.
-local FORMULAIRE = "formulaire-doc"
 
 -- Barre unique en tête de la page d'un document ; « options » ajoute ce qui
 -- suit les boutons d'enregistrement.
@@ -560,7 +384,7 @@ local function barre_vue (titre, options)
   local actions = { class = "actions-document",
     h.button { type = "submit", form = FORMULAIRE, "Enregistrer" },
     h.button { type = "submit", form = FORMULAIRE, name = "graver", value = "1",
-      "Enregistrer et graver" },
+      title = BULLE_GRAVER, "Enregistrer et graver" },
   }
   if options then
     actions[#actions + 1] = options
@@ -612,7 +436,7 @@ local function bloc_apercu (nom, etat, apercu)
       "Aperçu de la gravure précédente")
   end
   elements[#elements + 1] = h.p({ id = "apercu-message", class = "note", role = "status",
-    ["aria-live"] = "polite" }, "")
+    ["aria-live"] = "polite" }, apercu and "" or M.APERCU_VIDE)
   elements[#elements + 1] = h.div { class = "apercu-defilement", id = "apercu-defilement",
     tabindex = "0", ["aria-label"] = "Aperçu du PDF",
     h.div { class = "apercu-pages", id = "apercu-pages" } }
@@ -620,7 +444,18 @@ local function bloc_apercu (nom, etat, apercu)
     ["data-apercu"] = apercu and "1" or "0" }, elements)
 end
 
-local function page_document (titre, saisie, apercu, tete, options)
+local function bloc_etat_gravure (nom, etat, pdf, apercu)
+  return h.div { class = "etat-gravure", ["aria-label"] = "Gravure",
+    M.bloc_etat(nom, etat, pdf, apercu),
+  }
+end
+
+-- d : { nom, etat, pdf, apercu } ; saisie : blocs du panneau de gauche.
+function M.page_document (titre, saisie, d, tete, options)
+  local apercu = {
+    bloc_apercu(d.nom, d.etat, d.apercu),
+    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu),
+  }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
     id = "panneau-saisie", ["aria-label"] = "Saisie" }, saisie)
   local separateur = h.div { class = "separateur", id = "separateur", role = "separator",
@@ -638,24 +473,21 @@ local function page_document (titre, saisie, apercu, tete, options)
   return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
 end
 
-local function bloc_etat_gravure (nom, etat, pdf, apercu)
-  return h.div { class = "etat-gravure", ["aria-label"] = "Gravure",
-    M.bloc_etat(nom, etat, pdf, apercu),
-  }
-end
-
-local function erreur_document (erreur)
+function M.erreur_document (erreur)
   return (erreur and M.erreur(erreur) or "")
     .. h.p({ id = "erreur-document", class = "erreur", role = "alert", hidden = "hidden" }, "")
 end
 
 -- Ligne d'état de l'enregistrement, toujours présente pour ne rien déplacer.
-local function message_document ()
+function M.message_document ()
   return h.p({ id = "message-document", class = "note", role = "status",
     ["aria-live"] = "polite" }, "")
 end
 
-function M.libre (nom, source, fichiers, polices, etat, pdf, erreur, apercu, auto)
+function M.libre (d)
+  local nom, source, fichiers = d.nom, d.source, d.fichiers
+  local polices, etat, erreur = d.polices, d.etat, d.erreur
+  local auto = d.reglages.graver_auto == true
   local liste = {}
   for _, fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
@@ -677,14 +509,14 @@ function M.libre (nom, source, fichiers, polices, etat, pdf, erreur, apercu, aut
     h.span { id = "explication-auto", class = "masque-visuel", explication },
   }
   local saisie = {
-    erreur_document(erreur),
+    M.erreur_document(erreur),
     h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
       h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (document.sil)" },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
         spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
         ["data-polices"] = E(EncodeJson(polices)) }, E(source)),
     },
-    message_document(),
+    M.message_document(),
     h.details { class = "complements",
       h.summary("Fichiers joints (" .. #fichiers .. ") et aide"),
       h.h2("Fichiers joints"),
@@ -698,44 +530,10 @@ function M.libre (nom, source, fichiers, polices, etat, pdf, erreur, apercu, aut
       h.div({ id = "aide-saisie" }, ""),
     },
   }
-  local apercu_elements = {
-    bloc_apercu(nom, etat, apercu),
-    bloc_etat_gravure(nom, etat, pdf, apercu),
-  }
   local tete = h.script({ src = "/editeur.js", defer = "defer" }, "")
     .. h.script({ src = "/apercu.js", defer = "defer" }, "")
     .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or "")
-  return page_document("Document libre " .. nom, saisie, apercu_elements, tete, case_auto)
+  return M.page_document("Document libre " .. d.titre, saisie, d, tete, case_auto)
 end
-
--- Complète M.document avec l'aperçu et l'état de gravure (défini plus bas).
-local function document_page (nom, ordo, periodes, reglages, erreur, blocs_reglages, etat, pdf, apercu)
-  -- Les boutons de la barre précèdent le formulaire : la touche Entrée
-  -- enregistre.
-  local form = { method = "post", action = lien("/doc", nom), id = FORMULAIRE }
-  for _, bloc in ipairs(M.contenu(nom, ordo, periodes, reglages)) do
-    form[#form + 1] = bloc
-  end
-  for _, bloc in ipairs(blocs_reglages or {}) do
-    form[#form + 1] = bloc
-  end
-  local saisie = {
-    erreur_document(erreur),
-    h.div { class = "reglages-document",
-      h.p { h.a { href = lien("/suivi", nom), "Suivi de la gravure et PDF" } },
-      h.p { class = "note", "Enregistrez avant d'ouvrir les pièces d'un jour." },
-      h.form(form),
-    },
-    message_document(),
-  }
-  local apercu_elements = {
-    bloc_apercu(nom, etat, apercu),
-    bloc_etat_gravure(nom, etat, pdf, apercu),
-  }
-  local tete = h.script({ src = "/apercu.js", defer = "defer" }, "")
-  return page_document("Document " .. nom, saisie, apercu_elements, tete)
-end
-
-M.document = document_page
 
 return M

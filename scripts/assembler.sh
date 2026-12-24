@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assemble le contenu Lua de /zip (aucune police, aucune donnée, aucun profil).
 #
-#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES VERSION REV SILE_LILYPOND EDITEUR APERCU WORKER
+#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES VERSION REV SILE_LILYPOND EDITEUR APERCU WORKER CONFORT
 #
 # Demande moonc (générateur de document de scriptorium). VERSION : version de
 # SILE ; REV : révision de sile-gabc (consignées dans les documents écrits).
@@ -11,11 +11,11 @@
 # SILE_LILYPOND : sources de sile-lilypond ; EDITEUR : editeur.js minifié
 # (CodeMirror empaqueté par la dérivation editeur), servi à /editeur.js ;
 # APERCU, WORKER : apercu.js et pdf.worker.js (PDF.js) servis à /apercu.js et
-# /pdf.worker.js.
+# /pdf.worker.js ; CONFORT : confort.js (page d'un modele), servi à /confort.js.
 set -euo pipefail
 
 dest=$1 notre=$2 sile=$3 luaenv=$4 gabc=$5 scriptorium=$6 licences=$7
-version_sile=$8 rev_gabc=$9 lilypond=${10} editeur=${11} apercu=${12} worker=${13}
+version_sile=$8 rev_gabc=$9 lilypond=${10} editeur=${11} apercu=${12} worker=${13} confort=${14}
 
 mkdir -p "$dest/.lua" "$dest/sile/packages/gabc" "$dest/sile/vendor/gabc" "$dest/sile/packages/scriptorium"
 
@@ -56,6 +56,7 @@ install -D -m644 "$lilypond/packages/lilypond/init.lua" "$dest/sile/packages/lil
 install -m644 "$editeur" "$dest/editeur.js"
 install -m644 "$apercu" "$dest/apercu.js"
 install -m644 "$worker" "$dest/pdf.worker.js"
+install -m644 "$confort" "$dest/confort.js"
 
 # Générateur de document : les modules MoonScript de scriptorium.
 for m in livre liturgie psaume latin-psaume gabc_cache contexte; do

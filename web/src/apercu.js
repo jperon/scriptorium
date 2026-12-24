@@ -484,7 +484,7 @@ function initialiserAfficheur() {
       if (pdf) {
         afficherMessage("L'aperçu n'a pas pu être rechargé.");
       } else {
-        afficherMessage("Aucun aperçu disponible pour ce document.");
+        afficherMessage("L'aperçu n'a pas pu être affiché : rechargez la page.");
       }
     }
   };
@@ -573,7 +573,9 @@ function initialiserAfficheur() {
   if (racine.dataset.apercu === "1") {
     chargerDocument(false);
   } else {
-    afficherMessage("Aucun aperçu disponible pour ce document.");
+    afficherMessage(
+      "Cliquez sur « Enregistrer et graver » : votre document apparaîtra ici.",
+    );
   }
   return api;
 }
@@ -1008,8 +1010,10 @@ function initialiserDocument() {
       return;
     }
     if (chemin === "/doc" && formulaire === formDoc) {
-      evenement.preventDefault();
       const soumetteur = evenement.submitter;
+      // « pièces » : envoi ordinaire, qui enregistre puis change de page.
+      if (soumetteur && soumetteur.name === "pieces") return;
+      evenement.preventDefault();
       const graver = Boolean(
         soumetteur && soumetteur.name === "graver" && soumetteur.value === "1",
       );

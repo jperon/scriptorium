@@ -1,0 +1,35 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { compte, correspond, normaliser, resume } from "../src/recherche.js";
+
+test("normaliser ignore accents, casse et ligatures", () => {
+  assert.equal(normaliser("  Féria  VI in Parasceve "), "feria vi in parasceve");
+  assert.equal(normaliser("Sǽculi Paschæ"), "saeculi paschae");
+});
+
+test("correspond exige tous les mots, dans n'importe quel ordre", () => {
+  assert.ok(correspond("Dominica II Adventus. Adv2", "advent dominica"));
+  assert.ok(correspond("In Nativitate Dómini", "domini"));
+  assert.ok(correspond("Dominica Paschæ", "paschae"));
+  assert.ok(correspond("quoi que ce soit", ""));
+  assert.ok(!correspond("Dominica I Adventus", "epiphania"));
+});
+
+test("compte accorde en genre et en nombre", () => {
+  assert.equal(compte(0, "jour"), "aucun jour choisi");
+  assert.equal(compte(1, "jour"), "1 jour choisi");
+  assert.equal(compte(3, "jour"), "3 jours choisis");
+  assert.equal(compte(0, "période"), "aucune période choisie");
+  assert.equal(compte(2, "partie"), "2 parties choisies");
+});
+
+test("resume dit ce qui va être gravé", () => {
+  const choix = { mode: "jours", jours: 3, periodes: 1, parties: 2, entier: true };
+  assert.equal(resume(choix), "À graver : 3 jours choisis.");
+  assert.equal(resume({ ...choix, mode: "periodes" }), "À graver : 1 période choisie.");
+  assert.match(resume({ ...choix, mode: "sections" }), /livre entier/);
+  assert.equal(
+    resume({ ...choix, mode: "sections", entier: false }),
+    "À graver : 2 parties choisies.",
+  );
+});

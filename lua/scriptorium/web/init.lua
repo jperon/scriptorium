@@ -5,7 +5,11 @@
 -- POST ; les en-têtes Host (toujours) et Origin (POST) doivent désigner ce
 -- serveur, pour qu'aucune autre page du navigateur ne puisse s'en servir.
 
+local contenu_modele = require("scriptorium.web.contenu")
+local documents = require("scriptorium.web.documents")
 local donnees = require("scriptorium.web.donnees")
+local modeles = require("scriptorium.web.modeles")
+local page_accueil = require("scriptorium.web.accueil")
 local gravure = require("scriptorium.web.gravure")
 local pages = require("scriptorium.web.pages")
 
@@ -211,22 +215,47 @@ local function televersement ()
   local nom_champ = entetes and entetes:match('name="([^"]*)"')
   local nom_fichier = entetes and entetes:match('filename="([^"]*)"')
   if nom_champ ~= "fichier" or not nom_fichier then
-    donnees.refus("aucun fichier joint reçu.")
+    donnees.refus("Aucun fichier reçu : choisissez un fichier, puis « Envoyer ».")
   end
   return nom_fichier, contenu
 end
 
-local function accueil (erreur, code)
-  local documents = {}
-  for _, nom in ipairs(donnees.documents(racine)) do
-    local reglages = donnees.reglages(racine, nom)
-    documents[#documents + 1] = { nom = nom, type = donnees.type(reglages),
-      profil = reglages.profil, etat = gravure.etat(racine, nom).etat }
-  end
-  html(pages.accueil(documents, donnees.profils(racine), erreur, racine), code)
+local function pdf_present (nom, etat)
+  -- Après un échec ou un arrêt, le PDF d'une passe n'est pas le document.
+  return etat.etat == "fini" and unix.stat(donnees.pdf(racine, nom)) ~= nil
 end
 
-local MESSAGE_LIBRE = "document libre refusé : le serveur n'écoute pas uniquement sur la boucle locale."
+-- Dernier PDF réussi : la copie faite à la fin de la gravure, ou à défaut le
+-- PDF courant s'il est le document fini.
+local function chemin_apercu (nom, etat)
+  local copie = donnees.apercu_pdf(racine, nom)
+  if unix.stat(copie) then
+    return copie
+  end
+  if pdf_present(nom, etat) then
+    return donnees.pdf(racine, nom)
+  end
+end
+
+local function accueil (jete)
+  local liste = documents.liste(racine)
+  for _, d in ipairs(liste) do
+    local etat = gravure.etat(racine, d.nom)
+    d.etat = etat.etat
+    d.pdf = chemin_apercu(d.nom, etat) ~= nil
+    d.grandeur = d.type == "modele" and donnees.grandeur(racine, d.profil) or nil
+  end
+  html(page_accueil.accueil({
+    documents = liste,
+    grandeurs = donnees.grandeurs(racine),
+    local_seul = sur_boucle_locale(),
+    racine = racine,
+    jete = documents.jete(racine, jete),
+  }))
+end
+
+local MESSAGE_LIBRE = "Les documents libres ne s’ouvrent que sur l’ordinateur où tourne "
+  .. "Scriptorium (boucle locale) : faites-le depuis cet ordinateur."
 
 local function exiger_libre ()
   if not sur_boucle_locale() then
@@ -236,7 +265,7 @@ end
 
 local function exiger_document_libre (nom)
   if donnees.type(donnees.reglages(racine, nom)) ~= "libre" then
-    donnees.refus("pas un document libre.")
+    donnees.refus("Seul un document libre a des fichiers joints : revenez à l’accueil.")
   end
 end
 
@@ -255,7 +284,7 @@ local function choisies (recues, connues)
   end
   local inconnue = next(vues)
   if inconnue then
-    donnees.refus("choix inconnu : " .. inconnue)
+    donnees.refus("Choix inconnu : " .. inconnue .. ". Rechargez la page, puis recommencez.")
   end
   return r
 end
@@ -276,7 +305,7 @@ local function enregistrer (nom, p)
   table.sort(periodes)
   local mode = p.mode[1]
   if mode ~= "sections" and mode ~= "periodes" and mode ~= "jours" then
-    donnees.refus("mode de choix inconnu.")
+    donnees.refus("Indiquez ce que le livre doit contenir : parties, périodes ou jours.")
   end
   reglages.mode = mode
   reglages.sections = choisies(p.section, sections)
@@ -292,41 +321,31 @@ local function enregistrer (nom, p)
   donnees.enregistrer(racine, nom, reglages)
 end
 
-local function pdf_present (nom, etat)
-  -- Après un échec ou un arrêt, le PDF d'une passe n'est pas le document.
-  return etat.etat == "fini" and unix.stat(donnees.pdf(racine, nom)) ~= nil
-end
-
--- Dernier PDF réussi : la copie faite à la fin de la gravure, ou à défaut le
--- PDF courant s'il est le document fini.
-local function chemin_apercu (nom, etat)
-  local copie = donnees.apercu_pdf(racine, nom)
-  if unix.stat(copie) then
-    return copie
-  end
-  if pdf_present(nom, etat) then
-    return donnees.pdf(racine, nom)
-  end
-end
-
 local function page_document (nom, erreur, code)
   local reglages = donnees.reglages(racine, nom)
   local etat = gravure.etat(racine, nom)
-  local apercu = chemin_apercu(nom, etat) ~= nil
+  local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
+    etat = etat, pdf = pdf_present(nom, etat), apercu = chemin_apercu(nom, etat) ~= nil,
+    erreur = erreur }
   if donnees.type(reglages) == "libre" then
-    html(pages.libre(nom, donnees.lire_libre(racine, nom), donnees.fichiers(racine, nom),
-      donnees.polices(racine, nom), etat, pdf_present(nom, etat), erreur, apercu, reglages.graver_auto == true), code)
+    d.source = donnees.lire_libre(racine, nom)
+    d.fichiers = donnees.fichiers(racine, nom)
+    d.polices = donnees.polices(racine, nom)
+    html(pages.libre(d), code)
   else
-    html(pages.document(nom, donnees.ordo(racine), donnees.periodes(racine), reglages, erreur,
-      { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) },
-      etat, pdf_present(nom, etat), apercu), code)
+    d.ordo = donnees.ordo(racine)
+    d.periodes = donnees.periodes(racine)
+    d.grandeurs = donnees.grandeurs(racine)
+    d.profil = donnees.profil(racine, reglages.profil)
+    html(contenu_modele.document(d), code)
   end
 end
 
 local function jour_demande (p)
   local ordo = donnees.ordo(racine)
   local _, jours = donnees.index(ordo)
-  local j = jours[p.jour[1] or ""] or donnees.refus("jour inconnu.", 404)
+  local j = jours[p.jour[1] or ""]
+    or donnees.refus("Ce jour n’existe pas : revenez au document.", 404)
   return j.jour
 end
 
@@ -339,7 +358,8 @@ local function lire_script (fichier)
   if not cache then
     local f = io.open("/zip/" .. fichier, "rb")
     if not f then
-      donnees.refus(fichier .. " absent de l'exécutable.", 500)
+      donnees.refus("Scriptorium est incomplet (" .. fichier .. " manque) : téléchargez-le "
+        .. "de nouveau.", 500)
     end
     local contenu = f:read("a") or ""
     f:close()
@@ -370,6 +390,9 @@ local function servir_script (fichier)
   Write(contenu)
 end
 
+local PAS_DE_PDF = "Il n’y a pas encore de PDF : ouvrez le document et cliquez sur "
+  .. "« Enregistrer et graver »."
+
 -- Lit et écrit une plage du fichier par blocs.
 local function ecrire_plage (fd, debut, longueur)
   local position, reste = debut, longueur
@@ -388,7 +411,7 @@ end
 local function servir_pdf (chemin, nom, telecharger)
   local fd = unix.open(chemin, unix.O_RDONLY)
   if not fd then
-    donnees.refus("pas de PDF pour ce document.", 404)
+    donnees.refus(PAS_DE_PDF, 404)
   end
   local taille = unix.fstat(fd):size()
   local entete = GetHeader("Range")
@@ -451,23 +474,49 @@ local function servir_pdf (chemin, nom, telecharger)
   unix.close(fd)
 end
 
+local function creer_par_nom (p)
+  local nom = p.nom[1] or ""
+  local genre = p.type[1] or "modele"
+  if genre == "libre" then
+    exiger_libre()
+  elseif genre ~= "modele" then
+    donnees.refus("Ce genre de document n’existe pas : choisissez un modèle dans la liste.")
+  end
+  donnees.creer(racine, nom, { profil = p.profil[1], genre = genre })
+  return nom
+end
+
+local function creer_depuis_modele (p)
+  local titre = documents.titre_valide(p.titre[1])
+  local modele = modeles.trouver(p.modele[1])
+    or donnees.refus("Choisissez un modèle dans la liste.")
+  if modele.genre == "libre" then
+    exiger_libre()
+  end
+  return documents.creer(racine, { titre = titre, genre = modele.genre, mode = modele.mode,
+    source = modele.source, profil = p.profil[1] })
+end
+
 local routes = {
   GET = {
-    ["/"] = function () accueil() end,
+    ["/"] = function (_, p) accueil(p.corbeille[1]) end,
     -- Pas d'icône : sans cela, chaque navigateur reçoit un refus.
     ["/favicon.ico"] = function () SetStatus(204) end,
     ["/editeur.js"] = function () servir_script("editeur.js") end,
     ["/apercu.js"] = function () servir_script("apercu.js") end,
+    ["/confort.js"] = function () servir_script("confort.js") end,
     ["/pdf.worker.js"] = function () servir_script("pdf.worker.js") end,
     ["/doc"] = function (nom) page_document(nom) end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
-      html(pages.pieces(nom, jour, donnees.pieces(racine, jour), donnees.reglages(racine, nom).exclues[jour.key]))
+      local reglages = donnees.reglages(racine, nom)
+      html(contenu_modele.pieces({ nom = nom, titre = documents.titre(reglages, nom), jour = jour,
+        pieces = donnees.pieces(racine, jour), exclues = reglages.exclues[jour.key] }))
     end,
     ["/suivi"] = function (nom)
-      donnees.reglages(racine, nom)
+      local titre = documents.titre(donnees.reglages(racine, nom), nom)
       local etat = gravure.etat(racine, nom)
-      html(pages.suivi(nom, etat, pdf_present(nom, etat),
+      html(pages.suivi(nom, titre, etat, pdf_present(nom, etat),
         chemin_apercu(nom, etat) ~= nil))
     end,
     ["/etat"] = function (nom)
@@ -507,22 +556,35 @@ local routes = {
         chemin = donnees.pdf(racine, nom)
       end
       if not chemin then
-        donnees.refus("pas de PDF pour ce document.", 404)
+        donnees.refus(PAS_DE_PDF, 404)
       end
       servir_pdf(chemin, nom, p.telecharger[1])
     end,
   },
   POST = {
     ["/documents"] = function (_, p)
-      local nom = p.nom[1] or ""
-      local genre = p.type[1] or "modele"
-      if genre == "libre" then
-        exiger_libre()
-      elseif genre ~= "modele" then
-        donnees.refus("type de document inconnu.")
-      end
-      donnees.creer(racine, nom, p.profil[1], genre)
+      -- Sans titre : l'ancienne demande, par identifiant.
+      local nom = p.titre[1] and creer_depuis_modele(p) or creer_par_nom(p)
       rediriger("/doc?nom=" .. nom)
+    end,
+    ["/renommer"] = function (nom, p)
+      documents.renommer(racine, nom, p.titre[1])
+      rediriger("/")
+    end,
+    ["/dupliquer"] = function (nom)
+      documents.dupliquer(racine, nom)
+      rediriger("/")
+    end,
+    ["/corbeille"] = function (nom, p)
+      local titre = documents.titre(donnees.reglages(racine, nom), nom)
+      local cible = gravure.exclusivement(racine, nom, function ()
+        return p.confirme[1] and documents.jeter(racine, nom)
+      end)
+      if not cible then
+        html(page_accueil.confirmer_corbeille(nom, titre))
+        return
+      end
+      rediriger("/?corbeille=" .. cible)
     end,
     ["/doc"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
@@ -536,6 +598,10 @@ local routes = {
       if p.graver[1] then
         gravure.lancer(racine, nom, serveur)
         succes_ou_redirection("/suivi?nom=" .. nom)
+      elseif p.pieces[1] then
+        -- Le choix des pièces d'un jour, après avoir enregistré.
+        local jour = jour_demande({ jour = p.pieces })
+        rediriger("/pieces?nom=" .. nom .. "&jour=" .. EscapeParam(jour.key))
       else
         succes_ou_redirection("/doc?nom=" .. nom)
       end
@@ -566,7 +632,8 @@ local routes = {
       end
       -- Un titre sans pièce fait échouer le contrôle des titres de scriptorium.
       if #pieces > 0 and #rangs == #pieces then
-        donnees.refus("gardez au moins une pièce ; pour retirer tout le jour, choisissez les jours.")
+        donnees.refus("Gardez au moins une pièce ; pour retirer tout le jour, décochez-le dans "
+          .. "la liste des jours.")
       end
       reglages.exclues[jour.key] = #rangs > 0 and rangs or nil
       donnees.enregistrer(racine, nom, reglages)
@@ -583,16 +650,18 @@ local routes = {
     end,
     ["/quitter"] = function (_, p)
       if not sur_boucle_locale() then
-        donnees.refus("arrêt refusé : le serveur n'écoute pas uniquement sur la boucle locale.", 403)
+        donnees.refus("Scriptorium ne s’arrête que depuis l’ordinateur où il tourne "
+          .. "(boucle locale).", 403)
       end
-      local en_cours = {}
+      local en_cours, titres = {}, {}
       for _, nom in ipairs(donnees.documents(racine)) do
         if gravure.etat(racine, nom).etat == "en-cours" then
           en_cours[#en_cours + 1] = nom
+          titres[#titres + 1] = documents.titre(donnees.reglages(racine, nom), nom)
         end
       end
       if #en_cours > 0 and not p.confirme[1] then
-        html(pages.confirmer_quitter(en_cours))
+        html(pages.confirmer_quitter(titres))
         return
       end
       for _, nom in ipairs(en_cours) do
@@ -603,6 +672,12 @@ local routes = {
     end,
   },
 }
+
+local SANS_DOCUMENT = {}
+for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confort.js "
+  .. "/pdf.worker.js"):gmatch("%S+") do
+  SANS_DOCUMENT[chemin] = true
+end
 
 local function traiter ()
   local methode, chemin = GetMethod(), GetPath()
@@ -621,14 +696,12 @@ local function traiter ()
   end
   local route = routes[methode][chemin]
   if not route then
-    donnees.refus("page inconnue.", 404)
+    donnees.refus("Cette page n’existe pas : revenez à l’accueil.", 404)
   end
   local p = parametres()
   local nom = p.nom[1]
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
-  if chemin ~= "/" and chemin ~= "/documents" and chemin ~= "/favicon.ico"
-    and chemin ~= "/quitter" and chemin ~= "/editeur.js"
-    and chemin ~= "/apercu.js" and chemin ~= "/pdf.worker.js" then
+  if not SANS_DOCUMENT[chemin] then
     local dossier = donnees.dossier(racine, nom)
     if unix.stat(dossier .. "/reglages.json")
       and donnees.type(donnees.reglages(racine, nom)) == "libre" then
@@ -648,9 +721,10 @@ function M.requete ()
   end
   if type(erreur) ~= "table" then
     Log(kLogError, tostring(erreur))
-    erreur = { message = "erreur interne (voir le journal du serveur).", code = 500 }
+    erreur = { message = "Une erreur inattendue s’est produite : rechargez la page ; si elle "
+      .. "se répète, fermez Scriptorium et relancez-le.", code = 500 }
   end
-  html(pages.page("Refus", { pages.erreur(erreur.message) }), erreur.code)
+  html(pages.page("Action impossible", { pages.erreur(erreur.message) }), erreur.code)
 end
 
 return M

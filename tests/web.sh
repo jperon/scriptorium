@@ -172,7 +172,7 @@ aucune_gravure () {
 types () {
   local intrus
   intrus=$(grep -o ' type="[^"]*"' message | sort -u |
-    grep -vE '^ type="(checkbox|radio|number|text|submit|button|file|hidden)"$' || true)
+    grep -vE '^ type="(checkbox|radio|number|text|submit|button|file|hidden|search)"$' || true)
   [ -z "$intrus" ] || echec "types inattendus :" $intrus
 }
 # Aucune balise HTML non vide ne doit être autofermée (le navigateur avalerait
@@ -390,7 +390,7 @@ etag=$(sed -n 's/^[Ee][Tt]ag: //p' entetes | tr -d '\r')
 code=$(curl -s --max-time 30 -H "If-None-Match: $etag" -o /dev/null -w '%{http_code}' "$url/editeur.js")
 [ "$code" = 304 ] || echec "revalidation ETag de /editeur.js : code $code (attendu 304)"
 # Afficheur PDF.js et son worker, servis comme /editeur.js.
-for fichier in apercu pdf.worker; do
+for fichier in apercu confort pdf.worker; do
   code=$(curl -s --max-time 30 -D entetes -o "$fichier-servi.js" -w '%{http_code}' "$url/$fichier.js")
   [ "$code" = 200 ] || echec "/$fichier.js : code $code (attendu 200)"
   grep -qi '^content-type: text/javascript; charset=utf-8' entetes ||
@@ -560,6 +560,112 @@ obtenir 200 '/doc?nom=libre'
 contient '&lt;/textarea&gt;&lt;script&gt;alert(3)&lt;/script&gt;'
 ! grep -q '<script>alert' message || echec "source non échappée"
 
+# Accueil : titre libre, identifiant de dossier, collision, refus.
+docs=donnees/documents
+creer_modele () {
+  poster 303 /documents -D entetes --data-urlencode "titre=$1" -d "modele=$2" "${@:3}"
+  cree=$(sed -n 's/^[Ll]ocation: \/doc?nom=\([a-z0-9-]*\).*/\1/p' entetes | tr -d '\r')
+  [ -n "$cree" ] || echec "création « $1 » sans redirection vers le document"
+}
+creer_modele '  Messe de Noël ' vide
+[ "$cree" = messe-de-noel ] || echec "identifiant : $cree"
+obtenir 200 /
+contient '>Messe de Noël</a>'
+creer_modele 'Messe de Noël' vide
+[ "$cree" = messe-de-noel-2 ] || echec "collision : $cree"
+creer_modele 'MESSE DE NOËL' vide
+[ "$cree" = messe-de-noel-3 ] || echec "seconde collision : $cree"
+creer_modele '…!?' vide
+[ "$cree" = document ] || echec "identifiant sans lettre : $cree"
+poster 400 /documents --data-urlencode "titre=$(printf 'é%.0s' $(seq 101))" -d modele=vide
+contient 'trop long'
+poster 400 /documents --data-urlencode $'titre=deux\nlignes' -d modele=vide
+contient 'seule ligne'
+poster 400 /documents --data-urlencode 'titre=   ' -d modele=vide
+contient 'Il manque un titre'
+poster 400 /documents -d titre=essai -d modele=inconnu
+contient 'Choisissez un modèle'
+
+# Un titre hostile est échappé partout.
+creer_modele '<b>&"'"'" vide
+hostile=$cree
+for chemin in / "/doc?nom=$hostile" "/suivi?nom=$hostile"; do
+  obtenir 200 "$chemin"
+  contient '&lt;b&gt;&amp;&quot;&#39;'
+  ! grep -qF '<b>&' message || echec "titre non échappé : $chemin"
+done
+poster 200 "/corbeille?nom=$hostile" -d ''
+! grep -qF '<b>&' message || echec "titre non échappé à la confirmation"
+
+# Renommer (l'identifiant reste), dupliquer (sans PDF).
+poster 303 '/renommer?nom=messe-de-noel' --data-urlencode 'titre=Veillée'
+obtenir 200 /
+contient '>Veillée</a>'
+printf '(c4) Al(g)le(g) (::)\n' > joint-accueil.gabc
+poster 303 '/fichier?nom=messe-de-noel' -F 'fichier=@joint-accueil.gabc;filename=joint.gabc'
+poster 303 '/graver?nom=messe-de-noel' -d ''
+attendre messe-de-noel fini
+obtenir 200 /
+contient 'href="/pdf?nom=messe-de-noel&amp;apercu=1"'
+poster 303 '/dupliquer?nom=messe-de-noel' -d ''
+copie=$docs/veillee-copie
+obtenir 200 /
+contient '>Veillée (copie)</a>'
+cmp "$docs/messe-de-noel/libre/document.sil" "$copie/libre/document.sil" || echec "source non copiée"
+cmp joint-accueil.gabc "$copie/libre/joint.gabc" || echec "fichier joint non copié"
+[ -z "$(find "$copie" -name '*.pdf' -o -name etat.json -o -name gravure.log)" ] ||
+  echec "PDF ou gravure copiés"
+
+# Corbeille : confirmation, puis déplacement sans rien effacer.
+poster 200 '/corbeille?nom=veillee-copie' -d ''
+contient 'name="confirme"'
+test -d "$copie" || echec "jeté sans confirmation"
+obtenir 404 '/corbeille?nom=veillee-copie'
+(cd "$copie" && find . -type f ! -name .verrou | sort | xargs sha256sum) > avant-jeter
+poster 303 '/corbeille?nom=veillee-copie' -D entetes -d confirme=1
+test ! -e "$copie" || echec "document toujours présent"
+jete=$(sed -n 's/^[Ll]ocation: \/?corbeille=//p' entetes | tr -d '\r')
+(cd "donnees/corbeille/$jete" && find . -type f ! -name .verrou | sort | xargs sha256sum) > apres-jeter
+diff avant-jeter apres-jeter || echec "contenu modifié par la corbeille"
+obtenir 200 "/?corbeille=$jete"
+contient "corbeille/$jete"
+obtenir 200 '/?corbeille=..%2F..'
+! grep -q 'mis à la corbeille' message || echec "message de corbeille forgé"
+
+# Chaque modèle de document libre se grave sans erreur ni avertissement.
+for modele in vide chants partition messe; do
+  creer_modele "Modèle $modele" "$modele"
+  poster 303 "/graver?nom=$cree" -d ''
+  if [ "$modele" = messe ]; then
+    # Pendant une gravure, pas de corbeille.
+    poster 409 "/corbeille?nom=$cree" -d confirme=1
+    contient 'en cours de gravure'
+    test -d "$docs/$cree" || echec "document jeté pendant sa gravure"
+  fi
+  attendre "$cree" fini
+  ! grep -qiE 'warning|overfull|underfull|^!' "$docs/$cree/gravure.log" ||
+    { cat "$docs/$cree/gravure.log"; echec "modèle $modele : avertissements"; }
+done
+
+# Modèles de modele : le mode choisi ; « pièces » enregistre avant d'ouvrir.
+creer_modele 'Mes jours' modele-jours -d profil=manuel
+grep -q '"mode":"jours"' "$docs/mes-jours/reglages.json" || echec "mode jours"
+obtenir 200 '/doc?nom=mes-jours'
+contient 'id="resume-gravure"'
+contient 'À graver : aucun jour choisi.'
+contient 'src="/confort.js"'
+grep -o '<button [^>]*>' message | grep 'name="pieces"' | grep 'value="Sep15"' >/dev/null || echec "bouton « pièces » absent"
+types
+pas_autofermants
+poster 303 '/doc?nom=mes-jours' -D entetes -d profil=manuel -d mode=jours -d jour=Sep15 -d pieces=Sep15
+grep -qi '^location: /pieces?nom=mes-jours&jour=Sep15' entetes || echec "pièces : redirection"
+grep -q '"Sep15"' "$docs/mes-jours/reglages.json" || echec "choix non enregistré avant les pièces"
+creer_modele 'Tout' modele-livre -d profil=lutrin
+obtenir 200 '/doc?nom=tout'
+contient 'livre entier'
+obtenir 200 /
+contient 'A3, 297 × 420 mm'
+
 # Quitter sans gravure : réponse complète, arrêt sous 10 s même avec une
 # connexion keep-alive inactive, et le groupe du serveur n'est pas signalé.
 pgid=$(pgrp_de "$serveur")
@@ -605,6 +711,13 @@ contient 'boucle locale'
 obtenir 200 /
 poster 403 /documents -d nom=libre-reseau -d type=libre
 contient 'boucle locale'
+poster 403 /documents -d titre=reseau -d modele=vide
+test ! -e donnees/documents/reseau
+! grep -q 'value="vide"' message || echec "modèle libre proposé hors boucle locale"
+poster 403 '/renommer?nom=libre' -d titre=autre
+poster 403 '/dupliquer?nom=libre' -d ''
+poster 403 '/corbeille?nom=libre' -d confirme=1
+test -d donnees/documents/libre
 test ! -e donnees/documents/libre-reseau
 obtenir 403 '/doc?nom=libre'
 contient 'boucle locale'
@@ -623,7 +736,7 @@ cp -r --no-preserve=mode donnees/polices donnees-sans/polices
 donnees_web=donnees-sans
 demarrer
 obtenir 200 /
-contient 'Document libre'
+contient 'value="vide"'
 contient 'Les données du modele n'
 contient 'Créer'
 pas_autofermants
