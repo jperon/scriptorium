@@ -65,11 +65,9 @@ function M.demarrer (args)
   end
   local dossier = r["--donnees"] or (SCRIPTORIUM_EXE:match("^(.*)/") or ".") .. "/donnees"
   racine = unix.realpath(dossier) or echec("dossier de données absent : " .. dossier)
-  for _, chemin in ipairs({ "cache/gregobase.sqlite", "ordo/ordo.lua", "ordo/periodes.lua",
-    "ordo/tons-psaume.lua", "profils", "ressources", "polices" }) do
-    if not unix.stat(racine .. "/" .. chemin) then
-      echec("données absentes de " .. racine .. " : " .. chemin .. " (voir --donnees)")
-    end
+  local etat_racine = unix.stat(racine)
+  if not etat_racine or not unix.S_ISDIR(etat_racine:mode()) then
+    echec("dossier de données absent : " .. dossier)
   end
   serveur = unix.getpid()
   ProgramAddr(adresse)
@@ -127,13 +125,67 @@ local function parametres ()
   return setmetatable(r, { __index = function () return {} end })
 end
 
+local function televersement ()
+  local type_contenu = GetHeader("Content-Type") or ""
+  local frontiere = type_contenu:match('^multipart/form%-data;%s*boundary="?([^";]+)"?')
+  if not frontiere then
+    donnees.refus("envoi de fichier attendu en multipart/form-data.")
+  end
+  local corps = GetBody() or ""
+  local marque = "--" .. frontiere
+  local position = 1
+  while true do
+    local debut = corps:find(marque, position, true)
+    if not debut then
+      break
+    end
+    local apres = debut + #marque
+    if corps:sub(apres, apres + 1) == "--" then
+      break
+    end
+    if corps:sub(apres, apres + 1) == "\r\n" then
+      apres = apres + 2
+    end
+    local fin_entetes = corps:find("\r\n\r\n", apres, true)
+    if not fin_entetes then
+      break
+    end
+    local entetes = corps:sub(apres, fin_entetes - 1)
+    local debut_donnees = fin_entetes + 4
+    local suivant = corps:find("\r\n" .. marque, debut_donnees, true)
+    if not suivant then
+      break
+    end
+    local nom_champ = entetes:match('name="([^"]*)"')
+    local nom_fichier = entetes:match('filename="([^"]*)"')
+    if nom_champ == "fichier" and nom_fichier then
+      return nom_fichier, corps:sub(debut_donnees, suivant - 1)
+    end
+    position = suivant + 2
+  end
+  donnees.refus("aucun fichier joint reçu.")
+end
+
 local function accueil (erreur, code)
   local documents = {}
   for _, nom in ipairs(donnees.documents(racine)) do
-    documents[#documents + 1] = { nom = nom, profil = donnees.reglages(racine, nom).profil,
-      etat = gravure.etat(racine, nom).etat }
+    local reglages = donnees.reglages(racine, nom)
+    documents[#documents + 1] = { nom = nom, type = donnees.type(reglages),
+      profil = reglages.profil, etat = gravure.etat(racine, nom).etat }
   end
   html(pages.accueil(documents, donnees.profils(racine), erreur), code)
+end
+
+local function sur_boucle_locale ()
+  return adresse:match("^127%.") ~= nil
+end
+
+local MESSAGE_LIBRE = "document libre refusé : le serveur n'écoute pas uniquement sur la boucle locale."
+
+local function exiger_libre ()
+  if not sur_boucle_locale() then
+    donnees.refus(MESSAGE_LIBRE, 403)
+  end
 end
 
 -- Ne retient d'une liste reçue que les valeurs connues, dans l'ordre connu.
@@ -188,10 +240,21 @@ local function enregistrer (nom, p)
   donnees.enregistrer(racine, nom, reglages)
 end
 
+local function pdf_present (nom, etat)
+  -- Après un échec ou un arrêt, le PDF d'une passe n'est pas le document.
+  return etat.etat == "fini" and unix.stat(donnees.pdf(racine, nom)) ~= nil
+end
+
 local function page_document (nom, erreur, code)
   local reglages = donnees.reglages(racine, nom)
-  html(pages.document(nom, donnees.ordo(racine), donnees.periodes(racine), reglages, erreur,
-    { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) }), code)
+  if donnees.type(reglages) == "libre" then
+    local etat = gravure.etat(racine, nom)
+    html(pages.libre(nom, donnees.lire_libre(racine, nom), donnees.fichiers(racine, nom),
+      etat, pdf_present(nom, etat), erreur), code)
+  else
+    html(pages.document(nom, donnees.ordo(racine), donnees.periodes(racine), reglages, erreur,
+      { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) }), code)
+  end
 end
 
 local function jour_demande (p)
@@ -201,10 +264,6 @@ local function jour_demande (p)
   return j.jour
 end
 
-local function pdf_present (nom, etat)
-  -- Après un échec ou un arrêt, le PDF d'une passe n'est pas le document.
-  return etat.etat == "fini" and unix.stat(donnees.dossier(racine, nom) .. "/livre/livre.pdf") ~= nil
-end
 
 local routes = {
   GET = {
@@ -224,7 +283,7 @@ local routes = {
     ["/pdf"] = function (nom, p)
       donnees.reglages(racine, nom)
       local contenu = pdf_present(nom, gravure.etat(racine, nom))
-        and donnees.lire(donnees.dossier(racine, nom) .. "/livre/livre.pdf")
+        and donnees.lire(donnees.pdf(racine, nom))
       if not contenu then
         donnees.refus("pas de PDF pour ce document.", 404)
       end
@@ -239,17 +298,47 @@ local routes = {
   POST = {
     ["/documents"] = function (_, p)
       local nom = p.nom[1] or ""
-      donnees.creer(racine, nom, p.profil[1])
+      local genre = p.type[1] or "modele"
+      if genre == "libre" then
+        exiger_libre()
+      elseif genre ~= "modele" then
+        donnees.refus("type de document inconnu.")
+      end
+      donnees.creer(racine, nom, p.profil[1], genre)
       rediriger("/doc?nom=" .. nom)
     end,
     ["/doc"] = function (nom, p)
-      enregistrer(nom, p)
+      local reglages = donnees.reglages(racine, nom)
+      if donnees.type(reglages) == "libre" then
+        donnees.enregistrer_libre(racine, nom, p.source[1] or "")
+      else
+        enregistrer(nom, p)
+      end
       if p.graver[1] then
         gravure.lancer(racine, nom, serveur)
         rediriger("/suivi?nom=" .. nom)
       else
         rediriger("/doc?nom=" .. nom)
       end
+    end,
+    ["/fichier"] = function (nom)
+      local reglages = donnees.reglages(racine, nom)
+      if donnees.type(reglages) ~= "libre" then
+        donnees.refus("pas un document libre.")
+      end
+      exiger_libre()
+      local fichier, contenu = televersement()
+      donnees.ajouter_fichier(racine, nom, fichier, contenu)
+      rediriger("/doc?nom=" .. nom)
+    end,
+    ["/fichier/supprimer"] = function (nom, p)
+      local reglages = donnees.reglages(racine, nom)
+      if donnees.type(reglages) ~= "libre" then
+        donnees.refus("pas un document libre.")
+      end
+      exiger_libre()
+      donnees.supprimer_fichier(racine, nom, p.fichier[1] or "")
+      rediriger("/doc?nom=" .. nom)
     end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
@@ -307,7 +396,11 @@ local function traiter ()
   local nom = p.nom[1]
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
   if chemin ~= "/" and chemin ~= "/documents" and chemin ~= "/favicon.ico" then
-    donnees.dossier(racine, nom)
+    local dossier = donnees.dossier(racine, nom)
+    if unix.stat(dossier .. "/reglages.json")
+      and donnees.type(donnees.reglages(racine, nom)) == "libre" then
+      exiger_libre()
+    end
   end
   route(nom, p)
 end

@@ -56,14 +56,28 @@ sh scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE]
 ```
 
 puis ouvrir `http://127.0.0.1:8080/`. On y crée un document (nom en
-minuscules, chiffres et tirets), on choisit son contenu et sa mise en page, on
-le grave en arrière-plan et l'on récupère le PDF.
+minuscules, chiffres et tirets), de type « Modele » (par défaut) ou « Document
+libre », on le grave en arrière-plan et l'on récupère le PDF.
 
 - Données : `cache/`, `ordo/`, `profils/`, `ressources/`, `polices/` (comme pour
   `document`) dans `--donnees`, par défaut le dossier `donnees/` à côté de
   l'exécutable. Elles sont seulement lues ; les documents vont dans
   `documents/<nom>/` (`reglages.json`, `etat.json`, `gravure.log`, `donnees/`
-  dérivées, `livre/` avec le PDF). Supprimer un document : effacer son dossier.
+  dérivées, `livre/` avec le PDF). Le type est dans `reglages.json` ; un
+  document sans type est un modele. Un document libre se crée même sans
+  `ordo/` ni `cache/`. Supprimer un document : effacer son dossier.
+- Document libre : `documents/<nom>/libre/` contient `document.sil`, les
+  fichiers joints et `fonts/` (copie des polices de `polices/` et des polices
+  jointes `.otf`/`.ttf`), et le PDF `document.pdf`. La page donne le source
+  SILE (prérempli d'un modèle texte, GABC et LilyPond), permet d'enregistrer,
+  d'envoyer et de supprimer des fichiers joints (noms en lettres, chiffres,
+  `.`, `-`, `_`, sans point initial ni `..`, extensions connues de SILE, 512 Ko
+  au plus, `document.sil` réservé), puis grave avec `sile` dans ce dossier.
+  L'erreur utile de SILE (police introuvable, ligne fautive) est affichée.
+- Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
+  les droits de l'utilisateur. Aussi tout ce qui concerne un document libre
+  (création, enregistrement, fichiers joints, gravure, page et PDF) est refusé
+  (403) si le serveur n'écoute pas uniquement sur la boucle locale.
 - Contenu : des sections entières, des périodes du temporal (avec des sections
   jointes, par défaut Kyriale et tons du Gloria Patri) ou des jours choisis ;
   les pièces d'un jour se décochent (au moins une reste). Un renvoi vers une
