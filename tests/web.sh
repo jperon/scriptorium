@@ -41,13 +41,14 @@ echec () {
   exit 1
 }
 
+donnees_web=donnees
 demarrer () {
-  local i
+  local i source=$donnees_web
   for _ in 1 2 3 4 5; do
     port=$((20000 + RANDOM % 20000))
     # Dans son propre groupe : à l'arrêt, redbean signale tout son groupe.
     set -m
-    sh "$exe" web --donnees donnees --port "$port" > serveur.log 2>&1 &
+    sh "$exe" web --donnees "$source" --port "$port" "$@" > serveur.log 2>&1 &
     serveur=$!
     set +m
     for i in $(seq 100); do
@@ -82,7 +83,7 @@ contient () {
   grep -q -- "$1" message || echec "« $1 » absent de la réponse"
 }
 etat_de () {
-  sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' "donnees/documents/$1/etat.json"
+  sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' "$donnees_web/documents/$1/etat.json"
 }
 attendre () {
   local i
@@ -91,7 +92,16 @@ attendre () {
     sleep 0.5
   done
   [ "$(etat_de "$1")" = "$2" ] ||
-    { tail -n 20 "donnees/documents/$1/gravure.log"; echec "$1 : état $(etat_de "$1"), attendu $2"; }
+    { tail -n 20 "$donnees_web/documents/$1/gravure.log"; echec "$1 : état $(etat_de "$1"), attendu $2"; }
+}
+attendre_etat () {
+  local i
+  for i in $(seq 1200); do
+    [ "$(etat_de "$1")" = "$2" ] && return 0
+    sleep 0.5
+  done
+  tail -n 20 "$donnees_web/documents/$1/gravure.log"
+  echec "$1 : état $(etat_de "$1"), attendu $2"
 }
 # Aucun processus de gravure ne reste (les nôtres portent le dossier de travail).
 aucune_gravure () {
@@ -109,7 +119,7 @@ aucune_gravure () {
 types () {
   local intrus
   intrus=$(grep -o ' type="[^"]*"' message | sort -u |
-    grep -vE '^ type="(checkbox|radio|number|text|submit)"$' || true)
+    grep -vE '^ type="(checkbox|radio|number|text|submit|file|hidden)"$' || true)
   [ -z "$intrus" ] || echec "types inattendus :" $intrus
 }
 cat > compter.lua <<'FIN'
@@ -203,7 +213,114 @@ obtenir 200 /suivi?nom=essai
 contient 'Gravure interrompue'
 obtenir 200 /
 contient '>pieces</a>'
+
+# Document libre : création, modèle gravé, fichiers joints, erreurs.
+poster 303 /documents -d nom=libre -d type=libre
+test -f donnees/documents/libre/libre/document.sil
+grep -q '"type":"libre"' donnees/documents/libre/reglages.json
+obtenir 200 '/doc?nom=libre'
+contient 'Document libre'
+contient 'name="source"'
+contient 'name="fichier"'
+grep -qF '\use[module=packages.gabc]' message || echec "modèle sans sile-gabc"
+grep -qF '\lilypond' message || echec "modèle sans LilyPond"
+types
+poster 303 '/doc?nom=libre' --data-urlencode 'source@donnees/documents/libre/libre/document.sil' -d graver=1
+attendre libre fini
+obtenir 200 '/suivi?nom=libre'
+contient 'Gravure terminée'
+obtenir 200 '/pdf?nom=libre'
+head -c 5 message | grep -q '%PDF-' || echec "pas un PDF libre"
+[ "$(stat -c %s message)" -gt 5000 ] || echec "PDF libre vide"
+pdftotext message - | grep -q 'Document libre' || echec "titre absent du PDF libre"
+pdftotext message - | grep -q 'paragraphe' || echec "texte absent du PDF libre"
+pdffonts message | grep -q 'GabcMusic' || echec "notation grégorienne absente du PDF libre"
+obtenir 200 '/doc?nom=libre'
+contient 'Voir le PDF'
+
+# Source fautive : erreur utile affichée dans la page.
+printf '\\begin{document}\n\\inconnue\n\\end{document}\n' > fautif.sil
+poster 303 '/doc?nom=libre' --data-urlencode 'source@fautif.sil' -d graver=1
+attendre_etat libre echec
+obtenir 200 '/doc?nom=libre'
+contient 'Unknown command inconnue'
+contient 'document.sil:2'
+obtenir 200 '/suivi?nom=libre'
+contient 'Unknown command inconnue'
+
+# Fichier joint : envoi, liste, suppression, noms et taille refusés.
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > joint.gabc
+poster 303 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
+test -f donnees/documents/libre/libre/joint.gabc
+obtenir 200 '/doc?nom=libre'
+contient 'joint.gabc'
+poster 303 '/fichier/supprimer?nom=libre' -d fichier=joint.gabc
+test ! -e donnees/documents/libre/libre/joint.gabc
+obtenir 200 '/doc?nom=libre'
+! grep -q 'joint.gabc' message || echec "fichier joint encore listé"
+for mauvais in '../x.gabc' 'a/b.gabc' '.cache.gabc' 'document.sil' 'x.exe'; do
+  poster 400 '/fichier?nom=libre' -F "fichier=@joint.gabc;filename=$mauvais"
+  contient 'nom de fichier joint refusé'
+done
+grep -q 'inconnue' donnees/documents/libre/libre/document.sil ||
+  echec "document.sil écrasé"
+dd if=/dev/urandom bs=1M count=10 of=joint10.gabc status=none
+poster 303 '/fichier?nom=libre' -F 'fichier=@joint10.gabc;filename=joint10.gabc'
+cmp joint10.gabc donnees/documents/libre/libre/joint10.gabc ||
+  echec "fichier de 10 Mo altéré"
+poster 303 '/fichier/supprimer?nom=libre' -d fichier=joint10.gabc
+test ! -e donnees/documents/libre/libre/joint10.gabc
+head -c $((16 * 1024 * 1024 + 1)) /dev/zero > gros.gabc
+poster 400 '/fichier?nom=libre' -F 'fichier=@gros.gabc;filename=gros.gabc'
+contient 'trop volumineux'
+
+# Les fins de ligne CRLF d'un formulaire sont normalisées en LF.
+printf '\\begin{document}\r\nTexte CRLF.\r\n\\end{document}\r\n' > crlf.sil
+poster 303 '/doc?nom=libre' --data-urlencode 'source@crlf.sil'
+! grep -q $'\r' donnees/documents/libre/libre/document.sil ||
+  echec "retour chariot conservé dans document.sil"
+grep -q 'Texte CRLF.' donnees/documents/libre/libre/document.sil
+
+# Le source affiché est échappé.
+printf '\\begin{document}\n</textarea><script>alert(3)</script>\n\\end{document}\n' > echo.sil
+poster 303 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
+obtenir 200 '/doc?nom=libre'
+contient '&lt;/textarea&gt;&lt;script&gt;alert(3)&lt;/script&gt;'
+! grep -q '<script>alert' message || echec "source non échappée"
 arreter_serveur
+
+# Hors de la boucle locale, tout ce qui concerne un document libre est refusé.
+demarrer --adresse 0.0.0.0
+poster 403 /documents -d nom=libre-reseau -d type=libre
+contient 'boucle locale'
+test ! -e donnees/documents/libre-reseau
+obtenir 403 '/doc?nom=libre'
+contient 'boucle locale'
+poster 403 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
+poster 403 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
+poster 403 '/graver?nom=libre' -d ''
+arreter_serveur
+
+# Un document libre se crée sans l'ordo ni le cache du modele.
+mkdir donnees-sans
+cp -r --no-preserve=mode donnees/polices donnees-sans/polices
+donnees_web=donnees-sans
+demarrer
+obtenir 200 /
+contient 'Document libre'
+poster 303 /documents -d nom=sans -d type=libre
+test -f donnees-sans/documents/sans/libre/document.sil
+poster 400 /documents -d nom=modele-sans -d profil=manuel
+contient 'données absentes'
+test ! -e donnees-sans/documents/modele-sans
+obtenir 200 '/doc?nom=sans'
+contient 'Document libre'
+poster 303 '/doc?nom=sans' --data-urlencode 'source@donnees-sans/documents/sans/libre/document.sil' -d graver=1
+attendre sans fini
+obtenir 200 '/pdf?nom=sans'
+head -c 5 message | grep -q '%PDF-' || echec "pas de PDF libre sans ordo"
+arreter_serveur
+donnees_web=donnees
 
 empreintes > apres
 diff avant apres || echec "données d'origine modifiées"

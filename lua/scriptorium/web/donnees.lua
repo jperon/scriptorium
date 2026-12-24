@@ -173,24 +173,219 @@ function M.enregistrer (racine, nom, reglages)
   M.ecrire(M.dossier(racine, nom) .. "/reglages.json", assert(EncodeJson(reglages)))
 end
 
-function M.creer (racine, nom, profil)
+local MODELE_LIBRE = [=[\begin[papersize=a5,class=plain]{document}
+\use[module=packages.gabc]
+\use[module=packages.lilypond]
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=fr]
+
+\center{\font[size=16pt,weight=700]{Document libre}}
+\medskip
+
+Ceci est un paragraphe de texte. Remplacez-le par votre contenu.
+\bigskip
+
+\begin[renderer=direct,initial=none]{gabc}
+(c4) Al(g)le(gh)lú(hg)ia.(g) (,) Dó(hi)mi(hg)ne(fg) ex(hg)áu(gf)di(fe) o(f)ra(g)ti(gh)ó(hg)nem(fe) me.(e) (::)
+\end{gabc}
+\bigskip
+
+\lilypond{\relative c' \{ c4 d e f g a b c \}}
+\bigskip
+
+Fin du document.
+\end{document}
+]=]
+
+local DONNEES_MODELE = { "cache/gregobase.sqlite", "ordo/ordo.lua",
+  "ordo/periodes.lua", "ordo/tons-psaume.lua", "profils", "ressources", "polices" }
+
+-- Données nécessaires à un document modele, vérifiées avant de créer son
+-- dossier ; un document libre n'en a pas besoin.
+function M.verifier_donnees (racine)
+  local absentes = {}
+  for _, chemin in ipairs(DONNEES_MODELE) do
+    if not unix.stat(racine .. "/" .. chemin) then
+      absentes[#absentes + 1] = chemin
+    end
+  end
+  if #absentes > 0 then
+    M.refus("données absentes de " .. racine .. " : " .. table.concat(absentes, ", ")
+      .. " (voir --donnees)")
+  end
+end
+
+function M.type (reglages)
+  return reglages.type == "libre" and "libre" or "modele"
+end
+
+function M.creer (racine, nom, profil, genre)
   local dossier = M.dossier(racine, nom)
-  local valeurs = M.profil(racine, profil)
+  genre = genre or "modele"
+  if genre ~= "modele" and genre ~= "libre" then
+    M.refus("type de document inconnu.")
+  end
+  local valeurs
+  if genre == "modele" then
+    M.verifier_donnees(racine)
+    valeurs = M.profil(racine, profil)
+  end
   assert(unix.makedirs(racine .. "/documents"))
   if not unix.mkdir(dossier) then
     M.refus("le document « " .. nom .. " » existe déjà.", 409)
   end
-  local ordo = M.ordo(racine)
-  M.enregistrer(racine, nom, {
-    profil = profil,
-    mode = "sections",
-    sections = M.sections_defaut(ordo, valeurs),
-    annexes = M.annexes_defaut(ordo, valeurs),
-    periodes = {},
-    jours = {},
-    exclues = {},
-    options = {},
-  })
+  if genre == "libre" then
+    assert(unix.mkdir(dossier .. "/libre"))
+    M.ecrire(dossier .. "/libre/document.sil", MODELE_LIBRE)
+    M.enregistrer(racine, nom, { type = "libre" })
+  else
+    local ordo = M.ordo(racine)
+    M.enregistrer(racine, nom, {
+      type = "modele",
+      profil = profil,
+      mode = "sections",
+      sections = M.sections_defaut(ordo, valeurs),
+      annexes = M.annexes_defaut(ordo, valeurs),
+      periodes = {},
+      jours = {},
+      exclues = {},
+      options = {},
+    })
+  end
+end
+
+-- Documents libres ----------------------------------------------------------
+
+function M.dossier_libre (racine, nom)
+  return M.dossier(racine, nom) .. "/libre"
+end
+
+function M.lire_libre (racine, nom)
+  return M.lire(M.dossier_libre(racine, nom) .. "/document.sil") or ""
+end
+
+function M.enregistrer_libre (racine, nom, source)
+  if #source > 256 * 1024 then
+    M.refus("source trop longue (256 Ko au plus).")
+  end
+  source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
+  M.ecrire(M.dossier_libre(racine, nom) .. "/document.sil", source)
+end
+
+M.TAILLE_FICHIER_MAX = 16 * 1024 * 1024
+
+local extensions = {}
+for extension in ("sil gabc ly ily abc mei musicxml mxl mid midi mscz otf ttf "
+  .. "png jpg jpeg gif webp pdf svg eps"):gmatch("%S+") do
+  extensions[extension] = true
+end
+
+function M.nom_fichier_valide (nom)
+  if type(nom) ~= "string" or #nom == 0 or #nom > 100 then
+    return false
+  end
+  if not nom:match("^[A-Za-z0-9_-][A-Za-z0-9._-]*$") then
+    return false
+  end
+  if nom:find("..", 1, true) then
+    return false
+  end
+  local bas = nom:lower()
+  if bas == "document.sil" or bas == "document.pdf" then
+    return false
+  end
+  local extension = bas:match("%.([a-z0-9]+)$")
+  return extension ~= nil and extensions[extension] == true
+end
+
+function M.verifier_nom_fichier (nom)
+  if not M.nom_fichier_valide(nom) then
+    M.refus("nom de fichier joint refusé : lettres, chiffres, point, tiret et "
+      .. "souligné seulement, sans point initial ni « .. », extension connue de SILE.")
+  end
+  return nom
+end
+
+function M.fichiers (racine, nom)
+  local r = {}
+  local dossier = unix.opendir(M.dossier_libre(racine, nom))
+  if dossier then
+    for fichier in dossier do
+      if M.nom_fichier_valide(fichier) then
+        local etat = unix.stat(M.dossier_libre(racine, nom) .. "/" .. fichier)
+        if etat and unix.S_ISREG(etat:mode()) then
+          r[#r + 1] = fichier
+        end
+      end
+    end
+  end
+  table.sort(r)
+  return r
+end
+
+function M.ajouter_fichier (racine, nom, fichier, contenu)
+  M.verifier_nom_fichier(fichier)
+  if #contenu > M.TAILLE_FICHIER_MAX then
+    local mo = math.floor(M.TAILLE_FICHIER_MAX / (1024 * 1024))
+    M.refus(("fichier joint trop volumineux (%d Mo au plus)."):format(mo))
+  end
+  M.ecrire(M.dossier_libre(racine, nom) .. "/" .. fichier, contenu)
+end
+
+function M.supprimer_fichier (racine, nom, fichier)
+  M.verifier_nom_fichier(fichier)
+  local chemin = M.dossier_libre(racine, nom) .. "/" .. fichier
+  if not unix.stat(chemin) then
+    M.refus("fichier joint absent : " .. fichier, 404)
+  end
+  assert(unix.unlink(chemin))
+end
+
+-- Copie dans libre/fonts/ les polices des données et celles jointes.
+function M.preparer_polices (racine, nom)
+  local libre = M.dossier_libre(racine, nom)
+  local fonts = libre .. "/fonts"
+  assert(unix.makedirs(fonts))
+  local dossier = unix.opendir(fonts)
+  if dossier then
+    for entree in dossier do
+      if entree ~= "." and entree ~= ".." then
+        local chemin = fonts .. "/" .. entree
+        local etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
+        if etat and not unix.S_ISDIR(etat:mode()) then
+          unix.unlink(chemin)
+        end
+      end
+    end
+  end
+  local function copier (source)
+    local d = unix.opendir(source)
+    if not d then
+      return
+    end
+    for fichier in d do
+      if fichier:lower():match("%.[ot]tf$") then
+        local chemin = source .. "/" .. fichier
+        local etat = unix.stat(chemin)
+        if etat and unix.S_ISREG(etat:mode()) then
+          local contenu = M.lire(chemin)
+          if contenu then
+            M.ecrire(fonts .. "/" .. fichier, contenu)
+          end
+        end
+      end
+    end
+  end
+  copier(racine .. "/polices")
+  copier(libre)
+end
+
+function M.pdf (racine, nom)
+  local reglages = M.reglages(racine, nom)
+  if M.type(reglages) == "libre" then
+    return M.dossier_libre(racine, nom) .. "/document.pdf"
+  end
+  return M.dossier(racine, nom) .. "/livre/livre.pdf"
 end
 
 -- Réglages de mise en page ----------------------------------------------------

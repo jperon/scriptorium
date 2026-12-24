@@ -403,7 +403,7 @@
         '';
 
         # Interface web : serveur sur la boucle locale du bac à sable.
-        web = pkgs.runCommand "scriptorium-test-web" { nativeBuildInputs = [ pkgs.curl ]; } ''
+        web = pkgs.runCommand "scriptorium-test-web" { nativeBuildInputs = [ pkgs.curl pkgs.poppler-utils ]; } ''
           export HOME=$TMPDIR
           bash ${./tests/web.sh} ${scriptorium}/bin/scriptorium.com ${scriptorium-source} \
             ${pkgs.libertine}/share/fonts ${pkgs.eb-garamond}/share/fonts

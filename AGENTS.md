@@ -29,7 +29,9 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
 - `lua/web-init.lua` (devient `/.init.lua`) et `lua/scriptorium/web/` : serveur
   (`init`), pages (`pages`, `html.moon` copié de custos), lecture des données et
   des documents (`donnees`), profil et ordo dérivés (`derive`), gravure en
-  arrière-plan (`gravure`, relancée par `scriptorium.com web-gravure`).
+  arrière-plan (`gravure`, relancée par `scriptorium.com web-gravure`). Deux types
+  de documents : modele et document libre (`libre/document.sil`, fichiers
+  joints, `fonts/`, `document.pdf`).
 - `tests/natif.lua`, `tests/document.sh`,
   `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
   `tests/scoretk.sh`, `tests/web.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
@@ -84,6 +86,9 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   `/opt/cosmo`.
 - Web : `html.moon` n'échappe rien (`EscapeHtml` partout, attributs compris) et
   l'ordre de ses attributs varie (ne pas le tester). Les fichiers d'origine ne
-  sont jamais écrits ; aucun texte reçu n'entre dans du Lua.
+  sont jamais écrits ; aucun texte reçu n'entre dans du Lua. Un document SILE
+  libre peut exécuter du Lua avec les droits de l'utilisateur : tout ce qui le
+  concerne est refusé (403) hors de la boucle locale ; noms des fichiers joints
+  en liste blanche stricte, `document.sil` réservé, taille bornée.
 - redbean signale son groupe de processus à l'arrêt (`SIGTERM`, `SIGHUP`), et
   refuse un POST sans `Content-Length` (curl : `-d ''`).

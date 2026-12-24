@@ -69,8 +69,11 @@ end
 -- Détache la gravure du document. Refus si une gravure est déjà en cours.
 function M.lancer (racine, nom, serveur)
   local dossier = donnees.dossier(racine, nom)
+  local reglages = donnees.reglages(racine, nom)
   -- Un choix vide est refusé tout de suite, pas au fond du journal.
-  donnees.selection(donnees.ordo(racine), donnees.reglages(racine, nom))
+  if donnees.type(reglages) ~= "libre" then
+    donnees.selection(donnees.ordo(racine), reglages)
+  end
   local lecture, ecriture = assert(unix.pipe())
   local relais = assert(unix.fork())
   if relais == 0 then
@@ -125,9 +128,25 @@ function M.lancer (racine, nom, serveur)
   end
 end
 
+-- Dans le fils du superviseur : grave un document libre avec SILE.
+local function graver_libre (racine, nom, dossier)
+  local libre = dossier .. "/libre"
+  donnees.preparer_polices(racine, nom)
+  processus.intercepter()
+  unix.unlink(libre .. "/document.pdf")
+  assert(unix.chdir(libre))
+  return processus.executer(SCRIPTORIUM_EXE, { SCRIPTORIUM_EXE, "sile", "document.sil" },
+    unix.environ(), true, function (donnees_lues)
+      processus.ecrire(1, donnees_lues)
+    end) and 0 or 1
+end
+
 -- Dans le fils du superviseur : écrit le document puis le grave.
 local function graver (racine, nom, dossier)
   local reglages = donnees.reglages(racine, nom)
+  if donnees.type(reglages) == "libre" then
+    return graver_libre(racine, nom, dossier)
+  end
   local derive = require("scriptorium.web.derive")(racine, dossier, reglages)
   local arguments = { SCRIPTORIUM_EXE, "document", "--donnees", derive.racine,
     "--profil", derive.profil, "-o", dossier .. "/livre" }
@@ -154,12 +173,35 @@ local function graver (racine, nom, dossier)
 end
 
 local function dernier_message (journal)
-  local message
+  local lignes = {}
   for ligne in (journal or ""):gmatch("[^\n]+") do
-    if ligne:match("^document : ") or ligne:match("^grave : ") or ligne:match("^pas de point fixe")
-      or ligne:match("^web : ") or ligne:match("^! ") then
+    lignes[#lignes + 1] = ligne
+  end
+  local message
+  for i, ligne in ipairs(lignes) do
+    if ligne:match("^! ") then
+      local bloc = { ligne }
+      local j = i + 1
+      while j <= #lignes do
+        local l = lignes[j]
+        if l:match("^/zip/") or l:match("^stack traceback:") or l:match("^%[C%]") then
+          break
+        end
+        bloc[#bloc + 1] = l
+        j = j + 1
+      end
+      while #bloc > 1 and bloc[#bloc]:match("^%s*$") do
+        table.remove(bloc)
+      end
+      message = table.concat(bloc, "\n")
+    elseif ligne:match("^document : ") or ligne:match("^grave : ")
+      or ligne:match("^pas de point fixe") or ligne:match("^web : ")
+      or ligne:match("^police ") then
       message = ligne
     end
+  end
+  if message and #message > 2000 then
+    message = message:sub(1, 2000) .. "…"
   end
   return message
 end

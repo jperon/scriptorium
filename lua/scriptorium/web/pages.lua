@@ -24,7 +24,7 @@ summary{cursor:pointer;padding:.3rem 0}
 details>div{padding-left:1rem}
 pre{white-space:pre-wrap;font-size:.8rem;background:#8882;padding:.5rem}
 .jour label{display:inline;margin-right:.6rem}
-.erreur{border-left:4px solid #c00;padding:.3rem .8rem}
+.erreur{border-left:4px solid #c00;padding:.3rem .8rem;white-space:pre-wrap}
 .note{font-size:.9rem;opacity:.8}
 form:has(input[value=sections][name=mode]:checked) .bloc-periodes{display:none}
 form:has(input[value=periodes][name=mode]:checked) .bloc-sections{display:none}
@@ -92,8 +92,9 @@ end
 function M.accueil (documents, profils, erreur)
   local liste = {}
   for _, d in ipairs(documents) do
+    local genre = d.type == "libre" and "document libre" or (d.profil or "modele")
     liste[#liste + 1] = h.li { h.a { href = lien("/doc", d.nom), E(d.nom) },
-      " — " .. E(d.profil) .. ", " .. E(etats[d.etat]) }
+      " — " .. E(genre) .. ", " .. E(etats[d.etat]) }
   end
   local options = {}
   for _, p in ipairs(profils) do
@@ -108,7 +109,12 @@ function M.accueil (documents, profils, erreur)
       h.label { ["for"] = "nom", "Nom (minuscules sans accent, chiffres, tirets)" },
       h.input { type = "text", id = "nom", name = "nom", required = "required",
         pattern = "[a-z0-9\\-]{1,64}", autocomplete = "off" },
-      h.label { ["for"] = "profil", "Profil de départ" },
+      h.label { ["for"] = "type", "Type de document" },
+      h.select { id = "type", name = "type",
+        h.option { value = "modele", "Modele" },
+        h.option { value = "libre", "Document libre" },
+      },
+      h.label { ["for"] = "profil", "Profil de départ (modele)" },
       h.select(options),
       h.button { type = "submit", "Créer" },
     },
@@ -303,6 +309,42 @@ local script = [[
   if (document.getElementById("etat").dataset.etat === "en-cours") setTimeout(relire, 2000);
 })();
 ]]
+
+function M.libre (nom, source, fichiers, etat, pdf, erreur)
+  local liste = {}
+  for _, fichier in ipairs(fichiers) do
+    liste[#liste + 1] = h.li {
+      E(fichier), " ",
+      h.form { method = "post", action = lien("/fichier/supprimer", nom),
+        h.input { type = "hidden", name = "fichier", value = E(fichier) },
+        h.button { type = "submit", "Supprimer" },
+      },
+    }
+  end
+  return M.page("Document libre " .. nom, {
+    erreur and M.erreur(erreur) or "",
+    h.p { class = "note", "Un document SILE peut exécuter du Lua avec les droits "
+      .. "de l'utilisateur ; le serveur doit rester sur la boucle locale." },
+    h.form {
+      method = "post", action = lien("/doc", nom),
+      h.button { type = "submit", "Enregistrer" },
+      h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" },
+      h.label { ["for"] = "source", "Source SILE (document.sil)" },
+      h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
+        spellcheck = "false" }, E(source)),
+    },
+    h.h2("Fichiers joints"),
+    #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
+    h.form { method = "post", action = lien("/fichier", nom), enctype = "multipart/form-data",
+      h.label { ["for"] = "fichier", "Ajouter un fichier" },
+      h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
+      h.button { type = "submit", "Envoyer" },
+    },
+    h.h2("Gravure"),
+    M.bloc_etat(nom, etat, pdf),
+    h.script(script),
+  }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
+end
 
 function M.suivi (nom, etat, pdf)
   return M.page("Gravure de " .. nom, {
