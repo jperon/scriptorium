@@ -67,6 +67,22 @@ function M.arreter (racine, nom)
   donnees.ecrire(donnees.dossier(racine, nom) .. "/arreter", "")
 end
 
+-- Exécute « action » en tenant le verrou du document : aucune gravure ne peut
+-- être en cours ni démarrer pendant ce temps.
+function M.exclusivement (racine, nom, action)
+  local fd = verrouiller(donnees.dossier(racine, nom) .. "/.verrou")
+  if not fd then
+    donnees.refus("Ce document est en cours de gravure : attendez qu’elle finisse ou "
+      .. "arrêtez-la, puis recommencez.", 409)
+  end
+  local ok, resultat = pcall(action)
+  unix.close(fd)
+  if not ok then
+    error(resultat, 0)
+  end
+  return resultat
+end
+
 -- Détache la gravure du document. Refus si une gravure est déjà en cours.
 function M.lancer (racine, nom, serveur)
   local dossier = donnees.dossier(racine, nom)
@@ -123,9 +139,12 @@ function M.lancer (racine, nom, serveur)
   local reponse = unix.read(lecture)
   unix.close(lecture)
   if reponse == "occupe" then
-    donnees.refus("une gravure est déjà en cours.", 409)
+    donnees.refus("Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, "
+      .. "puis recommencez.", 409)
   elseif reponse ~= "ok" then
-    donnees.refus("lancement de la gravure impossible : " .. tostring(reponse), 500)
+    Log(kLogError, "lancement de la gravure : " .. tostring(reponse))
+    donnees.refus("La gravure n’a pas pu démarrer : fermez Scriptorium, relancez-le et "
+      .. "recommencez.", 500)
   end
 end
 
@@ -265,7 +284,7 @@ function M.superviser (racine, nom, serveur)
       end
     end
     etat.message = etat.message or abreger(message)
-      or "la gravure s'est arrêtée sans message."
+      or "la gravure s'est arrêtée sans message : recommencez ; le journal donne le détail."
   elseif etat.etat == "fini" then
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
     -- relu tout de suite, et reste affiché pendant la gravure suivante.

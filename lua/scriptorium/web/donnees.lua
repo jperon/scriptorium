@@ -3,6 +3,8 @@
 -- gravure.log, donnees/ (données dérivées) et livre/ (document écrit).
 -- Les fichiers d'origine (cache/, ordo/, profils/) ne sont que lus.
 
+local modeles = require("scriptorium.web.modeles")
+
 local M = {}
 
 M.TEMPS = "proprium-de-tempore"
@@ -52,7 +54,8 @@ end
 local function table_lua (chemin)
   local f = loadfile(chemin)
   if not f then
-    M.refus("données illisibles : " .. chemin, 500)
+    M.refus("Les données du modele sont abîmées (" .. chemin .. ") : "
+      .. "recopiez le dossier de données d’origine, puis rechargez la page.", 500)
   end
   return f()
 end
@@ -86,9 +89,33 @@ function M.profil (racine, nom)
     connu = connu or p == nom
   end
   if not connu then
-    M.refus("profil inconnu.")
+    M.refus("Cette grandeur n’existe pas : choisissez-en une dans la liste.")
   end
   return table_lua(racine .. "/profils/" .. nom .. ".lua")
+end
+
+-- Nom et format d'un profil, lus dans son fichier : « lutrin — A3, 297 × 420 mm ».
+function M.grandeur (racine, nom)
+  local ok, profil = pcall(M.profil, racine, nom)
+  if not ok or not profil.format then
+    return nom
+  end
+  local l, h = profil.format.width, profil.format.height
+  local format = ""
+  for _, f in ipairs(M.formats) do
+    if f[2] == l and f[3] == h then
+      format = f[1] .. ", "
+    end
+  end
+  return ("%s — %s%.14g × %.14g mm"):format(nom, format, l, h)
+end
+
+function M.grandeurs (racine)
+  local r = {}
+  for _, nom in ipairs(M.profils(racine)) do
+    r[#r + 1] = { nom, M.grandeur(racine, nom) }
+  end
+  return r
 end
 
 -- Index de l'ordo : sections et jours par identifiant.
@@ -109,7 +136,8 @@ function M.pieces (racine, jour)
   local cache = require("gabc_cache")
   local db = sqlite.open(racine .. "/cache/gregobase.sqlite", sqlite.OPEN_READONLY)
   if not db then
-    M.refus("cache illisible.", 500)
+    M.refus("Les chants du modele sont illisibles : recopiez le dossier de "
+      .. "données d’origine, puis rechargez la page.", 500)
   end
   local r = {}
   for rang, partie in ipairs(jour.parts or {}) do
@@ -131,7 +159,7 @@ end
 
 function M.dossier (racine, nom)
   if not M.nom_valide(nom) then
-    M.refus("nom de document refusé : lettres minuscules sans accent, chiffres et tirets (64 au plus).")
+    M.refus("nom de document refusé : revenez à l’accueil et ouvrez le document depuis la liste.")
   end
   return racine .. "/documents/" .. nom
 end
@@ -177,7 +205,8 @@ end
 function M.reglages (racine, nom)
   local texte = lire(M.dossier(racine, nom) .. "/reglages.json")
   if not texte then
-    M.refus("document inconnu : " .. nom, 404)
+    M.refus("Le document « " .. nom .. " » n’existe pas ou a été mis à la corbeille : "
+      .. "revenez à l’accueil.", 404)
   end
   local r = assert(DecodeJson(texte))
   for _, cle in ipairs({ "sections", "annexes", "periodes", "jours", "exclues", "options" }) do
@@ -189,32 +218,6 @@ end
 function M.enregistrer (racine, nom, reglages)
   M.ecrire(M.dossier(racine, nom) .. "/reglages.json", assert(EncodeJson(reglages)))
 end
-
-local MODELE_LIBRE = [=[\begin[papersize=a5,class=plain]{document}
-\use[module=packages.gabc]
-\use[module=packages.lilypond]
-\nofolios
-\font[family=Linux Libertine O,size=11pt,language=fr]
-
-\center{\font[size=16pt,weight=700]{Document libre}}
-\medskip
-
-Ceci est un paragraphe de texte. Remplacez-le par votre contenu.
-\bigskip
-
-\begin[renderer=direct,initial=none]{gabc}
-(c4) Al(g)le(gh)lú(hg)ia.(g) (,) Dó(hi)mi(hg)ne(fg) ex(hg)áu(gf)di(fe) o(f)ra(g)ti(gh)ó(hg)nem(fe) me.(e) (::)
-\end{gabc}
-\bigskip
-
-\begin[type=lilypond]{raw}
-\relative c' { c4 d e f g a b c }
-\end{raw}
-\bigskip
-
-Fin du document.
-\end{document}
-]=]
 
 local DONNEES_MODELE = { "cache/gregobase.sqlite", "ordo/ordo.lua",
   "ordo/periodes.lua", "ordo/tons-psaume.lua", "profils", "ressources", "polices" }
@@ -229,8 +232,8 @@ function M.verifier_donnees (racine)
     end
   end
   if #absentes > 0 then
-    M.refus("données absentes de " .. racine .. " : " .. table.concat(absentes, ", ")
-      .. " (voir --donnees)")
+    M.refus("Le modele ne peut pas être composé : données absentes (" .. table.concat(absentes, ", ")
+      .. "). Copiez-les dans le dossier de données, ou choisissez un autre modèle.")
   end
 end
 
@@ -238,38 +241,46 @@ function M.type (reglages)
   return reglages.type == "libre" and "libre" or "modele"
 end
 
-function M.creer (racine, nom, profil, genre)
+-- Réglages de départ d'un modele.
+local function reglages_modele (racine, choix, valeurs)
+  local ordo = M.ordo(racine)
+  return {
+    type = "modele",
+    titre = choix.titre,
+    profil = choix.profil,
+    mode = choix.mode or "sections",
+    sections = M.sections_defaut(ordo, valeurs),
+    annexes = M.annexes_defaut(ordo, valeurs),
+    periodes = {},
+    jours = {},
+    exclues = {},
+    options = {},
+  }
+end
+
+-- choix : genre (« modele » par défaut ou « libre »), profil et mode
+-- (modele), source (libre), titre (facultatif).
+function M.creer (racine, nom, choix)
   local dossier = M.dossier(racine, nom)
-  genre = genre or "modele"
+  local genre = choix.genre or "modele"
   if genre ~= "modele" and genre ~= "libre" then
-    M.refus("type de document inconnu.")
+    M.refus("Ce genre de document n’existe pas : choisissez un modèle dans la liste.")
   end
   local valeurs
   if genre == "modele" then
     M.verifier_donnees(racine)
-    valeurs = M.profil(racine, profil)
+    valeurs = M.profil(racine, choix.profil)
   end
   assert(unix.makedirs(racine .. "/documents"))
   if not unix.mkdir(dossier) then
-    M.refus("le document « " .. nom .. " » existe déjà.", 409)
+    M.refus("Le document « " .. nom .. " » existe déjà : choisissez un autre nom.", 409)
   end
   if genre == "libre" then
     assert(unix.mkdir(dossier .. "/libre"))
-    M.ecrire(dossier .. "/libre/document.sil", MODELE_LIBRE)
-    M.enregistrer(racine, nom, { type = "libre" })
+    M.ecrire(dossier .. "/libre/document.sil", choix.source or modeles.exemple)
+    M.enregistrer(racine, nom, { type = "libre", titre = choix.titre })
   else
-    local ordo = M.ordo(racine)
-    M.enregistrer(racine, nom, {
-      type = "modele",
-      profil = profil,
-      mode = "sections",
-      sections = M.sections_defaut(ordo, valeurs),
-      annexes = M.annexes_defaut(ordo, valeurs),
-      periodes = {},
-      jours = {},
-      exclues = {},
-      options = {},
-    })
+    M.enregistrer(racine, nom, reglages_modele(racine, choix, valeurs))
   end
 end
 
@@ -285,7 +296,7 @@ end
 
 function M.enregistrer_libre (racine, nom, source)
   if #source > 256 * 1024 then
-    M.refus("source trop longue (256 Ko au plus).")
+    M.refus("Le texte est trop long (256 Ko au plus) : répartissez-le en plusieurs documents.")
   end
   source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
   M.ecrire(M.dossier_libre(racine, nom) .. "/document.sil", source)
@@ -320,7 +331,8 @@ end
 function M.verifier_nom_fichier (nom)
   if not M.nom_fichier_valide(nom) then
     M.refus("nom de fichier joint refusé : lettres, chiffres, point, tiret et "
-      .. "souligné seulement, sans point initial ni « .. », extension connue de SILE.")
+      .. "souligné seulement, sans point initial ni « .. », extension connue (png, jpg, pdf, gabc, ly…). "
+      .. "Renommez le fichier sur votre ordinateur, puis envoyez-le de nouveau.")
   end
   return nom
 end
@@ -346,7 +358,8 @@ function M.ajouter_fichier (racine, nom, fichier, contenu)
   M.verifier_nom_fichier(fichier)
   if #contenu > M.TAILLE_FICHIER_MAX then
     local mo = math.floor(M.TAILLE_FICHIER_MAX / (1024 * 1024))
-    M.refus(("fichier joint trop volumineux (%d Mo au plus)."):format(mo))
+    M.refus(("Ce fichier est trop volumineux (%d Mo au plus) : réduisez-le, puis "
+      .. "envoyez-le de nouveau."):format(mo))
   end
   M.ecrire(M.dossier_libre(racine, nom) .. "/" .. fichier, contenu)
 end
@@ -355,7 +368,7 @@ function M.supprimer_fichier (racine, nom, fichier)
   M.verifier_nom_fichier(fichier)
   local chemin = M.dossier_libre(racine, nom) .. "/" .. fichier
   if not unix.stat(chemin) then
-    M.refus("fichier joint absent : " .. fichier, 404)
+    M.refus("Le fichier joint « " .. fichier .. " » n’est plus là : rechargez la page.", 404)
   end
   assert(unix.unlink(chemin))
 end
@@ -438,21 +451,22 @@ M.formats = {
 
 -- Champs numériques : bornes et libellé ; une valeur vide laisse le profil.
 M.champs = {
-  { nom = "largeur", min = 90, max = 420, libelle = "Largeur (mm, format libre)" },
-  { nom = "hauteur", min = 120, max = 600, libelle = "Hauteur (mm, format libre)" },
-  { nom = "haut", min = 5, max = 60, libelle = "Marge de tête (mm)" },
-  { nom = "bas", min = 5, max = 60, libelle = "Marge de pied (mm)" },
-  { nom = "gauche", min = 5, max = 60, libelle = "Marge gauche (mm)" },
-  { nom = "droite", min = 5, max = 60, libelle = "Marge droite (mm)" },
-  { nom = "corps", min = 7, max = 36, libelle = "Corps du texte (pt), titres et index en proportion" },
-  { nom = "notation", min = 50, max = 150, libelle = "Taille de la notation et des paroles (% du profil)" },
+  { nom = "largeur", min = 90, max = 420, libelle = "Largeur de la page (mm, format « autre »)" },
+  { nom = "hauteur", min = 120, max = 600, libelle = "Hauteur de la page (mm, format « autre »)" },
+  { nom = "haut", min = 5, max = 60, libelle = "Marge du haut (mm)" },
+  { nom = "bas", min = 5, max = 60, libelle = "Marge du bas (mm)" },
+  { nom = "gauche", min = 5, max = 60, libelle = "Marge de gauche (mm)" },
+  { nom = "droite", min = 5, max = 60, libelle = "Marge de droite (mm)" },
+  { nom = "corps", min = 7, max = 36, libelle = "Taille des caractères (points) ; les titres suivent" },
+  { nom = "notation", min = 50, max = 150, libelle = "Taille des notes et des paroles chantées (%, 100 = habituelle)" },
 }
 
 local function nombre (texte, champ)
   local t = texte:gsub(",", ".")
   local n = (t:match("^%d+$") or t:match("^%d+%.%d+$")) and tonumber(t)
   if not n or n < champ.min or n > champ.max then
-    M.refus(("%s : nombre de %d à %d attendu."):format(champ.libelle, champ.min, champ.max))
+    M.refus(("%s : nombre de %d à %d attendu. Corrigez la valeur ou laissez le champ vide.")
+      :format(champ.libelle, champ.min, champ.max))
   end
   return n
 end
@@ -480,7 +494,7 @@ function M.options (valeurs, profil)
       connu = connu or f[1] == format
     end
     if not connu then
-      M.refus("format inconnu.")
+      M.refus("Ce format de page n’existe pas : choisissez-en un dans la liste.")
     end
     r.format = format
   end
@@ -496,10 +510,12 @@ function M.options (valeurs, profil)
   local m = profil.margins
   local l, h = M.format(r, profil)
   if l - (r.gauche or m.left) - (r.droite or m.right) < 70 then
-    M.refus("il reste moins de 70 mm de largeur entre les marges.")
+    M.refus("La page est trop étroite : il reste moins de 70 mm de largeur entre les "
+      .. "marges. Réduisez les marges ou prenez un format plus grand.")
   end
   if h - (r.haut or m.top) - (r.bas or m.bottom) < 90 then
-    M.refus("il reste moins de 90 mm de hauteur entre les marges.")
+    M.refus("La page est trop basse : il reste moins de 90 mm de hauteur entre les "
+      .. "marges. Réduisez les marges ou prenez un format plus grand.")
   end
   return r
 end
@@ -512,12 +528,13 @@ function M.selection (ordo, reglages)
   end
   if reglages.mode == "jours" then
     if #reglages.jours == 0 then
-      M.refus("aucun jour choisi.")
+      M.refus("Rien à composer : aucun jour choisi. Cochez au moins un jour, puis recommencez.")
     end
     -- Les sections des jours choisis, optionnelles comprises.
     local vues, sections = {}, {}
     for _, cle in ipairs(reglages.jours) do
-      local j = jours[cle] or M.refus("jour absent de l'ordo : " .. cle)
+      local j = jours[cle] or M.refus("Le jour « " .. cle .. " » n’est plus dans le modele : "
+        .. "décochez-le, puis recommencez.")
       if not vues[j.section.id] then
         vues[j.section.id] = true
         sections[#sections + 1] = j.section.id
@@ -526,7 +543,7 @@ function M.selection (ordo, reglages)
     return { sections = liste(sections), jours = liste(reglages.jours) }
   elseif reglages.mode == "periodes" then
     if #reglages.periodes == 0 then
-      M.refus("aucune période choisie.")
+      M.refus("Rien à composer : aucune période choisie. Cochez au moins une période.")
     end
     local sections = { M.TEMPS }
     for _, id in ipairs(reglages.annexes) do
@@ -540,7 +557,7 @@ function M.selection (ordo, reglages)
     }
   end
   if #reglages.sections == 0 then
-    M.refus("aucune section choisie.")
+    M.refus("Rien à composer : aucune section choisie. Cochez au moins une partie du modele.")
   end
   return { sections = liste(reglages.sections) }
 end
