@@ -63,16 +63,16 @@
     "scoretk": {
       "flake": false,
       "locked": {
-        "lastModified": 1797257842,
-        "narHash": "sha256-Bq+aIQ21U8aEJB1DL7SNtND0Yq9W6V3UUfZ/0gYgYE0=",
+        "lastModified": 1798063315,
+        "narHash": "sha256-sXZ0uxBmLBWyYJU18MmJAq6h3J5UoLhobVadH64JdQM=",
         "ref": "refs/heads/dev",
-        "rev": "fc86b05f01014c572dedc4f1880ba306554aa34c",
-        "revCount": 2495,
+        "rev": "fc858d026dc2ceeec736d3fb21a585529d584f63",
+        "revCount": 2580,
         "type": "git",
         "url": "file:///home/utilisateur/programmes/musique/scoretk"
       },
       "original": {
-        "rev": "fc86b05f01014c572dedc4f1880ba306554aa34c",
+        "rev": "fc858d026dc2ceeec736d3fb21a585529d584f63",
         "type": "git",
         "url": "file:///home/utilisateur/programmes/musique/scoretk"
       }
