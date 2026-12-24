@@ -11,8 +11,7 @@
 //                   hauteur = pt ou nil,
 //                   gauche = pt, droite = pt, haut = pt, bas = pt } (fullpage).
 // « inclure(chemin, depuis) » rend le texte d'un \include ou nil.
-// « dessins » : { hauteur_titre = 1/1024 d'espace,
-//                 [i] = "T" (titre), "S" (système) ou "P" (page) .. SVG }.
+// « dessins » : { [i] = "T" (titre), "S" (système) ou "P" (page) .. SVG }.
 #include <stddef.h>
 #include <stdlib.h>
 #include "third_party/lua/lauxlib.h"
@@ -119,7 +118,7 @@ static int Graver(lua_State *L) {
     lua_pushinteger(L, code);
     return 4;
   }
-  // Champs séparés par zéro : hauteur du titre, omissions, puis les dessins.
+  // Champs séparés par zéro : omissions, puis les dessins.
   lua_newtable(L);
   int table = lua_gettop(L);
   size_t debut = 0;
@@ -128,16 +127,13 @@ static int Graver(lua_State *L) {
     if (sortie[i] != '\0') continue;
     size_t longueur = i - debut;
     if (numero == 0) {
-      lua_pushinteger(L, strtol(sortie + debut, NULL, 10));
-      lua_setfield(L, table, "hauteur_titre");
-    } else if (numero == 1) {
       if (longueur) {
         lua_pushlstring(L, sortie + debut, longueur);
         omissions = 1;
       }
     } else {
       lua_pushlstring(L, sortie + debut, longueur);
-      lua_rawseti(L, table, numero - 1);
+      lua_rawseti(L, table, numero);
     }
     numero++;
     debut = i + 1;

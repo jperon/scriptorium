@@ -16,6 +16,7 @@ use std::panic::{self, AssertUnwindSafe};
 
 use scoretk::{Format, Options};
 use scoretk::{EngraveOptions, SvgOptions};
+use scoretk_engrave::PageSpec;
 
 /// Échec : code de sortie du programme et son message.
 type Echec = (c_int, String);
@@ -181,6 +182,34 @@ fn omissions(score: &scoretk::Score, options: &EngraveOptions) -> String {
         .join(", ")
 }
 
+/// Remplace l'en-tête du SVG du titre par la ligne imprimable entière : les
+/// crédits sont placés en coordonnées de page à partir de `spec.margin_left`,
+/// origine de la ligne, et `spec.printable_width` en est la largeur en
+/// 1/1024 d'espace de portée. Seule la hauteur reste serrée sur l'encre.
+fn titre_sur_la_ligne(titre: &scoretk::TitleSvg, spec: &PageSpec) -> String {
+    let largeur_mm = spec.fixed_to_mm(spec.printable_width);
+    let hauteur_mm = spec.fixed_to_mm(titre.height);
+    let entete = format!(
+        "xmlns=\"http://www.w3.org/2000/svg\" width=\"{largeur_mm:.3}mm\" \
+         height=\"{hauteur_mm:.3}mm\" viewBox=\"{} {} {} {}\"",
+        spec.margin_left, titre.y, spec.printable_width, titre.height
+    );
+    let Some(debut) = titre.svg.find("<svg ") else {
+        return titre.svg.clone();
+    };
+    let debut = debut + 5;
+    let Some(fin) = titre.svg[debut..].find('>') else {
+        return titre.svg.clone();
+    };
+    let fin = debut + fin;
+    format!(
+        "{}{}{}",
+        &titre.svg[..debut],
+        entete,
+        &titre.svg[fin..]
+    )
+}
+
 fn tous_les_systemes(
     graveur: &scoretk::Engraver,
     rendu: &SvgOptions,
@@ -277,9 +306,7 @@ fn graver(
     };
     let graveur = scoretk::engrave(score, &options)
         .map_err(|e| (1, format!("{nom} : gravure impossible : {e}")))?;
-    let hauteur_titre = graveur.spec().title_frame_height;
     let mut sortie = Vec::new();
-    champ(&mut sortie, hauteur_titre.to_string().as_bytes());
     champ(&mut sortie, omission.as_bytes());
     if pleine_page {
         for page in 0..graveur.page_count() {
@@ -295,9 +322,10 @@ fn graver(
         }
     } else {
         if let Some(titre) = scoretk::engrave_title_svg(&graveur, &rendu) {
-            let mut dessin = Vec::with_capacity(titre.svg.len() + 1);
+            let svg = titre_sur_la_ligne(&titre, graveur.spec());
+            let mut dessin = Vec::with_capacity(svg.len() + 1);
             dessin.push(b'T');
-            dessin.extend_from_slice(titre.svg.as_bytes());
+            dessin.extend_from_slice(svg.as_bytes());
             champ(&mut sortie, &dessin);
         }
         for systeme in tous_les_systemes(&graveur, &rendu) {
@@ -311,9 +339,8 @@ fn graver(
 }
 
 /// Grave un `.ly` de `len` octets et rend, dans `sortie` (à libérer par
-/// [`stk_liberer`]), des champs séparés par zéro : hauteur du cadre de titre
-/// (1/1024 d'espace de portée), éléments non gravés (texte, peut être vide),
-/// puis un dessin par champ : « T » suivi du SVG de la page pour le cadre de
+/// [`stk_liberer`]), des champs séparés par zéro : éléments non gravés (texte,
+/// peut être vide), puis un dessin par champ : « T » suivi du SVG du cadre de
 /// titre, « S » suivi du SVG d'un système.
 ///
 /// `largeur`, `retrait` et `hauteur` sont en points (1/72 de pouce) ;

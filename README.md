@@ -112,8 +112,9 @@ y est lié, aucun programme `scoretk` n'est nécessaire.
   `paper-height`, les marges (`*-margin`) et `#(set-paper-size …)`, avec un PDF
   par page. Les systèmes sont justifiés comme ceux de LilyPond ; `ragged-right`
   laisse tous les systèmes à leur largeur naturelle, et un système unique la
-  garde par défaut. Le cadre de titre, aux tailles de LilyPond, est un SVG
-  serré sur son encre. Ce que scoretk ne suit pas quand le paquet le demande
+  garde par défaut. Le cadre de titre, aux tailles de LilyPond, est un SVG de
+  la largeur de la ligne (titre centré, compositeur au bord droit) dont la
+  hauteur est serrée sur l'encre. Ce que scoretk ne suit pas quand le paquet le demande
   est signalé sur stderr (`system-count`, `noclef`, `notimesig`,
   `nostaffsymbol`, `notiming`, `fixbrackets`, polices de texte `pass-fonts` et
   familles `rmfamily`/`sffamily`/`ttfamily`, numéros de page), ainsi que les

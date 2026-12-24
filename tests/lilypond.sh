@@ -230,6 +230,50 @@ pdfs_cas () {
 }
 largeur_pdf () { pdfinfo "$1" | awk '/^Page size:/ {print $3}'; }
 hauteur_pdf () { pdfinfo "$1" | awk '/^Page size:/ {print $5}'; }
+# Encre du cadre de titre sur l'image (300 ppp) : rend le centre du titre, le
+# bord droit du compositeur et la largeur de l'image, en points. Le titre et le
+# compositeur sont les deux bandes d'encre séparées verticalement.
+mesurer_titre () {
+  local pdf=$1 base=$2 w h entete
+  pdftoppm -r 300 -gray -singlefile "$pdf" "$base"
+  w=$(head -n 2 "$base.pgm" | tail -n 1 | awk '{print $1}')
+  h=$(head -n 2 "$base.pgm" | tail -n 1 | awk '{print $2}')
+  entete=$(head -n 3 "$base.pgm" | wc -c)
+  tail -c +$((entete + 1)) "$base.pgm" | od -An -v -tu1 |
+    awk -v w="$w" -v h="$h" '
+      {
+        for (i = 1; i <= NF; i++) {
+          v = $i
+          y = int(n / w); x = n % w; n++
+          if (v < 250) {
+            if (!(y in minx) || x < minx[y]) minx[y] = x
+            if (!(y in maxx) || x > maxx[y]) maxx[y] = x
+          }
+        }
+      }
+      END {
+        gap = int(h / 10); if (gap < 2) gap = 2
+        bandes = 0; dernier = -1000
+        for (y = 0; y < h; y++) if (y in minx) {
+          if (bandes == 0 || y - dernier > gap) {
+            bandes++
+            bmin[bandes] = minx[y]; bmax[bandes] = maxx[y]
+          } else {
+            if (minx[y] < bmin[bandes]) bmin[bandes] = minx[y]
+            if (maxx[y] > bmax[bandes]) bmax[bandes] = maxx[y]
+          }
+          dernier = y
+        }
+        if (bandes < 2) {
+          print "moins de deux bandes d encre" > "/dev/stderr"
+          exit 1
+        }
+        printf "%.4f %.4f %.4f\n",
+          (bmin[1] + bmax[1]) / 2 * 72 / 300,
+          bmax[bandes] * 72 / 300,
+          w * 72 / 300
+      }'
+}
 largeurs_cas () {
   local f
   for f in $(pdfs_cas "$1"); do largeur_pdf "$f"; done
@@ -381,11 +425,19 @@ systeme_ref=$(pdfs_cas "$repli/titre-ref" | awk 'NR == 2 { print }')
 systeme_pdf=$(pdfs_cas "$repli/titre" | awk 'NR == 2 { print }')
 [ "$(stat -c %s "$titre_pdf")" -gt 500 ] || echouer "titre : dessin vide"
 verifier_hauteur titre "$(hauteur_pdf "$titre_ref")" "$(hauteur_pdf "$titre_pdf")"
+verifier_largeur titre "$(largeur_pdf "$titre_ref")" "$(largeur_pdf "$titre_pdf")" 0.5
 verifier_largeur titre-systeme "$(largeur_pdf "$systeme_ref")" \
   "$(largeur_pdf "$systeme_pdf")" 0.5
-awk -v t="$(largeur_pdf "$titre_pdf")" -v l="$(largeur_pdf "$titre_ref")" \
-  'BEGIN { exit !(t < l * 0.75) }' ||
-  echouer "titre : largeur $t non recadrée sur l'encre (ligne $l)"
+read -r titre_centre titre_compositeur titre_largeur < <(
+  mesurer_titre "$titre_pdf" "$travail/titre-mesure")
+read -r ref_centre ref_compositeur ref_largeur < <(
+  mesurer_titre "$titre_ref" "$travail/titre-ref-mesure")
+awk -v c="$titre_centre" -v l="$titre_largeur" \
+  'BEGIN { d = c - l / 2; if (d < 0) d = -d; exit !(d < 2) }' ||
+  echouer "titre : centre $titre_centre pt loin du centre de la ligne $(awk -v l="$titre_largeur" 'BEGIN { print l / 2 }') pt"
+awk -v f="$titre_compositeur" -v r="$ref_compositeur" \
+  'BEGIN { d = f - r; if (d < 0) d = -d; exit !(d < 2) }' ||
+  echouer "titre : compositeur à $titre_compositeur pt, LilyPond $ref_compositeur pt"
 
 # 7. Options du paquet non suivies par scoretk : signalées.
 preparer_cas options options.sil
