@@ -222,7 +222,18 @@ poster 303 /documents -d nom=essai -d profil=manuel
 poster 409 /documents -d nom=essai -d profil=manuel
 obtenir 200 /doc?nom=essai
 contient_quitter
+contient 'id="panneau-saisie"'
+contient 'id="panneau-apercu"'
+contient 'role="separator"'
+contient 'aria-valuenow="50"'
+contient '>Saisie<'
+contient '>Aperçu<'
+contient '>Masquer l''aperçu<'
+contient '>Agrandir l''aperçu<'
+contient 'src="/apercu.js"'
+contient 'id="apercu-defilement"'
 types
+pas_autofermants
 cases=$(grep -o '<input [^>]*>' message | grep 'name="jour"' | grep -c 'type="checkbox"' || true)
 [ "$cases" = "$jours" ] || echec "cases « jour » : $cases, jours de l'ordo : $jours"
 contient '&lt;script&gt;alert(1)&lt;/script&gt;'
@@ -327,8 +338,15 @@ contient 'Document libre'
 contient 'name="source"'
 contient '<textarea'
 contient 'src="/editeur.js"'
+contient 'src="/apercu.js"'
 contient 'name="fichier"'
+contient 'role="separator"'
+contient 'aria-valuenow="50"'
+contient 'id="panneau-apercu"'
+contient '.cm-panels label{display:inline-flex'
 contient_quitter
+types
+pas_autofermants
 # L'éditeur CodeMirror embarqué, sans nom de document, avec revalidation ETag.
 code=$(curl -s --max-time 30 -D entetes -o editeur-servi.js -w '%{http_code}' "$url/editeur.js")
 [ "$code" = 200 ] || echec "/editeur.js : code $code (attendu 200)"
@@ -341,6 +359,26 @@ grep -qi '^etag: "' entetes || echec "ETag absent de /editeur.js"
 etag=$(sed -n 's/^[Ee][Tt]ag: //p' entetes | tr -d '\r')
 code=$(curl -s --max-time 30 -H "If-None-Match: $etag" -o /dev/null -w '%{http_code}' "$url/editeur.js")
 [ "$code" = 304 ] || echec "revalidation ETag de /editeur.js : code $code (attendu 304)"
+# Afficheur PDF.js et son worker, servis comme /editeur.js.
+for fichier in apercu pdf.worker; do
+  code=$(curl -s --max-time 30 -D entetes -o "$fichier-servi.js" -w '%{http_code}' "$url/$fichier.js")
+  [ "$code" = 200 ] || echec "/$fichier.js : code $code (attendu 200)"
+  grep -qi '^content-type: text/javascript; charset=utf-8' entetes ||
+    echec "type de /$fichier.js incorrect"
+  grep -qi '^x-content-type-options: nosniff' entetes ||
+    echec "nosniff absent de /$fichier.js"
+  grep -qi '^etag: "' entetes || echec "ETag absent de /$fichier.js"
+  [ -s "$fichier-servi.js" ] || echec "/$fichier.js vide"
+  etag=$(sed -n 's/^[Ee][Tt]ag: //p' entetes | tr -d '\r')
+  code=$(curl -s --max-time 30 -H "If-None-Match: $etag" -o /dev/null -w '%{http_code}' "$url/$fichier.js")
+  [ "$code" = 304 ] || echec "revalidation ETag de /$fichier.js : code $code (attendu 304)"
+done
+grep -q 'pdf.worker.js' apercu-servi.js || echec "worker PDF.js absent de /apercu.js"
+grep -q 'isEvalSupported' apercu-servi.js || echec "isEvalSupported absent de /apercu.js"
+curl -s --max-time 30 -D entetes -o /dev/null "$url/doc?nom=libre"
+grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
+  echec "worker-src 'self' absent de la politique de sécurité"
+! grep -qi 'unsafe-eval' entetes || echec "unsafe-eval dans la politique de sécurité"
 grep -qF '\use[module=packages.gabc]' message || echec "modèle sans sile-gabc"
 grep -qF '\lilypond' message || echec "modèle sans LilyPond"
 types

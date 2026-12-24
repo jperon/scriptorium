@@ -311,13 +311,15 @@ end
 
 local function page_document (nom, erreur, code)
   local reglages = donnees.reglages(racine, nom)
+  local etat = gravure.etat(racine, nom)
+  local apercu = chemin_apercu(nom, etat) ~= nil
   if donnees.type(reglages) == "libre" then
-    local etat = gravure.etat(racine, nom)
     html(pages.libre(nom, donnees.lire_libre(racine, nom), donnees.fichiers(racine, nom),
-      etat, pdf_present(nom, etat), erreur), code)
+      etat, pdf_present(nom, etat), erreur, apercu), code)
   else
     html(pages.document(nom, donnees.ordo(racine), donnees.periodes(racine), reglages, erreur,
-      { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) }), code)
+      { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) },
+      etat, pdf_present(nom, etat), apercu), code)
   end
 end
 

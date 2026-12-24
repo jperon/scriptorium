@@ -32,13 +32,82 @@ form:has(input[value=periodes][name=mode]:checked) .bloc-sections{display:none}
 form:has(input[value=jours][name=mode]:checked) .bloc-sections{display:none}
 form:has(input[value=jours][name=mode]:checked) .bloc-periodes{display:none}
 .quitter{display:inline;margin-left:1rem}
+body.page-document{max-width:none;margin:0;padding:0;height:100vh;overflow:hidden}
+.disposition-document{height:100vh;display:flex;flex-direction:column}
+.barre-vue{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.25rem .5rem;border-bottom:1px solid #8884;flex:none}
+.onglets-vue{display:none;gap:.25rem}
+.onglets-vue button[aria-selected=true]{font-weight:bold;border-color:currentColor}
+.controles-large{display:flex;gap:.25rem;margin-left:auto}
+.controles-large button{margin:0}
+.panneaux{flex:1;min-height:0;display:flex}
+.panneau{overflow:auto;padding:0 1rem 2rem;box-sizing:border-box;min-width:0}
+.panneau h1{margin-top:.5rem}
+.panneau-saisie{flex:0 0 var(--largeur-saisie,50%)}
+.panneau-apercu{flex:1 1 0;display:flex;flex-direction:column;overflow:hidden;padding:0}
+.separateur{flex:0 0 .5rem;cursor:col-resize;background:#8884;position:relative;touch-action:none}
+.separateur:hover,.separateur:focus-visible,.separateur.actif{background:#8888}
+.separateur:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.separateur::after{content:"";position:absolute;top:50%;left:50%;width:2px;height:2rem;transform:translate(-50%,-50%);background:#6668}
+.apercu{display:flex;flex-direction:column;flex:1;min-height:0}
+.barre-apercu{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.25rem .5rem;border-bottom:1px solid #8884;flex:none}
+.groupe-apercu{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
+.barre-apercu button{margin:0;padding:.25rem .6rem}
+.barre-apercu label{display:inline;padding:0}
+.barre-apercu input[type=number]{width:4.5rem}
+.apercu-defilement{flex:1;min-height:0;overflow:auto;background:#8882;padding:.5rem;box-sizing:border-box}
+.apercu-defilement:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.apercu-pages{display:flex;flex-direction:column;align-items:center}
+.apercu-page{position:relative;flex:none;background:#fff;box-shadow:0 1px 4px #0004;margin-bottom:12px;overflow:hidden}
+.apercu-canvas{display:block}
+.apercu-lien{position:absolute;display:block;background:transparent;border:0;cursor:pointer}
+.apercu-lien:hover,.apercu-lien:focus-visible{background:#ff0;outline:2px solid #000}
+.apercu-mention{padding:.25rem .5rem;margin:0;border-bottom:1px solid #8884}
+.etat-gravure{padding:.25rem 1rem .75rem;border-top:1px solid #8884;overflow:auto;max-height:40%;flex:none}
+.etat-gravure h2{margin-top:.5rem}
+@media (min-width:60rem){
+  .disposition-document[data-disposition=masque] .panneau-apercu,
+  .disposition-document[data-disposition=masque] .separateur{display:none}
+  .disposition-document[data-disposition=masque] .panneau-saisie{flex:1 1 auto}
+  .disposition-document[data-disposition=agrandi] .panneau-saisie,
+  .disposition-document[data-disposition=agrandi] .separateur{display:none}
+  .disposition-document[data-disposition=agrandi] .panneau-apercu{flex:1 1 auto}
+}
+@media (max-width:59.99rem){
+  .onglets-vue{display:flex}
+  .controles-large{display:none}
+  .panneaux{display:block;overflow:hidden}
+  .panneau{display:none;height:100%}
+  .disposition-document[data-vue=saisie] .panneau-saisie{display:block}
+  .disposition-document[data-vue=apercu] .panneau-apercu{display:flex}
+  .separateur{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
 ]]
 
 -- Le bouton « Quitter » n'est mis que sur la boucle locale (réglé par init.lua) :
 -- ouvert au réseau, n'importe quel visiteur pourrait arrêter le serveur.
 M.quitter = false
 
-local function page (titre, corps, tete, avec_nav)
+local function nav ()
+  local elements = { h.a { href = "/", "Documents" } }
+  if M.quitter then
+    elements[#elements + 1] = h.form { method = "post", action = "/quitter", class = "quitter",
+      h.button { type = "submit", "Quitter" } }
+  end
+  return h.nav(elements)
+end
+
+local function balise (nom, attributs, enfants)
+  local bloc = attributs or {}
+  for _, enfant in ipairs(enfants or {}) do
+    bloc[#bloc + 1] = enfant
+  end
+  return h[nom](bloc)
+end
+
+local function page (titre, corps, tete, avec_nav, classe, sans_titre)
   local contenu = { lang = "fr",
     h.head {
       h.meta { charset = "utf-8" },
@@ -50,18 +119,22 @@ local function page (titre, corps, tete, avec_nav)
   }
   local body = {}
   if avec_nav then
-    local nav = { h.a { href = "/", "Documents" } }
-    if M.quitter then
-      nav[#nav + 1] = h.form { method = "post", action = "/quitter", class = "quitter",
-        h.button { type = "submit", "Quitter" } }
-    end
-    body[#body + 1] = h.nav(nav)
+    body[#body + 1] = nav()
   end
-  body[#body + 1] = h.h1(E(titre))
+  if not sans_titre then
+    body[#body + 1] = h.h1(E(titre))
+  end
   for _, bloc in ipairs(corps) do
     body[#body + 1] = bloc
   end
-  contenu[#contenu + 1] = h.body(body)
+  local attributs = {}
+  if classe then
+    attributs.class = classe
+  end
+  for _, bloc in ipairs(body) do
+    attributs[#attributs + 1] = bloc
+  end
+  contenu[#contenu + 1] = h.body(attributs)
   return "<!DOCTYPE html>\n" .. h.html(contenu)
 end
 
@@ -295,29 +368,6 @@ function M.reglages (profils, profil, reglages)
   return h.fieldset(bloc)
 end
 
-function M.document (nom, ordo, periodes, reglages, erreur, blocs_reglages)
-  -- Un premier bouton en tête : la touche Entrée enregistre, et l'on enregistre
-  -- avant de suivre un lien « pièces » sans redescendre.
-  local form = { method = "post", action = lien("/doc", nom),
-    h.button { type = "submit", "Enregistrer" },
-    h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" },
-    h.span { class = "note", " Enregistrez avant d'ouvrir les pièces d'un jour." },
-  }
-  for _, bloc in ipairs(M.contenu(nom, ordo, periodes, reglages)) do
-    form[#form + 1] = bloc
-  end
-  for _, bloc in ipairs(blocs_reglages or {}) do
-    form[#form + 1] = bloc
-  end
-  form[#form + 1] = h.button { type = "submit", "Enregistrer" }
-  form[#form + 1] = h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" }
-  return M.page("Document " .. nom, {
-    erreur and M.erreur(erreur) or "",
-    h.p { h.a { href = lien("/suivi", nom), "Suivi de la gravure et PDF" } },
-    h.form(form),
-  })
-end
-
 function M.pieces (nom, jour, pieces, exclues)
   local hors = {}
   for _, rang in ipairs(exclues or {}) do
@@ -382,7 +432,95 @@ local script = [[
 })();
 ]]
 
-function M.libre (nom, source, fichiers, etat, pdf, erreur)
+function M.suivi (nom, etat, pdf)
+  return M.page("Gravure de " .. nom, {
+    h.p { h.a { href = lien("/doc", nom), "Contenu et réglages" } },
+    M.bloc_etat(nom, etat, pdf),
+    h.script(script),
+  }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
+end
+
+local function barre_vue ()
+  return h.div { class = "barre-vue",
+    h.div { class = "onglets-vue", role = "tablist", ["aria-label"] = "Vue",
+      h.button { type = "button", role = "tab", id = "onglet-saisie",
+        ["aria-controls"] = "panneau-saisie", ["aria-selected"] = "true", "Saisie" },
+      h.button { type = "button", role = "tab", id = "onglet-apercu",
+        ["aria-controls"] = "panneau-apercu", ["aria-selected"] = "false", "Aperçu" },
+    },
+    h.div { class = "controles-large",
+      h.button { type = "button", id = "bascule-apercu", ["aria-pressed"] = "false", "Masquer l'aperçu" },
+      h.button { type = "button", id = "agrandir-apercu", ["aria-pressed"] = "false", "Agrandir l'aperçu" },
+    },
+  }
+end
+
+local function barre_apercu ()
+  return h.div { class = "barre-apercu", role = "toolbar", ["aria-label"] = "Navigation dans l'aperçu",
+    h.div { class = "groupe-apercu",
+      h.button { type = "button", id = "apercu-precedent", ["aria-label"] = "Page précédente",
+        title = "Page précédente", "‹" },
+      h.label { ["for"] = "apercu-page", "Page" },
+      h.input { type = "number", id = "apercu-page", min = "1", value = "1", inputmode = "numeric" },
+      h.span { id = "apercu-total", class = "note", "/ 0" },
+      h.button { type = "button", id = "apercu-suivant", ["aria-label"] = "Page suivante",
+        title = "Page suivante", "›" },
+    },
+    h.div { class = "groupe-apercu",
+      h.button { type = "button", id = "apercu-zoom-moins", ["aria-label"] = "Zoom arrière",
+        title = "Zoom arrière", "−" },
+      h.button { type = "button", id = "apercu-zoom-plus", ["aria-label"] = "Zoom avant",
+        title = "Zoom avant", "+" },
+      h.button { type = "button", id = "apercu-largeur", "Largeur" },
+      h.button { type = "button", id = "apercu-page-entiere", "Page entière" },
+    },
+  }
+end
+
+local function bloc_apercu (nom, etat, apercu)
+  local elements = { barre_apercu() }
+  if apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" then
+    elements[#elements + 1] = h.p({ id = "apercu-mention", class = "note apercu-mention" },
+      "Aperçu de la gravure précédente")
+  end
+  elements[#elements + 1] = h.p({ id = "apercu-message", class = "note", role = "status",
+    ["aria-live"] = "polite" }, "")
+  elements[#elements + 1] = h.div { class = "apercu-defilement", id = "apercu-defilement",
+    tabindex = "0", ["aria-label"] = "Aperçu du PDF",
+    h.div { class = "apercu-pages", id = "apercu-pages" } }
+  return balise("div", { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
+    ["data-apercu"] = apercu and "1" or "0" }, elements)
+end
+
+local function page_document (titre, saisie, apercu, tete)
+  local enfants_saisie = { nav(), h.h1(E(titre)) }
+  for _, bloc in ipairs(saisie) do
+    enfants_saisie[#enfants_saisie + 1] = bloc
+  end
+  local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
+    id = "panneau-saisie", ["aria-label"] = "Saisie" }, enfants_saisie)
+  local separateur = h.div { class = "separateur", id = "separateur", role = "separator",
+    ["aria-orientation"] = "vertical", ["aria-valuemin"] = "20", ["aria-valuemax"] = "80",
+    ["aria-valuenow"] = "50", tabindex = "0",
+    ["aria-label"] = "Ajuster la largeur de la saisie et de l'aperçu" }
+  local panneau_apercu = balise("section", { class = "panneau panneau-apercu",
+    id = "panneau-apercu", ["aria-label"] = "Aperçu du PDF et gravure" }, apercu)
+  local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
+    ["data-vue"] = "saisie", ["data-disposition"] = "normal" }, {
+    barre_vue(),
+    balise("div", { class = "panneaux" }, { panneau_saisie, separateur, panneau_apercu }),
+  })
+  return page(titre, { disposition }, tete, false, "page-document", true)
+end
+
+local function bloc_etat_gravure (nom, etat, pdf)
+  return balise("div", { class = "etat-gravure" }, {
+    h.h2("Gravure"),
+    M.bloc_etat(nom, etat, pdf),
+  })
+end
+
+function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu)
   local liste = {}
   for _, fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
@@ -393,10 +531,10 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur)
       },
     }
   end
-  return M.page("Document libre " .. nom, {
+  local saisie = {
     erreur and M.erreur(erreur) or "",
-    h.p { class = "note", "Un document SILE peut exécuter du Lua avec les droits "
-      .. "de l'utilisateur ; le serveur doit rester sur la boucle locale." },
+    balise("p", { class = "note" }, { "Un document SILE peut exécuter du Lua avec les droits "
+      .. "de l'utilisateur ; le serveur doit rester sur la boucle locale." }),
     h.form {
       method = "post", action = lien("/doc", nom),
       h.button { type = "submit", "Enregistrer" },
@@ -405,7 +543,6 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur)
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
         spellcheck = "false" }, E(source)),
     },
-    h.script({ src = "/editeur.js" }, ""),
     h.h2("Fichiers joints"),
     #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
     h.form { method = "post", action = lien("/fichier", nom), enctype = "multipart/form-data",
@@ -413,18 +550,48 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur)
       h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
       h.button { type = "submit", "Envoyer" },
     },
-    h.h2("Gravure"),
-    M.bloc_etat(nom, etat, pdf),
     h.script(script),
-  }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
+  }
+  local apercu_elements = {
+    bloc_apercu(nom, etat, apercu),
+    bloc_etat_gravure(nom, etat, pdf),
+  }
+  local tete = h.script({ src = "/editeur.js", defer = "defer" }, "")
+    .. h.script({ src = "/apercu.js", defer = "defer" }, "")
+    .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or "")
+  return page_document("Document libre " .. nom, saisie, apercu_elements, tete)
 end
 
-function M.suivi (nom, etat, pdf)
-  return M.page("Gravure de " .. nom, {
-    h.p { h.a { href = lien("/doc", nom), "Contenu et réglages" } },
-    M.bloc_etat(nom, etat, pdf),
-    h.script(script),
-  }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
+-- Complète M.document avec l'aperçu et l'état de gravure (défini plus bas).
+local function document_page (nom, ordo, periodes, reglages, erreur, blocs_reglages, etat, pdf, apercu)
+  -- Un premier bouton en tête : la touche Entrée enregistre, et l'on enregistre
+  -- avant de suivre un lien « pièces » sans redescendre.
+  local form = { method = "post", action = lien("/doc", nom),
+    h.button { type = "submit", "Enregistrer" },
+    h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" },
+    h.span { class = "note", " Enregistrez avant d'ouvrir les pièces d'un jour." },
+  }
+  for _, bloc in ipairs(M.contenu(nom, ordo, periodes, reglages)) do
+    form[#form + 1] = bloc
+  end
+  for _, bloc in ipairs(blocs_reglages or {}) do
+    form[#form + 1] = bloc
+  end
+  form[#form + 1] = h.button { type = "submit", "Enregistrer" }
+  form[#form + 1] = h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" }
+  local saisie = {
+    erreur and M.erreur(erreur) or "",
+    h.p { h.a { href = lien("/suivi", nom), "Suivi de la gravure et PDF" } },
+    h.form(form),
+  }
+  local apercu_elements = {
+    bloc_apercu(nom, etat, apercu),
+    bloc_etat_gravure(nom, etat, pdf),
+  }
+  local tete = h.script({ src = "/apercu.js", defer = "defer" }, "")
+  return page_document("Document " .. nom, saisie, apercu_elements, tete)
 end
+
+M.document = document_page
 
 return M
