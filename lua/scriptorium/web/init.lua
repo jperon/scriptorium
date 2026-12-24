@@ -35,7 +35,7 @@ local function echec (message)
 end
 
 local function lire_arguments (args)
-  local reglages = { ["--port"] = "8080", ["--adresse"] = "127.0.0.1" }
+  local reglages = { ["--adresse"] = "127.0.0.1" }
   local i = 1
   while args[i] do
     local a = args[i]
