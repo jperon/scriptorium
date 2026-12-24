@@ -212,7 +212,7 @@ local function accueil (erreur, code)
     documents[#documents + 1] = { nom = nom, type = donnees.type(reglages),
       profil = reglages.profil, etat = gravure.etat(racine, nom).etat }
   end
-  html(pages.accueil(documents, donnees.profils(racine), erreur), code)
+  html(pages.accueil(documents, donnees.profils(racine), erreur, racine), code)
 end
 
 local MESSAGE_LIBRE = "document libre refusé : le serveur n'écoute pas uniquement sur la boucle locale."

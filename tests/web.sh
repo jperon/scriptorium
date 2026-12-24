@@ -150,8 +150,15 @@ aucune_gravure () {
 types () {
   local intrus
   intrus=$(grep -o ' type="[^"]*"' message | sort -u |
-    grep -vE '^ type="(checkbox|radio|number|text|submit|file|hidden)"$' || true)
+    grep -vE '^ type="(checkbox|radio|number|text|submit|button|file|hidden)"$' || true)
   [ -z "$intrus" ] || echec "types inattendus :" $intrus
+}
+# Aucune balise HTML non vide ne doit être autofermée (le navigateur avalerait
+# alors la suite de la page).
+pas_autofermants () {
+  if grep -Eq '<(a|button|div|fieldset|form|label|legend|li|ol|p|select|span|summary|details|textarea|ul|option|h1|h2|nav|section)\b[^>]*/>' message; then
+    echec "balise non vide autofermée"
+  fi
 }
 cat > compter.lua <<'FIN'
 local n = 0
@@ -427,6 +434,10 @@ donnees_web=donnees-sans
 demarrer
 obtenir 200 /
 contient 'Document libre'
+contient 'Les données du modele n'
+contient 'Créer'
+pas_autofermants
+! grep -q '<select' message || echec "sélecteur proposé sans données du modele"
 poster 303 /documents -d nom=sans -d type=libre
 test -f donnees-sans/documents/sans/libre/document.sil
 poster 400 /documents -d nom=modele-sans -d profil=manuel

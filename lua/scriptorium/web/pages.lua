@@ -24,6 +24,7 @@ summary{cursor:pointer;padding:.3rem 0}
 details>div{padding-left:1rem}
 pre{white-space:pre-wrap;font-size:.8rem;background:#8882;padding:.5rem}
 .jour label{display:inline;margin-right:.6rem}
+.cm-panels label{display:inline-flex;align-items:center;gap:.25rem;padding:0;margin-right:.6rem}
 .erreur{border-left:4px solid #c00;padding:.3rem .8rem;white-space:pre-wrap}
 .note{font-size:.9rem;opacity:.8}
 form:has(input[value=sections][name=mode]:checked) .bloc-periodes{display:none}
@@ -129,23 +130,29 @@ local function lien (chemin, nom)
   return chemin .. "?nom=" .. E(nom)
 end
 
-function M.accueil (documents, profils, erreur)
+function M.accueil (documents, profils, erreur, racine)
   local liste = {}
   for _, d in ipairs(documents) do
     local genre = d.type == "libre" and "document libre" or (d.profil or "modele")
     liste[#liste + 1] = h.li { h.a { href = lien("/doc", d.nom), E(d.nom) },
       " — " .. E(genre) .. ", " .. E(etats[d.etat]) }
   end
-  local options = {}
-  for _, p in ipairs(profils) do
-    options[#options + 1] = h.option { value = E(p), E(p) }
-  end
-  options.id, options.name = "profil", "profil"
-  return M.page("Documents", {
-    erreur and M.erreur(erreur) or "",
-    #liste > 0 and h.ul(liste) or h.p("Aucun document."),
-    h.h2("Nouveau document"),
-    h.form { method = "post", action = "/documents",
+  local formulaire
+  if #profils == 0 then
+    formulaire = h.form { method = "post", action = "/documents",
+      h.input { type = "hidden", name = "type", value = "libre" },
+      h.label { ["for"] = "nom", "Nom (minuscules sans accent, chiffres, tirets)" },
+      h.input { type = "text", id = "nom", name = "nom", required = "required",
+        pattern = "[a-z0-9\\-]{1,64}", autocomplete = "off" },
+      h.button { type = "submit", "Créer" },
+    }
+  else
+    local options = {}
+    for _, p in ipairs(profils) do
+      options[#options + 1] = h.option { value = E(p), E(p) }
+    end
+    options.id, options.name = "profil", "profil"
+    formulaire = h.form { method = "post", action = "/documents",
       h.label { ["for"] = "nom", "Nom (minuscules sans accent, chiffres, tirets)" },
       h.input { type = "text", id = "nom", name = "nom", required = "required",
         pattern = "[a-z0-9\\-]{1,64}", autocomplete = "off" },
@@ -157,8 +164,22 @@ function M.accueil (documents, profils, erreur)
       h.label { ["for"] = "profil", "Profil de départ (modele)" },
       h.select(options),
       h.button { type = "submit", "Créer" },
-    },
-  })
+    }
+  end
+  local blocs = {
+    erreur and M.erreur(erreur) or "",
+    #liste > 0 and h.ul(liste) or h.p("Aucun document."),
+  }
+  if #profils == 0 then
+    blocs[#blocs + 1] = h.p { class = "note",
+      "Les données du modele n'ont pas été trouvées. Placez cache/, ordo/, "
+        .. "profils/, ressources/ et polices/ dans le dossier de données"
+        .. (racine and (" : " .. E(racine)) or "")
+        .. ", ou indiquez leur dossier avec l'option --donnees." }
+  end
+  blocs[#blocs + 1] = h.h2("Nouveau document")
+  blocs[#blocs + 1] = formulaire
+  return M.page("Documents", blocs)
 end
 
 -- Formulaire du contenu : mode, sections, périodes, jours.
