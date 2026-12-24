@@ -140,6 +140,7 @@ dependencies = [
  "scoretk-capella-export",
  "scoretk-capella-import",
  "scoretk-core",
+ "scoretk-engrave",
  "scoretk-finale-import",
  "scoretk-gabc-common",
  "scoretk-gabc-export",
@@ -154,6 +155,7 @@ dependencies = [
  "scoretk-musescore-import",
  "scoretk-musicxml-export",
  "scoretk-musicxml-import",
+ "scoretk-render-svg",
  "thiserror",
  "zip",
 ]
@@ -224,6 +226,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "scoretk-engrave"
+version = "0.1.0"
+dependencies = [
+ "scoretk-core",
+ "scoretk-smufl",
+]
+
+[[package]]
 name = "scoretk-finale-import"
 version = "0.1.0"
 dependencies = [
@@ -263,6 +273,8 @@ name = "scoretk-liaison"
 version = "0.0.0"
 dependencies = [
  "scoretk",
+ "scoretk-engrave",
+ "scoretk-render-svg",
 ]
 
 [[package]]
@@ -389,6 +401,18 @@ dependencies = [
  "thiserror",
  "zip",
 ]
+
+[[package]]
+name = "scoretk-render-svg"
+version = "0.1.0"
+dependencies = [
+ "scoretk-engrave",
+ "scoretk-smufl",
+]
+
+[[package]]
+name = "scoretk-smufl"
+version = "0.1.0"
 
 [[package]]
 name = "scoretk-xml-common"

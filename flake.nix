@@ -19,9 +19,10 @@
       url = "git+file:///home/utilisateur/programmes/texte/sile-lilypond?rev=9fadad818dabfa597bfd4f5afe2205e82e4d990d";
       flake = false;
     };
-    # Conversion de partitions vers LilyPond, liée dans l'exécutable.
+    # Conversion de partitions vers LilyPond et gravure de secours, liées dans
+    # l'exécutable.
     scoretk = {
-      url = "git+file:///home/utilisateur/programmes/musique/scoretk?rev=fc86b05f01014c572dedc4f1880ba306554aa34c";
+      url = "git+file:///home/utilisateur/programmes/musique/scoretk?rev=fc858d026dc2ceeec736d3fb21a585529d584f63";
       flake = false;
     };
     scriptorium-source = {
@@ -150,7 +151,7 @@
         done
       '';
 
-      # scoretk en bibliothèque statique, sans la gravure. Cible musl, mais
+      # scoretk en bibliothèque statique, gravure comprise. Cible musl, mais
       # liée à cosmopolitan : sans zone rouge, adresses absolues et TLS émulé
       # (cosmo/scoretk/emutls.c). « -Z » demande RUSTC_BOOTSTRAP.
       scoretk-lib = stdenv.mkDerivation {

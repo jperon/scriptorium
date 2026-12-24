@@ -1,6 +1,7 @@
 # Liaison C de scoretk, en bibliothèque statique liée dans scriptorium.com.
 # La dérivation « scoretk » de flake.nix la construit à côté des sources de
-# scoretk (« ../scoretk ») ; la gravure (« engrave ») reste hors du lien.
+# scoretk (« ../scoretk ») ; la gravure (« engrave ») sert de repli quand
+# LilyPond est introuvable.
 [package]
 name = "scoretk-liaison"
 version = "0.0.0"
@@ -12,11 +13,14 @@ name = "stk"
 crate-type = ["staticlib"]
 
 [dependencies]
-# Les formats du programme « scoretk », moins la gravure.
+# Les formats du programme « scoretk », et sa gravure.
 scoretk = { path = "../scoretk/crates/scoretk", features = [
     "capella-import",
     "capella-export",
+    "engrave",
 ] }
+scoretk-engrave = { path = "../scoretk/crates/scoretk-engrave" }
+scoretk-render-svg = { path = "../scoretk/crates/scoretk-render-svg" }
 
 [profile.release]
 opt-level = 2
