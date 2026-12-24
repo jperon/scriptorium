@@ -367,8 +367,9 @@ for i in $(seq 100); do
   sleep 0.05
 done
 [ "$(pgrp_de "$temoin")" = "$pgid" ] || echec "témoin hors du groupe du serveur"
+exec 8<>"/dev/tcp/127.0.0.1/$port"
+printf 'GET / HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nConnection: keep-alive\r\n\r\n' "$port" >&8
 exec 9<>"/dev/tcp/127.0.0.1/$port"
-printf 'GET / HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nConnection: keep-alive\r\n\r\n' "$port" >&9
 sleep 0.2
 debut=$(date +%s%N)
 code=$(curl -s --max-time 30 -D entetes -o message -w '%{http_code}' \
@@ -382,7 +383,7 @@ attendre_fin_serveur 10000 "$debut"
 [ "$code_serveur" = 0 ] || echec "quitter sans gravure : code $code_serveur"
 [ "$duree_serveur" -lt 10000 ] || echec "arrêt trop long : $duree_serveur ms"
 kill -0 "$temoin" 2>/dev/null || echec "témoin du même groupe tué"
-exec 9>&-
+exec 8>&- 9>&-
 kill "$temoin" 2>/dev/null || true
 wait "$temoin" 2>/dev/null || true
 temoin=

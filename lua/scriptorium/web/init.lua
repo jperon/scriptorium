@@ -134,7 +134,7 @@ function M.demarrer (args)
     LaunchBrowser("/")
   end
   ProgramMaxPayloadSize(donnees.TAILLE_FICHIER_MAX + 4 * 1024 * 1024)
-  -- Un ouvrier resté sur une connexion inactive ne doit pas retenir l'arrêt.
+  -- Une connexion inactive est fermée au bout de 5 s (au lieu de 60 s).
   ProgramTimeout(5000)
   ProgramBrand("scriptorium")
   function OnServerStart ()
@@ -419,7 +419,6 @@ local routes = {
       for _, nom in ipairs(en_cours) do
         gravure.arreter(racine, nom)
       end
-      SetHeader("Connection", "close")
       html(pages.arrete())
       unix.kill(serveur, unix.SIGINT)
     end,
@@ -459,6 +458,9 @@ local function traiter ()
 end
 
 function M.requete ()
+  -- Chaque réponse ferme sa connexion : aucun ouvrier keep-alive ne retient
+  -- l'arrêt, et les pages sont autonomes (style et script en ligne).
+  SetHeader("Connection", "close")
   local ok, erreur = pcall(traiter)
   if ok then
     return
