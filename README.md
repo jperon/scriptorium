@@ -1,7 +1,8 @@
-# scriptorium.com
+# Scriptorium
 
-Un seul exécutable [redbean](https://redbean.dev) destiné à contenir SILE
-0.15.13, sile-gabc, gabc-engine et le paquet scriptorium.
+Scriptorium est le fichier unique `scriptorium.com` : un exécutable
+[redbean](https://redbean.dev) destiné à contenir SILE 0.15.13, sile-gabc,
+gabc-engine et le paquet scriptorium.
 
 ```sh
 sh scriptorium.com document --profil lutrin --periode avent -o avent   # écrire

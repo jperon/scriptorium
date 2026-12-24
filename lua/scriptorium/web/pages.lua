@@ -37,7 +37,7 @@ function M.page (titre, corps, tete)
     h.head {
       h.meta { charset = "utf-8" },
       h.meta { name = "viewport", content = "width=device-width, initial-scale=1" },
-      h.title(E(titre) .. " — scriptorium"),
+      h.title(E(titre) .. " — Scriptorium"),
       h.style(style),
       tete or "",
     },
