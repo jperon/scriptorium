@@ -264,9 +264,22 @@ for mauvais in '../x.gabc' 'a/b.gabc' '.cache.gabc' 'document.sil' 'x.exe'; do
 done
 grep -q 'inconnue' donnees/documents/libre/libre/document.sil ||
   echec "document.sil écrasé"
-head -c 600000 /dev/zero > gros.gabc
+dd if=/dev/urandom bs=1M count=10 of=joint10.gabc status=none
+poster 303 '/fichier?nom=libre' -F 'fichier=@joint10.gabc;filename=joint10.gabc'
+cmp joint10.gabc donnees/documents/libre/libre/joint10.gabc ||
+  echec "fichier de 10 Mo altéré"
+poster 303 '/fichier/supprimer?nom=libre' -d fichier=joint10.gabc
+test ! -e donnees/documents/libre/libre/joint10.gabc
+head -c $((16 * 1024 * 1024 + 1)) /dev/zero > gros.gabc
 poster 400 '/fichier?nom=libre' -F 'fichier=@gros.gabc;filename=gros.gabc'
 contient 'trop volumineux'
+
+# Les fins de ligne CRLF d'un formulaire sont normalisées en LF.
+printf '\\begin{document}\r\nTexte CRLF.\r\n\\end{document}\r\n' > crlf.sil
+poster 303 '/doc?nom=libre' --data-urlencode 'source@crlf.sil'
+! grep -q $'\r' donnees/documents/libre/libre/document.sil ||
+  echec "retour chariot conservé dans document.sil"
+grep -q 'Texte CRLF.' donnees/documents/libre/libre/document.sil
 
 # Le source affiché est échappé.
 printf '\\begin{document}\n</textarea><script>alert(3)</script>\n\\end{document}\n' > echo.sil
@@ -297,6 +310,9 @@ obtenir 200 /
 contient 'Document libre'
 poster 303 /documents -d nom=sans -d type=libre
 test -f donnees-sans/documents/sans/libre/document.sil
+poster 400 /documents -d nom=modele-sans -d profil=manuel
+contient 'données absentes'
+test ! -e donnees-sans/documents/modele-sans
 obtenir 200 '/doc?nom=sans'
 contient 'Document libre'
 poster 303 '/doc?nom=sans' --data-urlencode 'source@donnees-sans/documents/sans/libre/document.sil' -d graver=1

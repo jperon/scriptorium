@@ -180,18 +180,40 @@ local MODELE_LIBRE = [=[\begin[papersize=a5,class=plain]{document}
 \font[family=Linux Libertine O,size=11pt,language=fr]
 
 \center{\font[size=16pt,weight=700]{Document libre}}
+\medskip
 
 Ceci est un paragraphe de texte. Remplacez-le par votre contenu.
+\bigskip
 
-\begin[renderer=direct]{gabc}
-(c4) AL(g)le(gh)lú(hg)ia.(g) (::)
+\begin[renderer=direct,initial=none]{gabc}
+(c4) Al(g)le(gh)lú(hg)ia.(g) (,) Dó(hi)mi(hg)ne(fg) ex(hg)áu(gf)di(fe) o(f)ra(g)ti(gh)ó(hg)nem(fe) me.(e) (::)
 \end{gabc}
+\bigskip
 
 \lilypond{\relative c' \{ c4 d e f g a b c \}}
+\bigskip
 
 Fin du document.
 \end{document}
 ]=]
+
+local DONNEES_MODELE = { "cache/gregobase.sqlite", "ordo/ordo.lua",
+  "ordo/periodes.lua", "ordo/tons-psaume.lua", "profils", "ressources", "polices" }
+
+-- Données nécessaires à un document modele, vérifiées avant de créer son
+-- dossier ; un document libre n'en a pas besoin.
+function M.verifier_donnees (racine)
+  local absentes = {}
+  for _, chemin in ipairs(DONNEES_MODELE) do
+    if not unix.stat(racine .. "/" .. chemin) then
+      absentes[#absentes + 1] = chemin
+    end
+  end
+  if #absentes > 0 then
+    M.refus("données absentes de " .. racine .. " : " .. table.concat(absentes, ", ")
+      .. " (voir --donnees)")
+  end
+end
 
 function M.type (reglages)
   return reglages.type == "libre" and "libre" or "modele"
@@ -205,6 +227,7 @@ function M.creer (racine, nom, profil, genre)
   end
   local valeurs
   if genre == "modele" then
+    M.verifier_donnees(racine)
     valeurs = M.profil(racine, profil)
   end
   assert(unix.makedirs(racine .. "/documents"))
@@ -215,7 +238,6 @@ function M.creer (racine, nom, profil, genre)
     assert(unix.mkdir(dossier .. "/libre"))
     M.ecrire(dossier .. "/libre/document.sil", MODELE_LIBRE)
     M.enregistrer(racine, nom, { type = "libre" })
-    M.preparer_polices(racine, nom)
   else
     local ordo = M.ordo(racine)
     M.enregistrer(racine, nom, {
@@ -246,8 +268,11 @@ function M.enregistrer_libre (racine, nom, source)
   if #source > 256 * 1024 then
     M.refus("source trop longue (256 Ko au plus).")
   end
+  source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
   M.ecrire(M.dossier_libre(racine, nom) .. "/document.sil", source)
 end
+
+M.TAILLE_FICHIER_MAX = 16 * 1024 * 1024
 
 local extensions = {}
 for extension in ("sil gabc ly ily abc mei musicxml mxl mid midi mscz otf ttf "
@@ -300,11 +325,11 @@ end
 
 function M.ajouter_fichier (racine, nom, fichier, contenu)
   M.verifier_nom_fichier(fichier)
-  if #contenu > 512 * 1024 then
-    M.refus("fichier joint trop volumineux (512 Ko au plus).")
+  if #contenu > M.TAILLE_FICHIER_MAX then
+    local mo = math.floor(M.TAILLE_FICHIER_MAX / (1024 * 1024))
+    M.refus(("fichier joint trop volumineux (%d Mo au plus)."):format(mo))
   end
   M.ecrire(M.dossier_libre(racine, nom) .. "/" .. fichier, contenu)
-  M.preparer_polices(racine, nom)
 end
 
 function M.supprimer_fichier (racine, nom, fichier)
@@ -314,7 +339,6 @@ function M.supprimer_fichier (racine, nom, fichier)
     M.refus("fichier joint absent : " .. fichier, 404)
   end
   assert(unix.unlink(chemin))
-  M.preparer_polices(racine, nom)
 end
 
 -- Copie dans libre/fonts/ les polices des données et celles jointes.

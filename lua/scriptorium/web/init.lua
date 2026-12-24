@@ -72,7 +72,7 @@ function M.demarrer (args)
   serveur = unix.getpid()
   ProgramAddr(adresse)
   ProgramPort(port)
-  ProgramMaxPayloadSize(1024 * 1024)
+  ProgramMaxPayloadSize(donnees.TAILLE_FICHIER_MAX + 4 * 1024 * 1024)
   ProgramBrand("scriptorium")
   function OnServerStart ()
     io.write("scriptorium : http://", adresse == "0.0.0.0" and "127.0.0.1" or adresse, ":", port,
@@ -131,39 +131,15 @@ local function televersement ()
   if not frontiere then
     donnees.refus("envoi de fichier attendu en multipart/form-data.")
   end
-  local corps = GetBody() or ""
-  local marque = "--" .. frontiere
-  local position = 1
-  while true do
-    local debut = corps:find(marque, position, true)
-    if not debut then
-      break
-    end
-    local apres = debut + #marque
-    if corps:sub(apres, apres + 1) == "--" then
-      break
-    end
-    if corps:sub(apres, apres + 1) == "\r\n" then
-      apres = apres + 2
-    end
-    local fin_entetes = corps:find("\r\n\r\n", apres, true)
-    if not fin_entetes then
-      break
-    end
-    local entetes = corps:sub(apres, fin_entetes - 1)
-    local debut_donnees = fin_entetes + 4
-    local suivant = corps:find("\r\n" .. marque, debut_donnees, true)
-    if not suivant then
-      break
-    end
-    local nom_champ = entetes:match('name="([^"]*)"')
-    local nom_fichier = entetes:match('filename="([^"]*)"')
-    if nom_champ == "fichier" and nom_fichier then
-      return nom_fichier, corps:sub(debut_donnees, suivant - 1)
-    end
-    position = suivant + 2
+  local marque = ("--" .. frontiere):gsub("%W", "%%%0")
+  local entetes, contenu = (GetBody() or ""):match(
+    marque .. "\r\n(.-)\r\n\r\n(.-)\r\n" .. marque)
+  local nom_champ = entetes and entetes:match('name="([^"]*)"')
+  local nom_fichier = entetes and entetes:match('filename="([^"]*)"')
+  if nom_champ ~= "fichier" or not nom_fichier then
+    donnees.refus("aucun fichier joint reçu.")
   end
-  donnees.refus("aucun fichier joint reçu.")
+  return nom_fichier, contenu
 end
 
 local function accueil (erreur, code)
@@ -185,6 +161,12 @@ local MESSAGE_LIBRE = "document libre refusé : le serveur n'écoute pas uniquem
 local function exiger_libre ()
   if not sur_boucle_locale() then
     donnees.refus(MESSAGE_LIBRE, 403)
+  end
+end
+
+local function exiger_document_libre (nom)
+  if donnees.type(donnees.reglages(racine, nom)) ~= "libre" then
+    donnees.refus("pas un document libre.")
   end
 end
 
@@ -264,7 +246,6 @@ local function jour_demande (p)
   return j.jour
 end
 
-
 local routes = {
   GET = {
     ["/"] = function () accueil() end,
@@ -322,21 +303,13 @@ local routes = {
       end
     end,
     ["/fichier"] = function (nom)
-      local reglages = donnees.reglages(racine, nom)
-      if donnees.type(reglages) ~= "libre" then
-        donnees.refus("pas un document libre.")
-      end
-      exiger_libre()
+      exiger_document_libre(nom)
       local fichier, contenu = televersement()
       donnees.ajouter_fichier(racine, nom, fichier, contenu)
       rediriger("/doc?nom=" .. nom)
     end,
     ["/fichier/supprimer"] = function (nom, p)
-      local reglages = donnees.reglages(racine, nom)
-      if donnees.type(reglages) ~= "libre" then
-        donnees.refus("pas un document libre.")
-      end
-      exiger_libre()
+      exiger_document_libre(nom)
       donnees.supprimer_fichier(racine, nom, p.fichier[1] or "")
       rediriger("/doc?nom=" .. nom)
     end,

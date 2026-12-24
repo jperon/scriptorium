@@ -71,7 +71,7 @@ libre », on le grave en arrière-plan et l'on récupère le PDF.
   jointes `.otf`/`.ttf`), et le PDF `document.pdf`. La page donne le source
   SILE (prérempli d'un modèle texte, GABC et LilyPond), permet d'enregistrer,
   d'envoyer et de supprimer des fichiers joints (noms en lettres, chiffres,
-  `.`, `-`, `_`, sans point initial ni `..`, extensions connues de SILE, 512 Ko
+  `.`, `-`, `_`, sans point initial ni `..`, extensions connues de SILE, 16 Mo
   au plus, `document.sil` réservé), puis grave avec `sile` dans ce dossier.
   L'erreur utile de SILE (police introuvable, ligne fautive) est affichée.
 - Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
