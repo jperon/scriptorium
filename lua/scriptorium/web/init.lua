@@ -315,7 +315,7 @@ local function page_document (nom, erreur, code)
   local apercu = chemin_apercu(nom, etat) ~= nil
   if donnees.type(reglages) == "libre" then
     html(pages.libre(nom, donnees.lire_libre(racine, nom), donnees.fichiers(racine, nom),
-      etat, pdf_present(nom, etat), erreur, apercu), code)
+      etat, pdf_present(nom, etat), erreur, apercu, reglages.graver_auto == true), code)
   else
     html(pages.document(nom, donnees.ordo(racine), donnees.periodes(racine), reglages, erreur,
       { pages.reglages(donnees.profils(racine), donnees.profil(racine, reglages.profil), reglages) },
@@ -467,7 +467,8 @@ local routes = {
     ["/suivi"] = function (nom)
       donnees.reglages(racine, nom)
       local etat = gravure.etat(racine, nom)
-      html(pages.suivi(nom, etat, pdf_present(nom, etat)))
+      html(pages.suivi(nom, etat, pdf_present(nom, etat),
+        chemin_apercu(nom, etat) ~= nil))
     end,
     ["/etat"] = function (nom)
       donnees.reglages(racine, nom)
@@ -525,6 +526,8 @@ local routes = {
       local reglages = donnees.reglages(racine, nom)
       if donnees.type(reglages) == "libre" then
         donnees.enregistrer_libre(racine, nom, p.source[1] or "")
+        reglages.graver_auto = p.graver_auto[1] ~= nil
+        donnees.enregistrer(racine, nom, reglages)
       else
         enregistrer(nom, p)
       end

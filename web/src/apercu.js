@@ -2,6 +2,7 @@
 // défilement continu dont seules les pages proches de la vue sont dessinées,
 // avec conservation de la page, de la position et du zoom au rechargement.
 import * as pdfjs from "pdfjs-dist/build/pdf.mjs";
+import { creerEtatAuto, prochaineEcheance, reduireAuto } from "./auto.js";
 import {
   defilementPourPosition,
   pageCourante,
@@ -736,8 +737,366 @@ function initialiserPanneaux() {
   majControles();
 }
 
+function initialiserDocument() {
+  const formDoc =
+    Array.from(document.querySelectorAll("form")).find((formulaire) => {
+      try {
+        return new URL(formulaire.action, location.href).pathname === "/doc";
+      } catch (_ignorer) {
+        return false;
+      }
+    }) || null;
+  if (!formDoc) return;
+  const blocEtat = document.getElementById("etat");
+  const apercuRacine = document.getElementById("apercu");
+  const erreurDoc = document.getElementById("erreur-document");
+  const messageDoc = document.getElementById("message-document");
+  const champAuto = document.getElementById("graver_auto");
+  const textareaSource = document.getElementById("source");
+
+  const afficherErreur = (texte) => {
+    if (!erreurDoc) return;
+    erreurDoc.textContent = texte || "";
+    erreurDoc.hidden = !texte;
+  };
+  const afficherMessageDoc = (texte) => {
+    if (!messageDoc) return;
+    messageDoc.textContent = texte || "";
+    messageDoc.hidden = !texte;
+  };
+  const statutEditeur = (texte) => {
+    if (window.editeurScriptorium) {
+      window.editeurScriptorium.statut(texte);
+    }
+  };
+  const contenuActuel = () => {
+    if (window.editeurScriptorium) {
+      window.editeurScriptorium.synchroniser();
+      return window.editeurScriptorium.contenu();
+    }
+    return textareaSource ? textareaSource.value : "";
+  };
+
+  let etatServeur = blocEtat ? blocEtat.dataset.etat || "jamais" : "jamais";
+  let gravureAttendue = etatServeur === "en-cours";
+  let etatAuto = creerEtatAuto();
+  if (etatServeur === "en-cours") {
+    etatAuto = reduireAuto(etatAuto, { type: "debut-gravure" }).etat;
+  }
+  let minuterieAuto = null;
+  let chaineEnvoi = Promise.resolve(true);
+
+  const majMention = (precedent) => {
+    if (!apercuRacine) return;
+    let mention = document.getElementById("apercu-mention");
+    if (!precedent) {
+      if (mention) mention.remove();
+      return;
+    }
+    if (!mention) {
+      mention = document.createElement("p");
+      mention.id = "apercu-mention";
+      mention.className = "note apercu-mention";
+      mention.textContent = "Aperçu de la gravure précédente";
+      const barre = apercuRacine.querySelector(".barre-apercu");
+      if (barre && barre.parentNode === apercuRacine) {
+        apercuRacine.insertBefore(mention, barre.nextSibling);
+      } else {
+        apercuRacine.insertBefore(mention, apercuRacine.firstChild);
+      }
+    }
+  };
+
+  const demanderRafraichissement = () => {
+    if (!window.scriptoriumEtat) return Promise.resolve(null);
+    return window.scriptoriumEtat.rafraichir().then((etat) => {
+      if (!etat && gravureAttendue) {
+        setTimeout(demanderRafraichissement, 1500);
+      }
+      return etat;
+    });
+  };
+
+  function traiterActionsAuto(actions) {
+    for (const action of actions) {
+      if (action.type !== "graver") continue;
+      envoyerDocument(true, { auto: true }).then((ok) => {
+        if (!ok) {
+          etatAuto = reduireAuto(etatAuto, { type: "fin-gravure" }).etat;
+          programmerAuto();
+        }
+      });
+    }
+  }
+
+  function programmerAuto() {
+    if (minuterieAuto) {
+      clearTimeout(minuterieAuto);
+      minuterieAuto = null;
+    }
+    if (!champAuto || !champAuto.checked) return;
+    const echeance = prochaineEcheance(etatAuto);
+    if (echeance === null || echeance === undefined) return;
+    const attente = Math.max(0, echeance - Date.now());
+    minuterieAuto = setTimeout(() => {
+      minuterieAuto = null;
+      const resultat = reduireAuto(etatAuto, {
+        type: "echeance",
+        maintenant: Date.now(),
+      });
+      etatAuto = resultat.etat;
+      programmerAuto();
+      traiterActionsAuto(resultat.actions);
+    }, attente);
+  }
+
+  async function effectuerEnvoi(graver, options) {
+    const instantane = contenuActuel();
+    const donnees = new FormData(formDoc);
+    if (window.editeurScriptorium) {
+      donnees.set("source", instantane);
+    }
+    if (graver) {
+      donnees.set("graver", "1");
+    } else {
+      donnees.delete("graver");
+    }
+    const params = new URLSearchParams();
+    for (const [cle, valeur] of donnees.entries()) {
+      if (typeof valeur === "string") params.append(cle, valeur);
+    }
+    afficherErreur("");
+    const messageAttente = graver
+      ? "Enregistrement et gravure…"
+      : "Enregistrement…";
+    afficherMessageDoc(messageAttente);
+    statutEditeur(messageAttente);
+    try {
+      const reponse = await fetch(formDoc.action, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+          "X-Scriptorium": "1",
+        },
+        body: params.toString(),
+        credentials: "same-origin",
+      });
+      if (!reponse.ok) {
+        let message =
+          "Échec de l'enregistrement (code " + reponse.status + ").";
+        try {
+          const texte = await reponse.text();
+          const documentErreur = new DOMParser().parseFromString(
+            texte,
+            "text/html",
+          );
+          const erreur = documentErreur.querySelector(".erreur");
+          if (erreur && erreur.textContent.trim()) {
+            message = erreur.textContent.trim();
+          }
+        } catch (_ignorer) {
+          // Garde le message avec le code HTTP.
+        }
+        afficherErreur(message);
+        afficherMessageDoc("");
+        statutEditeur(message);
+        return false;
+      }
+      if (window.editeurScriptorium) {
+        window.editeurScriptorium.marquerEnregistre(instantane);
+      }
+      if (graver) {
+        gravureAttendue = true;
+        if (options && options.auto) {
+          // L'automate a déjà marqué la gravure en cours.
+        } else {
+          const resultat = reduireAuto(etatAuto, {
+            type: "gravure-manuelle",
+            texte: instantane,
+          });
+          etatAuto = resultat.etat;
+          programmerAuto();
+          traiterActionsAuto(resultat.actions);
+        }
+        afficherMessageDoc("Gravure lancée.");
+        statutEditeur("Enregistrement et gravure lancés.");
+      } else {
+        afficherMessageDoc("Enregistré.");
+        statutEditeur("Enregistré.");
+      }
+      await demanderRafraichissement();
+      return true;
+    } catch (erreur) {
+      const message =
+        "Enregistrement impossible : " +
+        (erreur && erreur.message ? erreur.message : String(erreur));
+      afficherErreur(message);
+      afficherMessageDoc("");
+      statutEditeur(message);
+      return false;
+    }
+  }
+
+  function envoyerDocument(graver, options = {}) {
+    const tache = chaineEnvoi.then(() => effectuerEnvoi(graver, options));
+    chaineEnvoi = tache.catch(() => false);
+    return tache;
+  }
+
+  if (blocEtat) {
+    document.addEventListener("scriptorium-etat", (evenement) => {
+      const etat = evenement.detail || {};
+      const avant = etatServeur;
+      etatServeur = etat.etat || "jamais";
+      majMention(Boolean(etat.apercu_precedent));
+      if (etatServeur === "fini" && gravureAttendue) {
+        gravureAttendue = false;
+        if (window.apercuScriptorium) {
+          window.apercuScriptorium.recharger();
+        }
+      } else if (etatServeur !== "en-cours" && etatServeur !== "fini") {
+        gravureAttendue = false;
+      }
+      if (etatServeur === "en-cours") {
+        etatAuto = reduireAuto(etatAuto, { type: "debut-gravure" }).etat;
+      } else if (avant === "en-cours") {
+        const resultat = reduireAuto(etatAuto, { type: "fin-gravure" });
+        etatAuto = resultat.etat;
+        programmerAuto();
+        traiterActionsAuto(resultat.actions);
+      }
+    });
+  }
+
+  formDoc.addEventListener("scriptorium-modification", () => {
+    if (!champAuto || !champAuto.checked) return;
+    const resultat = reduireAuto(etatAuto, {
+      type: "frappe",
+      texte: contenuActuel(),
+      actif: true,
+      maintenant: Date.now(),
+    });
+    etatAuto = resultat.etat;
+    programmerAuto();
+  });
+
+  if (champAuto) {
+    champAuto.addEventListener("change", () => {
+      const actif = champAuto.checked;
+      if (!actif) {
+        etatAuto = reduireAuto(etatAuto, { type: "desactiver" }).etat;
+      }
+      programmerAuto();
+      envoyerDocument(false, { sansGraver: true }).then((ok) => {
+        if (ok) {
+          afficherMessageDoc(
+            actif
+              ? "Gravure automatique activée."
+              : "Gravure automatique désactivée.",
+          );
+        }
+      });
+    });
+  }
+
+  document.addEventListener("submit", (evenement) => {
+    const formulaire = evenement.target;
+    if (!(formulaire instanceof HTMLFormElement)) return;
+    let chemin;
+    try {
+      chemin = new URL(formulaire.action, location.href).pathname;
+    } catch (_ignorer) {
+      return;
+    }
+    if (chemin === "/doc" && formulaire === formDoc) {
+      evenement.preventDefault();
+      const soumetteur = evenement.submitter;
+      const graver = Boolean(
+        soumetteur && soumetteur.name === "graver" && soumetteur.value === "1",
+      );
+      envoyerDocument(graver);
+      return;
+    }
+    if (chemin === "/graver" || chemin === "/arreter") {
+      evenement.preventDefault();
+      const donnees = new FormData(formulaire);
+      const params = new URLSearchParams();
+      for (const [cle, valeur] of donnees.entries()) {
+        if (typeof valeur === "string") params.append(cle, valeur);
+      }
+      if (chemin === "/graver") gravureAttendue = true;
+      afficherErreur("");
+      fetch(formulaire.action, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+          "X-Scriptorium": "1",
+        },
+        body: params.toString(),
+        credentials: "same-origin",
+      })
+        .then(async (reponse) => {
+          if (!reponse.ok) {
+            let message =
+              "Échec de la demande (code " + reponse.status + ").";
+            try {
+              const texte = await reponse.text();
+              const documentErreur = new DOMParser().parseFromString(
+                texte,
+                "text/html",
+              );
+              const erreur = documentErreur.querySelector(".erreur");
+              if (erreur && erreur.textContent.trim()) {
+                message = erreur.textContent.trim();
+              }
+            } catch (_ignorer) {
+              // Garde le message avec le code HTTP.
+            }
+            afficherErreur(message);
+            return;
+          }
+          if (chemin === "/graver") {
+            const resultat = reduireAuto(etatAuto, {
+              type: "gravure-manuelle",
+              texte: contenuActuel(),
+            });
+            etatAuto = resultat.etat;
+            programmerAuto();
+            traiterActionsAuto(resultat.actions);
+          }
+          await demanderRafraichissement();
+        })
+        .catch((erreur) => {
+          afficherErreur(
+            "Demande impossible : " +
+              (erreur && erreur.message ? erreur.message : String(erreur)),
+          );
+        });
+    }
+  });
+
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.defaultPrevented) return;
+    if (!(evenement.ctrlKey || evenement.metaKey) || evenement.altKey) return;
+    const cible = evenement.target;
+    if (cible && cible.closest && cible.closest(".cm-editor")) return;
+    if (evenement.key === "Enter") {
+      evenement.preventDefault();
+      envoyerDocument(true);
+    } else if (evenement.key === "s" || evenement.key === "S") {
+      evenement.preventDefault();
+      envoyerDocument(false);
+    }
+  });
+
+  window.scriptoriumDocument = {
+    enregistrer: (graver) => envoyerDocument(Boolean(graver)),
+  };
+}
+
 function initialiserPage() {
   initialiserPanneaux();
+  initialiserDocument();
   initialiserAfficheur();
 }
 

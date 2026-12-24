@@ -27,14 +27,21 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
 - `web/` : éditeur CodeMirror 6 (`src/editeur.js`, `src/langage.js`,
-  `tests/langage.test.js`) ; la dérivation `editeur` (esbuild, `buildNpmPackage`)
-  produit `editeur.js` minifié, assemblé dans /zip et servi à `/editeur.js`.
+  `tests/langage.test.js`), afficheur PDF.js (`src/apercu.js`, `src/calcul.js`,
+  `src/auto.js`, `tests/calcul.test.js`, `tests/auto.test.js`) ; la dérivation
+  `editeur` (esbuild, `buildNpmPackage`) produit `editeur.js`, `apercu.js` et
+  `pdf.worker.js`, assemblés dans /zip et servis à `/editeur.js`, `/apercu.js`
+  et `/pdf.worker.js` (licence Apache-2.0 de PDF.js dans les licences).
 - `lua/web-init.lua` (devient `/.init.lua`) et `lua/scriptorium/web/` : serveur
   (`init`), pages (`pages`, `html.moon` copié de custos), lecture des données et
   des documents (`donnees`), profil et ordo dérivés (`derive`), gravure en
   arrière-plan (`gravure`, relancée par `scriptorium.com web-gravure`). Deux types
   de documents : modele et document libre (`libre/document.sil`, fichiers
-  joints, `fonts/`, `document.pdf`).
+  joints, `fonts/`, `document.pdf`). `/doc` montre saisie et aperçu côte à côte
+  (séparateur mémorisé, panneaux masquables, sélecteur sur écran étroit) ;
+  `/etat?nom=…` rend l'état en JSON, `/pdf` accepte Range et `apercu=1` sert
+  la copie `dernier.pdf` du dernier PDF réussi, faite à la fin d'une gravure
+  réussie. « Graver automatiquement » est mémorisé dans `reglages.json`.
 - `tests/natif.lua`, `tests/document.sh`,
   `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
   `tests/scoretk.sh`, `tests/web.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
@@ -87,11 +94,14 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   `scoretk-cli/src/main.rs`.
 - Ne jamais commiter de binaire ni de source tierce ; ne pas toucher à
   `/opt/cosmo`.
-- Web : `html.moon` n'échappe rien (`EscapeHtml` partout, attributs compris) et
-  l'ordre de ses attributs varie (ne pas le tester). Les fichiers d'origine ne
+- Web : `html.moon` n'échappe rien (`EscapeHtml` partout, attributs compris),
+  n'autoferme que les éléments vides de HTML et l'ordre de ses attributs varie
+  (ne pas le tester). Les fichiers d'origine ne
   sont jamais écrits ; aucun texte reçu n'entre dans du Lua. Un document SILE
   libre peut exécuter du Lua avec les droits de l'utilisateur : tout ce qui le
   concerne est refusé (403) hors de la boucle locale ; noms des fichiers joints
   en liste blanche stricte, `document.sil` réservé, taille bornée.
+- `/pdf` : la copie `dernier.pdf` n'est mise à jour qu'à la fin d'une gravure
+  réussie ; `/pdf` sans `apercu=1` exige l'état « fini ».
 - redbean signale son groupe de processus à l'arrêt (`SIGTERM`, `SIGHUP`), et
   refuse un POST sans `Content-Length` (curl : `-d ''`).

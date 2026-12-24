@@ -237,8 +237,6 @@ function initialiser() {
     window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
   const estSombre = () => Boolean(media && media.matches);
   let sourceEnregistree = textarea.value;
-  let enCours = false;
-  let soumissionEnCours = false;
 
   const majStatut = (message) => {
     statut.textContent = message;
@@ -249,64 +247,21 @@ function initialiser() {
   };
   const estModifie = () => contenu() !== sourceEnregistree;
 
-  const enregistrer = async (graver) => {
-    if (enCours) {
-      return false;
+  const demanderEnregistrement = (graver) => {
+    if (
+      window.scriptoriumDocument &&
+      typeof window.scriptoriumDocument.enregistrer === "function"
+    ) {
+      window.scriptoriumDocument.enregistrer(graver);
+      return;
     }
-    const instantane = contenu();
-    synchroniser();
-    const params = new URLSearchParams();
-    params.set("source", instantane);
-    if (graver) {
-      params.set("graver", "1");
-    }
-    enCours = true;
-    majStatut(graver ? "Enregistrement et gravure…" : "Enregistrement…");
-    try {
-      const reponse = await fetch(form.action, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-        },
-        body: params.toString(),
-        credentials: "same-origin",
-      });
-      if (!reponse.ok) {
-        let message =
-          "Échec de l'enregistrement (code " + reponse.status + ").";
-        try {
-          const texte = await reponse.text();
-          const doc = new DOMParser().parseFromString(texte, "text/html");
-          const erreur = doc.querySelector(".erreur");
-          if (erreur && erreur.textContent.trim()) {
-            message = erreur.textContent.trim();
-          }
-        } catch (_ignorer) {
-          // Garde le message avec le code HTTP.
-        }
-        majStatut(message);
-        return false;
-      }
-      sourceEnregistree = instantane;
-      if (graver) {
-        soumissionEnCours = true;
-        const adresse = new URL(form.action, location.href);
-        const nom = adresse.searchParams.get("nom");
-        location.assign(
-          nom ? "/suivi?nom=" + encodeURIComponent(nom) : adresse.pathname + adresse.search,
-        );
-      } else {
-        majStatut("Enregistré.");
-      }
-      return true;
-    } catch (erreur) {
-      majStatut(
-        "Enregistrement impossible : " +
-          (erreur && erreur.message ? erreur.message : String(erreur)),
-      );
-      return false;
-    } finally {
-      enCours = false;
+    const bouton = graver
+      ? form.querySelector('button[name="graver"]')
+      : form.querySelector('button[type="submit"]:not([name])');
+    if (form.requestSubmit) {
+      form.requestSubmit(bouton || undefined);
+    } else {
+      form.submit();
     }
   };
 
@@ -315,7 +270,7 @@ function initialiser() {
       key: "Mod-s",
       preventDefault: true,
       run: () => {
-        enregistrer(false);
+        demanderEnregistrement(false);
         return true;
       },
     },
@@ -323,7 +278,7 @@ function initialiser() {
       key: "Mod-Enter",
       preventDefault: true,
       run: () => {
-        enregistrer(true);
+        demanderEnregistrement(true);
         return true;
       },
     },
@@ -331,7 +286,7 @@ function initialiser() {
       key: "Ctrl-s",
       preventDefault: true,
       run: () => {
-        enregistrer(false);
+        demanderEnregistrement(false);
         return true;
       },
     },
@@ -339,7 +294,7 @@ function initialiser() {
       key: "Ctrl-Enter",
       preventDefault: true,
       run: () => {
-        enregistrer(true);
+        demanderEnregistrement(true);
         return true;
       },
     },
@@ -370,6 +325,17 @@ function initialiser() {
           search({ top: true }),
           highlightSelectionMatches(),
           EditorView.lineWrapping,
+          EditorView.updateListener.of((maj) => {
+            if (maj.docChanged) {
+              synchroniser();
+              form.dispatchEvent(
+                new CustomEvent("scriptorium-modification", {
+                  bubbles: true,
+                  detail: { contenu: contenu() },
+                }),
+              );
+            }
+          }),
           EditorView.contentAttributes.of({
             "aria-label": "Source SILE (document.sil)",
             spellcheck: "false",
@@ -401,6 +367,15 @@ function initialiser() {
   }
 
   textarea.hidden = true;
+  window.editeurScriptorium = {
+    contenu: () => contenu(),
+    synchroniser,
+    estModifie,
+    marquerEnregistre: (texte) => {
+      sourceEnregistree = typeof texte === "string" ? texte : contenu();
+    },
+    statut: (message) => majStatut(message || ""),
+  };
 
   if (media) {
     const majTheme = () => {
@@ -422,12 +397,10 @@ function initialiser() {
 
   form.addEventListener("submit", () => {
     synchroniser();
-    sourceEnregistree = contenu();
-    soumissionEnCours = true;
   });
 
   window.addEventListener("beforeunload", (evenement) => {
-    if (soumissionEnCours || !estModifie()) {
+    if (!estModifie()) {
       return;
     }
     evenement.preventDefault();

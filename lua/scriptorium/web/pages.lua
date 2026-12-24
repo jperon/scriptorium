@@ -64,6 +64,8 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;overflow:hidde
 .apercu-mention{padding:.25rem .5rem;margin:0;border-bottom:1px solid #8884}
 .etat-gravure{padding:.25rem 1rem .75rem;border-top:1px solid #8884;overflow:auto;max-height:40%;flex:none}
 .etat-gravure h2{margin-top:.5rem}
+label.case-auto{display:flex;align-items:center;gap:.4rem}
+[hidden]{display:none!important}
 @media (min-width:60rem){
   .disposition-document[data-disposition=masque] .panneau-apercu,
   .disposition-document[data-disposition=masque] .separateur{display:none}
@@ -231,6 +233,7 @@ function M.accueil (documents, profils, erreur, racine)
   if #profils == 0 then
     formulaire = h.form { method = "post", action = "/documents",
       h.input { type = "hidden", name = "type", value = "libre" },
+      h.p { "Type de document : Document libre." },
       h.label { ["for"] = "nom", "Nom (minuscules sans accent, chiffres, tirets)" },
       h.input { type = "text", id = "nom", name = "nom", required = "required",
         pattern = "[a-z0-9\\-]{1,64}", autocomplete = "off" },
@@ -388,55 +391,104 @@ function M.pieces (nom, jour, pieces, exclues)
   })
 end
 
--- Bloc d'état, relu par le script de la page.
-function M.bloc_etat (nom, etat, pdf)
-  local blocs = { id = "etat", ["data-etat"] = E(etat.etat) }
-  blocs[#blocs + 1] = h.p { role = "status", E(M.texte_etat(etat)) }
-  if etat.message then
-    blocs[#blocs + 1] = M.erreur(etat.message)
-  end
-  if etat.etat == "en-cours" then
-    blocs[#blocs + 1] = h.form { method = "post", action = lien("/arreter", nom),
-      h.button { type = "submit", "Arrêter" } }
-  else
-    blocs[#blocs + 1] = h.form { method = "post", action = lien("/graver", nom),
-      h.button { type = "submit", "Graver" } }
-    if pdf then
-      blocs[#blocs + 1] = h.p {
-        h.a { href = lien("/pdf", nom), "Voir le PDF" }, " · ",
-        h.a { href = lien("/pdf", nom) .. "&amp;telecharger=1", "Télécharger" },
-      }
-    end
-  end
+-- Bloc d'état, mis à jour par le script à partir de GET /etat.
+function M.bloc_etat (nom, etat, pdf, apercu)
+  local en_cours = etat.etat == "en-cours"
   local journal = M.journal_etat(etat)
-  if journal and journal ~= "" then
-    blocs[#blocs + 1] = h.details { h.summary("Journal"), h.pre(E(journal)) }
-  end
+  local blocs = { id = "etat", class = "etat", ["data-etat"] = E(etat.etat),
+    ["data-nom"] = E(nom), ["data-pdf"] = pdf and "1" or "0",
+    ["data-apercu"] = apercu and "1" or "0" }
+  blocs[#blocs + 1] = h.p({ id = "etat-texte", role = "status" }, E(M.texte_etat(etat)))
+  blocs[#blocs + 1] = h.p({ id = "etat-message", class = "erreur", role = "alert",
+    hidden = not etat.message and "hidden" or nil }, E(etat.message or ""))
+  blocs[#blocs + 1] = h.form({ id = "etat-arreter", method = "post",
+    action = lien("/arreter", nom), hidden = not en_cours and "hidden" or nil },
+    h.button { type = "submit", "Arrêter" })
+  local actions = { id = "etat-actions", hidden = en_cours and "hidden" or nil }
+  actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
+    action = lien("/graver", nom), h.button { type = "submit", "Graver" } }
+  actions[#actions + 1] = h.p({ id = "etat-liens", hidden = not pdf and "hidden" or nil },
+    h.a { id = "etat-voir", href = lien("/pdf", nom), "Voir le PDF" }, " · ",
+    h.a { id = "etat-telecharger", href = lien("/pdf", nom) .. "&amp;telecharger=1",
+      "Télécharger" })
+  blocs[#blocs + 1] = h.div(actions)
+  blocs[#blocs + 1] = h.details({ id = "etat-journal",
+    hidden = (not journal or journal == "") and "hidden" or nil },
+    h.summary("Journal"), h.pre({ id = "etat-journal-texte" }, E(journal or "")))
   return h.div(blocs)
 end
 
--- Sans script, la page se recharge ; avec, seul le bloc d'état est relu.
-local script = [[
+-- Sans script, la page se recharge ; avec, l'état vient de GET /etat (JSON).
+local script_etat = [[
 (function () {
-  function relire () {
-    fetch(location.href).then(function (r) { return r.text(); }).then(function (t) {
-      var neuf = new DOMParser().parseFromString(t, "text/html").getElementById("etat");
-      var ancien = document.getElementById("etat");
-      var ouvert = ancien.querySelector("details[open]");
-      if (ouvert && neuf.querySelector("details")) neuf.querySelector("details").open = true;
-      ancien.replaceWith(neuf);
-      if (neuf.dataset.etat === "en-cours") setTimeout(relire, 2000);
-    }).catch(function () { setTimeout(relire, 5000); });
+  var bloc = document.getElementById("etat");
+  if (!bloc) return;
+  var nom = bloc.dataset.nom;
+  var minuterie = null;
+  function montrer(el, visible) {
+    if (el) el.hidden = !visible;
   }
-  if (document.getElementById("etat").dataset.etat === "en-cours") setTimeout(relire, 2000);
+  function appliquer(e) {
+    bloc.dataset.etat = e.etat || "jamais";
+    bloc.dataset.pdf = e.pdf ? "1" : "0";
+    bloc.dataset.apercu = e.apercu ? "1" : "0";
+    var texte = document.getElementById("etat-texte");
+    if (texte) texte.textContent = e.texte || "";
+    var message = document.getElementById("etat-message");
+    if (message) {
+      message.textContent = e.message || "";
+      montrer(message, Boolean(e.message));
+    }
+    var enCours = e.etat === "en-cours";
+    montrer(document.getElementById("etat-arreter"), enCours);
+    montrer(document.getElementById("etat-actions"), !enCours);
+    montrer(document.getElementById("etat-liens"), !enCours && Boolean(e.pdf));
+    var journal = document.getElementById("etat-journal");
+    var journalTexte = document.getElementById("etat-journal-texte");
+    var contenu = e.journal || "";
+    if (journalTexte) journalTexte.textContent = contenu;
+    if (journal) {
+      if (!contenu && journal.open) journal.open = false;
+      montrer(journal, Boolean(contenu));
+    }
+    document.dispatchEvent(new CustomEvent("scriptorium-etat", { detail: e }));
+  }
+  function planifier() {
+    if (minuterie) clearTimeout(minuterie);
+    minuterie = null;
+    if (bloc.dataset.etat === "en-cours") {
+      minuterie = setTimeout(rafraichir, 1500);
+    }
+  }
+  function rafraichir() {
+    return fetch("/etat?nom=" + encodeURIComponent(nom), {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    })
+      .then(function (reponse) {
+        if (!reponse.ok) throw new Error("HTTP " + reponse.status);
+        return reponse.json();
+      })
+      .then(function (etat) {
+        appliquer(etat);
+        planifier();
+        return etat;
+      })
+      .catch(function () {
+        planifier();
+        return null;
+      });
+  }
+  window.scriptoriumEtat = { rafraichir: rafraichir, planifier: planifier };
+  if (bloc.dataset.etat === "en-cours") planifier();
 })();
 ]]
 
-function M.suivi (nom, etat, pdf)
+function M.suivi (nom, etat, pdf, apercu)
   return M.page("Gravure de " .. nom, {
     h.p { h.a { href = lien("/doc", nom), "Contenu et réglages" } },
-    M.bloc_etat(nom, etat, pdf),
-    h.script(script),
+    M.bloc_etat(nom, etat, pdf, apercu),
+    h.script(script_etat),
   }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
 end
 
@@ -510,17 +562,25 @@ local function page_document (titre, saisie, apercu, tete)
     barre_vue(),
     balise("div", { class = "panneaux" }, { panneau_saisie, separateur, panneau_apercu }),
   })
-  return page(titre, { disposition }, tete, false, "page-document", true)
+  return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
 end
 
-local function bloc_etat_gravure (nom, etat, pdf)
+local function bloc_etat_gravure (nom, etat, pdf, apercu)
   return balise("div", { class = "etat-gravure" }, {
     h.h2("Gravure"),
-    M.bloc_etat(nom, etat, pdf),
+    M.bloc_etat(nom, etat, pdf, apercu),
   })
 end
 
-function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu)
+local function messages_document ()
+  return {
+    h.p({ id = "erreur-document", class = "erreur", role = "alert", hidden = "hidden" }, ""),
+    h.p({ id = "message-document", class = "note", role = "status",
+      ["aria-live"] = "polite", hidden = "hidden" }, ""),
+  }
+end
+
+function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
   local liste = {}
   for _, fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
@@ -533,28 +593,36 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu)
   end
   local saisie = {
     erreur and M.erreur(erreur) or "",
-    balise("p", { class = "note" }, { "Un document SILE peut exécuter du Lua avec les droits "
-      .. "de l'utilisateur ; le serveur doit rester sur la boucle locale." }),
-    h.form {
-      method = "post", action = lien("/doc", nom),
-      h.button { type = "submit", "Enregistrer" },
-      h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" },
-      h.label { ["for"] = "source", "Source SILE (document.sil)" },
-      h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
-        spellcheck = "false" }, E(source)),
-    },
-    h.h2("Fichiers joints"),
-    #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
-    h.form { method = "post", action = lien("/fichier", nom), enctype = "multipart/form-data",
-      h.label { ["for"] = "fichier", "Ajouter un fichier" },
-      h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
-      h.button { type = "submit", "Envoyer" },
-    },
-    h.script(script),
+  }
+  for _, bloc in ipairs(messages_document()) do
+    saisie[#saisie + 1] = bloc
+  end
+  saisie[#saisie + 1] = balise("p", { class = "note" }, { "Un document SILE peut exécuter du Lua avec les droits "
+    .. "de l'utilisateur ; le serveur doit rester sur la boucle locale." })
+  saisie[#saisie + 1] = h.form {
+    method = "post", action = lien("/doc", nom),
+    h.button { type = "submit", "Enregistrer" },
+    h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" },
+    h.label { class = "case-auto",
+      h.input { type = "checkbox", id = "graver_auto", name = "graver_auto", value = "1",
+        checked = auto and "checked" or nil },
+      " Graver automatiquement" },
+    h.p { class = "note", "1,5 s après la dernière frappe, enregistre et lance la gravure." },
+    h.label { ["for"] = "source", "Source SILE (document.sil)" },
+    h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
+      spellcheck = "false" }, E(source)),
+  }
+  saisie[#saisie + 1] = h.h2("Fichiers joints")
+  saisie[#saisie + 1] = #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint.")
+  saisie[#saisie + 1] = h.form { method = "post", action = lien("/fichier", nom),
+    enctype = "multipart/form-data",
+    h.label { ["for"] = "fichier", "Ajouter un fichier" },
+    h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
+    h.button { type = "submit", "Envoyer" },
   }
   local apercu_elements = {
     bloc_apercu(nom, etat, apercu),
-    bloc_etat_gravure(nom, etat, pdf),
+    bloc_etat_gravure(nom, etat, pdf, apercu),
   }
   local tete = h.script({ src = "/editeur.js", defer = "defer" }, "")
     .. h.script({ src = "/apercu.js", defer = "defer" }, "")
@@ -581,12 +649,15 @@ local function document_page (nom, ordo, periodes, reglages, erreur, blocs_regla
   form[#form + 1] = h.button { type = "submit", name = "graver", value = "1", "Enregistrer et graver" }
   local saisie = {
     erreur and M.erreur(erreur) or "",
-    h.p { h.a { href = lien("/suivi", nom), "Suivi de la gravure et PDF" } },
-    h.form(form),
   }
+  for _, bloc in ipairs(messages_document()) do
+    saisie[#saisie + 1] = bloc
+  end
+  saisie[#saisie + 1] = h.p { h.a { href = lien("/suivi", nom), "Suivi de la gravure et PDF" } }
+  saisie[#saisie + 1] = h.form(form)
   local apercu_elements = {
     bloc_apercu(nom, etat, apercu),
-    bloc_etat_gravure(nom, etat, pdf),
+    bloc_etat_gravure(nom, etat, pdf, apercu),
   }
   local tete = h.script({ src = "/apercu.js", defer = "defer" }, "")
   return page_document("Document " .. nom, saisie, apercu_elements, tete)

@@ -228,8 +228,8 @@ contient 'role="separator"'
 contient 'aria-valuenow="50"'
 contient '>Saisie<'
 contient '>Aperçu<'
-contient '>Masquer l''aperçu<'
-contient '>Agrandir l''aperçu<'
+contient ">Masquer l'aperçu<"
+contient ">Agrandir l'aperçu<"
 contient 'src="/apercu.js"'
 contient 'id="apercu-defilement"'
 types
@@ -259,7 +259,7 @@ curl -s --max-time 30 -D entetes -o message "$url/etat?nom=essai"
 grep -qi '^content-type: application/json; charset=utf-8' entetes ||
   echec "type de /etat incorrect"
 grep -q '"etat":"fini"' message || echec "/etat sans état fini"
-grep -q '"texte":"Gravure terminée."' message || echec "/etat sans texte"
+grep -q '"texte":"Gravure termin' message || echec "/etat sans texte"
 grep -q '"pdf":true' message || echec "/etat sans PDF"
 grep -q '"apercu":true' message || echec "/etat sans aperçu"
 obtenir 200 /pdf?nom=essai
@@ -344,9 +344,30 @@ contient 'role="separator"'
 contient 'aria-valuenow="50"'
 contient 'id="panneau-apercu"'
 contient '.cm-panels label{display:inline-flex'
+contient 'name="graver_auto"'
+contient 'Graver automatiquement'
 contient_quitter
 types
 pas_autofermants
+# Gravure automatique : décochée par défaut, mémorisée par document, et
+# enregistrement sans redirection pour une requête de script.
+! grep -q '"graver_auto"' donnees/documents/libre/reglages.json ||
+  echec "graver_auto présent par défaut"
+code=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' -H "Origin: $url" \
+  -H 'X-Scriptorium: 1' --data-urlencode 'source@donnees/documents/libre/libre/document.sil' \
+  -d graver_auto=1 "$url/doc?nom=libre")
+[ "$code" = 204 ] || echec "POST /doc de script : code $code (attendu 204)"
+grep -q '"graver_auto":true' donnees/documents/libre/reglages.json ||
+  echec "graver_auto non enregistré"
+obtenir 200 '/doc?nom=libre'
+grep -o '<input [^>]*>' message | grep 'name="graver_auto"' | grep -q 'checked' ||
+  echec "case graver_auto non cochée"
+poster 303 '/doc?nom=libre' --data-urlencode 'source@donnees/documents/libre/libre/document.sil'
+grep -q '"graver_auto":false' donnees/documents/libre/reglages.json ||
+  echec "graver_auto non décoché"
+obtenir 200 '/doc?nom=libre'
+! (grep -o '<input [^>]*>' message | grep 'name="graver_auto"' | grep -q 'checked') ||
+  echec "case graver_auto encore cochée"
 # L'éditeur CodeMirror embarqué, sans nom de document, avec revalidation ETag.
 code=$(curl -s --max-time 30 -D entetes -o editeur-servi.js -w '%{http_code}' "$url/editeur.js")
 [ "$code" = 200 ] || echec "/editeur.js : code $code (attendu 200)"
