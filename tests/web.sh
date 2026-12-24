@@ -124,7 +124,7 @@ verifier_plage () {
     echec "Accept-Ranges absent pour une plage"
   grep -qi "^content-range: bytes $debut-$fin/$taille" entetes ||
     echec "Content-Range incorrect pour $debut-$fin"
-  tail -c +$((debut + 1)) "$fichier" | head -c $((fin - debut + 1)) > attendu
+  head -c $((fin + 1)) "$fichier" | tail -c +$((debut + 1)) > attendu
   cmp morceau attendu || echec "Range $debut-$fin : contenu différent"
 }
 verifier_plage_invalide () {
@@ -478,11 +478,34 @@ grep -q GabcMusic polices-nu || echec "gabc sans renderer non gravé"
 
 # Source fautive : erreur utile affichée dans la page.
 cp "$pdf_libre" libre-avant.pdf
+# Erreurs fréquentes : message en français et ligne de document.sil.
+fautive() { # corps, ligne attendue, extrait du message
+  printf '\\begin[papersize=a6]{document}\n\\use[module=packages.gabc]\n%b\n\\end{document}\n' "$1" > fautif.sil
+  poster 303 '/doc?nom=libre' --data-urlencode 'source@fautif.sil' -d graver=1
+  attendre_etat libre echec
+  obtenir 200 '/etat?nom=libre'
+  grep -q "\"ligne\":$2[,}]" message || { cat message >&2; echo >&2; echec "ligne $2 attendue : $1"; }
+  obtenir 200 '/suivi?nom=libre'
+  contient "$3"
+}
+fautive 'Un \\em{texte.' 4 'Une accolade « { »'
+fautive '\\begin{center}\nTexte.' 5 'ne correspond pas'
+fautive 'Un.\n\n\\font[family=Absente]{deux}' 5 'Polices disponibles'
+fautive '\\gabcfile{absent.gabc}' 3 'Fichier introuvable : « absent.gabc »'
+fautive '\\use[module=packages.image]\n\\img[src=absent.png]' 4 'Fichier introuvable : « absent.png »'
+fautive '\\gabc{abc}' 3 'Erreur dans un chant grégorien'
+printf 'Un {texte.\n' > inclus.sil
+poster 303 '/fichier?nom=libre' -F 'fichier=@inclus.sil;filename=inclus.sil'
+fautive '\\include[src=inclus.sil]' 3 'Une accolade « { »'
+poster 303 '/fichier/supprimer?nom=libre' -d fichier=inclus.sil
+
 printf '\\begin{document}\n\\inconnue\n\\end{document}\n' > fautif.sil
 poster 303 '/doc?nom=libre' --data-urlencode 'source@fautif.sil' -d graver=1
 attendre_etat libre echec
 obtenir 200 '/doc?nom=libre'
+contient 'Commande inconnue : « .inconnue »'
 contient 'Unknown command inconnue'
+contient 'Aller à la ligne 2'
 contient 'document.sil:2'
 obtenir 200 '/suivi?nom=libre'
 contient 'Unknown command inconnue'

@@ -91,7 +91,13 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   d'envoyer et de supprimer des fichiers joints (noms en lettres, chiffres,
   `.`, `-`, `_`, sans point initial ni `..`, extensions connues de SILE, 16 Mo
   au plus, `document.sil` réservé), puis grave avec `sile` dans ce dossier.
-  L'erreur utile de SILE (police introuvable, ligne fautive) est affichée.
+  En cas d'échec, les erreurs les plus fréquentes sont dites en français, avec
+  « Aller à la ligne N » quand SILE donne la ligne (marquée dans l'éditeur
+  jusqu'à la gravure suivante) ; le message d'origine reste dans le journal.
+  Au-dessus de l'éditeur, une barre d'une ligne insère titre, gras, italique,
+  rouge, chant grégorien, musique, image jointe et saut de page. La saisie de
+  « \ » (ou Ctrl+Espace) propose commandes, environnements, polices et
+  fichiers joints.
   Le source s'édite dans CodeMirror 6 embarqué (`/editeur.js`, servi par
   l'exécutable, aucun accès réseau) : numéros de lignes, historique, recherche
   et remplacement en français, appariement et fermeture des accolades, retrait

@@ -10,6 +10,7 @@
 -- verrou est celui d'une gravure interrompue.
 
 local donnees = require("scriptorium.web.donnees")
+local diagnostiquer = require("scriptorium.web.diagnostic")
 local processus = require("scriptorium.processus")
 
 local M = {}
@@ -179,7 +180,7 @@ local function dernier_message (journal)
   end
   local message
   for i, ligne in ipairs(lignes) do
-    if ligne:match("^! ") then
+    if ligne:match("^! ") or ligne:match("^police introuvable") then
       local bloc = { ligne }
       local j = i + 1
       while j <= #lignes do
@@ -200,8 +201,12 @@ local function dernier_message (journal)
       message = ligne
     end
   end
+  return message
+end
+
+local function abreger (message)
   if message and #message > 2000 then
-    message = message:sub(1, 2000) .. "…"
+    return message:sub(1, 2000):gsub("[\192-\255][\128-\191]*$", "") .. "…"
   end
   return message
 end
@@ -251,7 +256,15 @@ function M.superviser (racine, nom, serveur)
   local reussi = unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
   local etat = { etat = arret or (reussi and "fini" or "echec") }
   if etat.etat == "echec" then
-    etat.message = dernier_message(donnees.lire(dossier .. "/gravure.log"))
+    local message = dernier_message(donnees.lire(dossier .. "/gravure.log"))
+    if message and donnees.type(donnees.reglages(racine, nom)) == "libre" then
+      local traduction, ligne, colonne = diagnostiquer(message)
+      etat.ligne, etat.colonne = ligne, colonne
+      if traduction then
+        etat.message, etat.origine = abreger(traduction), abreger(message)
+      end
+    end
+    etat.message = etat.message or abreger(message)
       or "la gravure s'est arrêtée sans message."
   elseif etat.etat == "fini" then
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
