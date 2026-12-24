@@ -207,7 +207,9 @@ Ceci est un paragraphe de texte. Remplacez-le par votre contenu.
 \end{gabc}
 \bigskip
 
-\lilypond{\relative c' \{ c4 d e f g a b c \}}
+\begin[type=lilypond]{raw}
+\relative c' { c4 d e f g a b c }
+\end{raw}
 \bigskip
 
 Fin du document.

@@ -36,7 +36,8 @@ const COMMANDES = [
 
 const ENVIRONNEMENTS = [
   ["gabc", "chant grégorien"],
-  ["lilypond", "musique LilyPond"],
+  // Bloc littéral : les accolades de LilyPond y restent.
+  ["raw", "musique LilyPond", "\\begin[type=lilypond]{raw}\n${}\n\\end{raw}"],
   ["center", "centré"],
   ["raggedright", "aligné à gauche"],
   ["raggedleft", "aligné à droite"],
@@ -95,12 +96,17 @@ const FICHIERS = [
   [/\\include\[[^\]]*src=([^,\]]*)$/, /\.sil$/i],
 ];
 
-// L'environnement gabc ou lilypond encore ouvert à la fin du texte, sinon null.
+// L'environnement de musique (gabc, lilypond, raw) encore ouvert à la fin du
+// texte, sinon null. Seul son propre « \end » le ferme.
 function blocOuvert(texte) {
-  const re = /\\(begin|end)(?:\[[^\]]*\])?\{(gabc|lilypond)\}/g;
+  const re = /\\(begin|end)(?:\[[^\]]*\])?\{(gabc|lilypond|raw)\}/g;
   let ouvert = null;
   for (let m = re.exec(texte); m; m = re.exec(texte)) {
-    ouvert = m[1] === "begin" ? m[2] : null;
+    if (!ouvert && m[1] === "begin") {
+      ouvert = m[2];
+    } else if (m[1] === "end" && m[2] === ouvert) {
+      ouvert = null;
+    }
   }
   return ouvert;
 }
@@ -132,12 +138,21 @@ export function analyser(avant, { polices = [], fichiers = [] } = {}) {
       true,
     );
   }
-  if (bloc) {
-    return null;
-  }
   let m = /\\(begin|end)(?:\[[^\]]*\])?\{([A-Za-z]*)$/.exec(ligne);
+  if (bloc) {
+    return m?.[1] === "end" ? resultat(m[2], entrees([[bloc, `fermer ${bloc}`]], "type")) : null;
+  }
   if (m) {
-    return resultat(m[2], entrees(ENVIRONNEMENTS, "type"));
+    const options = entrees(ENVIRONNEMENTS, "type");
+    if (m[1] === "begin") {
+      // Un modèle récrit la commande depuis « \begin » : ses options précèdent le nom.
+      ENVIRONNEMENTS.forEach(([, , modele], i) => {
+        if (modele) {
+          options[i] = { ...options[i], modele, depuis: avant.length - m[0].length };
+        }
+      });
+    }
+    return resultat(m[2], options);
   }
   m = /module=([\w.]*)$/.exec(ligne);
   if (m) {
@@ -176,6 +191,19 @@ export const sourceCompletion = (donnees) => (contexte) => {
   }
   return {
     from: debut + trouve.de,
-    options: trouve.options.map((o) => (o.modele ? { ...o, apply: snippet(o.modele) } : o)),
+    options: trouve.options.map((o) => {
+      if (!o.modele) {
+        return o;
+      }
+      if (o.depuis === undefined) {
+        return { ...o, apply: snippet(o.modele) };
+      }
+      const apply = (vue, choix, _, a) => {
+        // L'accolade déjà fermée par l'éditeur fait partie du remplacement.
+        const fin = vue.state.sliceDoc(a, a + 1) === "}" ? a + 1 : a;
+        snippet(o.modele)(vue, choix, debut + o.depuis, fin);
+      };
+      return { ...o, apply };
+    }),
   };
 };

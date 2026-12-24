@@ -151,7 +151,9 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
 ## LilyPond
 
 Le paquet [sile-lilypond](https://github.com/jperon/sile-lilypond) est embarqué :
-`\use[module=packages.lilypond]`, puis `sile document.sil`. LilyPond reste un
+`\use[module=packages.lilypond]`, puis `sile document.sil`. Écrire un bloc
+`\begin[type=lilypond]{raw}` … `\end{raw}` : dans `\begin{lilypond}`, SILE lit
+les accolades et `\relative` se perd sans message. LilyPond reste un
 programme externe facultatif, cherché dans le `PATH`. La conversion des autres
 formats (ABC, MEI, MusicXML, MXL, MIDI, MuseScore) et la gravure de secours
 sont faites par l'exécutable lui-même : [scoretk](https://github.com/jperon/scoretk)

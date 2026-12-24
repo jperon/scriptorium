@@ -18,6 +18,8 @@ function contexteSile() {
     optionPhase: null,
     envPhase: null,
     envNom: null,
+    nomOption: null,
+    typeBrut: null,
   };
 }
 
@@ -85,6 +87,13 @@ function lireChaine(stream, quote) {
   }
 }
 
+// « [type=lilypond] » : le langage du bloc « raw » qui suit.
+function noterType(ctx, valeur) {
+  if (ctx.nomOption === "type") {
+    ctx.typeBrut = valeur.trim();
+  }
+}
+
 // Options SILE : [clé=valeur, clé="valeur quotée"]
 function tokeniserOption(stream, ctx) {
   if (stream.eatSpace()) {
@@ -109,7 +118,9 @@ function tokeniserOption(stream, ctx) {
   }
   if (ctx.optionPhase === "valeur") {
     if (c === '"') {
+      const debut = stream.pos;
       lireChaine(stream, '"');
+      noterType(ctx, stream.string.slice(debut + 1, stream.pos - 1));
       ctx.optionPhase = "separateurs";
       return "string";
     }
@@ -122,7 +133,9 @@ function tokeniserOption(stream, ctx) {
       ctx.optionPhase = null;
       return "punctuation";
     }
-    if (stream.match(/^[^,;\]]+/)) {
+    const valeur = stream.match(/^[^,;\]]+/);
+    if (valeur) {
+      noterType(ctx, valeur[0]);
       return "attributeValue";
     }
     stream.next();
@@ -139,7 +152,9 @@ function tokeniserOption(stream, ctx) {
   if (stream.eat("=")) {
     return "operator";
   }
-  if (stream.match(/^[A-Za-z_][A-Za-z0-9_:-]*/)) {
+  const nom = stream.match(/^[A-Za-z_][A-Za-z0-9_:-]*/);
+  if (nom) {
+    ctx.nomOption = nom[0];
     ctx.optionPhase = "avantValeur";
     return "attributeName";
   }
@@ -158,7 +173,10 @@ function tokeniserSile(stream, ctx, etat) {
       if (phase === "begin") {
         if (nom === "gabc") {
           entrer(etat, contexteGabc("env", nom));
-        } else if (nom === "lilypond" || nom === "ly" || nom === "lily") {
+        } else if (
+          nom === "lilypond" || nom === "ly" || nom === "lily" ||
+          (nom === "raw" && ctx.typeBrut === "lilypond")
+        ) {
           entrer(etat, contexteLily("env", nom));
         } else if (nom === "script" || nom === "lua") {
           entrer(etat, contexteLua("env", nom));
@@ -200,6 +218,9 @@ function tokeniserSile(stream, ctx, etat) {
     stream.next();
     const m = stream.match(/^[A-Za-z_][A-Za-z0-9_:-]*/);
     ctx.derniereCommande = m ? m[0] : null;
+    if (ctx.derniereCommande !== "end") {
+      ctx.typeBrut = null;
+    }
     return "keyword";
   }
   if (c === "{") {

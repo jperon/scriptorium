@@ -24,10 +24,10 @@ export const ACTIONS = {
   musique: {
     module: "packages.lilypond",
     bloc: true,
-    avant: "\\begin{lilypond}\n",
-    // Dans le bloc, SILE lit les accolades : « \\{ » et « \\} » pour LilyPond.
-    defaut: "\\relative c' \\{ c4 d e f | g2 g \\}",
-    apres: "\n\\end{lilypond}",
+    // Bloc littéral : dans \begin{lilypond}, SILE lirait les accolades.
+    avant: "\\begin[type=lilypond]{raw}\n",
+    defaut: "\\relative c' { c4 d e f | g2 g }",
+    apres: "\n\\end{raw}",
   },
   image: { module: "packages.image", bloc: true },
   saut: { bloc: true, avant: "\\supereject", defaut: "", apres: "", sansSelection: true },

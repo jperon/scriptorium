@@ -9,7 +9,7 @@ const BOUTONS = [
   ["italique", "I", "Italique"],
   ["rouge", "Rouge", "Texte en rouge"],
   ["chant", "Chant", "Chant grégorien (bloc GABC)"],
-  ["musique", "Musique", "Musique (bloc LilyPond ; accolades écrites \\{ \\})"],
+  ["musique", "Musique", "Musique (bloc LilyPond)"],
   ["image", "Image", "Insérer une image jointe"],
   ["saut", "Saut", "Saut de page"],
 ];

@@ -20,7 +20,7 @@ test("dans un bloc de chant, seulement sa fermeture", () => {
 
 test("environnements, modules, polices, fichiers, options", () => {
   assert.ok(labels("\\begin{").includes("gabc"));
-  assert.ok(labels("\\begin[initial=none]{li").includes("lilypond"));
+  assert.ok(labels("\\begin[initial=none]{ra").includes("raw"));
   assert.ok(labels("\\use[module=").includes("packages.color"));
   assert.deepEqual(labels("\\font[family="), ["Linux Libertine O"]);
   assert.deepEqual(labels("\\img[src="), ["a.png"]);
@@ -28,4 +28,14 @@ test("environnements, modules, polices, fichiers, options", () => {
   assert.ok(labels("\\font[size=10pt,").includes("family"));
   assert.ok(labels("\\begin[").includes("papersize"));
   assert.equal(analyser("du texte", donnees), null);
+});
+
+test("bloc LilyPond littéral : modèle depuis « \\begin », fermeture", () => {
+  const raw = analyser("abc\n\\begin{ra", donnees).options.find((o) => o.label === "raw");
+  assert.equal(raw.depuis, 4);
+  assert.match(raw.modele, /^\\begin\[type=lilypond\]\{raw\}\n\$\{\}\n\\end\{raw\}$/);
+  const ouvert = "\\begin[type=lilypond]{raw}\n{ c4 }\n";
+  assert.deepEqual(labels(ouvert + "\\"), ["\\end"]);
+  assert.deepEqual(labels(ouvert + "\\end{"), ["raw"]);
+  assert.ok(labels(ouvert + "\\end{raw}\n\\").length > 5);
 });

@@ -410,7 +410,7 @@ grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
 ! grep -qi 'unsafe-eval' entetes || echec "unsafe-eval dans la politique de sécurité"
 grep -qF '\use[module=packages.gabc]' message || echec "modèle sans sile-gabc"
-grep -qF '\lilypond' message || echec "modèle sans LilyPond"
+grep -qF '\begin[type=lilypond]{raw}' message || echec "modèle sans LilyPond"
 types
 poster 303 '/doc?nom=libre' --data-urlencode 'source@donnees/documents/libre/libre/document.sil' -d graver=1
 test "$(etat_de libre)" = en-cours || echec "gravure libre pas en cours"
@@ -494,6 +494,7 @@ fautive 'Un.\n\n\\font[family=Absente]{deux}' 5 'Polices disponibles'
 fautive '\\gabcfile{absent.gabc}' 3 'Fichier introuvable : « absent.gabc »'
 fautive '\\use[module=packages.image]\n\\img[src=absent.png]' 4 'Fichier introuvable : « absent.png »'
 fautive '\\gabc{abc}' 3 'Erreur dans un chant grégorien'
+fautive '\\use[module=packages.lilypond]\n\\begin[type=lilypond]{raw}\n\\relative { \\zorglub }\n\\end{raw}' 4 'La partition LilyPond est refusée'
 printf 'Un {texte.\n' > inclus.sil
 poster 303 '/fichier?nom=libre' -F 'fichier=@inclus.sil;filename=inclus.sil'
 fautive '\\include[src=inclus.sil]' 3 'Une accolade « { »'

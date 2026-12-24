@@ -62,3 +62,10 @@ test("une image SVG prend \\svg", () => {
   assert.match(r, /\\svg\[src=a\.svg/);
   assert.match(r, /packages\.svg/);
 });
+
+test("la musique est un bloc littéral, accolades ordinaires", () => {
+  const i = DOC.indexOf("ici");
+  const [r, sel] = appliquer(DOC, inserer(DOC, i, i, "musique"));
+  assert.match(r, /\\begin\[type=lilypond\]\{raw\}\n\\relative c' \{ c4[^\n]*\}\n\\end\{raw\}/);
+  assert.match(sel, /^\\relative/);
+});
