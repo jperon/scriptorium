@@ -60,9 +60,10 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   cales dans `lua/`.
 - LilyPond : ajouter des polices par la configuration fontconfig ;
   `ly:font-config-add-directory` est oublié au `set-global-staff-size` suivant.
-- LilyPond absent : repli scoretk dans `lua/scriptorium/graveur.lua` (SVG en mm
-  faussés par scoretk : recalculer depuis le viewBox et le spatium) ; ne jamais
-  écrire le manifeste `.files` d'une gravure de scoretk.
+- LilyPond absent : repli scoretk dans `lua/scriptorium/graveur.lua` (ses SVG
+  sont en mm justes et sa lecture de `line-width`, `indent`, `ragged-right` et
+  `ragged-last` fait foi) ; ne jamais écrire le manifeste `.files` d'une
+  gravure de scoretk.
 - Du Lua écrit pour le `bit` de LuaJIT est très lent avec `lua/bit.lua` : le
   SHA-1 de sile-gabc est remplacé par celui de redbean (`package.preload`).
 - Le `os.execute` de redbean passe par un shell réduit (ni `rm -r` ni tâches
