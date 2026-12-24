@@ -113,6 +113,28 @@ contient_quitter () {
   contient 'action="/quitter"'
   contient '>Quitter<'
 }
+# Requête de plage : 206, en-têtes et octets comparés au fichier.
+verifier_plage () {
+  local requete=$1 debut=$2 fin=$3 fichier=$4 code taille
+  taille=$(stat -c %s "$fichier")
+  code=$(curl -s --max-time 30 -D entetes -H "Range: bytes=$debut-$fin" \
+    -o morceau -w '%{http_code}' "$url/pdf?$requete")
+  [ "$code" = 206 ] || echec "Range $debut-$fin : code $code (attendu 206)"
+  grep -qi '^accept-ranges: bytes' entetes ||
+    echec "Accept-Ranges absent pour une plage"
+  grep -qi "^content-range: bytes $debut-$fin/$taille" entetes ||
+    echec "Content-Range incorrect pour $debut-$fin"
+  tail -c +$((debut + 1)) "$fichier" | head -c $((fin - debut + 1)) > attendu
+  cmp morceau attendu || echec "Range $debut-$fin : contenu différent"
+}
+verifier_plage_invalide () {
+  local requete=$1 plage=$2 taille=$3 code
+  code=$(curl -s --max-time 30 -D entetes -H "Range: $plage" -o morceau \
+    -w '%{http_code}' "$url/pdf?$requete")
+  [ "$code" = 416 ] || echec "Range invalide $plage : code $code (attendu 416)"
+  grep -qi "^content-range: bytes \*/$taille" entetes ||
+    echec "Content-Range 416 incorrect pour $plage"
+}
 etat_de () {
   sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' "$donnees_web/documents/$1/etat.json"
 }
@@ -222,10 +244,20 @@ grep -q '^profil.font.size = 11$' donnees/documents/essai/donnees/profils/manuel
 obtenir 200 /suivi?nom=essai
 contient 'Gravure terminée'
 contient_quitter
+curl -s --max-time 30 -D entetes -o message "$url/etat?nom=essai"
+grep -qi '^content-type: application/json; charset=utf-8' entetes ||
+  echec "type de /etat incorrect"
+grep -q '"etat":"fini"' message || echec "/etat sans état fini"
+grep -q '"texte":"Gravure terminée."' message || echec "/etat sans texte"
+grep -q '"pdf":true' message || echec "/etat sans PDF"
+grep -q '"apercu":true' message || echec "/etat sans aperçu"
 obtenir 200 /pdf?nom=essai
 head -c 5 message | grep -q '%PDF-' || echec "pas un PDF"
 curl -s --max-time 30 -D entetes -o /dev/null "$url/pdf?nom=essai&telecharger=1"
 grep -qi 'content-disposition: attachment; filename="essai.pdf"' entetes
+cp donnees/documents/essai/livre/livre.pdf essai-avant.pdf
+cmp essai-avant.pdf donnees/documents/essai/dernier.pdf ||
+  echec "copie du dernier PDF d'essai différente"
 
 # Pièces exclues : la séquence de Sep15, visée par un renvoi du temporal, n'y
 # est plus ; le temporal la grave alors lui-même.
@@ -250,6 +282,15 @@ long=(-d profil=manuel -d mode=sections -d section=proprium-de-tempore -d graver
 poster 303 '/doc?nom=essai' "${long[@]}"
 poster 409 /graver?nom=pieces -d ''
 contient 'déjà en cours'
+# Pendant la gravure : l'ancien PDF reste servi par l'aperçu, pas par /pdf.
+obtenir 200 '/etat?nom=essai'
+grep -q '"etat":"en-cours"' message || echec "/etat ne dit pas en-cours"
+grep -q '"apercu":true' message || echec "/etat sans aperçu pendant la gravure"
+grep -q '"apercu_precedent":true' message || echec "/etat sans aperçu précédent"
+get_code=$(curl -s --max-time 30 -o morceau -w '%{http_code}' "$url/pdf?nom=essai&apercu=1")
+[ "$get_code" = 200 ] || echec "aperçu pendant la gravure : code $get_code"
+cmp morceau essai-avant.pdf || echec "aperçu modifié pendant la gravure"
+obtenir 404 '/pdf?nom=essai'
 obtenir 200 /suivi?nom=essai
 contient 'Arrêter'
 # Quitter pendant une gravure : page de confirmation, sans rien arrêter.
@@ -264,6 +305,9 @@ poster 303 /arreter?nom=essai -d ''
 attendre essai arrete
 aucune_gravure
 obtenir 404 /pdf?nom=essai
+get_code=$(curl -s --max-time 30 -o morceau -w '%{http_code}' "$url/pdf?nom=essai&apercu=1")
+[ "$get_code" = 200 ] || echec "aperçu après arrêt : code $get_code"
+cmp morceau essai-avant.pdf || echec "aperçu perdu après arrêt"
 poster 303 /graver?nom=essai -d ''
 arreter_serveur
 attendre essai interrompu
@@ -323,8 +367,33 @@ pdftotext message - | grep -q 'paragraphe' || echec "texte absent du PDF libre"
 pdffonts message | grep -q 'GabcMusic' || echec "notation grégorienne absente du PDF libre"
 obtenir 200 '/doc?nom=libre'
 contient 'Voir le PDF'
+# PDF par plages : début, milieu, fin, suffixe et plages invalides.
+pdf_libre=donnees/documents/libre/libre/document.pdf
+pdf_apercu=donnees/documents/libre/dernier.pdf
+[ -f "$pdf_apercu" ] || echec "copie du dernier PDF libre absente"
+cmp "$pdf_libre" "$pdf_apercu" || echec "copie du dernier PDF libre différente"
+taille=$(stat -c %s "$pdf_libre")
+[ "$taille" -gt 2000 ] || echec "PDF libre trop petit pour les plages"
+verifier_plage 'nom=libre' 0 99 "$pdf_libre"
+verifier_plage 'nom=libre&apercu=1' 1000 1999 "$pdf_apercu"
+verifier_plage 'nom=libre' $((taille - 100)) $((taille - 1)) "$pdf_libre"
+code=$(curl -s --max-time 30 -D entetes -H 'Range: bytes=-500' -o morceau \
+  -w '%{http_code}' "$url/pdf?nom=libre")
+[ "$code" = 206 ] || echec "Range suffixe -500 : code $code"
+grep -qi "^content-range: bytes $((taille - 500))-$((taille - 1))/$taille" entetes ||
+  echec "Content-Range du suffixe -500 incorrect"
+tail -c 500 "$pdf_libre" > attendu
+cmp morceau attendu || echec "Range suffixe -500 : contenu différent"
+verifier_plage_invalide 'nom=libre' "bytes=$((taille + 10))-" "$taille"
+verifier_plage_invalide 'nom=libre&apercu=1' 'bytes=abc' "$taille"
+verifier_plage_invalide 'nom=libre' 'bytes=10-5' "$taille"
+code=$(curl -s --max-time 30 -D entetes -o morceau -w '%{http_code}' "$url/pdf?nom=libre")
+[ "$code" = 200 ] || echec "PDF entier : code $code"
+grep -qi '^accept-ranges: bytes' entetes || echec "Accept-Ranges absent du PDF entier"
+cmp morceau "$pdf_libre" || echec "PDF entier différent"
 
 # Source fautive : erreur utile affichée dans la page.
+cp "$pdf_libre" libre-avant.pdf
 printf '\\begin{document}\n\\inconnue\n\\end{document}\n' > fautif.sil
 poster 303 '/doc?nom=libre' --data-urlencode 'source@fautif.sil' -d graver=1
 attendre_etat libre echec
@@ -333,6 +402,15 @@ contient 'Unknown command inconnue'
 contient 'document.sil:2'
 obtenir 200 '/suivi?nom=libre'
 contient 'Unknown command inconnue'
+# Après un échec, le dernier PDF réussi reste servi par l'aperçu seulement.
+obtenir 404 '/pdf?nom=libre'
+get_code=$(curl -s --max-time 30 -o morceau -w '%{http_code}' "$url/pdf?nom=libre&apercu=1")
+[ "$get_code" = 200 ] || echec "aperçu après échec : code $get_code"
+cmp morceau libre-avant.pdf || echec "aperçu modifié après échec"
+obtenir 200 '/etat?nom=libre'
+grep -q '"etat":"echec"' message || echec "/etat sans échec"
+grep -q '"pdf":false' message || echec "/etat avec PDF courant après échec"
+grep -q '"apercu":true' message || echec "/etat sans aperçu après échec"
 
 # Fichier joint : envoi, liste, suppression, noms et taille refusés.
 printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > joint.gabc
@@ -421,6 +499,10 @@ poster 403 /documents -d nom=libre-reseau -d type=libre
 contient 'boucle locale'
 test ! -e donnees/documents/libre-reseau
 obtenir 403 '/doc?nom=libre'
+contient 'boucle locale'
+obtenir 403 '/etat?nom=libre'
+contient 'boucle locale'
+obtenir 403 '/pdf?nom=libre&apercu=1'
 contient 'boucle locale'
 poster 403 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'

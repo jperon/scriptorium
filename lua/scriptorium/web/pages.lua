@@ -126,6 +126,23 @@ local etats = {
   interrompu = "Gravure interrompue.",
 }
 
+function M.texte_etat (etat)
+  local texte = etats[etat.etat] or etat.etat
+  if etat.etat == "en-cours" then
+    texte = texte .. " : " .. (etat.phase == "gravure"
+      and ("passe " .. (etat.passe or 1) .. (etat.page and (", page " .. etat.page) or ""))
+      or "écriture du document") .. "…"
+  end
+  return texte
+end
+
+function M.journal_etat (etat)
+  if etat.journal and etat.journal ~= "" and etat.etat ~= "fini" then
+    local fin = etat.journal:sub(-1500):gsub("^[\128-\191]*", "")
+    return fin
+  end
+end
+
 local function lien (chemin, nom)
   return chemin .. "?nom=" .. E(nom)
 end
@@ -324,13 +341,7 @@ end
 -- Bloc d'état, relu par le script de la page.
 function M.bloc_etat (nom, etat, pdf)
   local blocs = { id = "etat", ["data-etat"] = E(etat.etat) }
-  local texte = etats[etat.etat]
-  if etat.etat == "en-cours" then
-    texte = texte .. " : " .. (etat.phase == "gravure"
-      and ("passe " .. (etat.passe or 1) .. (etat.page and (", page " .. etat.page) or ""))
-      or "écriture du document") .. "…"
-  end
-  blocs[#blocs + 1] = h.p { role = "status", E(texte) }
+  blocs[#blocs + 1] = h.p { role = "status", E(M.texte_etat(etat)) }
   if etat.message then
     blocs[#blocs + 1] = M.erreur(etat.message)
   end
@@ -347,9 +358,9 @@ function M.bloc_etat (nom, etat, pdf)
       }
     end
   end
-  if etat.journal and etat.journal ~= "" and etat.etat ~= "fini" then
-    local fin = etat.journal:sub(-1500):gsub("^[\128-\191]*", "")
-    blocs[#blocs + 1] = h.details { h.summary("Journal"), h.pre(E(fin)) }
+  local journal = M.journal_etat(etat)
+  if journal and journal ~= "" then
+    blocs[#blocs + 1] = h.details { h.summary("Journal"), h.pre(E(journal)) }
   end
   return h.div(blocs)
 end

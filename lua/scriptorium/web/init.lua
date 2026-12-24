@@ -169,13 +169,24 @@ local function html (corps, code)
   SetHeader("Cache-Control", "no-store")
   SetHeader("X-Content-Type-Options", "nosniff")
   SetHeader("Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'")
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+      .. "worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; "
+      .. "font-src 'self' data: blob:; form-action 'self'; base-uri 'none'")
   Write(corps)
 end
 
 local function rediriger (chemin)
   SetStatus(303)
   SetHeader("Location", chemin)
+end
+
+-- Réponse à une requête de script : pas de redirection ni de page à relire.
+local function succes_ou_redirection (chemin)
+  if GetHeader("X-Scriptorium") == "1" then
+    SetStatus(204)
+    return
+  end
+  rediriger(chemin)
 end
 
 -- Paramètres en ensemble de listes : un nom peut revenir (cases cochées).
@@ -286,6 +297,18 @@ local function pdf_present (nom, etat)
   return etat.etat == "fini" and unix.stat(donnees.pdf(racine, nom)) ~= nil
 end
 
+-- Dernier PDF réussi : la copie faite à la fin de la gravure, ou à défaut le
+-- PDF courant s'il est le document fini.
+local function chemin_apercu (nom, etat)
+  local copie = donnees.apercu_pdf(racine, nom)
+  if unix.stat(copie) then
+    return copie
+  end
+  if pdf_present(nom, etat) then
+    return donnees.pdf(racine, nom)
+  end
+end
+
 local function page_document (nom, erreur, code)
   local reglages = donnees.reglages(racine, nom)
   if donnees.type(reglages) == "libre" then
@@ -305,15 +328,16 @@ local function jour_demande (p)
   return j.jour
 end
 
--- Éditeur CodeMirror embarqué dans /zip, lu une fois ; ETag pour revalider
--- sans le retélécharger à chaque page.
-local editeur_contenu, editeur_etag
+-- Scripts embarqués dans /zip, lus une fois ; ETag pour revalider sans les
+-- retélécharger à chaque page.
+local scripts_contenus = {}
 
-local function lire_editeur ()
-  if editeur_contenu == nil then
-    local f = io.open("/zip/editeur.js", "rb")
+local function lire_script (fichier)
+  local cache = scripts_contenus[fichier]
+  if not cache then
+    local f = io.open("/zip/" .. fichier, "rb")
     if not f then
-      donnees.refus("éditeur absent de l'exécutable.", 500)
+      donnees.refus(fichier .. " absent de l'exécutable.", 500)
     end
     local contenu = f:read("a") or ""
     f:close()
@@ -321,10 +345,108 @@ local function lire_editeur ()
     for i = 1, #contenu do
       h = (h * 131 + contenu:byte(i)) % 2147483647
     end
-    editeur_contenu = contenu
-    editeur_etag = ('"%d-%d"'):format(#contenu, h)
+    cache = { contenu = contenu, etag = ('"%d-%d"'):format(#contenu, h) }
+    scripts_contenus[fichier] = cache
   end
-  return editeur_contenu, editeur_etag
+  return cache.contenu, cache.etag
+end
+
+local function servir_script (fichier)
+  local contenu, etag = lire_script(fichier)
+  if GetHeader("If-None-Match") == etag then
+    SetStatus(304)
+    SetHeader("ETag", etag)
+    SetHeader("Cache-Control", "no-cache")
+    SetHeader("X-Content-Type-Options", "nosniff")
+    return
+  end
+  SetStatus(200)
+  SetHeader("Content-Type", "text/javascript; charset=utf-8")
+  SetHeader("X-Content-Type-Options", "nosniff")
+  SetHeader("Cache-Control", "no-cache")
+  SetHeader("ETag", etag)
+  Write(contenu)
+end
+
+-- Lit et écrit une plage du fichier par blocs.
+local function ecrire_plage (fd, debut, longueur)
+  local position, reste = debut, longueur
+  while reste > 0 do
+    local bloc = unix.read(fd, math.min(reste, 65536), position)
+    if not bloc or #bloc == 0 then
+      break
+    end
+    Write(bloc)
+    position = position + #bloc
+    reste = reste - #bloc
+  end
+end
+
+-- Sert un PDF, en flux pour un fichier entier et par plage avec Range.
+local function servir_pdf (chemin, nom, telecharger)
+  local fd = unix.open(chemin, unix.O_RDONLY)
+  if not fd then
+    donnees.refus("pas de PDF pour ce document.", 404)
+  end
+  local taille = unix.fstat(fd):size()
+  local entete = GetHeader("Range")
+  local debut, fin, partiel
+  if entete and entete ~= "" then
+    local plage = entete:match("^%s*bytes=(.-)%s*$")
+    local premier, dernier
+    if plage then
+      premier, dernier = plage:match("^(%d*)%-(%d*)$")
+    end
+    local valide = false
+    if plage and premier and dernier and (premier ~= "" or dernier ~= "") then
+      if premier == "" then
+        local n = tonumber(dernier)
+        if n and n > 0 and taille > 0 then
+          debut = math.max(0, taille - n)
+          fin = taille - 1
+          valide = true
+        end
+      else
+        local s = tonumber(premier)
+        local e = dernier ~= "" and tonumber(dernier) or (taille - 1)
+        if s and e and s < taille and s <= e then
+          debut = s
+          fin = math.min(e, taille - 1)
+          valide = true
+        end
+      end
+    end
+    if not valide then
+      unix.close(fd)
+      SetStatus(416)
+      SetHeader("Content-Range", ("bytes */%d"):format(taille))
+      SetHeader("Content-Type", "text/plain; charset=utf-8")
+      SetHeader("X-Content-Type-Options", "nosniff")
+      Write("plage demandée invalide.\n")
+      return
+    end
+    partiel = true
+  else
+    debut, fin = 0, taille - 1
+  end
+  if partiel then
+    SetStatus(206)
+    SetHeader("Content-Range", ("bytes %d-%d/%d"):format(debut, fin, taille))
+    SetHeader("Content-Length", tostring(fin - debut + 1))
+  else
+    SetStatus(200)
+    SetHeader("Content-Length", tostring(taille))
+  end
+  SetHeader("Content-Type", "application/pdf")
+  SetHeader("Accept-Ranges", "bytes")
+  SetHeader("Cache-Control", "no-store")
+  SetHeader("X-Content-Type-Options", "nosniff")
+  SetHeader("Content-Disposition",
+    (telecharger and "attachment" or "inline") .. "; filename=\"" .. nom .. ".pdf\"")
+  if taille > 0 then
+    ecrire_plage(fd, debut, fin - debut + 1)
+  end
+  unix.close(fd)
 end
 
 local routes = {
@@ -332,22 +454,9 @@ local routes = {
     ["/"] = function () accueil() end,
     -- Pas d'icône : sans cela, chaque navigateur reçoit un refus.
     ["/favicon.ico"] = function () SetStatus(204) end,
-    ["/editeur.js"] = function ()
-      local contenu, etag = lire_editeur()
-      if GetHeader("If-None-Match") == etag then
-        SetStatus(304)
-        SetHeader("ETag", etag)
-        SetHeader("Cache-Control", "no-cache")
-        SetHeader("X-Content-Type-Options", "nosniff")
-        return
-      end
-      SetStatus(200)
-      SetHeader("Content-Type", "text/javascript; charset=utf-8")
-      SetHeader("X-Content-Type-Options", "nosniff")
-      SetHeader("Cache-Control", "no-cache")
-      SetHeader("ETag", etag)
-      Write(contenu)
-    end,
+    ["/editeur.js"] = function () servir_script("editeur.js") end,
+    ["/apercu.js"] = function () servir_script("apercu.js") end,
+    ["/pdf.worker.js"] = function () servir_script("pdf.worker.js") end,
     ["/doc"] = function (nom) page_document(nom) end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
@@ -358,19 +467,44 @@ local routes = {
       local etat = gravure.etat(racine, nom)
       html(pages.suivi(nom, etat, pdf_present(nom, etat)))
     end,
+    ["/etat"] = function (nom)
+      donnees.reglages(racine, nom)
+      local etat = gravure.etat(racine, nom)
+      local copie = unix.stat(donnees.apercu_pdf(racine, nom)) ~= nil
+      local courant = pdf_present(nom, etat)
+      local apercu = copie or courant
+      local precedent = apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" or false
+      local corps = EncodeJson({
+        etat = etat.etat,
+        phase = etat.phase,
+        passe = etat.passe,
+        page = etat.page,
+        message = etat.message,
+        journal = pages.journal_etat(etat),
+        texte = pages.texte_etat(etat),
+        pdf = courant,
+        apercu = apercu,
+        apercu_precedent = precedent,
+      })
+      SetStatus(200)
+      SetHeader("Content-Type", "application/json; charset=utf-8")
+      SetHeader("Cache-Control", "no-store")
+      SetHeader("X-Content-Type-Options", "nosniff")
+      Write(corps)
+    end,
     ["/pdf"] = function (nom, p)
       donnees.reglages(racine, nom)
-      local contenu = pdf_present(nom, gravure.etat(racine, nom))
-        and donnees.lire(donnees.pdf(racine, nom))
-      if not contenu then
+      local etat = gravure.etat(racine, nom)
+      local chemin
+      if p.apercu[1] then
+        chemin = chemin_apercu(nom, etat)
+      elseif pdf_present(nom, etat) then
+        chemin = donnees.pdf(racine, nom)
+      end
+      if not chemin then
         donnees.refus("pas de PDF pour ce document.", 404)
       end
-      SetStatus(200)
-      SetHeader("Content-Type", "application/pdf")
-      SetHeader("Cache-Control", "no-store")
-      SetHeader("Content-Disposition",
-        (p.telecharger[1] and "attachment" or "inline") .. "; filename=\"" .. nom .. ".pdf\"")
-      Write(contenu)
+      servir_pdf(chemin, nom, p.telecharger[1])
     end,
   },
   POST = {
@@ -394,9 +528,9 @@ local routes = {
       end
       if p.graver[1] then
         gravure.lancer(racine, nom, serveur)
-        rediriger("/suivi?nom=" .. nom)
+        succes_ou_redirection("/suivi?nom=" .. nom)
       else
-        rediriger("/doc?nom=" .. nom)
+        succes_ou_redirection("/doc?nom=" .. nom)
       end
     end,
     ["/fichier"] = function (nom)
@@ -433,12 +567,12 @@ local routes = {
     end,
     ["/graver"] = function (nom)
       gravure.lancer(racine, nom, serveur)
-      rediriger("/suivi?nom=" .. nom)
+      succes_ou_redirection("/suivi?nom=" .. nom)
     end,
     ["/arreter"] = function (nom)
       donnees.reglages(racine, nom)
       gravure.arreter(racine, nom)
-      rediriger("/suivi?nom=" .. nom)
+      succes_ou_redirection("/suivi?nom=" .. nom)
     end,
     ["/quitter"] = function (_, p)
       if not sur_boucle_locale() then
@@ -486,7 +620,8 @@ local function traiter ()
   local nom = p.nom[1]
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
   if chemin ~= "/" and chemin ~= "/documents" and chemin ~= "/favicon.ico"
-    and chemin ~= "/quitter" and chemin ~= "/editeur.js" then
+    and chemin ~= "/quitter" and chemin ~= "/editeur.js"
+    and chemin ~= "/apercu.js" and chemin ~= "/pdf.worker.js" then
     local dossier = donnees.dossier(racine, nom)
     if unix.stat(dossier .. "/reglages.json")
       and donnees.type(donnees.reglages(racine, nom)) == "libre" then
