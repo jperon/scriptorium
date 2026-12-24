@@ -10,8 +10,11 @@ exe=$(realpath "$1") depot=$(realpath "$2") polices=$3 garamond=$4
 
 travail=$(mktemp -d)
 serveur=
+serveur_precedent=
 finir () {
-  if [ -n "$serveur" ]; then kill "$serveur" 2>/dev/null || true; wait 2>/dev/null || true; fi
+  if [ -n "$serveur" ]; then kill "$serveur" 2>/dev/null || true; fi
+  if [ -n "$serveur_precedent" ]; then kill "$serveur_precedent" 2>/dev/null || true; fi
+  if [ -n "$serveur" ] || [ -n "$serveur_precedent" ]; then wait 2>/dev/null || true; fi
   rm -rf "$travail"
 }
 trap finir EXIT
@@ -381,6 +384,25 @@ test -d "$travail/defaut/donnees" || echec "donnees/ non créé"
 obtenir 200 /
 contient 'Aucun document'
 arreter_serveur
+
+# Cas 4 : 8080 (ou le port pris par la première) déjà occupé, une seconde
+# instance sans argument prend un autre port et répond ; les deux s'arrêtent.
+demarrer_sans_donnees "$travail/courant-lien"
+serveur_precedent=$serveur
+premier_port=$port premier_url=$url
+demarrer_sans_donnees "$travail/vide"
+[ "$port" != "$premier_port" ] ||
+  echec "seconde instance sur le même port que la première ($port)"
+obtenir 200 /
+contient 'Aucun document'
+url=$premier_url
+obtenir 200 /
+contient '>pieces</a>'
+arreter_serveur
+serveur=$serveur_precedent
+port=$premier_port url=$premier_url
+arreter_serveur
+serveur_precedent=
 
 empreintes > apres
 diff avant apres || echec "données d'origine modifiées"
