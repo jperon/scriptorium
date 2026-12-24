@@ -85,9 +85,14 @@ local function choisir_port (ip)
   echec("aucun port libre de 8080 à 8099")
 end
 
+local function sur_boucle_locale ()
+  return adresse:match("^127%.") ~= nil
+end
+
 function M.demarrer (args)
   local r = lire_arguments(args)
   adresse = r["--adresse"]
+  pages.quitter = sur_boucle_locale()
   local ip = ParseIp and ParseIp(adresse)
   if not ip or ip == -1 then
     echec("--adresse attend une adresse IPv4")
@@ -129,6 +134,8 @@ function M.demarrer (args)
     LaunchBrowser("/")
   end
   ProgramMaxPayloadSize(donnees.TAILLE_FICHIER_MAX + 4 * 1024 * 1024)
+  -- Une connexion inactive est fermée au bout de 5 s (au lieu de 60 s).
+  ProgramTimeout(5000)
   ProgramBrand("scriptorium")
   function OnServerStart ()
     io.write("scriptorium : http://", adresse == "0.0.0.0" and "127.0.0.1" or adresse, ":", port,
@@ -206,10 +213,6 @@ local function accueil (erreur, code)
       profil = reglages.profil, etat = gravure.etat(racine, nom).etat }
   end
   html(pages.accueil(documents, donnees.profils(racine), erreur), code)
-end
-
-local function sur_boucle_locale ()
-  return adresse:match("^127%.") ~= nil
 end
 
 local MESSAGE_LIBRE = "document libre refusé : le serveur n'écoute pas uniquement sur la boucle locale."
@@ -399,6 +402,26 @@ local routes = {
       gravure.arreter(racine, nom)
       rediriger("/suivi?nom=" .. nom)
     end,
+    ["/quitter"] = function (_, p)
+      if not sur_boucle_locale() then
+        donnees.refus("arrêt refusé : le serveur n'écoute pas uniquement sur la boucle locale.", 403)
+      end
+      local en_cours = {}
+      for _, nom in ipairs(donnees.documents(racine)) do
+        if gravure.etat(racine, nom).etat == "en-cours" then
+          en_cours[#en_cours + 1] = nom
+        end
+      end
+      if #en_cours > 0 and not p.confirme[1] then
+        html(pages.confirmer_quitter(en_cours))
+        return
+      end
+      for _, nom in ipairs(en_cours) do
+        gravure.arreter(racine, nom)
+      end
+      html(pages.arrete())
+      unix.kill(serveur, unix.SIGINT)
+    end,
   },
 }
 
@@ -424,7 +447,7 @@ local function traiter ()
   local p = parametres()
   local nom = p.nom[1]
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
-  if chemin ~= "/" and chemin ~= "/documents" and chemin ~= "/favicon.ico" then
+  if chemin ~= "/" and chemin ~= "/documents" and chemin ~= "/favicon.ico" and chemin ~= "/quitter" then
     local dossier = donnees.dossier(racine, nom)
     if unix.stat(dossier .. "/reglages.json")
       and donnees.type(donnees.reglages(racine, nom)) == "libre" then
@@ -435,6 +458,9 @@ local function traiter ()
 end
 
 function M.requete ()
+  -- Chaque réponse ferme sa connexion : aucun ouvrier keep-alive ne retient
+  -- l'arrêt, et les pages sont autonomes (style et script en ligne).
+  SetHeader("Connection", "close")
   local ok, erreur = pcall(traiter)
   if ok then
     return

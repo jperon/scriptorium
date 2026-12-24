@@ -11,10 +11,14 @@ exe=$(realpath "$1") depot=$(realpath "$2") polices=$3 garamond=$4
 travail=$(mktemp -d)
 serveur=
 serveur_precedent=
+temoin=
 finir () {
   if [ -n "$serveur" ]; then kill "$serveur" 2>/dev/null || true; fi
   if [ -n "$serveur_precedent" ]; then kill "$serveur_precedent" 2>/dev/null || true; fi
-  if [ -n "$serveur" ] || [ -n "$serveur_precedent" ]; then wait 2>/dev/null || true; fi
+  if [ -n "$temoin" ]; then kill "$temoin" 2>/dev/null || true; fi
+  if [ -n "$serveur" ] || [ -n "$serveur_precedent" ] || [ -n "$temoin" ]; then
+    wait 2>/dev/null || true
+  fi
   rm -rf "$travail"
 }
 trap finir EXIT
@@ -70,6 +74,26 @@ arreter_serveur () {
   serveur=
 }
 
+pgrp_de () {
+  sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f3
+}
+
+# Attend la fin du serveur (mort par SIGINT), vérifie son code et sa durée.
+attendre_fin_serveur () {
+  local limite=$1 debut=$2 etat
+  while :; do
+    etat=$(sed 's/^.*) //' "/proc/$serveur/stat" 2>/dev/null | cut -d' ' -f1 || true)
+    if [ -z "$etat" ] || [ "$etat" = Z ]; then break; fi
+    if [ $(( ($(date +%s%N) - debut) / 1000000 )) -ge "$limite" ]; then
+      echec "serveur toujours vivant après $limite ms"
+    fi
+    sleep 0.05
+  done
+  duree_serveur=$(( ($(date +%s%N) - debut) / 1000000 ))
+  if wait "$serveur"; then code_serveur=0; else code_serveur=$?; fi
+  serveur=
+}
+
 # obtenir CODE CHEMIN ARGS... : requête, code attendu, corps dans « message ».
 obtenir () {
   local attendu=$1 chemin=$2 code
@@ -84,6 +108,10 @@ poster () {
 }
 contient () {
   grep -q -- "$1" message || echec "« $1 » absent de la réponse"
+}
+contient_quitter () {
+  contient 'action="/quitter"'
+  contient '>Quitter<'
 }
 etat_de () {
   sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' "$donnees_web/documents/$1/etat.json"
@@ -138,6 +166,17 @@ jours=$(sh "$exe" -i compter.lua)
 demarrer
 obtenir 200 /
 contient 'Aucun document'
+contient_quitter
+obtenir 404 /inconnue
+contient_quitter
+
+# Quitter : jamais en GET, POST sans Origin refusé, sans effet sur le serveur.
+obtenir 404 /quitter
+obtenir 200 /
+obtenir 403 /quitter -d ''
+contient 'origine'
+obtenir 200 /
+contient 'Aucun document'
 
 # Refus : origine étrangère ou absente, hôte étranger, noms, valeurs.
 obtenir 403 /documents -H 'Origin: http://exemple.invalid' -d nom=essai -d profil=manuel
@@ -153,6 +192,7 @@ test ! -e donnees/x
 poster 303 /documents -d nom=essai -d profil=manuel
 poster 409 /documents -d nom=essai -d profil=manuel
 obtenir 200 /doc?nom=essai
+contient_quitter
 types
 cases=$(grep -o '<input [^>]*>' message | grep 'name="jour"' | grep -c 'type="checkbox"' || true)
 [ "$cases" = "$jours" ] || echec "cases « jour » : $cases, jours de l'ordo : $jours"
@@ -174,6 +214,7 @@ attendre essai fini
 grep -q '^profil.font.size = 11$' donnees/documents/essai/donnees/profils/manuel-web.lua
 obtenir 200 /suivi?nom=essai
 contient 'Gravure terminée'
+contient_quitter
 obtenir 200 /pdf?nom=essai
 head -c 5 message | grep -q '%PDF-' || echec "pas un PDF"
 curl -s --max-time 30 -D entetes -o /dev/null "$url/pdf?nom=essai&telecharger=1"
@@ -184,6 +225,7 @@ grep -qi 'content-disposition: attachment; filename="essai.pdf"' entetes
 poster 303 /documents -d nom=pieces -d profil=manuel
 obtenir 200 '/pieces?nom=pieces&jour=Sep15'
 contient 'sequentia — Stabat Mater'
+contient_quitter
 types
 poster 400 '/pieces?nom=pieces&jour=Sep15' -d ''
 contient 'au moins une pièce'
@@ -203,6 +245,14 @@ poster 409 /graver?nom=pieces -d ''
 contient 'déjà en cours'
 obtenir 200 /suivi?nom=essai
 contient 'Arrêter'
+# Quitter pendant une gravure : page de confirmation, sans rien arrêter.
+poster 200 /quitter -d ''
+contient 'Une gravure est en cours'
+contient 'essai'
+contient 'Arrêter la gravure et quitter'
+contient 'href="/"'
+obtenir 200 /
+test "$(etat_de essai)" = en-cours || echec "gravure essai arrêtée sans confirmation"
 poster 303 /arreter?nom=essai -d ''
 attendre essai arrete
 aucune_gravure
@@ -225,13 +275,25 @@ obtenir 200 '/doc?nom=libre'
 contient 'Document libre'
 contient 'name="source"'
 contient 'name="fichier"'
+contient_quitter
 grep -qF '\use[module=packages.gabc]' message || echec "modèle sans sile-gabc"
 grep -qF '\lilypond' message || echec "modèle sans LilyPond"
 types
 poster 303 '/doc?nom=libre' --data-urlencode 'source@donnees/documents/libre/libre/document.sil' -d graver=1
+test "$(etat_de libre)" = en-cours || echec "gravure libre pas en cours"
+debut=$(date +%s%N)
+poster 200 /quitter -d confirme=1
+contient 'Scriptorium est arrêté'
+attendre_fin_serveur 10000 "$debut"
+[ "$code_serveur" = 0 ] || echec "quitter pendant gravure : code $code_serveur"
+attendre libre arrete
+aucune_gravure
+demarrer
+poster 303 '/doc?nom=libre' --data-urlencode 'source@donnees/documents/libre/libre/document.sil' -d graver=1
 attendre libre fini
 obtenir 200 '/suivi?nom=libre'
 contient 'Gravure terminée'
+contient_quitter
 obtenir 200 '/pdf?nom=libre'
 head -c 5 message | grep -q '%PDF-' || echec "pas un PDF libre"
 [ "$(stat -c %s message)" -gt 5000 ] || echec "PDF libre vide"
@@ -290,10 +352,50 @@ poster 303 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
 obtenir 200 '/doc?nom=libre'
 contient '&lt;/textarea&gt;&lt;script&gt;alert(3)&lt;/script&gt;'
 ! grep -q '<script>alert' message || echec "source non échappée"
-arreter_serveur
+
+# Quitter sans gravure : réponse complète, arrêt sous 10 s même avec une
+# connexion keep-alive inactive, et le groupe du serveur n'est pas signalé.
+pgid=$(pgrp_de "$serveur")
+cat > temoin.lua <<FIN
+unix.setpgid(0, $pgid)
+for i = 1, 3000 do unix.nanosleep(1, 0) end
+FIN
+sh "$exe" -i temoin.lua > /dev/null 2>&1 &
+temoin=$!
+for i in $(seq 100); do
+  [ "$(pgrp_de "$temoin")" = "$pgid" ] && break
+  sleep 0.05
+done
+[ "$(pgrp_de "$temoin")" = "$pgid" ] || echec "témoin hors du groupe du serveur"
+exec 8<>"/dev/tcp/127.0.0.1/$port"
+printf 'GET / HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nConnection: keep-alive\r\n\r\n' "$port" >&8
+exec 9<>"/dev/tcp/127.0.0.1/$port"
+sleep 0.2
+debut=$(date +%s%N)
+code=$(curl -s --max-time 30 -D entetes -o message -w '%{http_code}' \
+  -H "Origin: $url" -d '' "$url/quitter")
+[ "$code" = 200 ] || echec "/quitter : code $code (attendu 200)"
+contient 'Scriptorium est arrêté'
+contient 'Vous pouvez fermer cet onglet'
+grep -qi '^connection: close' entetes || echec "en-tête Connection: close absent"
+! grep -q '<nav' message || echec "nav présente sur la page d'arrêt"
+attendre_fin_serveur 10000 "$debut"
+[ "$code_serveur" = 0 ] || echec "quitter sans gravure : code $code_serveur"
+[ "$duree_serveur" -lt 10000 ] || echec "arrêt trop long : $duree_serveur ms"
+kill -0 "$temoin" 2>/dev/null || echec "témoin du même groupe tué"
+exec 8>&- 9>&-
+kill "$temoin" 2>/dev/null || true
+wait "$temoin" 2>/dev/null || true
+temoin=
 
 # Hors de la boucle locale, tout ce qui concerne un document libre est refusé.
 demarrer --adresse 0.0.0.0
+obtenir 200 /
+! grep -q 'action="/quitter"' message || echec "bouton Quitter visible hors boucle locale"
+! grep -q '>Quitter<' message || echec "bouton Quitter visible hors boucle locale"
+poster 403 /quitter -d ''
+contient 'boucle locale'
+obtenir 200 /
 poster 403 /documents -d nom=libre-reseau -d type=libre
 contient 'boucle locale'
 test ! -e donnees/documents/libre-reseau
