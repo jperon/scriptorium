@@ -205,6 +205,32 @@
         doCheck = false;
       };
 
+      # Éditeur CodeMirror 6 empaqueté hors ligne : un seul editeur.js
+      # minifié (IIFE, sans source map), plus les licences de ses paquets.
+      editeur = pkgs.buildNpmPackage {
+        pname = "scriptorium-editeur";
+        version = "0.1";
+        src = ./web;
+        npmDepsHash = "sha256-9DdV92xwtPNqWe0fniDC09fBmTi9mWcj+B6ZLT36jTs=";
+        npmBuildScript = "build";
+        doCheck = true;
+        checkPhase = ''
+          runHook preCheck
+          node --test tests/langage.test.js
+          runHook postCheck
+        '';
+        installPhase = ''
+          runHook preInstall
+          install -Dm644 dist/editeur.js $out/editeur.js
+          for f in node_modules/*/LICENSE* node_modules/*/*/LICENSE*; do
+            [ -f "$f" ] || continue
+            rel=''${f#node_modules/}
+            install -Dm644 "$f" "$out/licences/''${rel%/*}/''${rel##*/}"
+          done
+          runHook postInstall
+        '';
+      };
+
       # Licences de tout ce qui est embarqué, prises dans les sources.
       licences =
         let
@@ -255,6 +281,9 @@
             copier "crates/''${d##*/}" "$d"
           done
           ${copies}
+          # CodeMirror et les paquets de l'éditeur (licences MIT).
+          mkdir -p $out/editeur
+          cp -r --no-preserve=mode ${editeur}/licences/. $out/editeur/
         '';
 
       # Contenu Lua de /zip : sa modification ne recompile rien en C.
@@ -267,7 +296,7 @@
           ${pkgs.sile}/share/sile \
           ${pkgs.sile.passthru.luaEnv}/share/lua/5.1 \
           ${sile-gabc} ${scriptorium-source} ${licences} \
-          ${versionSile} ${revGabc} ${sile-lilypond}
+          ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js
       '';
 
       scriptorium =
@@ -424,6 +453,7 @@
           scriptorium
           natif
           contenu
+          editeur
           licences
           cosmocc
           sources

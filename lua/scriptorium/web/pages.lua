@@ -373,6 +373,7 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur)
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
         spellcheck = "false" }, E(source)),
     },
+    h.script({ src = "/editeur.js" }, ""),
     h.h2("Fichiers joints"),
     #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
     h.form { method = "post", action = lien("/fichier", nom), enctype = "multipart/form-data",

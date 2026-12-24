@@ -91,6 +91,15 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `.`, `-`, `_`, sans point initial ni `..`, extensions connues de SILE, 16 Mo
   au plus, `document.sil` réservé), puis grave avec `sile` dans ce dossier.
   L'erreur utile de SILE (police introuvable, ligne fautive) est affichée.
+  Le source s'édite dans CodeMirror 6 embarqué (`/editeur.js`, servi par
+  l'exécutable, aucun accès réseau) : numéros de lignes, historique, recherche
+  et remplacement en français, appariement et fermeture des accolades, retrait
+  visuel, sélections multiples, coloration SILE avec GABC, LilyPond et Lua,
+  thème clair ou sombre. Ctrl+S enregistre sans quitter la page, Ctrl+Entrée
+  enregistre et grave, un avertissement signale les modifications non
+  enregistrées avant de quitter. Tab indente ; Échap puis Tab rend le focus au
+  navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
+  avant.
 - Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
   les droits de l'utilisateur. Aussi tout ce qui concerne un document libre
   (création, enregistrement, fichiers joints, gravure, page et PDF) est refusé
