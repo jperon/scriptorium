@@ -137,6 +137,15 @@ require("scriptorium.lilypond")(polices or dossier .. "/fonts")
 
 local ok, message = xpcall(function ()
   require("core.sile")
+  -- Le « rsvg-convert » qu'attend le rendu « auto » de sile-gabc peut manquer :
+  -- le rendu direct est le défaut ; le document reste libre d'en choisir un.
+  local declarer = SILE.settings.declare
+  SILE.settings.declare = function (self, spec)
+    if spec.parameter == "gabc.renderer" then
+      spec.default = "direct"
+    end
+    return declarer(self, spec)
+  end
   SILE.full_version = SILE.full_version .. " [scriptorium]"
   SILE.traceback = trace
   SILE.quiet = silencieux
@@ -153,6 +162,12 @@ local ok, message = xpcall(function ()
     io.stderr:write(SILE.full_version, "\n")
   end
   SILE.init()
+  -- La police par défaut de SILE (Gentium Plus) n'est pas fournie : sans
+  -- « \font », prendre une police réellement présente.
+  local defaut = fontes.defaut(SILE.settings:get("font.family"))
+  if defaut then
+    SILE.settings:set("font.family", defaut, true)
+  end
   SILE.input.filenames = entrees
   for _, spec in ipairs(SILE.input.uses) do
     SILE.use(spec.module, spec.options)

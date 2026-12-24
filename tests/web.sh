@@ -460,6 +460,22 @@ code=$(curl -s --max-time 30 -D entetes -o morceau -w '%{http_code}' "$url/pdf?n
 grep -qi '^accept-ranges: bytes' entetes || echec "Accept-Ranges absent du PDF entier"
 cmp morceau "$pdf_libre" || echec "PDF entier différent"
 
+# Ni « \font » ni « renderer » : une police du dossier et le rendu direct.
+cat > nu.sil <<'FIN'
+\begin[papersize=a6,class=plain]{document}
+\use[module=packages.gabc]
+Sans police nommée.
+\begin{gabc}
+(c4) Al(g)le(gh)lú(hg)ia.(g) (::)
+\end{gabc}
+\end{document}
+FIN
+poster 303 '/doc?nom=libre' --data-urlencode 'source@nu.sil' -d graver=1
+attendre libre fini
+pdffonts donnees/documents/libre/libre/document.pdf > polices-nu
+grep -q LinLibertine polices-nu || echec "police par défaut absente du PDF"
+grep -q GabcMusic polices-nu || echec "gabc sans renderer non gravé"
+
 # Source fautive : erreur utile affichée dans la page.
 cp "$pdf_libre" libre-avant.pdf
 printf '\\begin{document}\n\\inconnue\n\\end{document}\n' > fautif.sil

@@ -39,13 +39,14 @@ Différences avec le script :
 - Options de `sile` : `-o sortie.pdf`, `-u module`, `-d drapeau`, `-q`, `-t`,
   `--fonts=DOSSIER`, `-h`.
 - Polices : uniquement celles du dossier `fonts/` à côté du document (ou
-  `--fonts`) ; aucune police de l'hôte.
+  `--fonts`) ; aucune police de l'hôte. Sans `\font`, si « Gentium Plus » (le
+  défaut de SILE) n'y est pas : Linux Libertine O, sinon la première.
 - Le Lua vient de l'exécutable et prime sur celui du dossier de document.
-- Outils externes de sile-gabc : le rendu `renderer=direct` (celui des profils
-  de scriptorium) dessine lui-même notes, paroles et lettrines, sans outil. Le
-  rendu par défaut de sile-gabc, et `direct` quand il s'y rabat avec un
-  avertissement (NABC, par exemple), demandent `rsvg-convert` et `gs` dans le
-  `PATH`. `pdftotext`, s'il est là, sert au contrôle des « ?? ».
+- Outils externes de sile-gabc : le rendu `renderer=direct` dessine lui-même
+  notes, paroles et lettrines, sans outil ; c'est le défaut sous Scriptorium
+  (réglage `gabc.renderer`). Un autre rendu demandé par le document, et
+  `direct` quand il se rabat sur un autre avec un avertissement (NABC, par
+  exemple), demandent `rsvg-convert` et `gs` dans le `PATH`. `pdftotext`, s'il est là, sert au contrôle des « ?? ».
 - Langues : latin, français, anglais. Une fonction ou une écriture non prise en
   charge arrête la gravure avec son nom.
 - Hors lancement sans argument et commandes ci-dessus, les autres invocations
