@@ -18,7 +18,8 @@ Interface web de scriptorium.com.
   scriptorium.com
 
 Sans argument, scriptorium.com lance l'interface et ouvre le navigateur.
---donnees (défaut : dossier « donnees » à côté de l'exécutable, créé au besoin)
+--donnees (défaut : dossier « donnees » du dossier courant s'il existe, sinon
+à côté de l'exécutable, créé au besoin)
 contient cache/, ordo/, profils/, ressources/, polices/ ; les documents
 composés vont dans documents/. Sans --port, le premier port libre de 8080 à
 8099 est pris. --adresse : 127.0.0.1 par défaut ; toute autre adresse ouvre
@@ -101,11 +102,18 @@ function M.demarrer (args)
   end
   local dossier = r["--donnees"]
   if not dossier then
-    dossier = (SCRIPTORIUM_EXE:match("^(.*)/") or ".") .. "/donnees"
-    if not unix.stat(dossier) then
-      local fait, erreur = unix.makedirs(dossier, 493) -- 0755
-      if not fait then
-        echec("création impossible du dossier de données " .. dossier .. " : " .. tostring(erreur))
+    local etat_courant = unix.stat("donnees")
+    if etat_courant and unix.S_ISDIR(etat_courant:mode()) then
+      dossier = "donnees"
+    else
+      dossier = (SCRIPTORIUM_EXE:match("^(.*)/") or ".") .. "/donnees"
+      if not unix.stat(dossier) then
+        local fait, erreur = unix.makedirs(dossier, 493) -- 0755
+        if not fait then
+          echec("création impossible du dossier de données " .. dossier .. " : " ..
+            tostring(erreur) ..
+            " (créez « donnees/ » dans le dossier courant ou passez --donnees DOSSIER)")
+        end
       end
     end
   end

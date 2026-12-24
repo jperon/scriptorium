@@ -70,9 +70,12 @@ une copie locale en ELF, à placer à côté de `donnees/` (elle ne tourne alors
 plus que sous Linux) : `sh scriptorium.com --assimilate`.
 
 - Données : `cache/`, `ordo/`, `profils/`, `ressources/`, `polices/` (comme pour
-  `document`) dans `--donnees`, par défaut le dossier `donnees/` à côté de
-  l'exécutable, créé s'il n'existe pas ; un dossier `--donnees` explicite absent
-  est une erreur. Elles sont seulement lues ; les documents vont dans
+  `document`) dans `--donnees` ; par défaut le dossier `donnees/` du dossier
+  courant s'il existe (jamais créé là), sinon `donnees/` à côté de
+  l'exécutable, créé s'il n'existe pas. Si ce dossier n'est pas inscriptible
+  (exécutable dans `/nix/store`), créer `donnees/` dans le dossier courant ou
+  passer `--donnees DOSSIER` ; un dossier `--donnees` explicite absent est une
+  erreur. Elles sont seulement lues ; les documents vont dans
   `documents/<nom>/` (`reglages.json`, `etat.json`, `gravure.log`, `donnees/`
   dérivées, `livre/` avec le PDF). Le type est dans `reglages.json` ; un
   document sans type est un modele. Un document libre se crée même sans
