@@ -137,6 +137,16 @@ cat > bloc.sil <<'FIN'
 \end{lilypond}
 FIN
 
+cat > ragged.sil <<'FIN'
+\use[module=packages.lilypond]
+\nofolios
+\font[family=Linux Libertine O,size=11pt]
+\begin[ragged-right=true]{lilypond}
+\relative c' { c4 d e f g a b c | c4 d e f g a b c | \break
+  c4 d e f g a b c | c4 d e f g a b c | }
+\end{lilypond}
+FIN
+
 cat > inclus.sil <<'FIN'
 \use[module=packages.lilypond]
 \nofolios
@@ -219,6 +229,7 @@ pdfs_cas () {
   find "$1/tmp-ly" -maxdepth 1 -type f -name '*-[0-9]*.pdf' 2>/dev/null | LC_ALL=C sort -V
 }
 largeur_pdf () { pdfinfo "$1" | awk '/^Page size:/ {print $3}'; }
+hauteur_pdf () { pdfinfo "$1" | awk '/^Page size:/ {print $5}'; }
 largeurs_cas () {
   local f
   for f in $(pdfs_cas "$1"); do largeur_pdf "$f"; done
@@ -254,19 +265,27 @@ verifier_repli () {
     echouer "$nom : un manifeste .files a été écrit par scoretk"
 }
 verifier_largeur () {
-  awk -v r="$2" -v f="$3" 'BEGIN { d = r - f; if (d < 0) d = -d;
-    tol = r * 0.01; if (tol < 2) tol = 2; exit !(d <= tol) }' ||
-    echouer "$1 : largeur $3, référence LilyPond $2"
+  local nom=$1 r=$2 f=$3 tol=${4:-}
+  if [ -z "$tol" ]; then
+    tol=$(awk -v r="$r" 'BEGIN { t = r * 0.01; if (t < 1.8) t = 1.8; print t }')
+  fi
+  awk -v r="$r" -v f="$f" -v tol="$tol" 'BEGIN { d = r - f; if (d < 0) d = -d;
+    exit !(d <= tol) }' ||
+    echouer "$nom : largeur $f, référence LilyPond $r (tolérance $tol)"
+}
+verifier_hauteur () {
+  awk -v r="$2" -v f="$3" 'BEGIN { d = r - f; if (d < 0) d = -d; exit !(d <= 0.5) }' ||
+    echouer "$1 : hauteur $3, référence LilyPond $2"
 }
 comparer_pdfs () {
-  local nom=$1 ref=$2 fb=$3 nref nfb i=1 lr lf
+  local nom=$1 ref=$2 fb=$3 tol=${4:-} nref nfb i=1 lr lf
   nref=$(pdfs_cas "$ref" | wc -l)
   nfb=$(pdfs_cas "$fb" | wc -l)
   [ "$nref" = "$nfb" ] ||
     echouer "$nom : $nfb PDF système(s), référence LilyPond $nref"
   while IFS= read -r lr; do
     lf=$(largeurs_cas "$fb" | sed -n "${i}p")
-    verifier_largeur "$nom" "$lr" "$lf"
+    verifier_largeur "$nom" "$lr" "$lf" "$tol"
     i=$((i + 1))
   done < <(largeurs_cas "$ref")
 }
@@ -276,7 +295,7 @@ verifier_largeur_ligne () {
   for f in $(pdfs_cas "$dossier"); do
     w=$(largeur_pdf "$f")
     awk -v l="$ligne" -v w="$w" 'BEGIN { d = w - l; if (d < 0) d = -d;
-      exit !(d <= l * 0.01) }' ||
+      exit !(d <= l * 0.005) }' ||
       echouer "$nom : largeur $w loin de la ligne $ligne"
   done
 }
@@ -298,12 +317,31 @@ comparer_pdfs bloc "$repli/bloc-ref" "$repli/bloc"
 verifier_largeur_ligne bloc "$repli/bloc"
 [ "$(pdfs_cas "$repli/bloc" | wc -l)" = 2 ] || echouer "bloc : nombre de systèmes"
 
+# 2 bis. ragged-right : plusieurs systèmes, aucun justifié.
+preparer_cas ragged ragged.sil
+reference ragged ragged.sil
+repli_cas ragged ragged.sil
+verifier_repli ragged "$repli/ragged"
+nref=$(pdfs_cas "$repli/ragged-ref" | wc -l)
+nfb=$(pdfs_cas "$repli/ragged" | wc -l)
+[ "$nfb" = "$nref" ] ||
+  echouer "ragged-right : $nfb PDF système(s), référence LilyPond $nref"
+[ "$nfb" -ge 2 ] || echouer "ragged-right : un seul système"
+! grep -q 'ragged-right' "$travail/journal" ||
+  echouer "ragged-right : avertissement encore présent"
+ligne=$(awk '/line-width *=/ { gsub(/\\pt/, "", $3); print $3; exit }' "$repli/ragged"/tmp-ly/*.ly)
+for f in $(pdfs_cas "$repli/ragged"); do
+  w=$(largeur_pdf "$f")
+  awk -v w="$w" -v l="$ligne" 'BEGIN { exit !(w < l * 0.75) }' ||
+    echouer "ragged-right : système justifié ($w pour une ligne de $ligne)"
+done
+
 # 3. \lilypondfile avec \include.
 preparer_cas inclus inclus.sil inclus.ly motif.ily
 reference inclus inclus.sil
 repli_cas inclus inclus.sil
 verifier_repli inclus "$repli/inclus"
-comparer_pdfs inclus "$repli/inclus-ref" "$repli/inclus"
+comparer_pdfs inclus "$repli/inclus-ref" "$repli/inclus" 0.5
 [ -f "$repli/inclus/inclus.pdf" ] || echouer "include : PDF absent"
 
 # 4. \abc, converti par scoretk puis gravé par le repli.
@@ -323,19 +361,31 @@ verifier_repli full "$repli/full"
 [ -f "$repli/full/full.pdf" ] || echouer "fullpage : PDF absent"
 ref_largeur=$(largeurs_cas "$repli/full-ref" | awk 'NR == 1 { print }')
 for f in $(pdfs_cas "$repli/full"); do
-  verifier_largeur fullpage "$ref_largeur" "$(largeur_pdf "$f")"
+  verifier_largeur fullpage "$ref_largeur" "$(largeur_pdf "$f")" 0.5
 done
 [ "$(pdfs_cas "$repli/full" | wc -l)" -ge 1 ] || echouer "fullpage : aucun PDF"
 
-# 6. Titre : un premier PDF pour le cadre de titre, puis le système.
+# 6. Titre : un premier PDF serré sur l'encre du titre, puis le système.
 preparer_cas titre titre.sil titre.ly
 reference titre titre.sil
 repli_cas titre titre.sil
 verifier_repli titre "$repli/titre"
-comparer_pdfs titre "$repli/titre-ref" "$repli/titre"
-[ "$(pdfs_cas "$repli/titre" | wc -l)" = 2 ] || echouer "titre : nombre de PDF"
+nref=$(pdfs_cas "$repli/titre-ref" | wc -l)
+nfb=$(pdfs_cas "$repli/titre" | wc -l)
+[ "$nref" = "$nfb" ] ||
+  echouer "titre : $nfb PDF, référence LilyPond $nref"
+[ "$nfb" = 2 ] || echouer "titre : nombre de PDF"
+titre_ref=$(pdfs_cas "$repli/titre-ref" | awk 'NR == 1 { print }')
 titre_pdf=$(pdfs_cas "$repli/titre" | awk 'NR == 1 { print }')
+systeme_ref=$(pdfs_cas "$repli/titre-ref" | awk 'NR == 2 { print }')
+systeme_pdf=$(pdfs_cas "$repli/titre" | awk 'NR == 2 { print }')
 [ "$(stat -c %s "$titre_pdf")" -gt 500 ] || echouer "titre : dessin vide"
+verifier_hauteur titre "$(hauteur_pdf "$titre_ref")" "$(hauteur_pdf "$titre_pdf")"
+verifier_largeur titre-systeme "$(largeur_pdf "$systeme_ref")" \
+  "$(largeur_pdf "$systeme_pdf")" 0.5
+awk -v t="$(largeur_pdf "$titre_pdf")" -v l="$(largeur_pdf "$titre_ref")" \
+  'BEGIN { exit !(t < l * 0.75) }' ||
+  echouer "titre : largeur $t non recadrée sur l'encre (ligne $l)"
 
 # 7. Options du paquet non suivies par scoretk : signalées.
 preparer_cas options options.sil
