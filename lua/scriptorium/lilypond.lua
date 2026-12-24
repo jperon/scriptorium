@@ -4,14 +4,19 @@
 --   * « scoretk » (le défaut de l'option « converter ») : aucun programme n'est
 --     lancé ; un « converter » nommé autrement (chemin, autre nom) reste
 --     externe ;
---   * programme absent du PATH : arrêt avec un message qui le nomme, sans quoi
---     le paquet peut (« showfailed ») produire un PDF privé de ses partitions ;
+--   * « lilypond » introuvable dans le PATH : la gravure est faite par scoretk
+--     (lua/scriptorium/graveur.lua), comme repli ; ses PDF ne sont jamais mis en
+--     cache, et les PDF de LilyPond déjà en cache restent réutilisés ;
+--   * autre programme absent du PATH : arrêt avec un message qui le nomme,
+--     sans quoi le paquet peut (« showfailed ») produire un PDF privé de ses
+--     partitions ;
 --   * environnement de l'hôte : « grave » impose à SILE la configuration de
 --     polices du document, qui priverait LilyPond de ses polices de texte ;
 --   * polices du document ajoutées à celles de LilyPond (option « pass-fonts »).
 
 local lfs = require("lfs")
 local scoretk = require("scoretk")
+local graveur = require("scriptorium.graveur")
 local processus = require("scriptorium.processus")
 
 -- Variables posées par « grave », relatives au dossier du document (le dossier
@@ -116,6 +121,17 @@ local function ecrire (nom, contenu)
   return f:close()
 end
 
+-- Lit un fichier en octets ; rend nil et la raison en cas d'échec.
+local function lire (nom)
+  local f, raison = io.open(nom, "rb")
+  if not f then
+    return nil, raison
+  end
+  local donnees, erreur = f:read("a")
+  f:close()
+  return donnees, erreur
+end
+
 -- Ce que ferait le programme scoretk des deux commandes du paquet :
 --   'scoretk' --version
 --   'scoretk' SOURCE --from FORMAT --to ly -o SORTIE
@@ -152,6 +168,85 @@ end
 
 return function (polices)
   local execute = os.execute
+  local averti_scoretk = false
+  -- Les manifestes .files des gravures de scoretk ne doivent jamais être
+  -- écrits : sile-lilypond les relirait à l'exécution suivante, même si
+  -- LilyPond est revenu ou si scoretk a changé.
+  local manifestes_scoretk = {}
+  local io_open = io.open
+  io.open = function (nom, mode)
+    if type(nom) == "string" and manifestes_scoretk[nom]
+      and type(mode) == "string" and mode:find("[wa]") then
+      return {
+        write = function () return true end,
+        close = function () return true end,
+        flush = function () return true end,
+      }
+    end
+    return io_open(nom, mode)
+  end
+
+  local function servir_lilypond (m, journal)
+    -- « 'lilypond' --version » : absent, échec silencieux.
+    if #m == 5 and m[2] == "--version" then
+      return nil, "exit", 1
+    end
+    local prefixe, lyfile, dossiers = nil, nil, {}
+    local i = 2
+    while i <= #m - 3 do
+      local mot = m[i]
+      if mot == "-I" then
+        i = i + 1
+        if m[i] then
+          dossiers[#dossiers + 1] = m[i]
+        end
+      elseif mot:sub(1, 2) == "-I" then
+        dossiers[#dossiers + 1] = mot:sub(3)
+      elseif mot == "-o" then
+        i = i + 1
+        prefixe = m[i]
+      elseif mot:sub(1, 2) == "-o" then
+        prefixe = mot:sub(3)
+      elseif mot:sub(1, 1) ~= "-" then
+        lyfile = mot
+      end
+      i = i + 1
+    end
+    local function echouer (message, code)
+      ecrire(journal, "scoretk : " .. tostring(message) .. "\n"
+        .. "installer LilyPond pour la graver.\n")
+      return nil, "exit", code or 1
+    end
+    if not (prefixe and lyfile) then
+      return echouer("commande de gravure LilyPond non reconnue : " .. table.concat(m, " ", 1, #m - 3))
+    end
+    local octets, raison = lire(lyfile)
+    if not octets then
+      return echouer("lecture de " .. lyfile .. " impossible : " .. tostring(raison))
+    end
+    if not averti_scoretk then
+      averti_scoretk = true
+      io.stderr:write("scriptorium.com : LilyPond introuvable, les partitions sont gravées par scoretk ",
+        scoretk.version, ".\n")
+    end
+    local prep = graveur.preparer(octets, lyfile, dossiers)
+    if #prep.options > 0 then
+      io.stderr:write("scriptorium.com : options que scoretk ne suit pas (", lyfile, ") : ",
+        table.concat(prep.options, ", "), "\n")
+    end
+    local manifeste = prefixe .. ".files"
+    os.remove(manifeste)
+    manifestes_scoretk[manifeste] = true
+    local resultat, omissions, code = graveur.graver(octets, lyfile, prep, prefixe)
+    if not resultat then
+      return echouer(omissions, code)
+    end
+    if omissions and omissions ~= "" then
+      io.stderr:write("scriptorium.com : éléments non gravés (", lyfile, ") : ", omissions, "\n")
+    end
+    ecrire(journal, "")
+    return true, "exit", 0
+  end
 
   os.execute = function (commande)
     local appelant = debug.getinfo(2, "S")
@@ -168,6 +263,11 @@ return function (polices)
       assert(ecrire(m[#m - 1], journal))
       -- Les valeurs d'os.execute pour un programme sorti avec ce code.
       return code == 0 or nil, "exit", code
+    end
+    if programme == "lilypond" and not unix.commandv(programme) then
+      local m = mots(commande)
+      assert(m[#m - 2] == ">" and m[#m] == "2>&1", commande)
+      return servir_lilypond(m, m[#m - 1])
     end
     if programme and not unix.commandv(programme) then
       os.remove(commande:match("> '([^']*)' 2>&1$") or "")
