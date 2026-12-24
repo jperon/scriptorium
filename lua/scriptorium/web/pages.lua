@@ -30,9 +30,14 @@ form:has(input[value=sections][name=mode]:checked) .bloc-periodes{display:none}
 form:has(input[value=periodes][name=mode]:checked) .bloc-sections{display:none}
 form:has(input[value=jours][name=mode]:checked) .bloc-sections{display:none}
 form:has(input[value=jours][name=mode]:checked) .bloc-periodes{display:none}
+.quitter{display:inline;margin-left:1rem}
 ]]
 
-function M.page (titre, corps, tete)
+-- Le bouton « Quitter » n'est mis que sur la boucle locale (réglé par init.lua) :
+-- ouvert au réseau, n'importe quel visiteur pourrait arrêter le serveur.
+M.quitter = false
+
+local function page (titre, corps, tete, avec_nav)
   local contenu = { lang = "fr",
     h.head {
       h.meta { charset = "utf-8" },
@@ -42,12 +47,47 @@ function M.page (titre, corps, tete)
       tete or "",
     },
   }
-  local body = { h.nav(h.a { href = "/", "Documents" }), h.h1(E(titre)) }
+  local body = {}
+  if avec_nav then
+    local nav = { h.a { href = "/", "Documents" } }
+    if M.quitter then
+      nav[#nav + 1] = h.form { method = "post", action = "/quitter", class = "quitter",
+        h.button { type = "submit", "Quitter" } }
+    end
+    body[#body + 1] = h.nav(nav)
+  end
+  body[#body + 1] = h.h1(E(titre))
   for _, bloc in ipairs(corps) do
     body[#body + 1] = bloc
   end
   contenu[#contenu + 1] = h.body(body)
   return "<!DOCTYPE html>\n" .. h.html(contenu)
+end
+
+function M.page (titre, corps, tete)
+  return page(titre, corps, tete, true)
+end
+
+function M.arrete ()
+  return page("Scriptorium est arrêté", { h.p("Vous pouvez fermer cet onglet.") }, nil, false)
+end
+
+function M.confirmer_quitter (noms)
+  local cites = {}
+  for _, nom in ipairs(noms) do
+    cites[#cites + 1] = "« " .. E(nom) .. " »"
+  end
+  local pluriel = #noms > 1
+  local texte = (pluriel and "Les gravures de " or "La gravure de ")
+    .. table.concat(cites, ", ")
+    .. (pluriel and " sont en cours." or " est en cours.")
+    .. (pluriel and " Quitter Scriptorium les arrêtera." or " Quitter Scriptorium l'arrêtera.")
+  return M.page("Une gravure est en cours", {
+    h.p(texte),
+    h.form { method = "post", action = "/quitter",
+      h.button { type = "submit", name = "confirme", value = "1", "Arrêter la gravure et quitter" } },
+    h.p { h.a { href = "/", "Retour à l'accueil" } },
+  })
 end
 
 function M.erreur (message)

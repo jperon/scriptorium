@@ -62,7 +62,10 @@ sur `http://127.0.0.1:<port>/` (`--sans-navigateur` ne l'ouvre pas). Sans
 `--port`, le premier port libre de 8080 à 8099 est pris ; avec `--port`, le
 port demandé. On y crée un document (nom en minuscules, chiffres et tirets),
 de type « Modele » (par défaut) ou « Document libre », on le grave en
-arrière-plan et l'on récupère le PDF.
+arrière-plan et l'on récupère le PDF. Sur la boucle locale, un bouton
+« Quitter » dans le bandeau arrête proprement le serveur (avec confirmation
+si une gravure est en cours) ; il n'est pas proposé quand le serveur écoute
+au réseau.
 
 Double-clic sous Linux : le format portable (APE) n'est exécutable directement
 que si le système l'enregistre (binfmt) ; sinon, « Exec format error ». Convertir
