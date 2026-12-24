@@ -36,15 +36,16 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 .disposition-document{height:100%;display:flex;flex-direction:column}
 .disposition-document.glisse{cursor:col-resize;user-select:none;-webkit-user-select:none}
 .disposition-document button{margin:0;padding:.25rem .6rem}
-.barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;padding:.3rem .6rem;border-bottom:1px solid #8886;flex:none}
-.barre-vue h1{font-size:1.05rem;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem}
-.actions-document{margin-left:.5rem}
+.disposition-document .barre-vue button{font-size:.85rem;padding:.1rem .45rem;white-space:nowrap}
+.barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;padding:.2rem .5rem;font-size:.85rem;border-bottom:1px solid #8886;flex:none}
+.barre-vue h1{font-size:.95rem;margin:0;flex:1 1 0;min-width:2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
 .onglets-vue{display:none}
 .onglets-vue button[aria-selected=true]{font-weight:bold;border:2px solid currentColor}
-.controles-large{margin-left:auto}
 .barre-vue .quitter{margin-left:0}
-label.case-auto{display:flex;align-items:center;gap:.3rem;padding:0}
+label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:nowrap}
+.case-auto input{margin:0;width:.85rem;height:.85rem}
+.masque-visuel{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .panneaux{flex:1;min-height:0;display:flex}
 .panneau{min-width:0;min-height:0;box-sizing:border-box;display:flex;flex-direction:column}
 .panneau-saisie{flex:0 0 calc(var(--largeur-saisie,50%) - 6px);padding:0 .6rem;overflow:auto}
@@ -52,12 +53,14 @@ label.case-auto{display:flex;align-items:center;gap:.3rem;padding:0}
 .panneau-saisie>.erreur,#message-document{flex:none;margin:.3rem 0}
 #message-document{min-height:1.45em;font-size:.9rem}
 .reglages-document{flex:1 1 0;min-height:10rem;overflow:auto}
-.saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;padding-top:.3rem}
-.saisie-source label{flex:none}
+.reglages-document>p{margin:.3rem 0}
+.saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;margin:0;padding:.25rem 0}
 .saisie-source textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;resize:none}
 .zone-editeur{flex:1;min-height:0;display:flex;flex-direction:column}
 .zone-editeur .cm-editor{flex:1;min-height:0}
-.complements{flex:none;max-height:50%;overflow:auto;margin-bottom:.3rem}
+.complements{flex:none;max-height:50%;overflow:auto;margin:0 0 .3rem}
+.complements h2{font-size:1.1rem;margin:.3rem 0}
+.complements>div{padding-left:0}
 .separateur{flex:0 0 12px;cursor:col-resize;background:#8883;border-inline:1px solid #8886;position:relative;touch-action:none}
 .separateur::after{content:"";position:absolute;top:50%;left:50%;width:6px;height:3.5rem;border-radius:3px;transform:translate(-50%,-50%);background:currentColor;opacity:.6}
 .separateur:hover,.separateur.actif{background:#8886}
@@ -90,15 +93,16 @@ label.case-auto{display:flex;align-items:center;gap:.3rem;padding:0}
   .disposition-document[data-disposition=agrandi] .separateur{display:none}
 }
 @media (max-width:59.99rem){
-  .onglets-vue{display:flex;order:1;flex-basis:100%}
+  .onglets-vue{display:flex;order:2;flex-basis:100%}
   .controles-large{display:none}
-  .barre-vue .quitter{margin-left:auto}
-  .actions-document{margin-left:0;flex-basis:100%;order:1}
   .panneaux{display:block;overflow:hidden}
   .panneau{display:none;height:100%}
   .disposition-document[data-vue=saisie] .panneau-saisie,
   .disposition-document[data-vue=apercu] .panneau-apercu{display:flex}
   .separateur{display:none}
+}
+@media (max-width:39.99rem){
+  .actions-document{order:1;flex-basis:100%}
 }
 @media (prefers-reduced-motion:reduce){
   *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
@@ -635,20 +639,25 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
     }
   end
   local explication = "1,5 s après la dernière frappe, enregistre et lance la gravure."
-  local case_auto = h.label { class = "case-auto", title = explication,
-    h.input { type = "checkbox", id = "graver_auto", name = "graver_auto", value = "1",
-      form = FORMULAIRE, checked = auto and "checked" or nil },
-    " Graver automatiquement" }
+  -- L'explication : au survol, et lue par les lecteurs d'écran.
+  local case_auto = h.span {
+    h.label { class = "case-auto", title = explication,
+      h.input { type = "checkbox", id = "graver_auto", name = "graver_auto", value = "1",
+        form = FORMULAIRE, checked = auto and "checked" or nil,
+        ["aria-describedby"] = "explication-auto" },
+      " Graver automatiquement" },
+    h.span { id = "explication-auto", class = "masque-visuel", explication },
+  }
   local saisie = {
     erreur_document(erreur),
     h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
-      h.label { ["for"] = "source", "Source SILE (document.sil)" },
+      h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (document.sil)" },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
         spellcheck = "false" }, E(source)),
     },
     message_document(),
     h.details { class = "complements",
-      h.summary("Fichiers joints (" .. #fichiers .. "), aide et avertissement"),
+      h.summary("Fichiers joints (" .. #fichiers .. ") et aide"),
       h.h2("Fichiers joints"),
       #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
       h.form { method = "post", action = lien("/fichier", nom),
@@ -658,9 +667,6 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
         h.button { type = "submit", "Envoyer" },
       },
       h.div({ id = "aide-saisie" }, ""),
-      h.p { class = "note", "Graver automatiquement : " .. explication },
-      h.p { class = "note", "Un document SILE peut exécuter du Lua avec les droits "
-        .. "de l'utilisateur ; le serveur doit rester sur la boucle locale." },
     },
   }
   local apercu_elements = {

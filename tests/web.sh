@@ -349,6 +349,8 @@ contient 'aria-valuenow="50"'
 contient 'id="panneau-apercu"'
 contient 'form="formulaire-doc"'
 contient 'id="aide-saisie"'
+contient 'aria-describedby="explication-auto"'
+! grep -q 'peut exécuter du Lua' message || echec "avertissement Lua affiché dans la page"
 ! grep -q 'action="/graver' message || echec "bouton « Graver » en double sur la page d'un document libre"
 contient '.cm-panels label{display:inline-flex'
 contient 'name="graver_auto"'

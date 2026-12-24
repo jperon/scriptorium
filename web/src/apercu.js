@@ -944,6 +944,10 @@ function initialiserDocument() {
       const avant = etatServeur;
       etatServeur = etat.etat || "jamais";
       majMention(Boolean(etat.apercu_precedent));
+      // La ligne d'état de la gravure prend le relais.
+      if (messageDoc && etatServeur !== "en-cours" && messageDoc.textContent === "Gravure lancée.") {
+        afficherMessageDoc("");
+      }
       if (etatServeur === "fini" && gravureAttendue) {
         gravureAttendue = false;
         if (window.apercuScriptorium) {
