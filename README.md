@@ -86,28 +86,52 @@ le grave en arrière-plan et l'on récupère le PDF.
 Le paquet [sile-lilypond](https://github.com/jperon/sile-lilypond) est embarqué :
 `\use[module=packages.lilypond]`, puis `sile document.sil`. LilyPond reste un
 programme externe facultatif, cherché dans le `PATH`. La conversion des autres
-formats (ABC, MEI, MusicXML, MXL, MIDI, MuseScore) est faite par l'exécutable
-lui-même : [scoretk](https://github.com/jperon/scoretk) y est lié, aucun
-programme `scoretk` n'est nécessaire.
+formats (ABC, MEI, MusicXML, MXL, MIDI, MuseScore) et la gravure de secours
+sont faites par l'exécutable lui-même : [scoretk](https://github.com/jperon/scoretk)
+y est lié, aucun programme `scoretk` n'est nécessaire.
 
 - Un `converter` nommé autrement que `scoretk` (chemin, autre nom, ou
   `lilypond` pour `abc2ly`, `musicxml2ly`, `midi2ly`) reste un programme
   externe. `converter=scoretk` désigne la bibliothèque, même si un `scoretk`
   est dans le `PATH`.
 - La bibliothèque fait ce que fait « `scoretk` SOURCE `--from` F `--to ly -o`
-  SORTIE », seul appel du paquet : mêmes sorties, messages et codes ; tout autre
-  appel est refusé en le citant. La gravure par scoretk n'est pas liée. Une
-  entrée à l'imbrication démesurée arrête le processus (débordement de pile,
-  comme dans le programme).
-- Programme absent (`lilypond`, ou convertisseur externe) alors qu'il faudrait le lancer : arrêt, message qui le nomme, code
-  1, pas de PDF tronqué. Des partitions déjà dans `tmp-ly/` ne demandent rien
-  (sauf avec `pass-fonts`). Code LilyPond fautif : arrêt du paquet, sauf
-  `showfailed=true`, qui avertit et omet la partition.
+  SORTIE », seul appel de conversion du paquet : mêmes sorties, messages et
+  codes ; tout autre appel est refusé en le citant. Elle sait aussi graver
+  (`scoretk.graver`). Une entrée à l'imbrication démesurée arrête le processus
+  (débordement de pile, comme dans le programme).
+- Quand `lilypond` est introuvable dans le `PATH`, la gravure est faite par
+  scoretk : un avertissement unique le dit (`scriptorium.com : LilyPond
+  introuvable, les partitions sont gravées par scoretk VERSION`), puis chaque
+  partition est gravée en SVG vectoriels (textes en contours) convertis en PDF
+  par le lecteur SVG de SILE. Un programme `lilypond` présent n'est pas
+  concerné. Les PDF produits par scoretk ne sont jamais mis en cache (`PREFIXE.files`
+  n'est pas écrit) ; les PDF de LilyPond déjà en cache restent réutilisés.
+- Le repli lit la taille de portée `#(set-global-staff-size N)`, `line-width`,
+  `indent`, `ragged-right` et `ragged-last` ; en `fullpage` il suit aussi
+  `paper-width`, `paper-height` et les marges (`*-margin`), avec un PDF par
+  page. Les systèmes sont justifiés comme ceux de LilyPond ; un système unique
+  garde sa largeur naturelle. Ce que scoretk ne suit pas quand le paquet le
+  demande est signalé sur stderr (`system-count`, `noclef`, `notimesig`,
+  `nostaffsymbol`, `notiming`, `fixbrackets`, polices de texte `pass-fonts` et
+  familles `rmfamily`/`sffamily`/`ttfamily`, numéros de page), ainsi que les
+  éléments lus mais non gravés. `ragged-right` n'est suivi que pour le dernier
+  système (scoretk ne sait pas rendre les précédents non justifiés).
+- Partition refusée par scoretk : la commande échoue, avec le message de
+  scoretk suivi de « installer LilyPond pour la graver » ; le paquet s'arrête,
+  ou avertit et omet la partition avec `showfailed=true`. Aucun PDF tronqué
+  n'est laissé.
+- Programme externe absent (`lilypond` mis à part, ou convertisseur) alors
+  qu'il faudrait le lancer : arrêt, message qui le nomme, code 1, pas de PDF
+  tronqué. `lilypond --version` absent échoue silencieusement. Des partitions
+  déjà dans `tmp-ly/` ne demandent rien (sauf avec `pass-fonts`). Code LilyPond
+  fautif : arrêt du paquet, sauf `showfailed=true`, qui avertit et omet la
+  partition.
 - LilyPond prend ses polices de texte dans la configuration fontconfig de
   l'hôte, à laquelle la cale ajoute `fonts/` (ou `--fonts`) du document. Sans
   police nommée, le texte des partitions **dépend donc de l'hôte** ; une police
   nommée doit être dans `fonts/`, et une police de même famille installée sur
-  l'hôte peut lui être préférée.
+  l'hôte peut lui être préférée. Le repli scoretk, lui, dessine les textes avec
+  sa police embarquée.
 - `grave` est fait pour les documents scriptorium : sans ce paquet, il n'y a pas de
   `livre.aux` et il finit par « pas de point fixe » (code 1). Utiliser `sile`.
 

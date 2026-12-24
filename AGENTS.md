@@ -8,14 +8,15 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
 ## Structure
 
 - `flake.nix` : dérivations `cosmocc`, `sources`, `arbre` (redbean compilé),
-  `bibliotheques`, `scoretk-lib` (Rust), `scoretk-programme` (vérifications
-  seules), `natif`, `licences`, `contenu` (Lua de /zip), `scriptorium`
-  (défaut) ; vérifications `natif`, `document`, `document-ecrire`, `grave`,
-  `scoretk`, `lilypond` et `web`.
+  `bibliotheques`, `scoretk-lib` (Rust, conversion et gravure),
+  `scoretk-programme` (vérifications seules), `natif`, `licences`, `contenu`
+  (Lua de /zip), `scriptorium` (défaut) ; vérifications `natif`, `document`,
+  `document-ecrire`, `grave`, `scoretk`, `lilypond` et `web`.
 - `cosmo/scriptorium.c` : redbean inclus tel quel, modules ajoutés à
   `package.preload` ; `cosmo/BUILD.mk` : cible `tool/scriptorium` de l'arbre.
 - `cosmo/scoretk/` : liaison C de scoretk (`src/lib.rs`, `Cargo.lock`),
-  module Lua (`module.c`) et TLS émulé (`emutls.c`).
+  module Lua (`module.c`, conversion et gravure de secours) et TLS émulé
+  (`emutls.c`).
 - `cosmo/config/` : `config.h` écrits à la main (libtexpdf, expat).
 - `scripts/bibliotheques.sh` : toutes les bibliothèques en `libscriptorium.a` ;
   `scripts/construire.sh` : itération hors `nix build`.
@@ -59,6 +60,9 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   cales dans `lua/`.
 - LilyPond : ajouter des polices par la configuration fontconfig ;
   `ly:font-config-add-directory` est oublié au `set-global-staff-size` suivant.
+- LilyPond absent : repli scoretk dans `lua/scriptorium/graveur.lua` (SVG en mm
+  faussés par scoretk : recalculer depuis le viewBox et le spatium) ; ne jamais
+  écrire le manifeste `.files` d'une gravure de scoretk.
 - Du Lua écrit pour le `bit` de LuaJIT est très lent avec `lua/bit.lua` : le
   SHA-1 de sile-gabc est remplacé par celui de redbean (`package.preload`).
 - Le `os.execute` de redbean passe par un shell réduit (ni `rm -r` ni tâches
