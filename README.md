@@ -39,13 +39,14 @@ Différences avec le script :
 - Options de `sile` : `-o sortie.pdf`, `-u module`, `-d drapeau`, `-q`, `-t`,
   `--fonts=DOSSIER`, `-h`.
 - Polices : uniquement celles du dossier `fonts/` à côté du document (ou
-  `--fonts`) ; aucune police de l'hôte.
+  `--fonts`) ; aucune police de l'hôte. Sans `\font`, si « Gentium Plus » (le
+  défaut de SILE) n'y est pas : Linux Libertine O, sinon la première.
 - Le Lua vient de l'exécutable et prime sur celui du dossier de document.
-- Outils externes de sile-gabc : le rendu `renderer=direct` (celui des profils
-  de scriptorium) dessine lui-même notes, paroles et lettrines, sans outil. Le
-  rendu par défaut de sile-gabc, et `direct` quand il s'y rabat avec un
-  avertissement (NABC, par exemple), demandent `rsvg-convert` et `gs` dans le
-  `PATH`. `pdftotext`, s'il est là, sert au contrôle des « ?? ».
+- Outils externes de sile-gabc : le rendu `renderer=direct` dessine lui-même
+  notes, paroles et lettrines, sans outil ; c'est le défaut sous Scriptorium
+  (réglage `gabc.renderer`). Un autre rendu demandé par le document, et
+  `direct` quand il se rabat sur un autre avec un avertissement (NABC, par
+  exemple), demandent `rsvg-convert` et `gs` dans le `PATH`. `pdftotext`, s'il est là, sert au contrôle des « ?? ».
 - Langues : latin, français, anglais. Une fonction ou une écriture non prise en
   charge arrête la gravure avec son nom.
 - Hors lancement sans argument et commandes ci-dessus, les autres invocations
@@ -90,7 +91,13 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   d'envoyer et de supprimer des fichiers joints (noms en lettres, chiffres,
   `.`, `-`, `_`, sans point initial ni `..`, extensions connues de SILE, 16 Mo
   au plus, `document.sil` réservé), puis grave avec `sile` dans ce dossier.
-  L'erreur utile de SILE (police introuvable, ligne fautive) est affichée.
+  En cas d'échec, les erreurs les plus fréquentes sont dites en français, avec
+  « Aller à la ligne N » quand SILE donne la ligne (marquée dans l'éditeur
+  jusqu'à la gravure suivante) ; le message d'origine reste dans le journal.
+  Au-dessus de l'éditeur, une barre d'une ligne insère titre, gras, italique,
+  rouge, chant grégorien, musique, image jointe et saut de page. La saisie de
+  « \ » (ou Ctrl+Espace) propose commandes, environnements, polices et
+  fichiers joints.
   Le source s'édite dans CodeMirror 6 embarqué (`/editeur.js`, servi par
   l'exécutable, aucun accès réseau) : numéros de lignes, historique, recherche
   et remplacement en français, appariement et fermeture des accolades, retrait
@@ -144,7 +151,9 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
 ## LilyPond
 
 Le paquet [sile-lilypond](https://github.com/jperon/sile-lilypond) est embarqué :
-`\use[module=packages.lilypond]`, puis `sile document.sil`. LilyPond reste un
+`\use[module=packages.lilypond]`, puis `sile document.sil`. Écrire un bloc
+`\begin[type=lilypond]{raw}` … `\end{raw}` : dans `\begin{lilypond}`, SILE lit
+les accolades et `\relative` se perd sans message. LilyPond reste un
 programme externe facultatif, cherché dans le `PATH`. La conversion des autres
 formats (ABC, MEI, MusicXML, MXL, MIDI, MuseScore) et la gravure de secours
 sont faites par l'exécutable lui-même : [scoretk](https://github.com/jperon/scoretk)

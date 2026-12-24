@@ -196,6 +196,19 @@ test("LilyPond en environnement : chaînes, scheme, commentaires et bloc", () =>
   modeSileApres(etat);
 });
 
+test("LilyPond en bloc littéral : raw de type lilypond", () => {
+  const { jetons, etat } = tokeniser(
+    "\\begin[type=lilypond]{raw}\n\\relative c' { c4 d }\n\\end{raw}\n\\use",
+  );
+  assert.equal(a(jetons, "\\relative", "keyword").modeAvant, "lilypond");
+  a(jetons, "c4", "atom");
+  assert.equal(a(jetons, "\\end{raw}", "keyword").modeApres, "sile");
+  a(jetons, "\\use", "keyword");
+  modeSileApres(etat);
+  const autre = tokeniser("\\begin{raw}\n\\relative\n\\end{raw}");
+  assert.equal(a(autre.jetons, "\\relative", "keyword").modeAvant, "sile");
+});
+
 test("Lua dans \\lua, \\script et les environnements", () => {
   const inline = tokeniser(
     [

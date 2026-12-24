@@ -124,7 +124,7 @@ verifier_plage () {
     echec "Accept-Ranges absent pour une plage"
   grep -qi "^content-range: bytes $debut-$fin/$taille" entetes ||
     echec "Content-Range incorrect pour $debut-$fin"
-  tail -c +$((debut + 1)) "$fichier" | head -c $((fin - debut + 1)) > attendu
+  head -c $((fin + 1)) "$fichier" | tail -c +$((debut + 1)) > attendu
   cmp morceau attendu || echec "Range $debut-$fin : contenu différent"
 }
 verifier_plage_invalide () {
@@ -410,7 +410,7 @@ grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
 ! grep -qi 'unsafe-eval' entetes || echec "unsafe-eval dans la politique de sécurité"
 grep -qF '\use[module=packages.gabc]' message || echec "modèle sans sile-gabc"
-grep -qF '\lilypond' message || echec "modèle sans LilyPond"
+grep -qF '\begin[type=lilypond]{raw}' message || echec "modèle sans LilyPond"
 types
 poster 303 '/doc?nom=libre' --data-urlencode 'source@donnees/documents/libre/libre/document.sil' -d graver=1
 test "$(etat_de libre)" = en-cours || echec "gravure libre pas en cours"
@@ -460,13 +460,53 @@ code=$(curl -s --max-time 30 -D entetes -o morceau -w '%{http_code}' "$url/pdf?n
 grep -qi '^accept-ranges: bytes' entetes || echec "Accept-Ranges absent du PDF entier"
 cmp morceau "$pdf_libre" || echec "PDF entier différent"
 
+# Ni « \font » ni « renderer » : une police du dossier et le rendu direct.
+cat > nu.sil <<'FIN'
+\begin[papersize=a6,class=plain]{document}
+\use[module=packages.gabc]
+Sans police nommée.
+\begin{gabc}
+(c4) Al(g)le(gh)lú(hg)ia.(g) (::)
+\end{gabc}
+\end{document}
+FIN
+poster 303 '/doc?nom=libre' --data-urlencode 'source@nu.sil' -d graver=1
+attendre libre fini
+pdffonts donnees/documents/libre/libre/document.pdf > polices-nu
+grep -q LinLibertine polices-nu || echec "police par défaut absente du PDF"
+grep -q GabcMusic polices-nu || echec "gabc sans renderer non gravé"
+
 # Source fautive : erreur utile affichée dans la page.
 cp "$pdf_libre" libre-avant.pdf
+# Erreurs fréquentes : message en français et ligne de document.sil.
+fautive() { # corps, ligne attendue, extrait du message
+  printf '\\begin[papersize=a6]{document}\n\\use[module=packages.gabc]\n%b\n\\end{document}\n' "$1" > fautif.sil
+  poster 303 '/doc?nom=libre' --data-urlencode 'source@fautif.sil' -d graver=1
+  attendre_etat libre echec
+  obtenir 200 '/etat?nom=libre'
+  grep -q "\"ligne\":$2[,}]" message || { cat message >&2; echo >&2; echec "ligne $2 attendue : $1"; }
+  obtenir 200 '/suivi?nom=libre'
+  contient "$3"
+}
+fautive 'Un \\em{texte.' 4 'Une accolade « { »'
+fautive '\\begin{center}\nTexte.' 5 'ne correspond pas'
+fautive 'Un.\n\n\\font[family=Absente]{deux}' 5 'Polices disponibles'
+fautive '\\gabcfile{absent.gabc}' 3 'Fichier introuvable : « absent.gabc »'
+fautive '\\use[module=packages.image]\n\\img[src=absent.png]' 4 'Fichier introuvable : « absent.png »'
+fautive '\\gabc{abc}' 3 'Erreur dans un chant grégorien'
+fautive '\\use[module=packages.lilypond]\n\\begin[type=lilypond]{raw}\n\\relative { \\zorglub }\n\\end{raw}' 4 'La partition LilyPond est refusée'
+printf 'Un {texte.\n' > inclus.sil
+poster 303 '/fichier?nom=libre' -F 'fichier=@inclus.sil;filename=inclus.sil'
+fautive '\\include[src=inclus.sil]' 3 'Une accolade « { »'
+poster 303 '/fichier/supprimer?nom=libre' -d fichier=inclus.sil
+
 printf '\\begin{document}\n\\inconnue\n\\end{document}\n' > fautif.sil
 poster 303 '/doc?nom=libre' --data-urlencode 'source@fautif.sil' -d graver=1
 attendre_etat libre echec
 obtenir 200 '/doc?nom=libre'
+contient 'Commande inconnue : « .inconnue »'
 contient 'Unknown command inconnue'
+contient 'Aller à la ligne 2'
 contient 'document.sil:2'
 obtenir 200 '/suivi?nom=libre'
 contient 'Unknown command inconnue'

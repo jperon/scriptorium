@@ -20,6 +20,7 @@ import {
   history,
   historyKeymap,
   indentWithTab,
+  isolateHistory,
 } from "@codemirror/commands";
 import {
   highlightSelectionMatches,
@@ -27,7 +28,11 @@ import {
   searchKeymap,
   selectNextOccurrence,
 } from "@codemirror/search";
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+} from "@codemirror/autocomplete";
 import {
   HighlightStyle,
   bracketMatching,
@@ -35,6 +40,20 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { langueSile } from "./langage.js";
+import { creerBarre } from "./barre.js";
+import { sourceCompletion } from "./completion.js";
+import { inserer } from "./insertion.js";
+import { marqueErreur, marquer, position } from "./erreur.js";
+
+// Listes données par la page (attributs « data-… » du <textarea>).
+function liste(element, nom) {
+  try {
+    const valeur = JSON.parse(element.dataset[nom] || "[]");
+    return Array.isArray(valeur) ? valeur : [];
+  } catch (erreur) {
+    return [];
+  }
+}
 
 // Interface de recherche, remplacement et navigation en français.
 const phrasesFr = {
@@ -202,12 +221,59 @@ const colorationSombre = HighlightStyle.define([
   { tag: tags.invalid, color: "#ff8a8a" },
 ]);
 
+// La ligne fautive de la dernière gravure : marque et lien « Aller à la ligne ».
+function suivreErreur(vue) {
+  const lien = () => document.querySelector("#etat-ligne a");
+  const message = () => {
+    const element = document.getElementById("etat-message");
+    return element ? element.textContent : "";
+  };
+  const aller = (ligne) => {
+    const ou = position(vue.state.doc, ligne);
+    if (ou === null) {
+      return;
+    }
+    // Montrer la saisie, si elle est masquée ou dans l'autre onglet.
+    const agrandi = document.getElementById("agrandir-apercu");
+    if (agrandi && agrandi.getAttribute("aria-pressed") === "true") {
+      agrandi.click();
+    }
+    const onglet = document.getElementById("onglet-saisie");
+    if (onglet && onglet.offsetParent) {
+      onglet.click();
+    }
+    vue.dispatch({ selection: { anchor: ou }, scrollIntoView: true });
+    vue.focus();
+  };
+
+  if (lien() && lien().dataset.ligne) {
+    vue.dispatch(marquer(vue.state, Number(lien().dataset.ligne), message()));
+  }
+  document.addEventListener("scriptorium-etat", (evenement) => {
+    const etat = evenement.detail || {};
+    vue.dispatch(marquer(vue.state, etat.ligne, etat.message));
+  });
+  document.addEventListener("click", (evenement) => {
+    const cible = evenement.target.closest && evenement.target.closest("#etat-ligne a");
+    if (cible) {
+      evenement.preventDefault();
+      aller(Number(cible.dataset.ligne));
+    }
+  });
+  const demandee = /^#ligne-(\d+)$/.exec(window.location.hash);
+  if (demandee) {
+    aller(Number(demandee[1]));
+  }
+}
+
 function initialiser() {
   const textarea = document.getElementById("source");
   if (!textarea || !textarea.form) {
     return;
   }
   const form = textarea.form;
+  const fichiers = liste(textarea, "fichiers");
+  const polices = liste(textarea, "polices");
 
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
@@ -310,6 +376,7 @@ function initialiser() {
           history(),
           bracketMatching(),
           closeBrackets(),
+          autocompletion({ override: [sourceCompletion({ polices, fichiers })] }),
           search({ top: true }),
           highlightSelectionMatches(),
           EditorView.lineWrapping,
@@ -335,6 +402,7 @@ function initialiser() {
             syntaxHighlighting(estSombre() ? colorationSombre : colorationClaire),
           ),
           langueSile,
+          marqueErreur,
           keymap.of([
             ...raccourcis,
             indentWithTab,
@@ -351,6 +419,20 @@ function initialiser() {
     aide.remove();
     return;
   }
+
+  const barre = creerBarre(fichiers, (action, fichier) => {
+    const { from, to } = vue.state.selection.main;
+    vue.dispatch({
+      ...inserer(contenu(), from, to, action, fichier),
+      annotations: isolateHistory.of("full"),
+      scrollIntoView: true,
+      userEvent: "input",
+    });
+    vue.focus();
+  });
+  zone.insertBefore(barre, zone.firstChild);
+
+  suivreErreur(vue);
 
   textarea.hidden = true;
   window.editeurScriptorium = {

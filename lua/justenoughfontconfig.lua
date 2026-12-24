@@ -22,15 +22,16 @@ function fontconfig._face (options)
     style = nil
   end
   local police, nom = fontes.trouver(famille, graisse, italique, style)
-  -- Les ouvriers asynchrones de sile-gabc composent un document sans \font, à
-  -- la police par défaut de SILE ; leur PDF est jeté. Comme fontconfig, leur
-  -- en donner une autre.
-  if not police and famille == "Gentium Plus" and os.getenv("GABC_WORKER_ID") then
-    police = fontes.liste()[1]
-    nom = police and police.familles[1]
-  end
   if not police then
-    error("police introuvable : famille « " .. famille .. " » absente du dossier des polices du document", 0)
+    local message = "police introuvable : famille « " .. famille
+      .. " » absente du dossier des polices du document.\nPolices disponibles : "
+      .. table.concat(fontes.familles(), ", ") .. "."
+    -- L'endroit du document, comme dans les erreurs de SILE.
+    local ok, lieu = pcall(function () return SILE.traceStack:locationHead() end)
+    if ok and lieu then
+      message = message .. "\n\n  at " .. lieu
+    end
+    error(message, 0)
   end
   return {
     filename = police.fichier,

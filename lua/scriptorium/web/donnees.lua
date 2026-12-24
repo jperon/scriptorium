@@ -207,7 +207,9 @@ Ceci est un paragraphe de texte. Remplacez-le par votre contenu.
 \end{gabc}
 \bigskip
 
-\lilypond{\relative c' \{ c4 d e f g a b c \}}
+\begin[type=lilypond]{raw}
+\relative c' { c4 d e f g a b c }
+\end{raw}
 \bigskip
 
 Fin du document.
@@ -356,6 +358,24 @@ function M.supprimer_fichier (racine, nom, fichier)
     M.refus("fichier joint absent : " .. fichier, 404)
   end
   assert(unix.unlink(chemin))
+end
+
+-- Familles de polices qu'aura le document (données et fichiers joints).
+function M.polices (racine, nom)
+  local fontes = require("scriptorium.fontes")
+  local vues, r = {}, {}
+  for _, dossier in ipairs({ racine .. "/polices", M.dossier_libre(racine, nom) }) do
+    fontes.dossier(dossier)
+    local ok, familles = pcall(fontes.familles)
+    for _, famille in ipairs(ok and familles or {}) do
+      if not vues[famille] then
+        vues[famille] = true
+        r[#r + 1] = famille
+      end
+    end
+  end
+  table.sort(r)
+  return r
 end
 
 -- Copie dans libre/fonts/ les polices des données et celles jointes.

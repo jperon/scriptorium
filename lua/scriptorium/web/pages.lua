@@ -58,6 +58,17 @@ label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:
 .saisie-source textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;resize:none}
 .zone-editeur{flex:1;min-height:0;display:flex;flex-direction:column}
 .zone-editeur .cm-editor{flex:1;min-height:0}
+.barre-insertion{flex:none;position:relative;margin:0 0 2px}
+.barre-insertion [role=toolbar]{display:flex;gap:2px;overflow-x:auto}
+.disposition-document .barre-insertion button{font-size:.8rem;line-height:1.2;height:26px;padding:0 .4rem;white-space:nowrap}
+.barre-insertion [data-action=gras]{font-weight:700;min-width:1.8rem}
+.barre-insertion [data-action=italique]{font-style:italic;min-width:1.8rem}
+.barre-insertion [data-action=rouge]{color:light-dark(#b00000,#ff8a8a)}
+.cm-ligne-fautive{background:light-dark(#ffe0e0,#5a2020)!important;box-shadow:inset 3px 0 #c00}
+#etat-ligne{margin:.2rem 0}
+.choix-image{position:absolute;z-index:10;top:100%;right:0;max-width:100%;max-height:14rem;overflow:auto;display:flex;flex-direction:column;background:Canvas;border:1px solid #888;border-radius:4px}
+.choix-image[hidden]{display:none}
+.disposition-document .choix-image button{flex:none;text-align:left}
 .complements{flex:none;max-height:50%;overflow:auto;margin:0 0 .3rem}
 .complements h2{font-size:1.1rem;margin:.3rem 0}
 .complements>div{padding-left:0}
@@ -242,6 +253,10 @@ end
 function M.journal_etat (etat)
   if etat.journal and etat.journal ~= "" and etat.etat ~= "fini" then
     local fin = etat.journal:sub(-1500):gsub("^[\128-\191]*", "")
+    -- Le message d'origine d'une erreur traduite, même loin de la fin.
+    if etat.origine then
+      return etat.origine .. "\n\n[…]\n" .. fin
+    end
     return fin
   end
 end
@@ -429,6 +444,11 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver)
   blocs[#blocs + 1] = h.p({ id = "etat-texte", role = "status" }, E(M.texte_etat(etat)))
   blocs[#blocs + 1] = h.p({ id = "etat-message", class = "erreur", role = "alert",
     hidden = not etat.message and "hidden" or nil }, E(etat.message or ""))
+  local ligne = etat.ligne
+  blocs[#blocs + 1] = h.p({ id = "etat-ligne", hidden = not ligne and "hidden" or nil },
+    h.a({ href = lien("/doc", nom) .. (ligne and ("#ligne-" .. ligne) or ""),
+      ["data-ligne"] = ligne and tostring(ligne) or "" },
+      ligne and ("Aller à la ligne " .. ligne) or ""))
   blocs[#blocs + 1] = h.form({ id = "etat-arreter", method = "post",
     action = lien("/arreter", nom), hidden = not en_cours and "hidden" or nil },
     h.button { type = "submit", "Arrêter" })
@@ -468,6 +488,14 @@ local script_etat = [[
     if (message) {
       message.textContent = e.message || "";
       montrer(message, Boolean(e.message));
+    }
+    var ligne = document.getElementById("etat-ligne");
+    if (ligne) {
+      var a = ligne.firstElementChild;
+      a.href = "/doc?nom=" + encodeURIComponent(nom) + (e.ligne ? "#ligne-" + e.ligne : "");
+      a.dataset.ligne = e.ligne || "";
+      a.textContent = e.ligne ? "Aller à la ligne " + e.ligne : "";
+      montrer(ligne, Boolean(e.ligne));
     }
     var enCours = e.etat === "en-cours";
     montrer(document.getElementById("etat-arreter"), enCours);
@@ -627,7 +655,7 @@ local function message_document ()
     ["aria-live"] = "polite" }, "")
 end
 
-function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
+function M.libre (nom, source, fichiers, polices, etat, pdf, erreur, apercu, auto)
   local liste = {}
   for _, fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
@@ -653,7 +681,8 @@ function M.libre (nom, source, fichiers, etat, pdf, erreur, apercu, auto)
     h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
       h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (document.sil)" },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
-        spellcheck = "false" }, E(source)),
+        spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
+        ["data-polices"] = E(EncodeJson(polices)) }, E(source)),
     },
     message_document(),
     h.details { class = "complements",

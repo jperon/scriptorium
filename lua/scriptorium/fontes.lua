@@ -184,6 +184,31 @@ function fontes.trouver (famille, graisse, italique, style)
   return meilleure, nom
 end
 
+-- Noms des familles du dossier, triés.
+function fontes.familles ()
+  local vues, r = {}, {}
+  for _, police in ipairs(fontes.liste()) do
+    local nom = police.familles[1]
+    if nom and not vues[nom] then
+      vues[nom] = true
+      r[#r + 1] = nom
+    end
+  end
+  table.sort(r)
+  return r
+end
+
+-- Famille à prendre si « voulue » est absente : Linux Libertine O, sinon celle
+-- de la première police. Rien si « voulue » est là ou sans police lisible.
+function fontes.defaut (voulue)
+  local ok, liste = pcall(fontes.liste)
+  if not ok or (voulue and fontes.trouver(voulue, 400, false)) then
+    return nil
+  end
+  local _, nom = fontes.trouver("Linux Libertine O", 400, false)
+  return nom or (liste[1] and liste[1].familles[1])
+end
+
 function fontes.couvre (police, points)
   if not police.cmap then
     return false
