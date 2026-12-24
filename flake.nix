@@ -223,6 +223,7 @@
           runHook preInstall
           install -Dm644 dist/editeur.js $out/editeur.js
           install -Dm644 dist/apercu.js $out/apercu.js
+          install -Dm644 dist/confort.js $out/confort.js
           install -Dm644 dist/pdf.worker.js $out/pdf.worker.js
           cp --no-preserve=mode node_modules/pdfjs-dist/LICENSE $out/pdfjs-dist-LICENSE
           for f in node_modules/*/LICENSE* node_modules/*/*/LICENSE*; do
@@ -301,7 +302,8 @@
           ${pkgs.sile.passthru.luaEnv}/share/lua/5.1 \
           ${sile-gabc} ${scriptorium-source} ${licences} \
           ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js \
-          ${editeur}/apercu.js ${editeur}/pdf.worker.js
+          ${editeur}/apercu.js ${editeur}/pdf.worker.js \
+          ${editeur}/confort.js
       '';
 
       scriptorium =
