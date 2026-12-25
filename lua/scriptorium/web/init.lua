@@ -266,7 +266,64 @@ local function apercu_est_perime (nom, etat, apercu, reglages, partie)
     return false
   end
   local empreinte = donnees.empreinte_editable(racine, nom, reglages, partie)
-  return empreinte ~= etat.texte_sha256
+  return donnees.est_perime(empreinte, etat)
+end
+
+-- Ajoute l'état d'aperçu de chaque nœud de l'arbre et retire l'empreinte
+-- interne. Un nœud manquant n'a jamais d'aperçu. Les dossiers d'état et de
+-- PDF sont calculés une fois par nœud.
+local function completer_arbre (noeud, nom, reglages, contexte)
+  contexte = contexte or {
+    base_gravures = donnees.dossier_editable(racine, nom, reglages) .. "/gravures/",
+    dossier_document = donnees.dossier(racine, nom),
+    pdf_maitre = donnees.pdf(racine, nom, reglages),
+  }
+  local partie = noeud.partie
+  local dossier
+  if partie then
+    dossier = contexte.base_gravures .. inclusions.chemin_gravure(partie)
+  else
+    dossier = contexte.dossier_document
+  end
+  local etat
+  local apercu = false
+  if not noeud.manquant then
+    local dossier_etat = unix.stat(dossier)
+    if dossier_etat and unix.S_ISDIR(dossier_etat:mode()) then
+      if unix.stat(dossier .. "/dernier.pdf") then
+        apercu = true
+      end
+      etat = gravure.etat_fichier(dossier)
+      if not apercu and etat.etat == "fini" then
+        local pdf
+        if partie then
+          pdf = dossier .. "/" .. inclusions.nom_partie(partie) .. ".pdf"
+        else
+          pdf = contexte.pdf_maitre
+        end
+        apercu = pdf ~= nil and unix.stat(pdf) ~= nil
+      end
+    end
+  end
+  if apercu and donnees.est_perime(noeud._empreinte, etat) then
+    noeud.apercu = "en-retard"
+  elseif apercu then
+    noeud.apercu = "a-jour"
+  else
+    noeud.apercu = "absent"
+  end
+  noeud._empreinte = nil
+  for _, enfant in ipairs(noeud.enfants) do
+    completer_arbre(enfant, nom, reglages, contexte)
+  end
+end
+
+local function reponse_json (corps)
+  SetStatus(200)
+  SetHeader("Content-Type", "application/json; charset=utf-8")
+  SetHeader("Cache-Control", "no-store")
+  SetHeader("X-Content-Type-Options", "nosniff")
+  Write(corps)
 end
 
 local function accueil (jete)
@@ -396,6 +453,8 @@ local function page_document (nom, erreur, code, partie)
       d.fil = donnees.fil_ariane(racine, nom, reglages, partie)
       d.titre_niveau = d.fil[#d.fil].titre
     end
+    local source_maitre = partie and donnees.lire_editable(racine, nom, reglages) or d.source
+    d.avec_plan = #inclusions.lister(source_maitre) > 0
     html(pages.libre(d), code)
   else
     d.ordo = donnees.ordo(racine)
@@ -584,6 +643,27 @@ local routes = {
       local partie = valider_partie(nom, reglages, p)
       page_document(nom, nil, nil, partie)
     end,
+    ["/arbre"] = function (nom, p)
+      local reglages = exiger_editable(nom)
+      local partie = valider_partie(nom, reglages, p)
+      if partie then
+        local pieces = inclusions.cantus(
+          donnees.lire_editable(racine, nom, reglages, partie))
+        if #pieces == 0 then
+          pieces[0] = false
+        end
+        reponse_json(EncodeJson(pieces))
+        return
+      end
+      local arbre = donnees.arbre_document(racine, nom, reglages,
+        documents.titre(reglages, nom))
+      completer_arbre(arbre, nom, reglages)
+      local autres = donnees.fichiers(racine, nom, reglages)
+      if #autres == 0 then
+        autres[0] = false
+      end
+      reponse_json(EncodeJson({ arbre = arbre, autres = autres }))
+    end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
       local reglages = donnees.reglages(racine, nom)
@@ -626,11 +706,7 @@ local routes = {
         apercu_precedent = precedent,
         apercu_perime = perime,
       })
-      SetStatus(200)
-      SetHeader("Content-Type", "application/json; charset=utf-8")
-      SetHeader("Cache-Control", "no-store")
-      SetHeader("X-Content-Type-Options", "nosniff")
-      Write(corps)
+      reponse_json(corps)
     end,
     ["/pdf"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)

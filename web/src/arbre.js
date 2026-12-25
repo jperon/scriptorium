@@ -277,6 +277,7 @@ export function initialiserArbre() {
   const disposition = document.getElementById("disposition-document");
   if (!panneau || !disposition) return null;
   const nom = panneau.dataset.nom || "";
+  const maitre = panneau.dataset.maitre || "";
   const partieCourante = panneau.dataset.partie || "";
   const champ = document.getElementById("plan-filtre");
   const arbreEl = document.getElementById("plan-arbre");
@@ -336,7 +337,6 @@ export function initialiserArbre() {
   let autres = [];
   let ouverts = new Set();
   let pieces = new Map();
-  let filtre = "";
   let focusDemande = false;
 
   const cleNoeud = (noeud) => noeud.partie || "";
@@ -362,7 +362,7 @@ export function initialiserArbre() {
 
   function adresseNiveau(partie) {
     let url = "/doc?nom=" + encodeURIComponent(nom);
-    if (partie) url += "&partie=" + encodeURIComponent(partie);
+    if (partie) url += "&partie=" + encodeURI(partie);
     return url;
   }
 
@@ -488,7 +488,8 @@ export function initialiserArbre() {
         lien.className = "plan-titre";
         lien.href = adresseNiveau(noeud.partie);
         lien.textContent = titre;
-        lien.title = noeud.partie ? titre + " — " + noeud.partie : titre;
+        const chemin = noeud.partie || maitre;
+        lien.title = chemin ? titre + " — " + chemin : titre;
         ligne.appendChild(lien);
       }
 
@@ -645,10 +646,7 @@ export function initialiserArbre() {
   }
 
   if (champ) {
-    champ.addEventListener("input", () => {
-      filtre = champ.value;
-      render();
-    });
+    champ.addEventListener("input", () => render());
   }
 
   arbreEl.addEventListener("keydown", (evenement) => {

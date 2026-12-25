@@ -53,7 +53,33 @@ label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:
 .panneaux{flex:1;min-height:0;display:flex}
 .panneau{min-width:0;min-height:0;box-sizing:border-box;display:flex;flex-direction:column}
 .panneau-saisie{flex:0 0 calc(var(--largeur-saisie,50%) - 6px);padding:0 .6rem;overflow:auto}
+.panneau-plan{flex:0 0 calc(var(--largeur-plan,22%) - 6px);padding:0 .4rem;overflow:auto}
 .panneau-apercu{flex:1 1 0;overflow:hidden}
+.disposition-document[data-plan=cache] .panneau-plan,
+.disposition-document[data-plan=cache] #separateur-plan{display:none}
+.plan-entete{padding:.25rem 0}
+.plan-entete input{width:100%;box-sizing:border-box;font:inherit}
+.plan-niveau,.plan-pieces{list-style:none;margin:0;padding:0}
+.plan-niveau .plan-niveau,.plan-niveau .plan-pieces{padding-left:.85rem}
+.plan-ligne{display:flex;align-items:center;gap:.15rem;min-width:0;font-size:.85rem;line-height:1.55;border-radius:3px}
+.plan-ligne:hover{background:#8881}
+.plan-bascule{flex:none;width:1.1rem;border:0;background:none;padding:0;margin:0;font:inherit;line-height:1;cursor:pointer;color:inherit}
+a.plan-titre,.plan-titre{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none}
+a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
+.plan-titre[aria-disabled=true]{opacity:.6;font-style:italic}
+.plan-piece .plan-titre{font-size:.8rem;opacity:.9}
+[role=treeitem][aria-current=true]>.plan-ligne{background:Highlight;color:HighlightText}
+[role=treeitem][aria-current=true]>.plan-ligne .plan-titre{font-weight:bold}
+[role=treeitem]:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+.plan-marque{flex:none;font-size:.75rem;line-height:1;opacity:.7;cursor:help}
+.plan-marque[data-etat=a-jour]{color:#2e7d32}
+.plan-marque[data-etat=en-retard]{color:#b26a00}
+.plan-marque[data-etat=absent]{color:#888}
+.plan-autres{margin-top:.6rem;font-size:.85rem}
+.plan-autres summary{cursor:pointer}
+.plan-autres ul{list-style:none;margin:.2rem 0;padding-left:.8rem}
+.plan-chargement,.plan-vide{font-size:.8rem;opacity:.7;padding:.1rem 0 .1rem 1.1rem}
+.cm-chemin-include{text-decoration:underline dotted;text-underline-offset:2px}
 .panneau-saisie>.erreur,#message-document{flex:none;margin:.3rem 0}
 #message-document{min-height:1.45em;font-size:.9rem}
 .saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;margin:0;padding:.25rem 0}
@@ -100,19 +126,23 @@ label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:
 [hidden]{display:none!important}
 @media (min-width:60rem){
   .disposition-document[data-disposition=masque] .panneau-apercu,
-  .disposition-document[data-disposition=masque] .separateur{display:none}
+  .disposition-document[data-disposition=masque] #separateur{display:none}
   .disposition-document[data-disposition=masque] .panneau-saisie{flex:1 1 auto}
   .disposition-document[data-disposition=agrandi] .panneau-saisie,
-  .disposition-document[data-disposition=agrandi] .separateur{display:none}
+  .disposition-document[data-disposition=agrandi] #separateur,
+  .disposition-document[data-disposition=agrandi] .panneau-plan,
+  .disposition-document[data-disposition=agrandi] #separateur-plan{display:none}
 }
 @media (max-width:59.99rem){
   .onglets-vue{display:flex;order:2;flex-basis:100%}
   .controles-large{display:none}
-  .panneaux{display:block;overflow:hidden}
+  .panneaux{display:block;overflow:hidden;position:relative}
   .panneau{display:none;height:100%}
   .disposition-document[data-vue=saisie] .panneau-saisie,
   .disposition-document[data-vue=apercu] .panneau-apercu{display:flex}
   .separateur{display:none}
+  .panneau-plan{display:none;position:absolute;top:0;bottom:0;left:0;width:min(85vw,22rem);height:auto;z-index:20;background:Canvas;border-right:1px solid #8886;box-shadow:0 0 8px #0004;padding:.3rem .5rem;overflow:auto}
+  .disposition-document[data-plan=visible] .panneau-plan{display:flex;flex-direction:column}
 }
 @media (max-width:39.99rem){
   .actions-document{order:1;flex-basis:100%}
@@ -450,12 +480,17 @@ end
 
 -- Barre unique en tête de la page d'un document ; « options » ajoute ce qui
 -- suit les boutons d'enregistrement, « fil » le fil d'Ariane d'un niveau.
-local function barre_vue (nom, titre, options, aide_page, fil)
+local function barre_vue (nom, titre, options, aide_page, fil, avec_plan)
   local actions = { class = "actions-document",
     h.button { type = "submit", form = FORMULAIRE, "Enregistrer" },
     h.button { type = "submit", form = FORMULAIRE, name = "graver", value = "1",
       title = BULLE_GRAVER, "Enregistrer et graver" },
   }
+  if avec_plan then
+    actions[#actions + 1] = h.button { type = "button", id = "bascule-plan",
+      ["aria-pressed"] = "true", ["aria-controls"] = "panneau-plan",
+      title = "Afficher ou masquer le plan", "Plan" }
+  end
   if options then
     actions[#actions + 1] = options
   end
@@ -528,8 +563,8 @@ local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre
   }
 end
 
--- d : { nom, etat, pdf, apercu, partie, source_nom, fil } ; saisie : blocs du
--- panneau de gauche.
+-- d : { nom, etat, pdf, apercu, partie, source_nom, fil, avec_plan } ;
+-- saisie : blocs du panneau de gauche.
 function M.page_document (titre, saisie, d, tete, options)
   local maitre = d.editable and d.editable.source
   local source = d.source_nom or maitre
@@ -546,11 +581,40 @@ function M.page_document (titre, saisie, d, tete, options)
     ["aria-label"] = "Ajuster la largeur de la saisie et de l'aperçu" }
   local panneau_apercu = balise("section", { class = "panneau panneau-apercu",
     id = "panneau-apercu", ["aria-label"] = "Aperçu du PDF et gravure" }, apercu)
+  local panneaux = {}
+  if d.avec_plan then
+    panneaux[#panneaux + 1] = balise("section", { class = "panneau panneau-plan",
+      id = "panneau-plan", ["aria-label"] = "Plan", ["data-nom"] = E(d.nom),
+      ["data-maitre"] = E(d.editable and d.editable.source or ""),
+      ["data-partie"] = E(d.partie or "") }, {
+      h.div { class = "plan-entete",
+        h.label({ ["for"] = "plan-filtre", class = "masque-visuel" }, "Filtrer le plan"),
+        h.input { type = "search", id = "plan-filtre", placeholder = "Filtrer…",
+          autocomplete = "off", spellcheck = "false" },
+      },
+      h.div { class = "plan-arbre", id = "plan-arbre", role = "tree",
+        ["aria-label"] = "Plan du document" },
+      h.details { class = "plan-autres", id = "plan-autres",
+        h.summary("Autres fichiers"),
+        h.ul({ id = "plan-autres-liste", class = "plan-niveau" }),
+      },
+    })
+    panneaux[#panneaux + 1] = h.div { class = "separateur", id = "separateur-plan",
+      role = "separator", ["aria-orientation"] = "vertical",
+      ["aria-valuemin"] = "12", ["aria-valuemax"] = "45", ["aria-valuenow"] = "22",
+      tabindex = "0",
+      title = "Glisser pour ajuster la largeur du plan ; double-clic pour rétablir la largeur par défaut",
+      ["aria-label"] = "Ajuster la largeur du plan" }
+  end
+  panneaux[#panneaux + 1] = panneau_saisie
+  panneaux[#panneaux + 1] = separateur
+  panneaux[#panneaux + 1] = panneau_apercu
   local aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
   local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
-    ["data-vue"] = "saisie", ["data-disposition"] = "normal" }, {
-    barre_vue(d.nom, titre, options, aide_page, d.fil),
-    balise("div", { class = "panneaux" }, { panneau_saisie, separateur, panneau_apercu }),
+    ["data-vue"] = "saisie", ["data-disposition"] = "normal",
+    ["data-plan"] = d.avec_plan and "visible" or nil }, {
+    barre_vue(d.nom, titre, options, aide_page, d.fil, d.avec_plan),
+    balise("div", { class = "panneaux" }, panneaux),
   })
   return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
 end
@@ -608,6 +672,7 @@ function M.libre (d)
         spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
         ["data-polices"] = E(EncodeJson(polices)),
         ["data-source"] = E(source_nom),
+        ["data-nom"] = E(nom),
         ["data-partie"] = partie and E(partie) or nil,
         ["data-modele"] = d.modele and "1" or nil }, E(source)),
     },

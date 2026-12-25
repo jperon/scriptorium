@@ -2,8 +2,9 @@
 // Amélioration progressive : le <textarea> et le formulaire restent en place
 // sans script ; avec, l'éditeur le remplace à l'écran et recopie son contenu
 // dans le <textarea> avant toute soumission.
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, StateField } from "@codemirror/state";
 import {
+  Decoration,
   EditorView,
   drawSelection,
   dropCursor,
@@ -44,6 +45,7 @@ import { creerBarre } from "./barre.js";
 import { sourceCompletion } from "./completion.js";
 import { inserer } from "./insertion.js";
 import { marqueErreur, marquer, position } from "./erreur.js";
+import { cheminsInclude, initialiserArbre } from "./arbre.js";
 
 // Listes données par la page (attributs « data-… » du <textarea>).
 function liste(element, nom) {
@@ -275,6 +277,60 @@ function suivreErreur(vue, sourceNom) {
   }
 }
 
+// Chemins des \include : info-bulle au survol et Ctrl+clic pour ouvrir le
+// niveau correspondant.
+const champChemins = StateField.define({
+  create(state) {
+    return cheminsInclude(state.doc.toString());
+  },
+  update(chemins, transaction) {
+    return transaction.docChanged
+      ? cheminsInclude(transaction.state.doc.toString())
+      : chemins;
+  },
+  provide: (champ) =>
+    EditorView.decorations.from(champ, (chemins) => {
+      if (!chemins.length) return Decoration.none;
+      return Decoration.set(
+        chemins.map((chemin) =>
+          Decoration.mark({
+            class: "cm-chemin-include",
+            attributes: { title: "Ctrl+clic (ou Cmd+clic) pour ouvrir ce niveau" },
+          }).range(chemin.debut, chemin.fin),
+        ),
+      );
+    }),
+});
+
+function ouvrirCheminsIncludes(nom) {
+  return EditorView.domEventHandlers({
+    click(evenement, vue) {
+      if (
+        !(evenement.ctrlKey || evenement.metaKey) ||
+        evenement.altKey ||
+        evenement.shiftKey
+      ) {
+        return false;
+      }
+      const pos = vue.posAtCoords({
+        x: evenement.clientX,
+        y: evenement.clientY,
+      });
+      if (pos === null) return false;
+      const trouve = vue.state
+        .field(champChemins)
+        .find((chemin) => pos >= chemin.debut && pos < chemin.fin);
+      if (!trouve || !nom) return false;
+      evenement.preventDefault();
+      const adresse = new URL("/doc", window.location.origin);
+      adresse.searchParams.set("nom", nom);
+      adresse.searchParams.set("partie", trouve.chemin);
+      window.location.href = adresse.pathname + adresse.search;
+      return true;
+    },
+  });
+}
+
 function initialiser() {
   const textarea = document.getElementById("source");
   if (!textarea || !textarea.form) {
@@ -285,6 +341,7 @@ function initialiser() {
   const polices = liste(textarea, "polices");
   const modele = textarea.dataset.modele === "1";
   const sourceNom = textarea.dataset.source || "document.sil";
+  const nom = textarea.dataset.nom || "";
 
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
@@ -414,6 +471,8 @@ function initialiser() {
           ),
           langueSile,
           marqueErreur,
+          champChemins,
+          ouvrirCheminsIncludes(nom),
           keymap.of([
             ...raccourcis,
             indentWithTab,
@@ -444,6 +503,7 @@ function initialiser() {
   zone.insertBefore(barre, zone.firstChild);
 
   suivreErreur(vue, sourceNom);
+  initialiserArbre();
 
   textarea.hidden = true;
   window.editeurScriptorium = {
