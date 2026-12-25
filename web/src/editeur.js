@@ -79,148 +79,88 @@ const phrasesFr = {
   "replaced match on line $": "correspondance remplacée à la ligne $",
 };
 
-const themeClair = EditorView.theme(
-  {
-    "&": {
-      color: "#1a1a1a",
-      backgroundColor: "#ffffff",
-      border: "1px solid #888",
-      borderRadius: "4px",
-      maxWidth: "100%",
+// Les couleurs viennent des variables de pages.lua (light-dark() suit le thème
+// clair ou sombre du système) ; seul le drapeau « dark » de CodeMirror change.
+const themeEditeur = (sombre) =>
+  EditorView.theme(
+    {
+      "&": {
+        color: "var(--texte)",
+        backgroundColor: "var(--editeur-fond)",
+        border: "1px solid var(--bordure-forte)",
+        borderRadius: "var(--rayon-petit)",
+        maxWidth: "100%",
+      },
+      ".cm-scroller": {
+        fontFamily: "var(--police-chasse)",
+        fontSize: "0.9rem",
+        lineHeight: "1.45",
+      },
+      ".cm-content": { caretColor: "var(--texte)" },
+      ".cm-gutters": {
+        backgroundColor: "var(--editeur-gouttiere)",
+        color: "var(--texte-doux)",
+        borderRight: "1px solid var(--bordure)",
+      },
+      ".cm-activeLine": { backgroundColor: "var(--editeur-ligne-active)" },
+      ".cm-activeLineGutter": {
+        backgroundColor: "var(--editeur-gouttiere-active)",
+      },
+      "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection":
+        { backgroundColor: "var(--selection)" },
+      ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--texte)" },
+      ".cm-matchingBracket": {
+        backgroundColor: "var(--editeur-crochet)",
+        outline: "1px solid var(--editeur-crochet-bord)",
+      },
+      ".cm-nonmatchingBracket": {
+        backgroundColor: "var(--editeur-crochet-ko)",
+      },
+      ".cm-searchMatch": { backgroundColor: "var(--editeur-recherche)" },
+      ".cm-searchMatch.cm-searchMatch-selected": {
+        backgroundColor: "var(--editeur-recherche-active)",
+      },
+      ".cm-selectionMatch": { backgroundColor: "var(--editeur-occurrence)" },
+      ".cm-panels": {
+        backgroundColor: "var(--editeur-panneau)",
+        color: "var(--texte)",
+        borderColor: "var(--bordure)",
+      },
+      ".cm-textfield": {
+        backgroundColor: "var(--editeur-champ)",
+        color: "var(--texte)",
+        border: "1px solid var(--bordure-forte)",
+      },
+      ".cm-button": {
+        backgroundColor: "var(--editeur-bouton)",
+        backgroundImage: "none",
+        color: "var(--texte)",
+        border: "1px solid var(--bordure-forte)",
+      },
     },
-    ".cm-scroller": {
-      fontFamily: "monospace",
-      fontSize: "0.9rem",
-      lineHeight: "1.45",
-    },
-    ".cm-content": { caretColor: "#1a1a1a" },
-    ".cm-gutters": {
-      backgroundColor: "#f4f4f4",
-      color: "#595959",
-      borderRight: "1px solid #cccccc",
-    },
-    ".cm-activeLine": { backgroundColor: "#f0f4f8" },
-    ".cm-activeLineGutter": { backgroundColor: "#e4eaf0" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection":
-      { backgroundColor: "#cfe2ff" },
-    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#1a1a1a" },
-    ".cm-matchingBracket": {
-      backgroundColor: "#b7e1cd",
-      outline: "1px solid #2e7d32",
-    },
-    ".cm-nonmatchingBracket": { backgroundColor: "#ffd6d6" },
-    ".cm-searchMatch": { backgroundColor: "#ffe08a" },
-    ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "#ffc34d" },
-    ".cm-selectionMatch": { backgroundColor: "#d9ead3" },
-    ".cm-panels": {
-      backgroundColor: "#f4f4f4",
-      color: "#1a1a1a",
-      borderColor: "#cccccc",
-    },
-    ".cm-textfield": {
-      backgroundColor: "#ffffff",
-      color: "#1a1a1a",
-      border: "1px solid #888888",
-    },
-    ".cm-button": {
-      backgroundColor: "#e6e6e6",
-      backgroundImage: "none",
-      color: "#1a1a1a",
-      border: "1px solid #888888",
-    },
-  },
-  { dark: false },
-);
+    { dark: sombre },
+  );
 
-const themeSombre = EditorView.theme(
-  {
-    "&": {
-      color: "#e6e6e6",
-      backgroundColor: "#1e1e1e",
-      border: "1px solid #666666",
-      borderRadius: "4px",
-      maxWidth: "100%",
-    },
-    ".cm-scroller": {
-      fontFamily: "monospace",
-      fontSize: "0.9rem",
-      lineHeight: "1.45",
-    },
-    ".cm-content": { caretColor: "#e6e6e6" },
-    ".cm-gutters": {
-      backgroundColor: "#252526",
-      color: "#c4c4c4",
-      borderRight: "1px solid #444444",
-    },
-    ".cm-activeLine": { backgroundColor: "#2a2d2e" },
-    ".cm-activeLineGutter": { backgroundColor: "#2f3337" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection":
-      { backgroundColor: "#1f3f66" },
-    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#e6e6e6" },
-    ".cm-matchingBracket": {
-      backgroundColor: "#2e6b3f",
-      outline: "1px solid #7bc47f",
-    },
-    ".cm-nonmatchingBracket": { backgroundColor: "#6b1f1f" },
-    ".cm-searchMatch": { backgroundColor: "#5a4a00" },
-    ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "#7a5c00" },
-    ".cm-selectionMatch": { backgroundColor: "#3a4a5a" },
-    ".cm-panels": {
-      backgroundColor: "#252526",
-      color: "#e6e6e6",
-      borderColor: "#444444",
-    },
-    ".cm-textfield": {
-      backgroundColor: "#1e1e1e",
-      color: "#e6e6e6",
-      border: "1px solid #888888",
-    },
-    ".cm-button": {
-      backgroundColor: "#3a3a3a",
-      backgroundImage: "none",
-      color: "#e6e6e6",
-      border: "1px solid #888888",
-    },
-  },
-  { dark: true },
-);
+const themeClair = themeEditeur(false);
+const themeSombre = themeEditeur(true);
 
-const colorationClaire = HighlightStyle.define([
-  { tag: tags.comment, color: "#555555" },
-  { tag: tags.keyword, color: "#0b4f8a" },
-  { tag: tags.string, color: "#7a2e00" },
-  { tag: tags.number, color: "#5b2a86" },
-  { tag: tags.atom, color: "#1a4d2e" },
-  { tag: tags.operator, color: "#4a4a4a" },
-  { tag: tags.punctuation, color: "#333333" },
-  { tag: tags.propertyName, color: "#6a3d00" },
-  { tag: tags.attributeName, color: "#6a3d00" },
-  { tag: tags.attributeValue, color: "#7a2e00" },
-  { tag: tags.typeName, color: "#14532d" },
-  { tag: tags.variableName, color: "#1f3a5f" },
-  { tag: tags.tagName, color: "#005a5a" },
-  { tag: tags.meta, color: "#5b2a86" },
-  { tag: tags.escape, color: "#7a2e00" },
-  { tag: tags.invalid, color: "#b00020" },
-]);
-
-const colorationSombre = HighlightStyle.define([
-  { tag: tags.comment, color: "#c4c4c4" },
-  { tag: tags.keyword, color: "#8ab4f8" },
-  { tag: tags.string, color: "#f8c58a" },
-  { tag: tags.number, color: "#c9a7ff" },
-  { tag: tags.atom, color: "#a5d6a7" },
-  { tag: tags.operator, color: "#d4d4d4" },
-  { tag: tags.punctuation, color: "#e0e0e0" },
-  { tag: tags.propertyName, color: "#ffd580" },
-  { tag: tags.attributeName, color: "#ffd580" },
-  { tag: tags.attributeValue, color: "#f8c58a" },
-  { tag: tags.typeName, color: "#a5d6a7" },
-  { tag: tags.variableName, color: "#cfe2ff" },
-  { tag: tags.tagName, color: "#80cbc4" },
-  { tag: tags.meta, color: "#c9a7ff" },
-  { tag: tags.escape, color: "#f8c58a" },
-  { tag: tags.invalid, color: "#ff8a8a" },
+const coloration = HighlightStyle.define([
+  { tag: tags.comment, color: "var(--syntaxe-commentaire)" },
+  { tag: tags.keyword, color: "var(--syntaxe-mot-cle)" },
+  { tag: tags.string, color: "var(--syntaxe-chaine)" },
+  { tag: tags.number, color: "var(--syntaxe-nombre)" },
+  { tag: tags.atom, color: "var(--syntaxe-atome)" },
+  { tag: tags.operator, color: "var(--syntaxe-operateur)" },
+  { tag: tags.punctuation, color: "var(--syntaxe-ponctuation)" },
+  { tag: tags.propertyName, color: "var(--syntaxe-propriete)" },
+  { tag: tags.attributeName, color: "var(--syntaxe-propriete)" },
+  { tag: tags.attributeValue, color: "var(--syntaxe-chaine)" },
+  { tag: tags.typeName, color: "var(--syntaxe-type)" },
+  { tag: tags.variableName, color: "var(--syntaxe-variable)" },
+  { tag: tags.tagName, color: "var(--syntaxe-balise)" },
+  { tag: tags.meta, color: "var(--syntaxe-meta)" },
+  { tag: tags.escape, color: "var(--syntaxe-echappement)" },
+  { tag: tags.invalid, color: "var(--syntaxe-invalide)" },
 ]);
 
 // La ligne fautive de la dernière gravure : marque et lien « Aller à la ligne ».
@@ -418,7 +358,6 @@ function initialiser() {
   (document.getElementById("aide-saisie") || form).appendChild(aide);
 
   const theme = new Compartment();
-  const coloration = new Compartment();
   const media =
     window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
   const estSombre = () => Boolean(media && media.matches);
@@ -537,9 +476,7 @@ function initialiser() {
             autocorrect: "off",
           }),
           theme.of(estSombre() ? themeSombre : themeClair),
-          coloration.of(
-            syntaxHighlighting(estSombre() ? colorationSombre : colorationClaire),
-          ),
+          syntaxHighlighting(coloration),
           estGabc ? langueGabc : langueSile,
           marqueErreur,
           ...(estGabc ? [] : [champChemins, ouvrirChemins(nom, partie)]),
@@ -592,9 +529,6 @@ function initialiser() {
       vue.dispatch({
         effects: [
           theme.reconfigure(estSombre() ? themeSombre : themeClair),
-          coloration.reconfigure(
-            syntaxHighlighting(estSombre() ? colorationSombre : colorationClaire),
-          ),
         ],
       });
     };

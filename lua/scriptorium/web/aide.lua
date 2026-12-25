@@ -70,30 +70,31 @@ end
 M.images = images
 
 local STYLE_AIDE = [[
-body:has(.aide-page){max-width:58rem}
+body:has(.aide-page){max-width:54rem;line-height:1.6}
 .aide-page h2{margin-top:1.8rem}
 .aide-page h3{margin-top:1.3rem}
 .aide-navigation{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:baseline;margin:.4rem 0 1rem;font-size:.95rem}
 .aide-navigation .sommaire{font-weight:bold}
-.aide-sommaire{border:1px solid #8886;border-radius:6px;padding:.4rem .8rem;margin:0 0 1.5rem}
+.aide-sommaire{border:1px solid var(--bordure);border-radius:var(--rayon);padding:var(--espace-2) var(--espace-4);margin:0 0 var(--espace-5);background:var(--fond-carte);box-shadow:var(--ombre)}
 .aide-sommaire>p{margin:.1rem 0 .3rem;font-weight:bold}
 .aide-sommaire ul{margin:.1rem 0;padding-left:1.2rem}
 .aide-sommaire ul ul{font-size:.95rem}
-.aide-figure{margin:1rem 0}
-.aide-figure img,.exemple-resultat img,.aide-page table img{max-width:100%;height:auto;border:1px solid #8883;border-radius:4px;background:#fff}
-.aide-figure figcaption{font-size:.85rem;opacity:.8;margin-top:.25rem}
+.aide-figure{margin:1.25rem 0}
+.aide-figure img,.exemple-resultat img,.aide-page table img{max-width:100%;height:auto;border:1px solid var(--bordure);border-radius:var(--rayon);background:var(--papier);box-shadow:var(--ombre)}
+.aide-figure figcaption{font-size:.85rem;color:var(--texte-doux);margin-top:var(--espace-1)}
 .aide-page table.aide-neumes td{vertical-align:middle}
 .exemple{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start;margin:1rem 0}
 .exemple-source pre.source{margin:0;overflow:auto}
 .exemple-resultat{margin:0}
 .exemple-resultat img{max-width:100%}
-.aide-page pre.source{white-space:pre-wrap;font-size:.85rem;background:#8881;padding:.5rem;border-radius:4px}
-.aide-page code{font-family:monospace;font-size:.9em}
-.aide-page table{border-collapse:collapse;width:100%;font-size:.92rem;margin:.8rem 0}
-.aide-page th,.aide-page td{border:1px solid #8886;padding:.35rem .5rem;vertical-align:top;text-align:left}
-.aide-page th{background:#8881}
+.aide-page pre.source{white-space:pre-wrap;font-size:.85rem;font-family:var(--police-chasse);background:var(--fond-doux);border:1px solid var(--bordure);padding:var(--espace-2) var(--espace-3);border-radius:var(--rayon-petit)}
+.aide-page code{font-family:var(--police-chasse);font-size:.9em}
+.aide-page table{border-collapse:collapse;width:100%;font-size:.92rem;margin:var(--espace-3) 0}
+.aide-page th,.aide-page td{border:1px solid var(--bordure);padding:.35rem .5rem;vertical-align:top;text-align:left}
+.aide-page th{background:var(--fond-doux)}
 .aide-page td code{overflow-wrap:anywhere}
 .aide-page .note{margin:.15rem 0}
+.aide-page p.note{margin:var(--espace-3) 0;padding:var(--espace-2) var(--espace-3);border:1px solid var(--bordure);border-left:4px solid var(--accent);border-radius:var(--rayon-petit);background:var(--fond-carte);color:var(--texte)}
 .table-defilement{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .aide-page table.aide-hauteurs{width:auto;min-width:30rem}
 .aide-page table.aide-hauteurs th,.aide-page table.aide-hauteurs td{text-align:center;white-space:nowrap;padding:.25rem .4rem}
@@ -105,7 +106,8 @@ body:has(.aide-page){max-width:58rem}
   .exemple{grid-template-columns:1fr}
 }
 @media print{
-  nav,.quitter,.barre-vue,.aide-navigation,.aide-sommaire{display:none!important}
+  :root{color-scheme:light}
+  .entete,nav,.quitter,.barre-vue,.aide-navigation,.aide-sommaire{display:none!important}
   body,body:has(.aide-page){max-width:none;margin:0;padding:0}
   .exemple{display:block;break-inside:avoid}
   .exemple-resultat{margin-top:.5rem}
@@ -301,12 +303,12 @@ function M.page (id)
   local tete = h.style(STYLE_AIDE)
   if not page then
     if id == nil or id == "" then
-      return espaces_insecables(pages.page("Aide", sommaire_page(), tete)), 200, "Aide"
+      return espaces_insecables(pages.page("Aide", sommaire_page(), tete, "aide")), 200, "Aide"
     end
     return espaces_insecables(pages.page("Page d’aide introuvable", {
       h.p("Cette page d’aide n’existe pas ou son adresse comporte une erreur."),
       h.p { h.a({ href = "/aide", "Retour au sommaire de l’aide" }) },
-    }, tete)), 404, "Page d’aide introuvable"
+    }, tete, "aide")), 404, "Page d’aide introuvable"
   end
   local module = require("scriptorium.web.aide." .. page.id)
   local ctx = {
@@ -318,7 +320,7 @@ function M.page (id)
   local corps = {
     h.div({ class = "aide-page" }, contenu_page(rang, sections)),
   }
-  return espaces_insecables(pages.page(page.titre, corps, tete)), 200, page.titre
+  return espaces_insecables(pages.page(page.titre, corps, tete, "aide")), 200, page.titre
 end
 
 -- Image autorisée : renvoie son type, ou nil si le nom n'est pas dans la liste.

@@ -265,7 +265,10 @@ function initialiserAfficheur() {
         canvas.style.height = viewport.height + "px";
         const contexte = canvas.getContext("2d", { alpha: false });
         if (contexte) {
-          contexte.fillStyle = "#ffffff";
+          contexte.fillStyle =
+            getComputedStyle(document.documentElement)
+              .getPropertyValue("--papier")
+              .trim() || "white";
           contexte.fillRect(0, 0, canvas.width, canvas.height);
         }
         entree.canvas = canvas;
