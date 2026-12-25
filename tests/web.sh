@@ -206,16 +206,6 @@ obtenir 200 /
 contient 'href="/aide"'
 contient 'target="_blank"'
 contient 'rel="noopener"'
-obtenir 200 /aide
-contient 'href="/aide?page=premier"'
-contient '@media print'
-cp message page-aide.html
-sh "$exe" -i verifier-aide.lua page-aide.html ||
-  echec "espace simple après « hors code dans /aide"
-pages_aide=$(grep -o 'href="/aide?page=[a-z]*"' page-aide.html |
-  sed 's/.*page=//;s/"$//' | sort -u)
-[ "$(printf '%s\n' "$pages_aide" | grep -c .)" = 8 ] ||
-  echec "pages d'aide trouvées : $(printf '%s' "$pages_aide")"
 cat > verifier-aide.lua <<'FIN'
 local f = assert(io.open(arg[1], "rb"))
 local html = f:read("a")
@@ -227,6 +217,16 @@ if html:find("« ", 1, true) then
   os.exit(1)
 end
 FIN
+obtenir 200 /aide
+contient 'href="/aide?page=premier"'
+contient '@media print'
+cp message page-aide.html
+sh "$exe" -i verifier-aide.lua page-aide.html ||
+  echec "espace simple après « hors code dans /aide"
+pages_aide=$(grep -o 'href="/aide?page=[a-z]*"' page-aide.html |
+  sed 's/.*page=//;s/"$//' | sort -u)
+[ "$(printf '%s\n' "$pages_aide" | grep -c .)" = 8 ] ||
+  echec "pages d'aide trouvées : $(printf '%s' "$pages_aide")"
 for page_aide in $pages_aide; do
   obtenir 200 "/aide?page=$page_aide"
   grep -q '@media print' message || echec "impression absente de /aide?page=$page_aide"
