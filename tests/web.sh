@@ -690,7 +690,8 @@ for morceau in 'plan-menu-bouton' 'plan-menu-haut' 'plan-confirmation' \
   'plan-recherche-chant' 'Retirer du livre' 'Retirer du jour' \
   'Actions pour' 'avec les versets qui le suivent' 'Ajouter un jour apr' \
   'Ajouter un chant apr' 'ajouter-jour' 'ajouter-chant' 'genre_chant' \
-  'Un chant' 'replaceState' 'ajouter-chant=1'; do
+  'Un chant' 'replaceState' 'ajouter-chant=1' 'plan-genres-chant' \
+  'Offertorium'; do
   grep -qF "$morceau" editeur-servi.js ||
     echec "menu du plan incomplet dans /editeur.js ($morceau)"
 done

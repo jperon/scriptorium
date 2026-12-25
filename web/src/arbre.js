@@ -908,6 +908,24 @@ export function initialiserArbre(options = {}) {
     champGenre.type = "text";
     champGenre.id = "plan-chant-genre";
     champGenre.autocomplete = "off";
+    champGenre.setAttribute("list", "plan-genres-chant");
+    const listeGenres = document.createElement("datalist");
+    listeGenres.id = "plan-genres-chant";
+    for (const genre of [
+      "Introitus",
+      "Scriptorium",
+      "Alleluia",
+      "Tractus",
+      "Sequentia",
+      "Offertorium",
+      "Communio",
+      "Antiphona",
+      "Hymnus",
+    ]) {
+      const option = document.createElement("option");
+      option.value = genre;
+      listeGenres.appendChild(option);
+    }
     const boutonCreer = document.createElement("button");
     boutonCreer.type = "button";
     boutonCreer.className = "plan-creer-chant";
@@ -953,6 +971,7 @@ export function initialiserArbre(options = {}) {
       champTitre,
       etiquetteGenre,
       champGenre,
+      listeGenres,
       boutonCreer,
     );
 
@@ -1080,11 +1099,11 @@ export function initialiserArbre(options = {}) {
     actions.className = "plan-confirmation-actions";
     const boutonFermer = document.createElement("button");
     boutonFermer.type = "button";
-    boutonFermer.textContent = "Fermer";
+    boutonFermer.textContent = "Annuler";
     boutonFermer.addEventListener("click", () => fermerDialogueAjoutChant(true));
 
     actions.append(boutonFermer);
-    dialogueAjoutChant.append(contexte, saisie, zoneRecherche, actions);
+    dialogueAjoutChant.append(contexte, zoneRecherche, saisie, actions);
     dialogueAjoutChant.showModal();
     champRecherche.focus();
 
