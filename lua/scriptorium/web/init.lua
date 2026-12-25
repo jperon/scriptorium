@@ -1029,7 +1029,7 @@ local routes = {
       end
       local reparti = p.reparti[1]
       if not message and reparti and reparti:match("^%d+$") then
-        message = "Livre réparti en " .. reparti .. " parties."
+        message = "Fichier réparti en " .. reparti .. " parties."
       end
       page_document(nom, nil, nil, partie, fichier, message)
     end,
@@ -1480,7 +1480,7 @@ local routes = {
       end)
       if GetHeader("X-Scriptorium") == "1" then
         reponse_json(EncodeJson({
-          message = "Livre réparti en " .. nombre .. " parties.",
+          message = "Fichier réparti en " .. nombre .. " parties.",
           parties = nombre,
         }))
       else

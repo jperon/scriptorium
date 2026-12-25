@@ -1193,15 +1193,7 @@ function M.repartir (racine, nom, reglages, partie)
   end)
   M.supprimer_dossier(tmp)
   if not ok_maitre then
-    for rang = #deplaces, 1, -1 do
-      pcall(unix.unlink, base .. "/" .. deplaces[rang])
-    end
-    table.sort(dossiers_crees, function (a, b)
-      return #a > #b
-    end)
-    for _, dossier in ipairs(dossiers_crees) do
-      pcall(unix.rmdir, dossier)
-    end
+    tout_annuler()
     if type(erreur_maitre) == "table" then
       M.refus(erreur_maitre.message, erreur_maitre.code)
     end

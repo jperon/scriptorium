@@ -8,16 +8,7 @@ local M = {}
 local TITRE_MAX = 100
 
 -- Lettres latines accentuées et ligatures, ramenées à l'ASCII.
-local sans_accent = {}
-for lettres, base in pairs({
-  ["àáâãäåāăÀÁÂÃÄÅĀĂ"] = "a", ["çćčÇĆČ"] = "c", ["èéêëēĕėęÈÉÊËĒĔĖĘ"] = "e",
-  ["ìíîïīĭįÌÍÎÏĪĬĮ"] = "i", ["ñńňÑŃŇ"] = "n", ["òóôõöøōŏőÒÓÔÕÖØŌŎŐ"] = "o",
-  ["ùúûüūŭůűÙÚÛÜŪŬŮŰ"] = "u", ["ýÿÝŸ"] = "y", ["æǽÆǼ"] = "ae", ["œŒ"] = "oe", ["ß"] = "ss",
-}) do
-  for lettre in lettres:gmatch(utf8.charpattern) do
-    sans_accent[lettre] = base
-  end
-end
+local sans_accent = require("scriptorium.web.accents").par_caractere
 
 -- Titre reçu : une ligne, 100 caractères au plus, espaces de bord ôtées.
 function M.titre_valide (titre)

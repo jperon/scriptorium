@@ -3165,7 +3165,7 @@ grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/document.si
 poster 200 '/repartir?nom=monolivre' -d "empreinte=$empreinte_mono" \
   -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":2'
-contient 'Livre réparti en 2 parties.'
+contient 'Fichier réparti en 2 parties.'
 test -f donnees/documents/monolivre/libre/partes/premier-chapitre.sil ||
   echec "partie premier-chapitre absente"
 test -f donnees/documents/monolivre/libre/partes/second-chapitre.sil ||
@@ -3215,7 +3215,7 @@ PY2
 
 # Retour sur la page avec message.
 obtenir 200 '/doc?nom=monolivre&reparti=2'
-contient 'Livre réparti en 2 parties.'
+contient 'Fichier réparti en 2 parties.'
 contient 'id="panneau-plan"'
 
 # Document sans division : pas de bouton de répartition.
@@ -3254,6 +3254,47 @@ test -f donnees/documents/livre2/libre/partes/un.sil || echec "chapitre Un absen
 test -f donnees/documents/livre2/libre/partes/deux.sil || echec "chapitre Deux absent"
 # Les sections (même niveau, mais sous le chapitre) sont dans le fichier du chapitre, pas au niveau racine.
 grep -q '\\section' donnees/documents/livre2/libre/partes/un.sil || echec "section absente du chapitre réparti"
+
+# Trois sections sans rien avant : les trois sont réparties (A n'est pas un titre propre).
+mkdir -p donnees/documents/trois/libre
+cat > donnees/documents/trois/libre/document.sil <<'SIL3'
+\begin{document}
+\section{A}
+Texte A.
+\section{B}
+Texte B.
+\section{C}
+Texte C.
+\end{document}
+SIL3
+printf '{"type":"libre","titre":"Trois"}\n' > donnees/documents/trois/reglages.json
+obtenir 200 '/doc?nom=trois'
+contient 'Répartir en parties'
+empreinte3=$(grep -o 'name="empreinte" value="[^"]*"' message | head -1 | sed 's/.*value="//;s/"//')
+poster 200 '/repartir?nom=trois' -d "empreinte=$empreinte3" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":3'
+test -f donnees/documents/trois/libre/partes/a.sil || echec "section A non répartie"
+test -f donnees/documents/trois/libre/partes/b.sil || echec "section B non répartie"
+test -f donnees/documents/trois/libre/partes/c.sil || echec "section C non répartie"
+
+# Deux sections sans rien avant : les deux sont réparties.
+mkdir -p donnees/documents/deux/libre
+cat > donnees/documents/deux/libre/document.sil <<'SIL4'
+\begin{document}
+\section{A}
+Texte A.
+\section{B}
+Texte B.
+\end{document}
+SIL4
+printf '{"type":"libre","titre":"Deux"}\n' > donnees/documents/deux/reglages.json
+obtenir 200 '/doc?nom=deux'
+contient 'Répartir en parties'
+empreinte4=$(grep -o 'name="empreinte" value="[^"]*"' message | head -1 | sed 's/.*value="//;s/"//')
+poster 200 '/repartir?nom=deux' -d "empreinte=$empreinte4" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/deux/libre/partes/a.sil || echec "section A absente (deux)"
+test -f donnees/documents/deux/libre/partes/b.sil || echec "section B absente (deux)"
 
 arreter_serveur
 

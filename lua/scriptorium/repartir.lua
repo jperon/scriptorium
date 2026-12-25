@@ -18,6 +18,7 @@
 -- octet dans les morceaux découpés.
 
 local inclusions = require("scriptorium.inclusions")
+local accents = require("scriptorium.web.accents")
 
 local M = {}
 
@@ -35,9 +36,10 @@ M.NIVEAUX = {
 
 -- Normalisation des noms de fichiers ---------------------------------------
 --
--- Décodeur UTF-8 minimal (les octets >= 128 ne sont jamais spéciaux pour
--- le scanner, mais les titres accentués doivent donner des noms sûrs).
+-- La table des accents est partagée avec la recherche de documents
+-- (scriptorium.web.accents).
 
+local sans_accent_point = {}
 local function point_et_longueur (texte, i)
   local b = texte:byte(i)
   if not b then
@@ -70,19 +72,11 @@ local function point_et_longueur (texte, i)
   return b, 1
 end
 
--- Lettres latines accentuées et ligatures, ramenées à l'ASCII (même table
--- que la recherche de documents, par point de code).
-local sans_accent = {}
-for lettres, base in pairs({
-  ["àáâãäåāăÀÁÂÃÄÅĀĂ"] = "a", ["çćčÇĆČ"] = "c", ["èéêëēĕėęÈÉÊËĒĖĘ"] = "e",
-  ["ìíîïīĭįÌÍÎÏĪĬĮ"] = "i", ["ñńňÑŃŇ"] = "n", ["òóôõöøōŏőÒÓÔÕÖØŌŎŐ"] = "o",
-  ["ùúûüūŭůűÙÚÛÜŪŬŮŰ"] = "u", ["ýÿÝŸ"] = "y", ["æǽÆǼ"] = "ae",
-  ["œŒ"] = "oe", ["ß"] = "ss",
-}) do
+for lettres, base in pairs(accents.paires) do
   local i = 1
   while i <= #lettres do
     local point, longueur = point_et_longueur(lettres, i)
-    sans_accent[point] = base
+    sans_accent_point[point] = base
     i = i + longueur
   end
 end
@@ -95,8 +89,8 @@ local function caracteres_nettoyes (texte, minuscules)
     local point, longueur = point_et_longueur(texte, i)
     if point >= 0x300 and point <= 0x36F then
       -- accent combiné (forme décomposée) : rien
-    elseif sans_accent[point] then
-      r[#r + 1] = sans_accent[point]
+    elseif sans_accent_point[point] then
+      r[#r + 1] = sans_accent_point[point]
     elseif point < 128 then
       local c = texte:sub(i, i)
       if c:match("[%w_%-]") then
@@ -125,12 +119,6 @@ function M.base_sure (texte)
 end
 
 -- Recherche des divisions ---------------------------------------------------
---
--- Balayage caractère par caractère : profondeur d'accolades, pile des
--- environnements \begin…\end (hors document), commentaires de ligne et
--- de bloc, blocs bruts \begin{raw}…\end{raw}. Une division n'est retenue
--- qu'à profondeur nulle, hors de tout environnement, commentaire et bloc
--- brut, et avec un argument entre accolades.
 
 local function sauter_espaces (texte, i)
   while i <= #texte and texte:sub(i, i):match("%s") do
@@ -140,7 +128,6 @@ local function sauter_espaces (texte, i)
 end
 
 local function nom_commande (texte, i)
-  -- i est la position de la barre oblique inverse.
   local j = i + 1
   while j <= #texte and texte:sub(j, j):match("%a") do
     j = j + 1
@@ -152,9 +139,6 @@ local function nom_commande (texte, i)
 end
 
 local function lire_options (texte, i)
-  -- Options éventuelles après un nom de commande ; rend les options entre
-  -- crochets (sans les crochets) et la position suivante, ou nil si les
-  -- crochets ne sont pas fermés.
   i = sauter_espaces(texte, i)
   if texte:sub(i, i) ~= "[" then
     return nil, i
@@ -167,8 +151,6 @@ local function lire_options (texte, i)
 end
 
 local function titres_sans_commentaires (texte)
-  -- Retire les commentaires (ligne et bloc) d'un titre éventuellement
-  -- coupé en plusieurs lignes, pour n'en garder que le texte visible.
   local morceaux = {}
   local en_bloc = false
   for ligne in (texte .. "\n"):gmatch("(.-)\n") do
@@ -180,7 +162,6 @@ local function titres_sans_commentaires (texte)
 end
 
 local function lire_division (texte, i, niveau)
-  -- i est juste après le nom de la commande de titre.
   local options, suivant = lire_options(texte, i)
   if not suivant then
     return nil
@@ -205,7 +186,6 @@ local function lire_division (texte, i, niveau)
 end
 
 local function lire_environnement (texte, i)
-  -- i est juste après \begin ou \end ; rend le nom de l'environnement.
   local _, suivant = lire_options(texte, i)
   if not suivant then
     return nil
@@ -219,7 +199,6 @@ local function lire_environnement (texte, i)
 end
 
 local function fin_bloc_brut (texte, i)
-  -- Position juste après le \end{raw} qui ferme le bloc brut, ou nil.
   local depart = i
   while true do
     local s = texte:find("\\end", depart, true)
@@ -242,8 +221,8 @@ local function fin_bloc_brut (texte, i)
 end
 
 -- Divisions de premier plan d'un texte : { debut, commande, rang, titre,
--- clef, options } dans l'ordre du texte ; « debut » est l'octet de la
--- barre oblique inverse.
+-- clef } dans l'ordre du texte ; « debut » est l'octet de la barre
+-- oblique inverse. Balayage en sautant aux prochains caractères spéciaux.
 function M.divisions (texte, niveaux)
   niveaux = niveaux or M.NIVEAUX
   local par_commande = {}
@@ -259,7 +238,6 @@ function M.divisions (texte, niveaux)
   local i = 1
   local n = #texte
   while i <= n do
-    local c = texte:sub(i, i)
     if brut then
       local suite = fin_bloc_brut(texte, i)
       if not suite then
@@ -275,77 +253,85 @@ function M.divisions (texte, niveaux)
       i = fin + 2
       en_bloc = false
     elseif en_commentaire then
-      if c == "\n" then
-        en_commentaire = false
+      local fin = texte:find("\n", i, true)
+      if not fin then
+        break
       end
-      i = i + 1
-    elseif c == "%" then
-      if texte:sub(i + 1, i + 1) == "{" then
-        en_bloc = true
-        i = i + 2
-      else
-        en_commentaire = true
-        i = i + 1
+      i = fin + 1
+      en_commentaire = false
+    else
+      -- Sauter le texte ordinaire jusqu'au prochain caractère spécial.
+      local s = texte:find("[\\%%{}]", i)
+      if not s then
+        break
       end
-    elseif c == "\\" then
-      local nom, suivant = nom_commande(texte, i)
-      if not nom then
-        -- Caractère échappé (\%, \{, \\…) : jamais spécial.
-        i = i + 2
-      elseif profondeur == 0 and #pile == 0 and par_commande[nom] then
-        local division = lire_division(texte, suivant, par_commande[nom])
-        if division then
-          r[#r + 1] = {
-            debut = i,
-            commande = nom,
-            rang = par_commande[nom].rang,
-            titre = division.titre,
-            clef = division.clef,
-            options = division.options,
-          }
+      i = s
+      local c = texte:sub(i, i)
+      if c == "%" then
+        if texte:sub(i + 1, i + 1) == "{" then
+          en_bloc = true
+          i = i + 2
+        else
+          en_commentaire = true
+          i = i + 1
         end
-        i = suivant
-      elseif profondeur == 0 and nom == "begin" then
-        local environnement = lire_environnement(texte, suivant)
-        if environnement == "raw" then
-          brut = true
-        elseif environnement and environnement ~= "document" then
-          pile[#pile + 1] = environnement
-        end
-        i = suivant
-      elseif profondeur == 0 and nom == "end" then
-        local environnement = lire_environnement(texte, suivant)
-        if environnement and environnement ~= "document" then
-          for rang = #pile, 1, -1 do
-            if pile[rang] == environnement then
-              for _ = rang, #pile do
-                pile[#pile] = nil
+      elseif c == "\\" then
+        local nom, suivant = nom_commande(texte, i)
+        if not nom then
+          i = i + 2
+        elseif profondeur == 0 and #pile == 0 and par_commande[nom] then
+          local division = lire_division(texte, suivant, par_commande[nom])
+          if division then
+            r[#r + 1] = {
+              debut = i,
+              commande = nom,
+              rang = par_commande[nom].rang,
+              titre = division.titre,
+              clef = division.clef,
+            }
+          end
+          i = suivant
+        elseif profondeur == 0 and nom == "begin" then
+          local environnement = lire_environnement(texte, suivant)
+          if environnement == "raw" then
+            brut = true
+          elseif environnement and environnement ~= "document" then
+            pile[#pile + 1] = environnement
+          end
+          i = suivant
+        elseif profondeur == 0 and nom == "end" then
+          local environnement = lire_environnement(texte, suivant)
+          if environnement and environnement ~= "document" then
+            for rang = #pile, 1, -1 do
+              if pile[rang] == environnement then
+                for _ = rang, #pile do
+                  pile[#pile] = nil
+                end
+                break
               end
-              break
             end
           end
+          i = suivant
+        else
+          i = suivant
         end
-        i = suivant
+      elseif c == "{" then
+        profondeur = profondeur + 1
+        i = i + 1
+      elseif c == "}" then
+        if profondeur > 0 then
+          profondeur = profondeur - 1
+        end
+        i = i + 1
       else
-        i = suivant
+        i = i + 1
       end
-    elseif c == "{" then
-      profondeur = profondeur + 1
-      i = i + 1
-    elseif c == "}" then
-      if profondeur > 0 then
-        profondeur = profondeur - 1
-      end
-      i = i + 1
-    else
-      i = i + 1
     end
   end
   return r
 end
 
 local function prefixe_vide_de_code (texte)
-  -- Vrai si un préfixe ne contient que des blancs et des commentaires.
   local morceaux = {}
   local en_bloc = false
   for ligne in (texte .. "\n"):gmatch("(.-)\n") do
@@ -356,18 +342,62 @@ local function prefixe_vide_de_code (texte)
   return table.concat(morceaux):match("^%s*$") ~= nil
 end
 
--- Nombre de divisions de même niveau du premier niveau qui en compte au
--- moins deux, ou nil s'il n'y a rien à répartir. La division qui ouvre
--- le fichier lui-même (fragment commençant par son titre) ne compte pas.
-function M.compter (texte, niveaux)
-  local divisions = M.divisions(texte, niveaux)
-  if divisions[1]
-    and prefixe_vide_de_code((texte or ""):sub(1, divisions[1].debut - 1)) then
-    table.remove(divisions, 1)
+-- La première division est le titre propre du fichier quand elle est au
+-- tout début (aucun code avant, hors préambule et \begin{document}) et
+-- qu'aucune division de rang égal ou supérieur (même niveau ou plus haut
+-- dans la hiérarchie) ne la suit.
+local function titre_propre (divisions, texte)
+  local d1 = divisions[1]
+  if not d1 then
+    return false
   end
+  local prefix = (texte or ""):sub(1, d1.debut - 1)
+  -- ignorer le préambule et \begin{document}
+  local pos = 1
+  local dernier
+  while true do
+    local s = prefix:find("\\begin", pos, true)
+    if not s then
+      break
+    end
+    local reste = prefix:sub(s)
+    if reste:match("^\\begin%s*%b[]%s*{document}") or reste:match("^\\begin%s*{document}") then
+      local nl = prefix:find("\n", s, true)
+      dernier = nl and (nl + 1) or (#prefix + 1)
+    end
+    pos = s + 1
+  end
+  if dernier then
+    prefix = prefix:sub(dernier)
+  end
+  if not prefixe_vide_de_code(prefix) then
+    return false
+  end
+  for i = 2, #divisions do
+    if divisions[i].rang <= d1.rang then
+      return false
+    end
+  end
+  return true
+end
+
+local function divisions_utiles (texte, niveaux)
+  local divisions = M.divisions(texte, niveaux)
+  local debut = 1
+  if titre_propre(divisions, texte) then
+    debut = 2
+  end
+  return divisions, debut
+end
+
+-- Nombre de divisions du premier niveau qui en compte au moins deux, ou
+-- nil s'il n'y a rien à répartir.
+function M.compter (texte, niveaux)
+  local divisions, debut = divisions_utiles(texte, niveaux)
   local comptes = {}
-  for _, division in ipairs(divisions) do
-    comptes[division.rang] = (comptes[division.rang] or 0) + 1
+  for i = debut, #divisions do
+    local rang = divisions[i].rang
+    comptes[rang] = (comptes[rang] or 0) + 1
   end
   for rang = 1, #(niveaux or M.NIVEAUX) do
     if comptes[rang] and comptes[rang] >= 2 then
@@ -377,161 +407,7 @@ function M.compter (texte, niveaux)
   return nil
 end
 
--- Arbre des morceaux --------------------------------------------------------
---
--- Un segment (texte d'un fichier ou d'une division) se décompose en un
--- préfixe (jusqu'à sa première division fille) suivi des segments des
--- filles. Les filles sont les divisions de premier plan du segment,
--- rangées par la pile de leurs rangs ; le regroupement facultatif peut
--- envelopper des filles voisines dans un nœud virtuel sans commande.
-
-local function infos (noeud)
-  if not noeud then
-    return nil
-  end
-  if noeud.virtuel then
-    return { virtuel = true, titre = noeud.titre, nom = noeud.nom }
-  end
-  return {
-    commande = noeud.commande,
-    rang = noeud.rang,
-    titre = noeud.titre,
-    clef = noeud.clef,
-  }
-end
-
-local construire -- fonction récursive, déclarée avant usage
-
-local function completer (segment, niveaux, options)
-  for _, enfant in ipairs(segment.enfants) do
-    if enfant.virtuel then
-      completer(enfant, niveaux, options)
-    else
-      local sous = construire(enfant.texte, infos(enfant), niveaux, options)
-      enfant.enfants = sous.enfants
-      completer(enfant, niveaux, options)
-    end
-  end
-end
-
-construire = function (texte, proprietaire, niveaux, options)
-  local segment = {
-    texte = texte,
-    commande = proprietaire and proprietaire.commande or nil,
-    rang = proprietaire and proprietaire.rang or nil,
-    titre = proprietaire and proprietaire.titre or nil,
-    clef = proprietaire and proprietaire.clef or nil,
-    virtuel = proprietaire and proprietaire.virtuel or nil,
-    nom = proprietaire and proprietaire.nom or nil,
-    enfants = {},
-  }
-  local divisions = M.divisions(texte, niveaux)
-  if proprietaire and proprietaire.commande and divisions[1]
-    and divisions[1].rang == proprietaire.rang
-    and prefixe_vide_de_code(texte:sub(1, divisions[1].debut - 1)) then
-    table.remove(divisions, 1)
-  end
-  -- Fin du segment de chaque division : la division suivante de rang
-  -- égal ou supérieur (hiérarchiquement), ou la fin du segment.
-  local plats = {}
-  for rang = 1, #divisions do
-    local division = divisions[rang]
-    local fin = #texte
-    for suivant = rang + 1, #divisions do
-      if divisions[suivant].rang <= division.rang then
-        fin = divisions[suivant].debut - 1
-        break
-      end
-    end
-    plats[rang] = {
-      texte = texte:sub(division.debut, fin),
-      debut = division.debut,
-      fin = fin,
-      commande = division.commande,
-      rang = division.rang,
-      titre = division.titre,
-      clef = division.clef,
-      enfants = {},
-    }
-  end
-  -- Rang effectif doublé : les nœuds virtuels tiennent entre le rang du
-  -- parent et celui de leurs filles (2 × rang − 1).
-  local pile = { segment }
-  local function rang_effectif (noeud)
-    if noeud == segment then
-      return -1
-    end
-    return noeud.virtuel and noeud.rang * 2 - 1 or noeud.rang * 2
-  end
-  for _, noeud in ipairs(plats) do
-    while #pile > 1
-      and rang_effectif(pile[#pile]) >= noeud.rang * 2 do
-      pile[#pile] = nil
-    end
-    local parent = pile[#pile]
-    local groupe = nil
-    local garde_groupe = false
-    if parent.virtuel then
-      -- Le haut de la pile est un groupe virtuel : on le garde seulement
-      -- si le regroupement demande le même groupe pour cette division,
-      -- sinon on le ferme et la division repart sous son parent.
-      local grand_parent = parent.parent
-      local demande = nil
-      if options.regroupement then
-        demande = options.regroupement(infos(noeud), infos(grand_parent))
-      end
-      local titre_demande = demande
-        and (type(demande) == "string" and demande or demande.titre) or nil
-      local nom_demande = demande and type(demande) == "table"
-        and demande.nom or nil
-      if titre_demande == parent.titre and nom_demande == parent.nom then
-        garde_groupe = true
-      else
-        pile[#pile] = nil
-        parent = grand_parent
-        groupe = demande
-      end
-    elseif options.regroupement then
-      groupe = options.regroupement(infos(noeud), infos(parent))
-    end
-    if groupe and not garde_groupe then
-      local titre = type(groupe) == "string" and groupe or groupe.titre
-      local nom = type(groupe) == "table" and groupe.nom or nil
-      local dernier = parent.enfants[#parent.enfants]
-      if dernier and dernier.virtuel and dernier.titre == titre
-        and dernier.nom == nom then
-        if pile[#pile] ~= dernier then
-          pile[#pile + 1] = dernier
-        end
-        parent = dernier
-      else
-        local virtuel = {
-          virtuel = true,
-          titre = titre,
-          nom = nom,
-          rang = noeud.rang,
-          debut = noeud.debut,
-          fin = noeud.fin,
-          parent = parent,
-          enfants = {},
-        }
-        parent.enfants[#parent.enfants + 1] = virtuel
-        parent = virtuel
-        pile[#pile + 1] = virtuel
-      end
-    end
-    if parent.virtuel then
-      parent.fin = noeud.fin
-    end
-    noeud.parent = parent
-    parent.enfants[#parent.enfants + 1] = noeud
-    pile[#pile + 1] = noeud
-  end
-  completer(segment, niveaux, options)
-  return segment
-end
-
--- Génération des fichiers ---------------------------------------------------
+-- Arbre et génération -------------------------------------------------------
 
 local function terminaison_de (texte)
   local fin = texte:find("\n", 1, true)
@@ -554,7 +430,6 @@ local function dossier_enfants (chemin)
   local dossier, radical = chemin:match("^(.*)/([^/]+)$")
   radical = (radical or chemin):gsub("%.sil$", "")
   if not dossier then
-    -- Fichier maître à la racine du document : dossier « partes ».
     return "partes"
   end
   return dossier .. "/" .. radical
@@ -566,8 +441,7 @@ local function allouer (dossier, base, etat)
   while true do
     local nom = n == 1 and base or (base .. "-" .. n)
     local chemin = dossier .. "/" .. nom .. ".sil"
-    if not etat.pris[chemin]
-      and not (etat.existe and etat.existe(chemin)) then
+    if not etat.pris[chemin] and not (etat.existe and etat.existe(chemin)) then
       etat.pris[chemin] = true
       return chemin, nom
     end
@@ -578,38 +452,112 @@ local function allouer (dossier, base, etat)
   end
 end
 
-local generer -- fonction récursive
-
-local function generer_enfant (enfant, segment_parent, chemin, etat)
-  if enfant.virtuel then
-    local texte = segment_parent:sub(enfant.debut, enfant.fin)
-    local enfants = {}
-    for rang, petit in ipairs(enfant.enfants) do
-      local copie = {}
-      for cle, valeur in pairs(petit) do
-        copie[cle] = valeur
-      end
-      copie.debut = petit.debut - enfant.debut + 1
-      copie.fin = petit.fin - enfant.debut + 1
-      enfants[rang] = copie
-    end
-    local segment = { texte = texte, enfants = enfants }
-    local contenu = generer(segment, chemin, etat)
-    local ligne = "% " .. commentaire_titre(enfant.titre, chemin)
-    etat.ajouts[#etat.ajouts + 1] = ligne
-    return ligne .. terminaison_de(texte) .. contenu
+local function noeud_info (noeud)
+  if noeud.virtuel then
+    return { virtuel = true, titre = noeud.titre, nom = noeud.nom }
   end
-  local segment = { texte = enfant.texte, enfants = enfant.enfants }
-  return generer(segment, chemin, etat)
+  return {
+    commande = noeud.commande, rang = noeud.rang,
+    titre = noeud.titre, clef = noeud.clef,
+  }
 end
 
-generer = function (segment, chemin_courant, etat)
+local function construire_arbre (texte, divisions, debut_index, proprietaire, regroupement)
+  local root = {
+    debut = 1, fin = #texte, rang = 0, enfants = {},
+    commande = proprietaire and proprietaire.commande or nil,
+    titre = proprietaire and proprietaire.titre or nil,
+    clef = proprietaire and proprietaire.clef or nil,
+  }
+  -- Si la première division est le titre propre du fichier, on garde
+  -- tout le corps (dont le préambule local et ce titre) et on ne découpe
+  -- que les divisions plus basses qu'elle contient.
+  if proprietaire and debut_index > 1 then
+    root.rang = divisions[1].rang
+  end
+
+  -- Liste plate avec bornes absolues.
+  local plats = {}
+  for i = debut_index, #divisions do
+    local d = divisions[i]
+    local fin = root.fin
+    for j = i + 1, #divisions do
+      if divisions[j].rang <= d.rang then
+        fin = divisions[j].debut - 1
+        break
+      end
+    end
+    plats[#plats + 1] = {
+      debut = d.debut, fin = fin, rang = d.rang, commande = d.commande,
+      titre = d.titre, clef = d.clef, enfants = {},
+    }
+  end
+
+  local pile = { root }
+  local function rang_pile (noeud)
+    if noeud == root then
+      return -1
+    end
+    return noeud.virtuel and (noeud.rang * 2 - 1) or (noeud.rang * 2)
+  end
+
+  for _, noeud in ipairs(plats) do
+    while #pile > 1 and rang_pile(pile[#pile]) >= noeud.rang * 2 do
+      pile[#pile] = nil
+    end
+    local parent = pile[#pile]
+    local groupe = nil
+    local garde_groupe = false
+    if parent.virtuel then
+      local grand_parent = parent.parent
+      local demande = regroupement and regroupement(noeud_info(noeud), noeud_info(grand_parent)) or nil
+      local titre_demande = demande and (type(demande) == "string" and demande or demande.titre) or nil
+      local nom_demande = demande and type(demande) == "table" and demande.nom or nil
+      if titre_demande == parent.titre and nom_demande == parent.nom then
+        garde_groupe = true
+      else
+        pile[#pile] = nil
+        parent = grand_parent
+        groupe = demande
+      end
+    elseif regroupement then
+      groupe = regroupement(noeud_info(noeud), noeud_info(parent))
+    end
+    if groupe and not garde_groupe then
+      local titre = type(groupe) == "string" and groupe or groupe.titre
+      local nom = type(groupe) == "table" and groupe.nom or nil
+      local dernier = parent.enfants[#parent.enfants]
+      if dernier and dernier.virtuel and dernier.titre == titre and dernier.nom == nom then
+        if pile[#pile] ~= dernier then
+          pile[#pile + 1] = dernier
+        end
+        parent = dernier
+      else
+        local virtuel = {
+          virtuel = true, titre = titre, nom = nom, rang = noeud.rang,
+          debut = noeud.debut, fin = noeud.fin, parent = parent, enfants = {},
+        }
+        parent.enfants[#parent.enfants + 1] = virtuel
+        pile[#pile + 1] = virtuel
+        parent = virtuel
+      end
+    end
+    if parent.virtuel then
+      parent.fin = noeud.fin
+    end
+    noeud.parent = parent
+    parent.enfants[#parent.enfants + 1] = noeud
+    pile[#pile + 1] = noeud
+  end
+  return root
+end
+
+local function generer (noeud, texte, chemin_courant, etat)
   local dossier = dossier_enfants(chemin_courant)
-  local terminaison = terminaison_de(segment.texte)
   local morceaux = {}
-  local position = 1
-  for _, enfant in ipairs(segment.enfants) do
-    morceaux[#morceaux + 1] = segment.texte:sub(position, enfant.debut - 1)
+  local position = noeud.debut
+  for _, enfant in ipairs(noeud.enfants) do
+    morceaux[#morceaux + 1] = texte:sub(position, enfant.debut - 1)
     local base
     if enfant.virtuel then
       base = enfant.nom or M.normaliser_titre(enfant.titre)
@@ -619,24 +567,30 @@ generer = function (segment, chemin_courant, etat)
       base = M.normaliser_titre(enfant.titre)
     end
     local chemin, nom = allouer(dossier, base, etat)
-    local contenu = generer_enfant(enfant, segment.texte, chemin, etat)
+    local contenu
+    if enfant.virtuel then
+      local corps = generer(enfant, texte, chemin, etat)
+      local ligne = "% " .. commentaire_titre(enfant.titre, chemin)
+      etat.ajouts[#etat.ajouts + 1] = ligne
+      contenu = ligne .. terminaison_de(texte) .. corps
+    else
+      contenu = generer(enfant, texte, chemin, etat)
+    end
     etat.fichiers[#etat.fichiers + 1] = { chemin = chemin, contenu = contenu }
     morceaux[#morceaux + 1] = "\\include[src=" .. chemin .. "]% "
-      .. commentaire_titre(enfant.titre, nom) .. terminaison
+      .. commentaire_titre(enfant.titre, nom) .. terminaison_de(texte)
     position = enfant.fin + 1
   end
-  morceaux[#morceaux + 1] = segment.texte:sub(position)
+  morceaux[#morceaux + 1] = texte:sub(position, noeud.fin)
   return table.concat(morceaux)
 end
 
 local function debut_fin_document (texte)
-  -- Octet de début de la ligne \end{document} de premier plan, ou nil.
   local position = 1
   local en_bloc = false
   while position <= #texte do
     local fin = texte:find("\n", position, true)
-    local ligne = fin and texte:sub(position, fin - 1)
-      or texte:sub(position)
+    local ligne = fin and texte:sub(position, fin - 1) or texte:sub(position)
     local code
     code, _, en_bloc = inclusions.decouper_ligne(ligne, en_bloc)
     if code:match("^%s*\\end%s*%b[]%s*{document}")
@@ -674,20 +628,15 @@ function M.repartir (texte, chemin_source, options)
       suffixe = texte:sub(debut_fin)
     end
   end
-  local proprietaire
-  local premieres = M.divisions(corps, niveaux)
-  if premieres[1]
-    and prefixe_vide_de_code(corps:sub(1, premieres[1].debut - 1)) then
-    proprietaire = {
-      commande = premieres[1].commande,
-      rang = premieres[1].rang,
-      titre = premieres[1].titre,
-      clef = premieres[1].clef,
-    }
+  local divisions, debut_index = divisions_utiles(corps, niveaux)
+  local proprietaire = nil
+  if debut_index > 1 then
+    local d1 = divisions[1]
+    proprietaire = { commande = d1.commande, rang = d1.rang, titre = d1.titre, clef = d1.clef }
   end
-  local segment = construire(corps, proprietaire, niveaux, options)
+  local root = construire_arbre(corps, divisions, debut_index, proprietaire, options.regroupement)
   local etat = { fichiers = {}, ajouts = {}, pris = {}, existe = options.existe }
-  local maitre = generer(segment, chemin_source, etat) .. suffixe
+  local maitre = generer(root, corps, chemin_source, etat) .. suffixe
   return {
     maitre = maitre,
     fichiers = etat.fichiers,
