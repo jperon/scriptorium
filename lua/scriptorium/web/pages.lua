@@ -441,11 +441,16 @@ local function barre_apercu ()
   }
 end
 
-local function bloc_apercu (nom, etat, apercu)
+local function bloc_apercu (nom, etat, apercu, perime)
   local elements = { barre_apercu() }
-  if apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" then
-    elements[#elements + 1] = h.p({ id = "apercu-mention", class = "note apercu-mention" },
-      "Aperçu de la gravure précédente")
+  local mention
+  if perime then
+    mention = "Aperçu antérieur à vos dernières modifications"
+  elseif apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" then
+    mention = "Aperçu de la gravure précédente"
+  end
+  if mention then
+    elements[#elements + 1] = h.p({ id = "apercu-mention", class = "note apercu-mention" }, mention)
   end
   elements[#elements + 1] = h.p({ id = "apercu-message", class = "note", role = "status",
     ["aria-live"] = "polite" }, apercu and "" or M.APERCU_VIDE)
@@ -465,7 +470,7 @@ end
 -- d : { nom, etat, pdf, apercu } ; saisie : blocs du panneau de gauche.
 function M.page_document (titre, saisie, d, tete, options)
   local apercu = {
-    bloc_apercu(d.nom, d.etat, d.apercu),
+    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime),
     bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu),
   }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",

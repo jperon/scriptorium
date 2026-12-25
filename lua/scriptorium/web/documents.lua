@@ -185,6 +185,10 @@ function M.dupliquer (racine, nom)
       end
       donnees.copier_arbre(source, cible, ignorer)
     end
+    local empreinte = donnees.lire_empreinte(racine, nom)
+    if empreinte then
+      donnees.ecrire_empreinte(racine, copie, empreinte)
+    end
   end
   -- En dernier : un document n'apparaît qu'avec ses réglages.
   donnees.enregistrer(racine, copie, reglages)

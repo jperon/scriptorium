@@ -353,7 +353,7 @@ function M.creer (racine, nom, choix)
     local reglages = { type = "libre", titre = choix.titre }
     local e = M.editable(reglages)
     assert(unix.mkdir(dossier .. "/" .. e.dossier))
-    M.ecrire(dossier .. "/" .. e.dossier .. "/" .. e.source, choix.source or modeles.exemple)
+    M.enregistrer_editable(racine, nom, choix.source or modeles.exemple, reglages)
     M.enregistrer(racine, nom, reglages)
   else
     M.enregistrer(racine, nom, reglages_modele(racine, choix, valeurs))
@@ -382,9 +382,39 @@ function M.dossier_editable (racine, nom, reglages)
   return M.dossier(racine, nom) .. "/" .. e.dossier
 end
 
+-- Empreinte du texte enregistré (petit fichier à côté de reglages.json), et
+-- de celui qui part à la gravure (etat.json) : pas de relecture du source à
+-- chaque interrogation d'état.
+function M.empreinte (source)
+  return EncodeHex(Sha256(source))
+end
+
+function M.fichier_empreinte (racine, nom)
+  return M.dossier(racine, nom) .. "/texte.sha256"
+end
+
+function M.ecrire_empreinte (racine, nom, empreinte)
+  if empreinte then
+    M.ecrire(M.fichier_empreinte(racine, nom), empreinte .. "\n")
+  end
+end
+
+function M.enregistrer_empreinte (racine, nom, source)
+  M.ecrire_empreinte(racine, nom, M.empreinte(source))
+end
+
+function M.lire_empreinte (racine, nom)
+  local texte = M.lire(M.fichier_empreinte(racine, nom))
+  return texte and texte:match("^%x+") or nil
+end
+
 function M.lire_editable (racine, nom, reglages)
   local e = M.editable(reglages)
   return M.lire(M.dossier_editable(racine, nom, reglages) .. "/" .. e.source) or ""
+end
+
+function M.empreinte_editable (racine, nom, reglages)
+  return M.empreinte(M.lire_editable(racine, nom, reglages))
 end
 
 function M.enregistrer_editable (racine, nom, source, reglages)
@@ -394,6 +424,7 @@ function M.enregistrer_editable (racine, nom, source, reglages)
   source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
   local e = M.editable(reglages)
   M.ecrire(M.dossier_editable(racine, nom, reglages) .. "/" .. e.source, source)
+  M.enregistrer_empreinte(racine, nom, source)
 end
 
 M.TAILLE_TEXTE_MAX = 1024 * 1024

@@ -10,6 +10,7 @@ export function creerEtatAuto() {
     gravureEnCours: false,
     gravureTexte: null,
     attenteTexte: null,
+    attenteManuelle: false,
     dernierLance: null,
   };
 }
@@ -21,6 +22,7 @@ export function reduireAuto(etatInitial, evenement, delai = DELAI_AUTO) {
   switch (evenement.type) {
     case "frappe": {
       etat.attenteTexte = null;
+      etat.attenteManuelle = false;
       if (!evenement.actif) {
         etat.echeance = null;
         etat.textePlanifie = null;
@@ -34,6 +36,7 @@ export function reduireAuto(etatInitial, evenement, delai = DELAI_AUTO) {
       etat.echeance = null;
       etat.textePlanifie = null;
       etat.attenteTexte = null;
+      etat.attenteManuelle = false;
       break;
     }
     case "echeance": {
@@ -46,6 +49,7 @@ export function reduireAuto(etatInitial, evenement, delai = DELAI_AUTO) {
       if (etat.gravureEnCours) {
         if (texte !== etat.gravureTexte) {
           etat.attenteTexte = texte;
+          etat.attenteManuelle = false;
         }
         break;
       }
@@ -54,6 +58,7 @@ export function reduireAuto(etatInitial, evenement, delai = DELAI_AUTO) {
       etat.gravureTexte = texte;
       etat.dernierLance = texte;
       etat.attenteTexte = null;
+      etat.attenteManuelle = false;
       actions.push({ type: "graver", texte });
       break;
     }
@@ -70,8 +75,22 @@ export function reduireAuto(etatInitial, evenement, delai = DELAI_AUTO) {
         etat.echeance = null;
         etat.textePlanifie = null;
       }
+      if (evenement.enAttente) {
+        // Une gravure tourne déjà : le texte enregistré attend son tour.
+        if (texte !== null) {
+          if (texte === etat.dernierLance) {
+            etat.attenteTexte = null;
+            etat.attenteManuelle = false;
+          } else if (etat.attenteTexte !== texte) {
+            etat.attenteTexte = texte;
+            etat.attenteManuelle = evenement.auto !== true;
+          }
+        }
+        break;
+      }
       if (etat.attenteTexte === texte) {
         etat.attenteTexte = null;
+        etat.attenteManuelle = false;
       }
       etat.gravureEnCours = true;
       etat.gravureTexte = texte;
@@ -80,11 +99,21 @@ export function reduireAuto(etatInitial, evenement, delai = DELAI_AUTO) {
       }
       break;
     }
+    case "arreter": {
+      // Arrêter annule la demande manuelle en attente ; une attente décidée
+      // par la gravure automatique suit ses propres règles.
+      if (etat.attenteManuelle) {
+        etat.attenteTexte = null;
+        etat.attenteManuelle = false;
+      }
+      break;
+    }
     case "fin-gravure": {
       etat.gravureEnCours = false;
       etat.gravureTexte = null;
       const attente = etat.attenteTexte;
       etat.attenteTexte = null;
+      etat.attenteManuelle = false;
       if (
         attente !== null &&
         attente !== undefined &&

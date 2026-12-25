@@ -176,6 +176,7 @@ function M.lancer (racine, nom, serveur)
       .. "« Créer le document ».", 400)
   end
   local modele_cree = donnees.type(reglages) ~= "libre"
+  local empreinte = donnees.empreinte_editable(racine, nom, reglages)
   local lecture, ecriture = assert(unix.pipe())
   local relais = assert(unix.fork())
   if relais == 0 then
@@ -199,9 +200,11 @@ function M.lancer (racine, nom, serveur)
       assert(verrouiller(dossier .. "/.verrou"))
       unix.unlink(dossier .. "/arreter")
       if modele_cree then
-        noter(dossier, { etat = "en-cours", phase = "gravure", passe = 1 })
+        noter(dossier, { etat = "en-cours", phase = "gravure", passe = 1,
+          texte_sha256 = empreinte })
       else
-        noter(dossier, { etat = "en-cours", phase = "génération" })
+        noter(dossier, { etat = "en-cours", phase = "génération",
+          texte_sha256 = empreinte })
       end
       local journal = assert(unix.open(dossier .. "/gravure.log",
         unix.O_WRONLY | unix.O_CREAT | unix.O_TRUNC, 420))
@@ -252,7 +255,7 @@ end
 
 -- Dans le fils du superviseur : grave un modele créé, sans jamais réécrire
 -- son texte : plusieurs passes sur livre/livre.sil.
-local function graver_modele (racine, nom, dossier, reglages, e)
+local function graver_modele (racine, nom, dossier, reglages, e, empreinte)
   local ed = dossier .. "/" .. e.dossier
   donnees.preparer_polices(racine, nom, reglages)
   unix.unlink(ed .. "/" .. e.pdf)
@@ -260,12 +263,13 @@ local function graver_modele (racine, nom, dossier, reglages, e)
     sil = ed .. "/" .. e.source,
     passesMax = 6,
     progression = function (passe)
-      noter(dossier, { etat = "en-cours", phase = "gravure", passe = passe })
+      noter(dossier, { etat = "en-cours", phase = "gravure", passe = passe,
+        texte_sha256 = empreinte })
     end,
   })
 end
 
-local function graver (racine, nom, dossier)
+local function graver (racine, nom, dossier, empreinte)
   local reglages = donnees.reglages(racine, nom)
   local e = donnees.editable(reglages)
   if not e then
@@ -275,7 +279,7 @@ local function graver (racine, nom, dossier)
   if donnees.type(reglages) == "libre" then
     return graver_sile(racine, nom, dossier, reglages, e)
   end
-  return graver_modele(racine, nom, dossier, reglages, e)
+  return graver_modele(racine, nom, dossier, reglages, e, empreinte)
 end
 
 local function dernier_message (journal)
@@ -323,6 +327,12 @@ end
 
 function M.superviser (racine, nom, serveur)
   local dossier = donnees.dossier(racine, nom)
+  local empreinte
+  local etat_initial = donnees.lire(dossier .. "/etat.json")
+  if etat_initial then
+    local decode = DecodeJson(etat_initial)
+    empreinte = decode and decode.texte_sha256
+  end
   local signal_recu = false
   for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP }) do
     unix.sigaction(signal, function () signal_recu = true end)
@@ -330,7 +340,7 @@ function M.superviser (racine, nom, serveur)
   local fils = assert(unix.fork())
   if fils == 0 then
     unix.setpgid(0, 0)
-    local ok, code = pcall(graver, racine, nom, dossier)
+    local ok, code = pcall(graver, racine, nom, dossier, empreinte)
     if not ok then
       io.stderr:write("web : ", type(code) == "table" and code.message or tostring(code), "\n")
       code = 1
@@ -364,7 +374,8 @@ function M.superviser (racine, nom, serveur)
   -- Ne rien laisser du groupe (passes, ouvriers).
   unix.kill(-fils, unix.SIGKILL)
   local reussi = unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
-  local etat = { etat = arret or (reussi and "fini" or "echec") }
+  local etat = { etat = arret or (reussi and "fini" or "echec"),
+    texte_sha256 = empreinte }
   if etat.etat == "echec" then
     local message = dernier_message(donnees.lire(dossier .. "/gravure.log"))
     local reglages = donnees.reglages(racine, nom)
@@ -385,7 +396,8 @@ function M.superviser (racine, nom, serveur)
     local ok, erreur = pcall(donnees.copier_atomique,
       donnees.pdf(racine, nom, reglages), donnees.apercu_pdf(racine, nom))
     if not ok then
-      etat = { etat = "echec", message = "copie de l'aperçu impossible : " .. tostring(erreur) }
+      etat = { etat = "echec", message = "copie de l'aperçu impossible : " .. tostring(erreur),
+        texte_sha256 = empreinte }
     end
   end
   noter(dossier, etat)

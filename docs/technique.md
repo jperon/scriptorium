@@ -158,14 +158,19 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   la mention « Aperçu de la gravure précédente ». À la fin d'une gravure,
   l'aperçu se recharge en gardant page, position et zoom. « Enregistrer »,
   « Enregistrer et graver » et Ctrl+Entrée agissent par `fetch` sans quitter
-  la page ; l'état suit par `GET /etat?nom=…` (JSON). Pour un document
+  la page ; l'état suit par `GET /etat?nom=…` (JSON), qui signale aussi
+  `apercu_perime` quand le texte enregistré diffère de l'empreinte retenue au
+  début de la gravure (`texte_sha256` dans `etat.json`) ; l'aperçu affiche
+  alors « Aperçu antérieur à vos dernières modifications ». Pour un document
   éditable, la case « Graver automatiquement » (éteinte par défaut, mémorisée
   par document) enregistre et grave 1,5 s après la dernière frappe, en
   attendant la fin d'une gravure en cours sans jamais lancer deux gravures
-  pour le même texte. Sans script, redirections et `/suivi` restent comme
-  avant. La page d'un modele créé ajoute dans le volet replié le bouton
-  « Nouveau modele avec les mêmes choix », qui crée un autre document en
-  préparation avec les choix recopiés et un titre suivi de « (copie) ».
+  pour le même texte. Une demande de gravure manuelle pendant une gravure
+  enregistre le texte et la relance une fois à la fin. Sans script,
+  redirections et `/suivi` restent comme avant. La page d'un modele créé
+  ajoute dans le volet replié le bouton « Nouveau modele avec les mêmes
+  choix », qui crée un autre document en préparation avec les choix recopiés
+  et un titre suivi de « (copie) ».
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
@@ -195,8 +200,9 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   sont bornées, mais toute combinaison n'a pas été essayée : une gravure peut
   échouer aux contrôles de scriptorium (le message est affiché). La grandeur et
   la mise en page se fixent à la création.
-- Une gravure à la fois. Elle s'arrête sur demande ou avec le serveur ; elle est
-  alors dite arrêtée ou interrompue, et se relance.
+- Une gravure à la fois : une demande manuelle pendant ce temps enregistre le
+  texte et la relance une fois la gravure finie ; elle s'arrête sur demande ou
+  avec le serveur, est dite arrêtée ou interrompue, et se relance.
 - Accès : boucle locale seulement par défaut, en-têtes `Host` et `Origin`
   vérifiés. Pas de mot de passe : `--adresse` ouvre l'interface au réseau.
 - À l'arrêt par `SIGTERM` ou `SIGHUP`, redbean signale tout son groupe de
