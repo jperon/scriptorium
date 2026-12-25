@@ -181,9 +181,10 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .plan-ligne:hover .plan-menu-bouton,.plan-ligne:focus-within .plan-menu-bouton,.plan-menu-bouton:focus-visible,.plan-menu-bouton[aria-expanded=true]{opacity:1}
 .plan-menu-bouton:hover,.plan-menu-bouton:focus-visible{color:var(--accent);background:var(--fond-doux)}
 @media (hover:none),(pointer:coarse){.plan-menu-bouton{opacity:1}}
-.plan-menu{position:absolute;right:0;top:100%;z-index:30;min-width:9rem;display:flex;flex-direction:column;padding:.15rem;background:var(--fond-carte);border:1px solid var(--bordure);border-radius:var(--rayon);box-shadow:var(--ombre)}
+.plan-menu{position:absolute;right:0;top:100%;z-index:30;box-sizing:border-box;width:max-content;max-width:calc(100vw - 1rem);display:flex;flex-direction:column;padding:.15rem;background:var(--fond-carte);border:1px solid var(--bordure);border-radius:var(--rayon);box-shadow:var(--ombre)}
+.plan-menu.plan-menu-haut{top:auto;bottom:100%}
 .plan-menu[hidden]{display:none}
-.disposition-document .plan-menu-item{font-size:.8rem;text-align:left;justify-content:flex-start;border:0;border-radius:var(--rayon-petit);padding:.25rem .45rem;margin:0;background:none;white-space:nowrap}
+.disposition-document .plan-menu-item{font-size:.8rem;text-align:left;justify-content:flex-start;border:0;border-radius:var(--rayon-petit);padding:.25rem .45rem;margin:0;background:none;white-space:normal}
 .plan-menu-item:hover,.plan-menu-item:focus-visible{background:var(--accent-fond);color:var(--accent)}
 .plan-menu-item:disabled{opacity:.5}
 .plan-message{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;margin:.2rem 0;font-size:.8rem}

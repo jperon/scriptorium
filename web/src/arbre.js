@@ -415,6 +415,7 @@ export function initialiserArbre(options = {}) {
   let dialogueConfirmation = null;
   let declencheurConfirmation = null;
   let compteurMenu = 0;
+  let focusPlan = null;
 
   const cleNoeud = (noeud) => noeud.partie || "";
 
@@ -434,13 +435,14 @@ export function initialiserArbre(options = {}) {
       bouton.setAttribute("aria-label", "Annuler le retrait");
       bouton.addEventListener("click", () => {
         if (!annulation || envoiPlan) return;
-        const { rel, genre, empreinte, source } = annulation;
+        const { rel, genre, empreinte, source, focus } = annulation;
         envoyerOperation({
           operation: "annuler",
           genre,
           rel,
           empreinte,
           source,
+          focus,
         });
       });
       messagePlan.appendChild(document.createTextNode(" "));
@@ -510,6 +512,7 @@ export function initialiserArbre(options = {}) {
     rel,
     empreinte,
     source,
+    focus,
   }) {
     if (envoiPlan) return;
     if (editeurModifiePour(rel)) {
@@ -542,14 +545,22 @@ export function initialiserArbre(options = {}) {
           genre,
           empreinte: resultat.empreinte,
           source: resultat.avant,
+          focus,
         };
         afficherMessagePlan(resultat.message, false, true);
       } else {
         annulation = null;
         afficherMessagePlan(resultat.message, false, false);
       }
+      if (operation !== "retirer" && focus) {
+        focusPlan = focus;
+      }
       if (genre === "cantus") piecesRelire = rel;
       await chargerArbre({ initial: false });
+      if (operation === "retirer" && messagePlan) {
+        const boutonAnnuler = messagePlan.querySelector(".plan-annuler");
+        if (boutonAnnuler) boutonAnnuler.focus();
+      }
     } catch (erreur) {
       afficherMessagePlan(
         erreur && erreur.message ? erreur.message : String(erreur),
@@ -560,7 +571,16 @@ export function initialiserArbre(options = {}) {
     }
   }
 
-  function confirmerRetrait({ titre, portee, genre, ligne, rel, empreinte }) {
+  function confirmerRetrait({
+    titre,
+    portee,
+    genre,
+    ligne,
+    rel,
+    empreinte,
+    focus,
+    lignes,
+  }) {
     if (!dialogueConfirmation) {
       dialogueConfirmation = document.createElement("dialog");
       dialogueConfirmation.className = "plan-confirmation";
@@ -584,8 +604,16 @@ export function initialiserArbre(options = {}) {
         : null;
     dialogueConfirmation.replaceChildren();
     const texte = document.createElement("p");
-    texte.textContent =
-      "Retirer « " + titre + " » " + (portee === "livre" ? "du livre" : "du jour") + " ?";
+    let phrase = "Retirer « " + titre + " » ";
+    if (portee === "livre") {
+      phrase += "du livre";
+    } else if (lignes && lignes > 1) {
+      phrase +=
+        "du jour, avec les versets qui le suivent (" + lignes + " lignes)";
+    } else {
+      phrase += "du jour";
+    }
+    texte.textContent = phrase + " ?";
     const actions = document.createElement("div");
     actions.className = "plan-confirmation-actions";
     const boutonRetirer = document.createElement("button");
@@ -605,7 +633,14 @@ export function initialiserArbre(options = {}) {
     boutonRetirer.addEventListener("click", () => {
       dialogueConfirmation.close();
       declencheurConfirmation = null;
-      envoyerOperation({ operation: "retirer", genre, ligne, rel, empreinte });
+      envoyerOperation({
+        operation: "retirer",
+        genre,
+        ligne,
+        rel,
+        empreinte,
+        focus,
+      });
     });
     actions.append(boutonRetirer, boutonAnnuler);
     dialogueConfirmation.append(texte, actions);
@@ -639,8 +674,35 @@ export function initialiserArbre(options = {}) {
       if (menuActif && menuActif.menu !== menu) menuActif.fermer(false);
       if (envoiPlan) return;
       menu.hidden = false;
+      menu.classList.remove("plan-menu-haut");
+      menu.style.transform = "";
+      menu.style.maxWidth = "";
       bouton.setAttribute("aria-expanded", "true");
       menuActif = { menu, fermer };
+      const zone = panneau.getBoundingClientRect();
+      const rectBouton = bouton.getBoundingClientRect();
+      if (zone.width > 0) {
+        menu.style.maxWidth = Math.max(80, Math.floor(zone.width - 8)) + "px";
+      }
+      const rectMenu = menu.getBoundingClientRect();
+      const placeBas = zone.bottom - rectBouton.bottom;
+      const placeHaut = rectBouton.top - zone.top;
+      if (placeBas < rectMenu.height + 4 && placeHaut > placeBas) {
+        menu.classList.add("plan-menu-haut");
+      }
+      const rectPlace = menu.getBoundingClientRect();
+      let decalage = 0;
+      if (zone.width > 0) {
+        if (rectPlace.right > zone.right - 4) {
+          decalage = zone.right - 4 - rectPlace.right;
+        }
+        if (rectPlace.left + decalage < zone.left + 4) {
+          decalage = zone.left + 4 - rectPlace.left;
+        }
+      }
+      if (decalage) {
+        menu.style.transform = "translateX(" + Math.round(decalage) + "px)";
+      }
       const actifs = items.filter((item) => !item.disabled);
       const cible = versDernier ? actifs[actifs.length - 1] : actifs[0];
       if (cible) cible.focus();
@@ -652,7 +714,7 @@ export function initialiserArbre(options = {}) {
       item.tabIndex = -1;
       if (action.desactive) item.disabled = true;
       item.addEventListener("click", () => {
-        fermer(false);
+        fermer(true);
         action.executer();
       });
       items.push(item);
@@ -918,6 +980,11 @@ export function initialiserArbre(options = {}) {
                 ligne: noeud.ligne,
                 rel: parentRel,
                 empreinte: empreinteParent,
+                focus: {
+                  genre: "include",
+                  rel: parentRel,
+                  rang: rang - 1,
+                },
               }),
           },
           {
@@ -930,6 +997,11 @@ export function initialiserArbre(options = {}) {
                 ligne: noeud.ligne,
                 rel: parentRel,
                 empreinte: empreinteParent,
+                focus: {
+                  genre: "include",
+                  rel: parentRel,
+                  rang: rang + 1,
+                },
               }),
           },
           {
@@ -942,6 +1014,7 @@ export function initialiserArbre(options = {}) {
                 ligne: noeud.ligne,
                 rel: parentRel,
                 empreinte: empreinteParent,
+                focus: { genre: "include", rel: parentRel, rang },
               }),
           },
         ];
@@ -986,6 +1059,8 @@ export function initialiserArbre(options = {}) {
                 pieceLi.tabIndex = -1;
                 pieceLi.setAttribute("aria-level", String(niveau + 1));
                 pieceLi.dataset.cle = "piece:" + cle + ":" + rang;
+                pieceLi._partie = noeud.partie;
+                pieceLi._rang = rang;
                 if (source && source === fichierCourant) {
                   pieceLi.setAttribute("aria-current", "page");
                 }
@@ -1024,6 +1099,11 @@ export function initialiserArbre(options = {}) {
                         ligne: piece.ligne,
                         rel: noeud.partie,
                         empreinte: noeud.empreinte,
+                        focus: {
+                          genre: "cantus",
+                          rel: noeud.partie,
+                          rang: rang - 1,
+                        },
                       }),
                   },
                   {
@@ -1036,6 +1116,11 @@ export function initialiserArbre(options = {}) {
                         ligne: piece.ligne,
                         rel: noeud.partie,
                         empreinte: noeud.empreinte,
+                        focus: {
+                          genre: "cantus",
+                          rel: noeud.partie,
+                          rang: rang + 1,
+                        },
                       }),
                   },
                   {
@@ -1048,6 +1133,12 @@ export function initialiserArbre(options = {}) {
                         ligne: piece.ligne,
                         rel: noeud.partie,
                         empreinte: noeud.empreinte,
+                        focus: {
+                          genre: "cantus",
+                          rel: noeud.partie,
+                          rang,
+                        },
+                        lignes: piece.lignes,
                       }),
                   },
                 ];
@@ -1083,6 +1174,7 @@ export function initialiserArbre(options = {}) {
       if (cible) cible.focus();
       focusDemande = false;
     }
+    appliquerFocusPlan();
   }
 
   function trouverNoeudParPartie(noeud, partie) {
@@ -1093,6 +1185,54 @@ export function initialiserArbre(options = {}) {
       if (trouve) return trouve;
     }
     return null;
+  }
+
+  function appliquerFocusPlan() {
+    if (!focusPlan || !arbre) return;
+    let bouton = null;
+    if (focusPlan.genre === "include") {
+      const parent =
+        focusPlan.rel === maitre || focusPlan.rel === ""
+          ? arbre
+          : trouverNoeudParPartie(arbre, focusPlan.rel);
+      const cible =
+        parent && parent.enfants ? parent.enfants[focusPlan.rang] : null;
+      if (!cible) {
+        focusPlan = null;
+        return;
+      }
+      const li = Array.from(
+        arbreEl.querySelectorAll('[role="treeitem"]'),
+      ).find((element) => element._noeud === cible);
+      bouton = li ? li.querySelector(".plan-menu-bouton") : null;
+      if (!bouton) {
+        focusPlan = null;
+        return;
+      }
+    } else if (focusPlan.genre === "cantus") {
+      const etat = pieces.get(focusPlan.rel);
+      if (!etat) return;
+      if (etat.erreur) {
+        focusPlan = null;
+        return;
+      }
+      if (!etat.charge) return;
+      const li = Array.from(
+        arbreEl.querySelectorAll('[role="treeitem"]'),
+      ).find(
+        (element) =>
+          element._partie === focusPlan.rel && element._rang === focusPlan.rang,
+      );
+      bouton = li ? li.querySelector(".plan-menu-bouton") : null;
+      if (!bouton) {
+        focusPlan = null;
+        return;
+      }
+    }
+    if (bouton) {
+      bouton.focus();
+      focusPlan = null;
+    }
   }
 
   function renderAutres() {

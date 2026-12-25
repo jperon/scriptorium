@@ -821,6 +821,98 @@ local function reconstruire_lignes (lignes)
   return table.concat(morceaux)
 end
 
+local function lignes_decodees_avec_fin (texte)
+  local lignes = lignes_avec_fin(texte or "")
+  local en_bloc = false
+  for _, l in ipairs(lignes) do
+    local code, commentaire
+    code, commentaire, en_bloc = decouper_ligne(l.texte, en_bloc)
+    l.code = code
+    l.commentaire = commentaire
+  end
+  return lignes
+end
+
+local commandes_structurantes = {
+  cantus = true, include = true, dies = true, sectio = true, mensis = true,
+}
+
+local function commande_structurante (code)
+  local nom = code:match("^%s*\\([%a]+)")
+  return nom ~= nil and commandes_structurantes[nom] == true
+end
+
+local function ligne_include_seule (code)
+  local debut = code:match("^%s*()")
+  if code:sub(debut, debut + 7) ~= "\\include" then
+    return false
+  end
+  local j = debut + 8
+  if code:sub(j, j):match("%a") then
+    return false
+  end
+  while code:sub(j, j):match("%s") do
+    j = j + 1
+  end
+  if code:sub(j, j) ~= "[" then
+    return false
+  end
+  local fermant = fermer_options(code, j + 1)
+  if not fermant then
+    return false
+  end
+  return code:sub(fermant + 1):match("^%s*$") ~= nil
+end
+
+local function ligne_cantus_seule (code)
+  local debut = code:match("^%s*()")
+  if code:sub(debut, debut + 6) ~= "\\cantus" then
+    return false
+  end
+  local j = debut + 7
+  if code:sub(j, j):match("%a") then
+    return false
+  end
+  while code:sub(j, j):match("%s") do
+    j = j + 1
+  end
+  if code:sub(j, j) == "[" then
+    local fermant = fermer_options(code, j + 1)
+    if not fermant then
+      return false
+    end
+    j = fermant + 1
+    while code:sub(j, j):match("%s") do
+      j = j + 1
+    end
+  end
+  if code:sub(j, j) ~= "{" then
+    return false
+  end
+  local fermant = code:find("}", j + 1, true)
+  if not fermant then
+    return false
+  end
+  return code:sub(fermant + 1):match("^%s*$") ~= nil
+end
+
+local function verifier_ligne_element (lignes, ligne, genre)
+  local l = lignes[ligne]
+  if not l then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local valide
+  if genre == "include" then
+    valide = ligne_include_seule(l.code)
+  else
+    valide = ligne_cantus_seule(l.code)
+  end
+  if not valide then
+    return nil, "Cette ligne contient autre chose : modifiez-la dans le texte."
+  end
+  return true
+end
+
 local function elements_de_ligne (texte, genre)
   if genre == "include" then
     return M.lister(texte)
@@ -837,22 +929,131 @@ local function element_a_ligne (elements, ligne)
   end
 end
 
--- Échange la ligne d'un \include ou d'un \cantus avec la ligne voisine de
--- même nature dans le même fichier, « sens » valant « monter » ou
--- « descendre ». La ligne entière (commentaire compris) est échangée ; les
--- autres lignes restent identiques, fins de ligne comprises. Rend le nouveau
--- texte et l'élément déplacé, ou nil et un message de refus.
+-- Bloc d'un chant : sa ligne et les suivantes jusqu'à la prochaine ligne
+-- structurante, sans les lignes vides finales. Rend le numéro de la première
+-- et de la dernière ligne du bloc.
+local function bloc_cantus (lignes, ligne)
+  if not lignes[ligne] then
+    return nil
+  end
+  local debut = ligne
+  local fin = ligne
+  local i = ligne + 1
+  while i <= #lignes do
+    if commande_structurante(lignes[i].code) then
+      break
+    end
+    fin = i
+    i = i + 1
+  end
+  while fin > debut and lignes[fin].texte:match("^%s*$") do
+    fin = fin - 1
+  end
+  return debut, fin
+end
+
+-- Nombre de lignes du bloc de chaque \cantus, par numéro de ligne de départ.
+function M.blocs_cantus (texte)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local r = {}
+  for _, piece in ipairs(M.cantus(texte or "")) do
+    local debut, fin = bloc_cantus(lignes, piece.ligne)
+    if debut then
+      r[piece.ligne] = fin - debut + 1
+    end
+  end
+  return r
+end
+
+local function elements_et_blocs (texte, genre)
+  local elements = elements_de_ligne(texte, genre)
+  if not elements then
+    return nil
+  end
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local blocs = {}
+  for i, element in ipairs(elements) do
+    if genre == "cantus" then
+      local debut, fin = bloc_cantus(lignes, element.ligne)
+      blocs[i] = { debut = debut, fin = fin }
+    else
+      blocs[i] = { debut = element.ligne, fin = element.ligne }
+    end
+  end
+  return elements, blocs, lignes
+end
+
+local function echanger_blocs (lignes, bloc_1, bloc_2)
+  local premier, second = bloc_1, bloc_2
+  if premier.debut > second.debut then
+    premier, second = second, premier
+  end
+  local resultat = {}
+  local function ajouter (debut, fin)
+    for i = debut, fin do
+      resultat[#resultat + 1] = lignes[i]
+    end
+  end
+  ajouter(1, premier.debut - 1)
+  ajouter(second.debut, second.fin)
+  ajouter(premier.fin + 1, second.debut - 1)
+  ajouter(premier.debut, premier.fin)
+  ajouter(second.fin + 1, #lignes)
+  local terminaison
+  for _, l in ipairs(lignes) do
+    if l.fin ~= "" then
+      terminaison = l.fin
+      break
+    end
+  end
+  terminaison = terminaison or "\n"
+  local fichier_finit_par_nl = #lignes == 0 or lignes[#lignes].fin ~= ""
+  for i, l in ipairs(resultat) do
+    if i < #resultat then
+      if l.fin == "" then
+        l.fin = terminaison
+      end
+    elseif not fichier_finit_par_nl then
+      l.fin = ""
+    end
+  end
+  return resultat
+end
+
+local function retirer_intervalle (lignes, debut, fin)
+  local resultat = {}
+  for i = 1, debut - 1 do
+    resultat[#resultat + 1] = lignes[i]
+  end
+  for i = fin + 1, #lignes do
+    resultat[#resultat + 1] = lignes[i]
+  end
+  return resultat
+end
+
+-- Échange la ligne d'un \include, ou le bloc d'un \cantus (sa ligne et les
+-- lignes qui le suivent jusqu'à la prochaine ligne structurante, sans les
+-- lignes vides finales), avec le voisin de même nature dans le même fichier.
+-- « sens » vaut « monter » ou « descendre ». Rend le nouveau texte et
+-- l'élément déplacé, ou nil et un message de refus.
 function M.deplacer_ligne (texte, genre, ligne, sens)
   if sens ~= "monter" and sens ~= "descendre" then
     return nil, "Déplacement inconnu."
   end
-  local elements = elements_de_ligne(texte, genre)
+  if genre ~= "include" and genre ~= "cantus" then
+    return nil, "Ce genre de ligne n’est pas reconnu."
+  end
+  local elements, blocs, lignes = elements_et_blocs(texte, genre)
   if not elements then
     return nil, "Ce genre de ligne n’est pas reconnu."
   end
   local index, element = element_a_ligne(elements, ligne)
   if not index then
     return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local ok, message = verifier_ligne_element(lignes, element.ligne, genre)
+  if not ok then
+    return nil, message
   end
   local voisin = index + (sens == "monter" and -1 or 1)
   if voisin < 1 then
@@ -862,23 +1063,33 @@ function M.deplacer_ligne (texte, genre, ligne, sens)
     return nil, "Cet élément est déjà le dernier."
   end
   local autre = elements[voisin]
+  ok, message = verifier_ligne_element(lignes, autre.ligne, genre)
+  if not ok then
+    return nil, message
+  end
   if autre.ligne == element.ligne then
     return texte, element
   end
-  local lignes = lignes_avec_fin(texte)
-  if not lignes[element.ligne] or not lignes[autre.ligne] then
+  if genre == "cantus" then
+    local nouveau = echanger_blocs(lignes, blocs[index], blocs[voisin])
+    return reconstruire_lignes(nouveau), element
+  end
+  local a, b = element.ligne, autre.ligne
+  if not lignes[a] or not lignes[b] then
     return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
   end
-  lignes[element.ligne].texte, lignes[autre.ligne].texte =
-    lignes[autre.ligne].texte, lignes[element.ligne].texte
+  lignes[a].texte, lignes[b].texte = lignes[b].texte, lignes[a].texte
   return reconstruire_lignes(lignes), element
 end
 
--- Retire une ligne de \include ou de \cantus et garde le reste du fichier
--- intact, fins de ligne comprises. Rend le nouveau texte et l'élément retiré,
--- ou nil et un message de refus.
+-- Retire la ligne d'un \include ou le bloc d'un \cantus et garde le reste du
+-- fichier intact, fins de ligne comprises. Rend le nouveau texte et
+-- l'élément retiré, ou nil et un message de refus.
 function M.retirer_ligne (texte, genre, ligne)
-  local elements = elements_de_ligne(texte, genre)
+  if genre ~= "include" and genre ~= "cantus" then
+    return nil, "Ce genre de ligne n’est pas reconnu."
+  end
+  local elements, blocs, lignes = elements_et_blocs(texte, genre)
   if not elements then
     return nil, "Ce genre de ligne n’est pas reconnu."
   end
@@ -886,12 +1097,16 @@ function M.retirer_ligne (texte, genre, ligne)
   if not index then
     return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
   end
-  local lignes = lignes_avec_fin(texte)
-  if not lignes[ligne] then
+  local ok, message = verifier_ligne_element(lignes, element.ligne, genre)
+  if not ok then
+    return nil, message
+  end
+  local bloc = blocs[index]
+  if not bloc or not bloc.debut or not bloc.fin then
     return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
   end
-  table.remove(lignes, ligne)
-  return reconstruire_lignes(lignes), element
+  local nouveau = retirer_intervalle(lignes, bloc.debut, bloc.fin)
+  return reconstruire_lignes(nouveau), element
 end
 
 -- Chemin valide : syntaxe ci-dessus et reste dans le dossier racine une fois

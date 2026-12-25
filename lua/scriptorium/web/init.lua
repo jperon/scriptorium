@@ -760,8 +760,12 @@ local routes = {
       local reglages = exiger_editable(nom)
       local partie = valider_partie(nom, reglages, p)
       if partie then
-        local pieces = inclusions.cantus(
-          donnees.lire_editable(racine, nom, reglages, partie))
+        local texte = donnees.lire_editable(racine, nom, reglages, partie)
+        local pieces = inclusions.cantus(texte)
+        local blocs = inclusions.blocs_cantus(texte)
+        for _, piece in ipairs(pieces) do
+          piece.lignes = blocs[piece.ligne] or 1
+        end
         if #pieces == 0 then
           pieces[0] = false
         end
