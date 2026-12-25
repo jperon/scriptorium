@@ -140,11 +140,19 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   le préambule du maître (`inclusions.preamble`), sans dépendre du corps du
   maître : modifier un jour rend périmés les aperçus de ce jour, de ses
   ancêtres et du livre, pas ceux des jours voisins, et changer le profil ou
-  un paquet du maître périme aussi les parties. L'empreinte couvre aussi le
+  un paquet du maître périme aussi les parties. Le titre d'un niveau est celui
+  que son fichier déclare (premier `\sectio[…]` ou `\dies[…]` hors
+  commentaires, accolades équilibrées ; un titre vide ou contenant une commande
+  SILE est ignoré), sinon le commentaire de l'`\include` qui l'appelle, sinon
+  le nom court du fichier (`inclusions.titre_niveau`, utilisé par l'arbre, le
+  fil d'Ariane et le titre de page ; l'arbre réutilise le contenu déjà lu).
+  L'empreinte couvre aussi le
   contenu des GABC cités par les `\cantus` des fichiers atteints, dans
   `donnees` (état, arbre) comme dans `grave.lua` (état de reprise et
   `texte_sha256`) : modifier un chant marque le jour, ses ancêtres et le livre
-  en retard. Les empreintes enregistrées avant cette prise en compte ne
+  en retard, ainsi que les autres jours qui citent le même GABC et leurs
+  ancêtres, pas les jours qui ne le citent pas. Les empreintes enregistrées
+  avant cette prise en compte ne
   correspondent plus : un aperçu existant est dit « en retard » une fois, ce
   qui est accepté. Un fragment de document libre
   se grave en une passe, comme le document libre. La page donne le source SILE
@@ -231,12 +239,16 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
 - Plan du document : sur la page d'un document qui a des `\include`, un
   panneau « Plan » à gauche de l'éditeur (bouton « Plan » dans la barre du
   haut, état et largeur mémorisés pour l'écran large, séparateur réglable à la
-  souris et au clavier) montre l'arbre des niveaux : titres des commentaires
-  de `\include` (nom court du fichier à défaut), ordre du document, fichiers
+  souris et au clavier) montre l'arbre des niveaux : titres déclarés par
+  leur fichier (`\sectio` ou `\dies`), sinon commentaires de `\include`, sinon
+  nom court du fichier, ordre du document, fichiers
   manquants, cycles arrêtés, filtre sans accents ni casse (un niveau dont le
   titre correspond garde tous ses descendants ; un ancêtre gardé seulement
   pour un descendant ne montre que les branches retenues), rubrique repliée
-  « Autres fichiers » et une marque d'aperçu par niveau (à jour, en retard,
+  « Autres fichiers » (mêmes fichiers joints que `donnees.fichiers` : fichiers
+  réguliers à la racine du dossier éditable, nom valide et extension reconnue,
+  hors noms réservés au livre ; ni sous-dossiers ni extensions inconnues) et
+  une marque d'aperçu par niveau (à jour, en retard,
   jamais gravé) rafraîchie sur `scriptorium-etat`. Déplier un niveau charge
   ses pièces (`\cantus`) et un clic ouvre le jour à la ligne voulue
   (`#ligne-N`), y compris par `hashchange` ou un second clic sur la même pièce
@@ -249,7 +261,7 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   large ; `aria-pressed` suit l'état réel, y compris au changement de seuil.
   Le module est `web/src/arbre.js`, importé par `editeur.js` ; le séparateur
   de la saisie et celui du plan partagent `initialiserSeparateur`. Données JSON :
-  `GET /arbre?nom=…` rend `{ arbre = nœud, autres = [fichiers joints] }`,
+  `GET /arbre?nom=…` rend `{ arbre = nœud, autres = [fichiers joints de la racine] }`,
   chaque nœud `{ partie (absent pour le maître), titre, enfants = [...],
   apercu = "a-jour" | "en-retard" | "absent" }`, avec `manquant = true` pour
   un fragment absent ; `GET /arbre?nom=…&partie=<niveau>` rend la liste

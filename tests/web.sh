@@ -1343,6 +1343,8 @@ grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
 ! grep -q 'aria-current=true' message ||
   echec "CSS du plan cherche encore aria-current=true"
 contient '.plan-niveau-courant>.plan-ligne .plan-titre{font-weight:bold}'
+grep -qF '[role=treeitem][aria-current=page]>.plan-ligne .plan-marque{color:inherit;opacity:1}' message ||
+  echec "marque du plan non lisible sur la ligne courante"
 types
 pas_autofermants
 
@@ -1438,6 +1440,76 @@ contient 'Ce chant figure aussi dans 2 autres jours : la correction y vaudra aus
 obtenir 200 '/doc?nom=gabc-partage&partie=partes/j6.sil&fichier=gabc/151.gabc'
 ! grep -q 'Ce chant figure aussi' message ||
   echec "message d'autres jours affiché sans autre jour"
+# Titre d'un niveau : titre déclaré dans son fichier, sinon commentaire.
+titres=$docs/titres/libre
+mkdir -p "$titres/partes" "$titres/gabc"
+printf '{"type":"libre","titre":"Titres"}\n' > "$docs/titres/reglages.json"
+cat > "$titres/document.sil" <<'FIN'
+\begin{document}
+\include[src=partes/periode.sil]% Periode commentaire
+\end{document}
+FIN
+cat > "$titres/partes/periode.sil" <<'FIN'
+% Periode sans titre declare
+\include[src=partes/jour.sil]% Jour commentaire
+FIN
+cat > "$titres/partes/jour.sil" <<'FIN'
+\dies[clavis=titre]{Titre declare}
+\cantus{gabc/149.gabc}% Introitus : Titre
+FIN
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > "$titres/gabc/149.gabc"
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Periode commentaire"'
+contient '"titre":"Titre declare"'
+obtenir 200 '/doc?nom=titres&partie=partes/jour.sil'
+grep -qF '>Titre declare</h1>' message ||
+  echec "fil d'Ariane sans titre déclaré"
+grep -qF '<title>Titre declare — Titres — Scriptorium</title>' message ||
+  echec "titre de page sans titre déclaré"
+obtenir 200 '/doc?nom=titres&partie=partes/periode.sil'
+grep -qF '>Periode commentaire</h1>' message ||
+  echec "période sans titre déclaré ne garde pas le commentaire"
+cat > titre-jour-modifie.sil <<'FIN'
+\dies[clavis=titre]{Nouveau titre}
+\cantus{gabc/149.gabc}% Introitus : Titre
+FIN
+poster 303 '/doc?nom=titres&partie=partes/jour.sil' --data-urlencode 'source@titre-jour-modifie.sil'
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Nouveau titre"'
+! grep -q '"titre":"Titre declare"' message || echec "ancien titre encore dans le plan"
+obtenir 200 '/doc?nom=titres&partie=partes/jour.sil'
+grep -qF '>Nouveau titre</h1>' message ||
+  echec "fil d'Ariane non mis à jour après enregistrement"
+grep -qF '<title>Nouveau titre — Titres — Scriptorium</title>' message ||
+  echec "titre de page non mis à jour après enregistrement"
+cat > periode-titre.sil <<'FIN'
+\sectio[id=periode]{Section declaree}
+\include[src=partes/jour.sil]% Jour commentaire
+FIN
+poster 303 '/doc?nom=titres&partie=partes/periode.sil' --data-urlencode 'source@periode-titre.sil'
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Section declaree"'
+cat > titre-jour-commande.sil <<'FIN'
+\dies[clavis=titre]{Titre \em{modifie}}
+\cantus{gabc/149.gabc}% Introitus : Titre
+FIN
+poster 303 '/doc?nom=titres&partie=partes/jour.sil' --data-urlencode 'source@titre-jour-commande.sil'
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Jour commentaire"'
+! grep -q 'Titre .em' message || echec "titre avec commande SILE accepté"
+obtenir 200 '/doc?nom=titres&partie=partes/jour.sil'
+grep -qF '>Jour commentaire</h1>' message ||
+  echec "titre avec commande SILE ne garde pas le commentaire"
+cat > titre-jour-vide.sil <<'FIN'
+\dies[clavis=titre]{   }
+\cantus{gabc/149.gabc}% Introitus : Titre
+FIN
+poster 303 '/doc?nom=titres&partie=partes/jour.sil' --data-urlencode 'source@titre-jour-vide.sil'
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Jour commentaire"'
+obtenir 200 '/doc?nom=titres&partie=partes/jour.sil'
+grep -qF '<title>Jour commentaire — Titres — Scriptorium</title>' message ||
+  echec "titre vide ne garde pas le commentaire"
 
 # Document découpé en fragments : page d'un niveau, fil d'Ariane, chemins
 # refusés (400) et absent (404), enregistrement, gravure séparée, empreinte

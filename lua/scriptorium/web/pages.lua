@@ -81,6 +81,7 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .plan-marque[data-etat=a-jour]{color:#2e7d32}
 .plan-marque[data-etat=en-retard]{color:#b26a00}
 .plan-marque[data-etat=absent]{color:#888}
+[role=treeitem][aria-current=page]>.plan-ligne .plan-marque{color:inherit;opacity:1}
 .plan-autres{margin-top:.6rem;font-size:.85rem}
 .plan-autres summary{cursor:pointer}
 .plan-autres ul{list-style:none;margin:.2rem 0;padding-left:.8rem}

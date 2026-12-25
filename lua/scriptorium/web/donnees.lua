@@ -776,7 +776,7 @@ function M.arbre_document (racine, nom, reglages, titre_racine)
     local info = charger(rel)
     local noeud = {
       partie = rel,
-      titre = inc.titre or inclusions.nom_partie(rel),
+      titre = inclusions.titre_niveau(info and info.contenu, inc.titre, rel),
       enfants = { [0] = false },
     }
     if not info then
@@ -983,8 +983,9 @@ function M.apercu_pdf (racine, nom, partie, reglages)
   return M.dossier(racine, nom) .. "/dernier.pdf"
 end
 
--- Fil d'Ariane du maître jusqu'à un fragment, d'après les commentaires de fin
--- de ligne des \include : { { partie = nil, titre = titre du document }, … }.
+-- Fil d'Ariane du maître jusqu'à un fragment : le titre de chaque niveau est
+-- celui que son fichier déclare (\sectio ou \dies), sinon le commentaire de
+-- l'\include qui l'appelle, sinon le nom court du fichier.
 function M.fil_ariane (racine, nom, reglages, partie)
   local e = M.editable(reglages)
   if not e then
@@ -995,26 +996,30 @@ function M.fil_ariane (racine, nom, reglages, partie)
   if not partie or partie == "" then
     return { { partie = nil, titre = titre_document } }
   end
-  local function nom_court (chemin)
-    local base_nom = chemin:match("([^/]+)$") or chemin
-    return (base_nom:gsub("%.sil$", ""))
+  local contenus = {}
+  local function contenu_de (chemin)
+    if contenus[chemin] == nil then
+      contenus[chemin] = M.lire(base .. "/" .. chemin) or false
+    end
+    return contenus[chemin] or nil
   end
   local vus = { [e.source] = true }
   local function chercher (chemin, cible)
-    local contenu = M.lire(base .. "/" .. chemin)
+    local contenu = contenu_de(chemin)
     if not contenu then
       return nil
     end
     for _, inc in ipairs(inclusions.lister(contenu)) do
       if inc.chemin == cible then
-        return { { partie = inc.chemin, titre = inc.titre or nom_court(inc.chemin) } }
+        return { { partie = inc.chemin,
+          titre = inclusions.titre_niveau(contenu_de(inc.chemin), inc.titre, inc.chemin) } }
       end
       if not vus[inc.chemin] then
         vus[inc.chemin] = true
         local reste = chercher(inc.chemin, cible)
         if reste then
           table.insert(reste, 1, { partie = inc.chemin,
-            titre = inc.titre or nom_court(inc.chemin) })
+            titre = inclusions.titre_niveau(contenu_de(inc.chemin), inc.titre, inc.chemin) })
           return reste
         end
       end
@@ -1023,7 +1028,8 @@ function M.fil_ariane (racine, nom, reglages, partie)
   end
   local suite = chercher(e.source, partie)
   if not suite then
-    suite = { { partie = partie, titre = nom_court(partie) } }
+    suite = { { partie = partie,
+      titre = inclusions.titre_niveau(contenu_de(partie), nil, partie) } }
   end
   table.insert(suite, 1, { partie = nil, titre = titre_document })
   return suite

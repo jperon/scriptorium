@@ -584,6 +584,96 @@ function M.cantus (texte)
   return r
 end
 
+-- Titre déclaré par un fichier de niveau : premier \sectio[…] ou \dies[…]
+-- du code hors commentaires, accolades équilibrées. Un titre vide ou qui
+-- contient une commande SILE (barre oblique inverse) est ignoré.
+local function titre_declare (texte)
+  if not texte or texte == "" then
+    return nil
+  end
+  local morceaux = {}
+  for _, l in ipairs(lignes_decodees(texte)) do
+    morceaux[#morceaux + 1] = l.code
+  end
+  local code = table.concat(morceaux, "\n")
+  local pos = 1
+  while true do
+    local s = code:find("\\", pos, true)
+    if not s then
+      return nil
+    end
+    local n = 0
+    local k = s - 1
+    while k >= 1 and code:sub(k, k) == "\\" do
+      n = n + 1
+      k = k - 1
+    end
+    if n % 2 == 0 then
+      local nom = code:sub(s + 1):match("^(%a+)")
+      if nom == "sectio" or nom == "dies" then
+        local i = s + #nom + 1
+        while code:sub(i, i):match("%s") do
+          i = i + 1
+        end
+        if code:sub(i, i) == "[" then
+          local j = fermer_options(code, i + 1)
+          if not j then
+            return nil
+          end
+          i = j + 1
+          while code:sub(i, i):match("%s") do
+            i = i + 1
+          end
+        end
+        if code:sub(i, i) ~= "{" then
+          return nil
+        end
+        local profondeur = 1
+        local j = i + 1
+        while j <= #code do
+          local c = code:sub(j, j)
+          if c == "\\" then
+            j = j + 2
+          elseif c == "{" then
+            profondeur = profondeur + 1
+            j = j + 1
+          elseif c == "}" then
+            profondeur = profondeur - 1
+            if profondeur == 0 then
+              local titre = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
+              if titre == "" or titre:find("\\", 1, true) then
+                return nil
+              end
+              return titre
+            end
+            j = j + 1
+          else
+            j = j + 1
+          end
+        end
+        return nil
+      end
+    end
+    pos = s + 1
+  end
+end
+
+-- Titre d'un niveau : titre déclaré par son fichier, sinon commentaire de
+-- l'\include qui l'appelle, sinon nom court du fichier.
+function M.titre_niveau (texte, commentaire, chemin)
+  local titre = titre_declare(texte)
+  if titre then
+    return titre
+  end
+  if commentaire then
+    local c = commentaire:match("^%s*(.-)%s*$")
+    if c ~= "" then
+      return c
+    end
+  end
+  return chemin and M.nom_partie(chemin) or ""
+end
+
 -- Titre lisible d'un \cantus : « Genre : Titre », à défaut genre, titre ou id.
 function M.titre_cantus (piece, defaut)
   if piece.genre and piece.genre ~= "" and piece.titre and piece.titre ~= "" then
