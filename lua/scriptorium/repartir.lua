@@ -29,8 +29,8 @@ M.NIVEAUX = {
   { commande = "chapter" },
   { commande = "section" },
   { commande = "subsection" },
-  { commande = "sectio", option = "id" },
-  { commande = "mensis" },
+  { commande = "sectio", option = "id", decouper_enfants = true },
+  { commande = "mensis", decouper_enfants = true },
   { commande = "dies", option = "clavis" },
 }
 
@@ -584,6 +584,12 @@ local function construire_arbre (texte, divisions, debut_index, proprietaire, re
 end
 
 local function generer (noeud, texte, chemin_courant, etat)
+  if noeud.rang > 0 then
+    local niveau = etat.niveaux[noeud.rang]
+    if not (noeud.virtuel or (niveau and niveau.decouper_enfants)) then
+      return texte:sub(noeud.debut, noeud.fin)
+    end
+  end
   local dossier = dossier_enfants(chemin_courant)
   local morceaux = {}
   local position = noeud.debut
@@ -670,7 +676,7 @@ function M.repartir (texte, chemin_source, options)
     proprietaire = { commande = d1.commande, rang = d1.rang, titre = d1.titre, clef = d1.clef }
   end
   local root = construire_arbre(corps, divisions, debut_index, proprietaire, options.regroupement, fermetures)
-  local etat = { fichiers = {}, ajouts = {}, pris = {}, existe = options.existe }
+  local etat = { fichiers = {}, ajouts = {}, pris = {}, existe = options.existe, niveaux = niveaux }
   local maitre = generer(root, corps, chemin_source, etat) .. suffixe
   return {
     maitre = maitre,
