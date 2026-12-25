@@ -11,6 +11,7 @@ local donnees = require("scriptorium.web.donnees")
 local modeles = require("scriptorium.web.modeles")
 local page_accueil = require("scriptorium.web.accueil")
 local gravure = require("scriptorium.web.gravure")
+local inclusions = require("scriptorium.inclusions")
 local pages = require("scriptorium.web.pages")
 local pages_aide = require("scriptorium.web.aide")
 
@@ -221,31 +222,51 @@ local function televersement ()
   return nom_fichier, contenu
 end
 
-local function pdf_present (nom, etat, reglages)
+local function partie_demandee (p)
+  local partie = p.partie[1]
+  if partie == nil or partie == "" then
+    return nil
+  end
+  return partie
+end
+
+local function valider_partie (nom, reglages, p)
+  return donnees.valider_partie(racine, nom, reglages, partie_demandee(p))
+end
+
+-- Adresse d'une route du document en conservant le niveau demandé.
+local function adresse (chemin, nom, partie)
+  local r = chemin .. "?nom=" .. nom
+  if partie then
+    r = r .. "&partie=" .. partie
+  end
+  return r
+end
+
+local function pdf_present (nom, etat, reglages, partie)
   -- Après un échec ou un arrêt, le PDF d'une passe n'est pas le document.
-  local chemin = donnees.pdf(racine, nom, reglages)
+  local chemin = donnees.pdf(racine, nom, reglages, partie)
   return etat.etat == "fini" and chemin ~= nil and unix.stat(chemin) ~= nil
 end
 
 -- Dernier PDF réussi : la copie faite à la fin de la gravure, ou à défaut le
 -- PDF courant s'il est le document fini.
-local function chemin_apercu (nom, etat, reglages)
-  local copie = donnees.apercu_pdf(racine, nom)
+local function chemin_apercu (nom, etat, reglages, partie)
+  local copie = donnees.apercu_pdf(racine, nom, partie, reglages)
   if unix.stat(copie) then
     return copie
   end
-  if pdf_present(nom, etat, reglages) then
-    return donnees.pdf(racine, nom, reglages)
+  if pdf_present(nom, etat, reglages, partie) then
+    return donnees.pdf(racine, nom, reglages, partie)
   end
 end
 
-local function apercu_est_perime (nom, etat, apercu)
-  if not apercu then
+local function apercu_est_perime (nom, etat, apercu, reglages, partie)
+  if not apercu or etat.texte_sha256 == nil then
     return false
   end
-  local empreinte = donnees.lire_empreinte(racine, nom)
-  return empreinte ~= nil and etat.texte_sha256 ~= nil
-    and empreinte ~= etat.texte_sha256
+  local empreinte = donnees.empreinte_editable(racine, nom, reglages, partie)
+  return empreinte ~= etat.texte_sha256
 end
 
 local function accueil (jete)
@@ -355,20 +376,26 @@ local function enregistrer (nom, p)
   donnees.enregistrer(racine, nom, reglages)
 end
 
-local function page_document (nom, erreur, code)
+local function page_document (nom, erreur, code, partie)
   local reglages = donnees.reglages(racine, nom)
-  local etat = gravure.etat(racine, nom)
+  local etat = gravure.etat(racine, nom, partie)
   local e = donnees.editable(reglages)
-  local apercu = chemin_apercu(nom, etat, reglages) ~= nil
+  local apercu = chemin_apercu(nom, etat, reglages, partie) ~= nil
   local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
-    etat = etat, pdf = pdf_present(nom, etat, reglages),
-    apercu = apercu, apercu_perime = apercu_est_perime(nom, etat, apercu), erreur = erreur }
+    etat = etat, pdf = pdf_present(nom, etat, reglages, partie), partie = partie,
+    apercu = apercu, apercu_perime = apercu_est_perime(nom, etat, apercu, reglages, partie),
+    erreur = erreur }
   if e then
     d.editable = e
     d.modele = donnees.type(reglages) ~= "libre"
-    d.source = donnees.lire_editable(racine, nom, reglages)
+    d.source_nom = partie or e.source
+    d.source = donnees.lire_editable(racine, nom, reglages, partie)
     d.fichiers = donnees.fichiers(racine, nom, reglages)
     d.polices = donnees.polices(racine, nom, reglages)
+    if partie then
+      d.fil = donnees.fil_ariane(racine, nom, reglages, partie)
+      d.titre_niveau = d.fil[#d.fil].titre
+    end
     html(pages.libre(d), code)
   else
     d.ordo = donnees.ordo(racine)
@@ -552,28 +579,37 @@ local routes = {
     ["/apercu.js"] = function () servir_script("apercu.js") end,
     ["/confort.js"] = function () servir_script("confort.js") end,
     ["/pdf.worker.js"] = function () servir_script("pdf.worker.js") end,
-    ["/doc"] = function (nom) page_document(nom) end,
+    ["/doc"] = function (nom, p)
+      local reglages = donnees.reglages(racine, nom)
+      local partie = valider_partie(nom, reglages, p)
+      page_document(nom, nil, nil, partie)
+    end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
       local reglages = donnees.reglages(racine, nom)
       html(contenu_modele.pieces({ nom = nom, titre = documents.titre(reglages, nom), jour = jour,
         pieces = donnees.pieces(racine, jour), exclues = reglages.exclues[jour.key] }))
     end,
-    ["/suivi"] = function (nom)
+    ["/suivi"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
+      local partie = valider_partie(nom, reglages, p)
       local titre = documents.titre(reglages, nom)
-      local etat = gravure.etat(racine, nom)
-      html(pages.suivi(nom, titre, etat, pdf_present(nom, etat, reglages),
-        chemin_apercu(nom, etat, reglages) ~= nil))
+      local etat = gravure.etat(racine, nom, partie)
+      local e = donnees.editable(reglages)
+      html(pages.suivi(nom, titre, etat, pdf_present(nom, etat, reglages, partie),
+        chemin_apercu(nom, etat, reglages, partie) ~= nil,
+        { partie = partie, source = partie or (e and e.source),
+          maitre = e and e.source }))
     end,
-    ["/etat"] = function (nom)
+    ["/etat"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
-      local etat = gravure.etat(racine, nom)
-      local copie = unix.stat(donnees.apercu_pdf(racine, nom)) ~= nil
-      local courant = pdf_present(nom, etat, reglages)
+      local partie = valider_partie(nom, reglages, p)
+      local etat = gravure.etat(racine, nom, partie)
+      local copie = unix.stat(donnees.apercu_pdf(racine, nom, partie, reglages)) ~= nil
+      local courant = pdf_present(nom, etat, reglages, partie)
       local apercu = copie or courant
       local precedent = apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" or false
-      local perime = apercu_est_perime(nom, etat, apercu)
+      local perime = apercu_est_perime(nom, etat, apercu, reglages, partie)
       local corps = EncodeJson({
         etat = etat.etat,
         phase = etat.phase,
@@ -582,6 +618,7 @@ local routes = {
         message = etat.message,
         ligne = etat.ligne,
         colonne = etat.colonne,
+        fichier = etat.fichier,
         journal = pages.journal_etat(etat),
         texte = pages.texte_etat(etat),
         pdf = courant,
@@ -597,17 +634,19 @@ local routes = {
     end,
     ["/pdf"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
-      local etat = gravure.etat(racine, nom)
+      local partie = valider_partie(nom, reglages, p)
+      local etat = gravure.etat(racine, nom, partie)
       local chemin
       if p.apercu[1] then
-        chemin = chemin_apercu(nom, etat, reglages)
-      elseif pdf_present(nom, etat, reglages) then
-        chemin = donnees.pdf(racine, nom, reglages)
+        chemin = chemin_apercu(nom, etat, reglages, partie)
+      elseif pdf_present(nom, etat, reglages, partie) then
+        chemin = donnees.pdf(racine, nom, reglages, partie)
       end
       if not chemin then
         donnees.refus(PAS_DE_PDF, 404)
       end
-      servir_pdf(chemin, nom, p.telecharger[1])
+      local nom_fichier = partie and inclusions.nom_partie(partie) or nom
+      servir_pdf(chemin, nom_fichier, p.telecharger[1])
     end,
   },
   POST = {
@@ -637,23 +676,24 @@ local routes = {
     end,
     ["/doc"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
+      local partie = valider_partie(nom, reglages, p)
       if donnees.editable(reglages) then
         local source = p.source[1]
         if source == nil then
           if est_preparation(p) then
             -- Ancien formulaire de préparation renvoyé après la création :
             -- le document existe déjà, ne rien écrire.
-            succes_ou_redirection("/doc?nom=" .. nom)
+            succes_ou_redirection(adresse("/doc", nom, partie))
           else
             donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
           end
           return
         end
-        donnees.enregistrer_editable(racine, nom, source, reglages)
+        donnees.enregistrer_editable(racine, nom, source, reglages, partie)
         reglages.graver_auto = p.graver_auto[1] ~= nil
         donnees.enregistrer(racine, nom, reglages)
         if p.graver[1] then
-          local ok_lancer, erreur_lancer = pcall(gravure.lancer, racine, nom, serveur)
+          local ok_lancer, erreur_lancer = pcall(gravure.lancer, racine, nom, serveur, partie)
           if not ok_lancer then
             if type(erreur_lancer) == "table" and erreur_lancer.code == 409 then
               donnees.refus("Texte enregistré. Une gravure est déjà en cours : attendez qu’elle "
@@ -661,9 +701,9 @@ local routes = {
             end
             error(erreur_lancer, 0)
           end
-          succes_ou_redirection("/suivi?nom=" .. nom)
+          succes_ou_redirection(adresse("/suivi", nom, partie))
         else
-          succes_ou_redirection("/doc?nom=" .. nom)
+          succes_ou_redirection(adresse("/doc", nom, partie))
         end
         return
       end
@@ -682,7 +722,7 @@ local routes = {
           end
           choix.cree = true
           donnees.enregistrer(racine, nom, choix)
-          donnees.enregistrer_empreinte(racine, nom, donnees.lire_editable(racine, nom, choix))
+          donnees.maj_empreinte(racine, nom, choix)
           return nil
         end)
         if not ok then
@@ -711,16 +751,18 @@ local routes = {
         succes_ou_redirection("/doc?nom=" .. nom)
       end
     end,
-    ["/fichier"] = function (nom)
+    ["/fichier"] = function (nom, p)
       local reglages = exiger_editable(nom)
+      local partie = valider_partie(nom, reglages, p)
       local fichier, contenu = televersement()
       donnees.ajouter_fichier(racine, nom, fichier, contenu, reglages)
-      rediriger("/doc?nom=" .. nom)
+      rediriger(adresse("/doc", nom, partie))
     end,
     ["/fichier/supprimer"] = function (nom, p)
       local reglages = exiger_editable(nom)
+      local partie = valider_partie(nom, reglages, p)
       donnees.supprimer_fichier(racine, nom, p.fichier[1] or "", reglages)
-      rediriger("/doc?nom=" .. nom)
+      rediriger(adresse("/doc", nom, partie))
     end,
     ["/refaire"] = function (nom)
       exiger_libre()
@@ -749,14 +791,17 @@ local routes = {
       donnees.enregistrer(racine, nom, reglages)
       rediriger("/doc?nom=" .. nom)
     end,
-    ["/graver"] = function (nom)
-      gravure.lancer(racine, nom, serveur)
-      succes_ou_redirection("/suivi?nom=" .. nom)
+    ["/graver"] = function (nom, p)
+      local reglages = donnees.reglages(racine, nom)
+      local partie = valider_partie(nom, reglages, p)
+      gravure.lancer(racine, nom, serveur, partie)
+      succes_ou_redirection(adresse("/suivi", nom, partie))
     end,
-    ["/arreter"] = function (nom)
-      donnees.reglages(racine, nom)
-      gravure.arreter(racine, nom)
-      succes_ou_redirection("/suivi?nom=" .. nom)
+    ["/arreter"] = function (nom, p)
+      local reglages = donnees.reglages(racine, nom)
+      local partie = valider_partie(nom, reglages, p)
+      gravure.arreter(racine, nom, partie)
+      succes_ou_redirection(adresse("/suivi", nom, partie))
     end,
     ["/quitter"] = function (_, p)
       if not sur_boucle_locale() then
@@ -765,7 +810,7 @@ local routes = {
       end
       local en_cours, titres = {}, {}
       for _, nom in ipairs(donnees.documents(racine)) do
-        if gravure.etat(racine, nom).etat == "en-cours" then
+        if gravure.en_cours(racine, nom) then
           en_cours[#en_cours + 1] = nom
           titres[#titres + 1] = documents.titre(donnees.reglages(racine, nom), nom)
         end

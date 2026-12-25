@@ -156,6 +156,24 @@ attendre_etat () {
   tail -n 20 "$donnees_web/documents/$1/gravure.log"
   echec "$1 : état $(etat_de "$1"), attendu $2"
 }
+etat_partie_de () {
+  local nom=$1 partie=$2
+  local rel=${partie#partes/}
+  rel=${rel%.sil}
+  sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' \
+    "$donnees_web/documents/$nom/libre/gravures/$rel/etat.json"
+}
+attendre_partie () {
+  local nom=$1 partie=$2 attendu=$3 i
+  local rel=${partie#partes/}
+  rel=${rel%.sil}
+  for i in $(seq 1200); do
+    [ "$(etat_partie_de "$nom" "$partie")" = "$attendu" ] && return 0
+    sleep 0.5
+  done
+  tail -n 20 "$donnees_web/documents/$nom/libre/gravures/$rel/gravure.log" 2>/dev/null || true
+  echec "$nom $partie : état $(etat_partie_de "$nom" "$partie"), attendu $attendu"
+}
 # Aucun processus de gravure ne reste (les nôtres portent le dossier de travail).
 aucune_gravure () {
   local i
@@ -1150,6 +1168,146 @@ obtenir 200 '/suivi?nom=mes-jours'
 contient 'Fichier introuvable : « absent.gabc »'
 contient "Aller à la ligne $ligne_cantus"
 poster 303 '/doc?nom=mes-jours' --data-urlencode 'source@modifie.sil'
+
+# Document découpé en fragments : page d'un niveau, fil d'Ariane, chemins
+# refusés (400) et absent (404), enregistrement, gravure séparée, empreinte
+# d'un niveau et aperçu périmé de ses ancêtres seulement.
+split=$docs/niveaux/libre
+mkdir -p "$split/partes/proprium-de-tempore"
+printf '{"type":"libre","titre":"Niveaux"}\n' > "$docs/niveaux/reglages.json"
+cat > "$split/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.color]
+\include[src=partes/proprium-de-tempore.sil]% Proprium de Tempore
+\end{document}
+FIN
+cat > "$split/partes/proprium-de-tempore.sil" <<'FIN'
+Section.
+\include[src=partes/proprium-de-tempore/tempus-adventus.sil]% Tempus Adventus
+FIN
+cat > "$split/partes/proprium-de-tempore/tempus-adventus.sil" <<'FIN'
+Temps.
+\include[src=partes/proprium-de-tempore/Adv1.sil]% Dominica Prima Adventus
+\include[src=partes/proprium-de-tempore/Adv2.sil]% Dominica Secunda Adventus
+FIN
+printf 'Jour un.\n' > "$split/partes/proprium-de-tempore/Adv1.sil"
+printf 'Jour deux.\n' > "$split/partes/proprium-de-tempore/Adv2.sil"
+cp "$split/document.sil" niveau-maitre-avant.sil
+printf '\\begin{document}\nsecret\n\\end{document}\n' > "$travail/dehors-split.sil"
+ln -s "$travail/dehors-split.sil" "$split/sortant.sil"
+obtenir 200 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil'
+contient 'Dominica Prima Adventus — Niveaux'
+contient 'class="fil-ariane"'
+contient 'href="/doc?nom=niveaux"'
+contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore.sil"'
+contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/tempus-adventus.sil"'
+contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/Adv1.sil"'
+contient 'action="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/Adv1.sil"'
+contient 'data-source="partes/proprium-de-tempore/Adv1.sil"'
+contient 'data-partie="partes/proprium-de-tempore/Adv1.sil"'
+contient 'id="apercu"'
+contient 'data-nom="niveaux"'
+types
+pas_autofermants
+for mauvais in '..%2Fx.sil' '%2Fetc%2Fx.sil' '.cache%2Fx.sil' 'sortant.sil' \
+  'partes%2Fa.txt'; do
+  obtenir 400 "/doc?nom=niveaux&partie=$mauvais"
+  contient 'invalide'
+  obtenir 400 "/etat?nom=niveaux&partie=$mauvais"
+  obtenir 400 "/pdf?nom=niveaux&partie=$mauvais"
+  obtenir 400 "/suivi?nom=niveaux&partie=$mauvais"
+  poster 400 "/graver?nom=niveaux&partie=$mauvais" -d ''
+  poster 400 "/arreter?nom=niveaux&partie=$mauvais" -d ''
+  poster 400 "/doc?nom=niveaux&partie=$mauvais" --data-urlencode 'source=refusé'
+done
+absent=partes/proprium-de-tempore/absent.sil
+for chemin_doc in /doc /etat /pdf /suivi; do
+  obtenir 404 "$chemin_doc?nom=niveaux&partie=$absent"
+  contient 'fragment'
+  contient 'Revenez au livre'
+done
+poster 404 "/graver?nom=niveaux&partie=$absent" -d ''
+poster 404 "/arreter?nom=niveaux&partie=$absent" -d ''
+poster 404 "/doc?nom=niveaux&partie=$absent" --data-urlencode 'source=absent'
+test ! -e "$split/$absent" || echec "fragment absent créé par un POST /doc"
+levels=(
+  'partes/proprium-de-tempore/Adv1.sil'
+  'partes/proprium-de-tempore/Adv2.sil'
+  'partes/proprium-de-tempore/tempus-adventus.sil'
+  'partes/proprium-de-tempore.sil'
+)
+poster 303 '/graver?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil' -d ''
+attendre_partie niveaux partes/proprium-de-tempore/Adv1.sil fini
+poster 303 '/graver?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil' -d ''
+attendre_partie niveaux partes/proprium-de-tempore/Adv2.sil fini
+poster 303 '/graver?nom=niveaux&partie=partes/proprium-de-tempore/tempus-adventus.sil' -d ''
+attendre_partie niveaux partes/proprium-de-tempore/tempus-adventus.sil fini
+poster 303 '/graver?nom=niveaux&partie=partes/proprium-de-tempore.sil' -d ''
+attendre_partie niveaux partes/proprium-de-tempore.sil fini
+poster 303 '/graver?nom=niveaux' -d ''
+attendre niveaux fini
+for niveau in "${levels[@]}"; do
+  obtenir 200 "/etat?nom=niveaux&partie=$niveau"
+  grep -q '"etat":"fini"' message || echec "niveau $niveau non fini"
+  grep -q '"apercu_perime":false' message || echec "niveau $niveau signalé périmé"
+done
+obtenir 200 '/etat?nom=niveaux'
+grep -q '"etat":"fini"' message || echec "maître niveaux non fini"
+grep -q '"apercu_perime":false' message || echec "maître niveaux signalé périmé"
+obtenir 200 '/pdf?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil'
+head -c 5 message | grep -q '%PDF-' || echec "PDF du niveau Adv1 absent"
+curl -s --max-time 30 -D entetes -o /dev/null \
+  "$url/pdf?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil&telecharger=1"
+grep -qi 'content-disposition: attachment; filename="Adv1.pdf"' entetes ||
+  echec "nom du PDF de niveau incorrect"
+printf 'Jour un modifié.\n' > modif-adv1.sil
+poster 303 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil' -D entetes \
+  --data-urlencode 'source@modif-adv1.sil'
+grep -qi '^location: /doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil' entetes ||
+  echec "redirection d'enregistrement de fragment sans partie"
+cmp modif-adv1.sil "$split/partes/proprium-de-tempore/Adv1.sil" ||
+  echec "fragment Adv1 non enregistré"
+cmp niveau-maitre-avant.sil "$split/document.sil" ||
+  echec "maître modifié par l'enregistrement d'un fragment"
+for niveau in \
+  'partes/proprium-de-tempore/Adv1.sil' \
+  'partes/proprium-de-tempore/tempus-adventus.sil' \
+  'partes/proprium-de-tempore.sil'; do
+  obtenir 200 "/etat?nom=niveaux&partie=$niveau"
+  grep -q '"apercu_perime":true' message || echec "niveau $niveau non signalé périmé"
+done
+obtenir 200 '/etat?nom=niveaux'
+grep -q '"apercu_perime":true' message || echec "maître non signalé périmé"
+obtenir 200 '/etat?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
+grep -q '"apercu_perime":false' message || echec "Adv2 signalé périmé par Adv1"
+obtenir 200 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil'
+contient 'Aperçu antérieur à vos dernières modifications'
+obtenir 200 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
+! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
+  echec "mention d'aperçu périmé sur Adv2"
+
+# Erreur de SILE dans un autre fichier du document : le lien « Aller à la
+# ligne » ouvre ce fichier.
+mkdir -p "$docs/erreur-niveau/libre/partes"
+printf '{"type":"libre","titre":"Erreur de niveau"}\n' > "$docs/erreur-niveau/reglages.json"
+cat > "$docs/erreur-niveau/libre/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\include[src=partes/mauvais.sil]% Mauvais
+\end{document}
+FIN
+printf 'Ligne un.\n\\inconnue\n' > "$docs/erreur-niveau/libre/partes/mauvais.sil"
+poster 303 '/graver?nom=erreur-niveau' -d ''
+attendre_etat erreur-niveau echec
+obtenir 200 '/etat?nom=erreur-niveau'
+grep -q '"ligne":2' message || echec "ligne de l'erreur dans le fragment absente"
+grep -q 'mauvais.sil' message || echec "fichier de l'erreur dans le fragment absent"
+obtenir 200 '/doc?nom=erreur-niveau'
+contient 'href="/doc?nom=erreur-niveau&amp;partie=partes/mauvais.sil#ligne-2"'
+contient 'data-fichier="partes/mauvais.sil"'
+contient 'Aller à la ligne 2'
+contient 'Commande inconnue'
+obtenir 200 '/doc?nom=erreur-niveau&partie=partes/mauvais.sil'
+contient '\\inconnue'
 
 # Quitter sans gravure : réponse complète, arrêt sous 10 s même avec une
 # connexion keep-alive inactive, et le groupe du serveur n'est pas signalé.

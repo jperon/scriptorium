@@ -222,12 +222,14 @@ const colorationSombre = HighlightStyle.define([
 ]);
 
 // La ligne fautive de la dernière gravure : marque et lien « Aller à la ligne ».
-function suivreErreur(vue) {
+// Si l'erreur désigne un autre fichier du document, le lien y navigue.
+function suivreErreur(vue, sourceNom) {
   const lien = () => document.querySelector("#etat-ligne a");
   const message = () => {
     const element = document.getElementById("etat-message");
     return element ? element.textContent : "";
   };
+  const memeFichier = (fichier) => !fichier || fichier === sourceNom;
   const aller = (ligne) => {
     const ou = position(vue.state.doc, ligne);
     if (ou === null) {
@@ -246,16 +248,23 @@ function suivreErreur(vue) {
     vue.focus();
   };
 
-  if (lien() && lien().dataset.ligne) {
+  if (lien() && lien().dataset.ligne && memeFichier(lien().dataset.fichier)) {
     vue.dispatch(marquer(vue.state, Number(lien().dataset.ligne), message()));
   }
   document.addEventListener("scriptorium-etat", (evenement) => {
     const etat = evenement.detail || {};
-    vue.dispatch(marquer(vue.state, etat.ligne, etat.message));
+    vue.dispatch(
+      marquer(
+        vue.state,
+        memeFichier(etat.fichier) ? etat.ligne : null,
+        etat.message,
+      ),
+    );
   });
   document.addEventListener("click", (evenement) => {
     const cible = evenement.target.closest && evenement.target.closest("#etat-ligne a");
     if (cible) {
+      if (!memeFichier(cible.dataset.fichier)) return;
       evenement.preventDefault();
       aller(Number(cible.dataset.ligne));
     }
@@ -434,7 +443,7 @@ function initialiser() {
   });
   zone.insertBefore(barre, zone.firstChild);
 
-  suivreErreur(vue);
+  suivreErreur(vue, sourceNom);
 
   textarea.hidden = true;
   window.editeurScriptorium = {

@@ -40,6 +40,9 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 .disposition-document .barre-vue button,.disposition-document .barre-apercu button{font-size:.85rem;padding:.1rem .45rem;white-space:nowrap}
 .barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;padding:.2rem .5rem;font-size:.85rem;border-bottom:1px solid #8886;flex:none}
 .barre-vue h1{font-size:.95rem;margin:0;flex:1 1 0;min-width:2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fil-ariane{display:flex;align-items:center;gap:.25rem;white-space:nowrap;overflow:hidden;font-size:.8rem;opacity:.75;min-width:0;flex:0 1 auto}
+.fil-ariane a{color:inherit}
+.fil-ariane .separateur-fil{opacity:.6}
 .actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
 .onglets-vue{display:none}
 .onglets-vue button[aria-selected=true]{font-weight:bold;border:2px solid currentColor}
@@ -262,18 +265,39 @@ function M.journal_etat (etat)
   end
 end
 
-local function lien (chemin, nom)
-  return chemin .. "?nom=" .. E(nom)
+local function lien (chemin, nom, partie)
+  local adresse = chemin .. "?nom=" .. E(nom)
+  if partie and partie ~= "" then
+    adresse = adresse .. "&amp;partie=" .. E(partie)
+  end
+  return adresse
 end
 M.lien = lien
 M.etats = etats
 
--- Bloc d'état, mis à jour par le script à partir de GET /etat.
-function M.bloc_etat (nom, etat, pdf, apercu, graver)
+-- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
+-- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
+-- page du fragment désigné.
+local function cible_erreur (fichier, source, maitre, partie)
+  if not fichier or fichier == "" or fichier == source then
+    return partie
+  end
+  if maitre and fichier == maitre then
+    return nil
+  end
+  return fichier
+end
+
+-- Bloc d'état, mis à jour par le script à partir de GET /etat. partie, source
+-- et maitre désignent le niveau édité et le maître du document.
+function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
   local en_cours = etat.etat == "en-cours"
   local journal = M.journal_etat(etat)
+  source = source or maitre or "livre.sil"
   local blocs = { id = "etat", class = "etat", ["data-etat"] = E(etat.etat),
-    ["data-nom"] = E(nom), ["data-pdf"] = pdf and "1" or "0",
+    ["data-nom"] = E(nom), ["data-partie"] = E(partie or ""),
+    ["data-source"] = E(source), ["data-maitre"] = E(maitre or ""),
+    ["data-pdf"] = pdf and "1" or "0",
     ["data-apercu"] = apercu and "1" or "0" }
   blocs[#blocs + 1] = h.p({ id = "etat-texte", role = "status" }, E(M.texte_etat(etat)))
   local erreur = etat.message and etat.message ~= ""
@@ -284,22 +308,25 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver)
     h.a({ href = "/aide?page=problemes", target = "_blank", rel = "noopener", class = "aide-erreur",
       "Que faire ?" }))
   local ligne = etat.ligne
+  local fichier = etat.fichier or source
+  local cible = cible_erreur(etat.fichier, source, maitre, partie)
   blocs[#blocs + 1] = h.p({ id = "etat-ligne", hidden = not ligne and "hidden" or nil },
-    h.a({ href = lien("/doc", nom) .. (ligne and ("#ligne-" .. ligne) or ""),
-      ["data-ligne"] = ligne and tostring(ligne) or "" },
+    h.a({ href = lien("/doc", nom, cible) .. (ligne and ("#ligne-" .. ligne) or ""),
+      ["data-ligne"] = ligne and tostring(ligne) or "",
+      ["data-fichier"] = E(fichier) },
       ligne and ("Aller à la ligne " .. ligne) or ""))
   blocs[#blocs + 1] = h.form({ id = "etat-arreter", method = "post",
-    action = lien("/arreter", nom), hidden = not en_cours and "hidden" or nil },
+    action = lien("/arreter", nom, partie), hidden = not en_cours and "hidden" or nil },
     h.button { type = "submit", "Arrêter" })
   local actions = { id = "etat-actions", hidden = en_cours and "hidden" or nil }
   if graver then
     actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
-      action = lien("/graver", nom),
+      action = lien("/graver", nom, partie),
       h.button { type = "submit", title = BULLE_GRAVER, "Graver" } }
   end
   actions[#actions + 1] = h.p({ id = "etat-liens", hidden = not pdf and "hidden" or nil },
-    h.a { id = "etat-voir", href = lien("/pdf", nom), "Voir le PDF" }, " · ",
-    h.a { id = "etat-telecharger", href = lien("/pdf", nom) .. "&amp;telecharger=1",
+    h.a { id = "etat-voir", href = lien("/pdf", nom, partie), "Voir le PDF" }, " · ",
+    h.a { id = "etat-telecharger", href = lien("/pdf", nom, partie) .. "&amp;telecharger=1",
       "Télécharger" })
   blocs[#blocs + 1] = h.div(actions)
   blocs[#blocs + 1] = h.details({ id = "etat-journal",
@@ -314,9 +341,24 @@ local script_etat = [[
   var bloc = document.getElementById("etat");
   if (!bloc) return;
   var nom = bloc.dataset.nom;
+  var partie = bloc.dataset.partie || "";
+  var source = bloc.dataset.source || "";
+  var maitre = bloc.dataset.maitre || "";
   var minuterie = null;
+  function suffixePartie(p) {
+    return p ? "&partie=" + encodeURIComponent(p) : "";
+  }
   function montrer(el, visible) {
     if (el) el.hidden = !visible;
+  }
+  function lienDoc(fichier, ligne) {
+    var cible;
+    if (!fichier || fichier === source) cible = partie;
+    else if (maitre && fichier === maitre) cible = "";
+    else cible = fichier;
+    var href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(cible);
+    if (ligne) href += "#ligne-" + ligne;
+    return href;
   }
   function appliquer(e) {
     bloc.dataset.etat = e.etat || "jamais";
@@ -331,8 +373,10 @@ local script_etat = [[
     var ligne = document.getElementById("etat-ligne");
     if (ligne) {
       var a = ligne.firstElementChild;
-      a.href = "/doc?nom=" + encodeURIComponent(nom) + (e.ligne ? "#ligne-" + e.ligne : "");
+      var fichier = e.fichier || source;
+      a.href = lienDoc(fichier, e.ligne);
       a.dataset.ligne = e.ligne || "";
+      a.dataset.fichier = fichier || "";
       a.textContent = e.ligne ? "Aller à la ligne " + e.ligne : "";
       montrer(ligne, Boolean(e.ligne));
     }
@@ -358,7 +402,7 @@ local script_etat = [[
     }
   }
   function rafraichir() {
-    return fetch("/etat?nom=" + encodeURIComponent(nom), {
+    return fetch("/etat?nom=" + encodeURIComponent(nom) + suffixePartie(partie), {
       headers: { Accept: "application/json" },
       credentials: "same-origin",
     })
@@ -381,17 +425,32 @@ local script_etat = [[
 })();
 ]]
 
-function M.suivi (nom, titre, etat, pdf, apercu)
+function M.suivi (nom, titre, etat, pdf, apercu, options)
+  options = options or {}
   return M.page("Gravure de " .. titre, {
-    h.p { h.a { href = lien("/doc", nom), "Contenu et réglages" } },
-    M.bloc_etat(nom, etat, pdf, apercu, true),
+    h.p { h.a { href = lien("/doc", nom, options.partie), "Contenu et réglages" } },
+    M.bloc_etat(nom, etat, pdf, apercu, true, options.partie, options.source, options.maitre),
     h.script(script_etat),
   }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
 end
 
+local function fil_ariane (fil, nom)
+  if not fil or #fil <= 1 then
+    return ""
+  end
+  local elements = { class = "fil-ariane", ["aria-label"] = "Fil d’Ariane" }
+  for i, noeud in ipairs(fil) do
+    if i > 1 then
+      elements[#elements + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
+    end
+    elements[#elements + 1] = h.a { href = lien("/doc", nom, noeud.partie), E(noeud.titre) }
+  end
+  return h.nav(elements)
+end
+
 -- Barre unique en tête de la page d'un document ; « options » ajoute ce qui
--- suit les boutons d'enregistrement.
-local function barre_vue (titre, options, aide_page)
+-- suit les boutons d'enregistrement, « fil » le fil d'Ariane d'un niveau.
+local function barre_vue (nom, titre, options, aide_page, fil)
   local actions = { class = "actions-document",
     h.button { type = "submit", form = FORMULAIRE, "Enregistrer" },
     h.button { type = "submit", form = FORMULAIRE, name = "graver", value = "1",
@@ -404,6 +463,7 @@ local function barre_vue (titre, options, aide_page)
     lien_documents(),
     lien_aide(aide_page),
     h.h1(E(titre)),
+    fil_ariane(fil or {}, nom),
     h.div(actions),
     h.div { class = "onglets-vue", role = "tablist", ["aria-label"] = "Vue",
       h.button { type = "button", role = "tab", id = "onglet-saisie",
@@ -441,7 +501,7 @@ local function barre_apercu ()
   }
 end
 
-local function bloc_apercu (nom, etat, apercu, perime)
+local function bloc_apercu (nom, etat, apercu, perime, partie)
   local elements = { barre_apercu() }
   local mention
   if perime then
@@ -458,20 +518,24 @@ local function bloc_apercu (nom, etat, apercu, perime)
     tabindex = "0", ["aria-label"] = "Aperçu du PDF",
     h.div { class = "apercu-pages", id = "apercu-pages" } }
   return balise("div", { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
+    ["data-partie"] = E(partie or ""),
     ["data-apercu"] = apercu and "1" or "0" }, elements)
 end
 
-local function bloc_etat_gravure (nom, etat, pdf, apercu)
+local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre)
   return h.div { class = "etat-gravure", ["aria-label"] = "Gravure",
-    M.bloc_etat(nom, etat, pdf, apercu),
+    M.bloc_etat(nom, etat, pdf, apercu, false, partie, source, maitre),
   }
 end
 
--- d : { nom, etat, pdf, apercu } ; saisie : blocs du panneau de gauche.
+-- d : { nom, etat, pdf, apercu, partie, source_nom, fil } ; saisie : blocs du
+-- panneau de gauche.
 function M.page_document (titre, saisie, d, tete, options)
+  local maitre = d.editable and d.editable.source
+  local source = d.source_nom or maitre
   local apercu = {
-    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime),
-    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu),
+    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, d.partie),
+    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre),
   }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
     id = "panneau-saisie", ["aria-label"] = "Saisie" }, saisie)
@@ -485,7 +549,7 @@ function M.page_document (titre, saisie, d, tete, options)
   local aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
   local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
     ["data-vue"] = "saisie", ["data-disposition"] = "normal" }, {
-    barre_vue(titre, options, aide_page),
+    barre_vue(d.nom, titre, options, aide_page, d.fil),
     balise("div", { class = "panneaux" }, { panneau_saisie, separateur, panneau_apercu }),
   })
   return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
@@ -506,12 +570,13 @@ function M.libre (d)
   local nom, source, fichiers = d.nom, d.source, d.fichiers
   local polices, etat, erreur = d.polices, d.etat, d.erreur
   local auto = d.reglages.graver_auto == true
-  local source_nom = d.editable.source
+  local partie = d.partie
+  local source_nom = d.source_nom or d.editable.source
   local liste = {}
   for _, fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
       E(fichier), " ",
-      h.form { method = "post", action = lien("/fichier/supprimer", nom),
+      h.form { method = "post", action = lien("/fichier/supprimer", nom, partie),
         h.input { type = "hidden", name = "fichier", value = E(fichier) },
         h.button { type = "submit", "Supprimer" },
       },
@@ -537,12 +602,13 @@ function M.libre (d)
   end
   local saisie = {
     M.erreur_document(erreur),
-    h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
+    h.form { method = "post", action = lien("/doc", nom, partie), id = FORMULAIRE, class = "saisie-source",
       h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (" .. E(source_nom) .. ")" },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
         spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
         ["data-polices"] = E(EncodeJson(polices)),
         ["data-source"] = E(source_nom),
+        ["data-partie"] = partie and E(partie) or nil,
         ["data-modele"] = d.modele and "1" or nil }, E(source)),
     },
     M.message_document(),
@@ -550,7 +616,7 @@ function M.libre (d)
       h.summary("Fichiers joints (" .. #fichiers .. ") et aide"),
       h.h2("Fichiers joints"),
       #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
-      h.form { method = "post", action = lien("/fichier", nom),
+      h.form { method = "post", action = lien("/fichier", nom, partie),
         enctype = "multipart/form-data",
         h.label { ["for"] = "fichier", "Ajouter un fichier" },
         h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
@@ -563,7 +629,12 @@ function M.libre (d)
   local tete = h.script({ src = "/editeur.js", defer = "defer" }, "")
     .. h.script({ src = "/apercu.js", defer = "defer" }, "")
     .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or "")
-  local titre_page = d.modele and ("Modele " .. d.titre) or ("Document libre " .. d.titre)
+  local titre_page
+  if partie then
+    titre_page = (d.titre_niveau or partie) .. " — " .. d.titre
+  else
+    titre_page = d.modele and ("Modele " .. d.titre) or ("Document libre " .. d.titre)
+  end
   return M.page_document(titre_page, saisie, d, tete, case_auto)
 end
 

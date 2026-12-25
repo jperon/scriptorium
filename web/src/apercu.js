@@ -404,7 +404,10 @@ function initialiserAfficheur() {
 
   const chargerDocument = async (conserver) => {
     if (!nom) return;
-    let url = "/pdf?nom=" + encodeURIComponent(nom) + "&apercu=1";
+    const partie = racine.dataset.partie || "";
+    let url = "/pdf?nom=" + encodeURIComponent(nom);
+    if (partie) url += "&partie=" + encodeURIComponent(partie);
+    url += "&apercu=1";
     if (conserver) {
       url += "&v=" + Date.now();
     }

@@ -41,6 +41,20 @@ boucle ou menant dans le dossier de sortie arrête la commande avant toute
 écrits, contrôles de fin et `SCRIPTORIUM_TRACE`, sans shell ni awk/grep/sed.
 `sile livre.sil` (dans le dossier) fait **une** seule passe.
 
+Un document découpé en fragments (`livre.sil` et ses `\include`, sans
+`\begin{document}` dans les fragments) se grave aussi niveau par niveau :
+`sh scriptorium.com grave partes/…/Adv1.sil` (éventuellement `--maitre AUTRE`
+pour un autre maître que `livre.sil`). La racine est le premier dossier
+ascendant qui contient `packages/scriptorium` ; une enveloppe temporaire y est
+écrite avec le préambule du maître (jusqu'au dernier `\use` qui précède le
+contenu), `exitus=` ajouté au `\use` de `packages.scriptorium`, l'inclusion du
+fragment et `\end{document}`, puis effacée à la fin, erreur ou interruption
+comprise. Ses sorties, auxiliaires, journal (`livre-sile.log` et
+`gravure.log`), état (`etat.json`, `sil.etat`) et PDF `<nom>.pdf` vont dans
+`gravures/<chemin sous partes/ sans .sil>/` ; `tmp-gabc` reste commun et les
+sorties du maître ne sont jamais touchées. `sil.etat` couvre le document et
+tous les fragments atteints.
+
 Différences avec le script :
 
 - `sil.etat` porte une empreinte SHA-256 : un état écrit par le script fait
@@ -114,7 +128,15 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   (`libre/` et `document.sil`/`document.pdf` pour un document libre, `livre/`
   et `livre.sil`/`livre.pdf` pour un modele créé). Le dossier contient le
   source, les fichiers joints et `fonts/` (copie des polices de `polices/` et
-  des polices jointes `.otf`/`.ttf`), et le PDF. La page donne le source SILE
+  des polices jointes `.otf`/`.ttf`), et le PDF. Un fragment (chemin relatif
+  sous le dossier du document, `partie=` sur `/doc`, `/etat`, `/pdf`,
+  `/graver`, `/arreter`, `/suivi`) s'ouvre dans la même page, avec le titre du
+  niveau suivi du nom du document, un fil d'Ariane cliquable et ses propres
+  état, journal et aperçu dans `gravures/<chemin sous partes/ sans .sil>/` ;
+  son empreinte couvre le fragment et ses propres fragments atteints, et
+  modifier un jour rend périmés les aperçus de ce jour, de ses ancêtres et du
+  livre, pas ceux des jours voisins. Un fragment de document libre se grave en
+  une passe, comme le document libre. La page donne le source SILE
   (prérempli d'un modèle texte, GABC et LilyPond pour un libre), permet
   d'enregistrer (texte de 1 Mo au plus), d'envoyer et de supprimer des
   fichiers joints (noms en lettres, chiffres, `.`, `-`, `_`, sans point
