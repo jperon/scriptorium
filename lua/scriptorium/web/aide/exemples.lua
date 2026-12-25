@@ -50,7 +50,7 @@ local liste = {
   exemple("ecrire-paragraphes", [[
 Premier paragraphe.
 
-Second paragraphe : la ligne vide entre les deux commence un nouveau paragraphe.
+Deuxième paragraphe.
 ]], nil, { "gabc" }, "ecrire-paragraphes.webp",
     "Deux paragraphes séparés par une ligne vide, chacun avec un alinéa"),
 
@@ -75,12 +75,18 @@ Voici un texte normal et \color[color=red]{un passage en rouge}.
     "Une phrase dont quelques mots sont imprimés en rouge"),
 
   exemple("ecrire-saut", [[
-Page un : ce texte reste sur la première page.
+Première page
 \supereject
-Page deux : ce texte passe sur la page suivante.
-]], nil, { "gabc" }, "ecrire-saut.webp",
-    "Deux pages côte à côte : le texte après \\supereject commence sur la seconde",
-    { mode = "deux-pages" }),
+Deuxième page
+]], [[
+\font[family=Linux Libertine O,size=24pt,language=fr]
+
+Première page
+\supereject
+Deuxième page
+]], { "gabc" }, "ecrire-saut.webp",
+    "Deux pages encadrées côte à côte : « Première page » et « Deuxième page »",
+    { mode = "deux-pages", options = { taille = "24pt" } }),
 
   exemple("ecrire-image", [[
 Image jointe :
@@ -97,16 +103,24 @@ Signes : \\ \{ \} \%
     "La ligne « Signes : \\ { } % » s'affiche telle quelle ; le commentaire est ignoré"),
 
   exemple("ecrire-taille-11", [[
-Voici une phrase pour comparer la taille des caractères.
-]], nil, {}, "ecrire-taille-11.webp",
-    "La même phrase en 11 points",
-    { options = { taille = "11pt" }, affiche_source = true }),
+Taille du texte
+]], [[
+\font[family=Linux Libertine O,size=11pt,language=fr]
+
+Taille du texte
+]], {}, "ecrire-taille-11.webp",
+    "La phrase « Taille du texte » en 11 points",
+    { options = { taille = "11pt" } }),
 
   exemple("ecrire-taille-14", [[
-Voici une phrase pour comparer la taille des caractères.
-]], nil, {}, "ecrire-taille-14.webp",
-    "La même phrase en 14 points",
-    { options = { taille = "14pt" }, affiche_source = true }),
+Taille du texte
+]], [[
+\font[family=Linux Libertine O,size=14pt,language=fr]
+
+Taille du texte
+]], {}, "ecrire-taille-14.webp",
+    "La phrase « Taille du texte » en 14 points",
+    { options = { taille = "14pt" } }),
 
   -- Chant grégorien.
   gabc("gabc-cle", "(c4) Dó(g)mi(h)ne.(g) (::)", "gabc-cle.webp",
@@ -114,7 +128,7 @@ Voici une phrase pour comparer la taille des caractères.
 
   gabc("gabc-hauteurs", "(c4) a(a) b(b) c(c) d(d) e(e) f(f) g(g) h(h) i(i) j(j) k(k) l(l) m(m) (::)",
     "gabc-hauteurs.webp",
-    "Les hauteurs a à m en notes montantes sur la portée, avec leur lettre sous chaque note", "14cm,orthography=original"),
+    "Les hauteurs a à m en notes montantes sur la portée, avec leur lettre sous chaque note", "6.2cm,orthography=original"),
 
   gabc("gabc-punctum", "(c4) Punctum(g) (::)", "gabc-punctum.webp",
     "Un punctum : une seule note carrée"),
@@ -142,7 +156,7 @@ Voici une phrase pour comparer la taille des caractères.
 
   gabc("gabc-barres", "(c4) Dó(g)mi(h)ne(g) (,) ex(h)áu(g)di(f) (;) o(f)ra(g)ti(h)ó(g)nem(f) (:) me(g)am.(g) (::)",
     "gabc-barres.webp",
-    "Une ligne de chant avec un quart de barre, une demi-barre, une grande barre et une double barre", "10cm"),
+    "Une ligne de chant avec un quart de barre, une demi-barre, une grande barre et une double barre", "8.6cm"),
 
   gabc("gabc-point-episeme", "(c4) Dó(g.)mi(h_)ne.(g) (::)", "gabc-point-episeme.webp",
     "Un point après la hauteur g, puis un trait horizontal (épisème) au-dessus de la hauteur h", "3.4cm"),

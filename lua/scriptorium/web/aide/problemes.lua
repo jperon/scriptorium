@@ -5,28 +5,21 @@ return function (c)
   local k = function (texte)
     return h.code(E(texte))
   end
-  local function cellule (contenu)
-    return contenu
-  end
   local function ligne (vu, pourquoi, faire)
     return h.tr({
       h.td(h.code(E(vu))),
-      h.td(cellule(pourquoi)),
-      h.td(cellule(faire)),
+      h.td(pourquoi),
+      h.td(faire),
     })
   end
   local function tableau (lignes)
-    local corps = {}
-    for _, l in ipairs(lignes) do
-      corps[#corps + 1] = l
-    end
     return h.table({ class = "aide-problemes" },
       h.thead(h.tr({
         h.th({ scope = "col" }, "Ce que vous voyez"),
         h.th({ scope = "col" }, "Pourquoi"),
         h.th({ scope = "col" }, "Que faire"),
       })),
-      h.tbody(corps))
+      h.tbody(lignes))
   end
   return {
     {

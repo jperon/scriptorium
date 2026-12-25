@@ -88,6 +88,13 @@ body:has(.aide-page){max-width:58rem}
 .aide-page th{background:#8881}
 .aide-page td code{overflow-wrap:anywhere}
 .aide-page .note{margin:.15rem 0}
+.table-defilement{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.aide-page table.aide-hauteurs{width:auto;min-width:30rem}
+.aide-page table.aide-hauteurs th,.aide-page table.aide-hauteurs td{text-align:center;white-space:nowrap;padding:.25rem .4rem}
+.aide-page table.aide-neumes{min-width:46rem}
+.aide-page table.aide-neumes th:nth-child(1),.aide-page table.aide-neumes td:nth-child(1),.aide-page table.aide-neumes th:nth-child(2),.aide-page table.aide-neumes td:nth-child(2){white-space:nowrap}
+.aide-page table.aide-neumes th:nth-child(3),.aide-page table.aide-neumes td:nth-child(3){width:15rem;min-width:15rem;white-space:nowrap}
+.aide-page table.aide-neumes td.nom-long{white-space:normal}
 @media (max-width:45rem){
   .exemple{grid-template-columns:1fr}
 }
@@ -228,6 +235,54 @@ local function contenu_page (rang, sections)
   return resultat
 end
 
+-- Espaces insécables de la typographie française, hors code, pré et attributs.
+local function espaces_insecables (html)
+  local morceaux = {}
+  local i, n = 1, #html
+  local dans_code, dans_pre, dans_muet = 0, 0, 0
+  while i <= n do
+    local debut = html:find("<", i, true)
+    local fin_texte = (debut and debut - 1) or n
+    if fin_texte >= i then
+      local texte = html:sub(i, fin_texte)
+      if dans_code == 0 and dans_pre == 0 and dans_muet == 0 then
+        texte = texte:gsub("«([ \t\n]+)", "«\194\160")
+        texte = texte:gsub("([ \t\n]+)»", "\194\160»")
+        texte = texte:gsub("([ \t\n]+)([:;?!])", "\194\160%2")
+      end
+      morceaux[#morceaux + 1] = texte
+    end
+    if not debut then
+      break
+    end
+    local fin = html:find(">", debut + 1, true)
+    if not fin then
+      morceaux[#morceaux + 1] = html:sub(debut)
+      break
+    end
+    local balise = html:sub(debut, fin)
+    morceaux[#morceaux + 1] = balise
+    local nom = balise:match("^<%s*/?%s*([%a%d]+)")
+    if nom then
+      nom = nom:lower()
+      local fermante = balise:match("^<%s*/") ~= nil
+      local auto = balise:match("/%s*>$") ~= nil
+      if nom == "code" or nom == "pre" or nom == "style" or nom == "script" then
+        local delta = fermante and -1 or (auto and 0 or 1)
+        if nom == "code" then
+          dans_code = math.max(0, dans_code + delta)
+        elseif nom == "pre" then
+          dans_pre = math.max(0, dans_pre + delta)
+        else
+          dans_muet = math.max(0, dans_muet + delta)
+        end
+      end
+    end
+    i = fin + 1
+  end
+  return table.concat(morceaux)
+end
+
 -- Renvoie le HTML de la page, son code HTTP et son titre.
 function M.page (id)
   local rang
@@ -240,12 +295,12 @@ function M.page (id)
   local tete = h.style(STYLE_AIDE)
   if not page then
     if id == nil or id == "" then
-      return pages.page("Aide", sommaire_page(), tete), 200, "Aide"
+      return espaces_insecables(pages.page("Aide", sommaire_page(), tete)), 200, "Aide"
     end
-    return pages.page("Page d’aide introuvable", {
+    return espaces_insecables(pages.page("Page d’aide introuvable", {
       h.p("Cette page d’aide n’existe pas ou son adresse comporte une erreur."),
       h.p { h.a({ href = "/aide", "Retour au sommaire de l’aide" }) },
-    }, tete), 404, "Page d’aide introuvable"
+    }, tete)), 404, "Page d’aide introuvable"
   end
   local module = require("scriptorium.web.aide." .. page.id)
   local ctx = {
@@ -257,7 +312,7 @@ function M.page (id)
   local corps = {
     h.div({ class = "aide-page" }, contenu_page(rang, sections)),
   }
-  return pages.page(page.titre, corps, tete), 200, page.titre
+  return espaces_insecables(pages.page(page.titre, corps, tete)), 200, page.titre
 end
 
 -- Image autorisée : renvoie son type, ou nil si le nom n'est pas dans la liste.

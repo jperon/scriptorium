@@ -200,22 +200,31 @@ def pdf_vers_webp(pdf, sortie, mode="", pleine_page=False):
     tmp_png = sortie.with_suffix(".source.png")
     if mode == "deux-pages":
         prefixe = sortie.with_suffix("")
-        executer(["pdftoppm", "-r", "100", "-png", pdf, prefixe])
+        executer(["pdftoppm", "-r", "150", "-png", pdf, prefixe])
         pages = sorted(pathlib.Path(str(prefixe) + "-" + str(i) + ".png")
                        for i in range(1, 10)
                        if pathlib.Path(str(prefixe) + "-" + str(i) + ".png").exists())
         if len(pages) < 2:
             raise RuntimeError("exemple à deux pages : %s" % pdf)
-        magick(pages[0], pages[1], "-background", "white", "-gravity", "center",
-               "+append", tmp_png)
+        cadrees = []
+        for rang, page in enumerate(pages[:2]):
+            cadre = pathlib.Path(str(prefixe) + "-cadre-" + str(rang + 1) + ".png")
+            magick(page, "-resize", "x290",
+                   "-bordercolor", "#666666", "-border", "2",
+                   "-bordercolor", "white", "-border", "4", cadre)
+            cadrees.append(cadre)
+        magick(cadrees[0], cadrees[1], "-background", "white", "-gravity", "center",
+               "+append", "-quality", "82", sortie)
         for page in pages:
             page.unlink(missing_ok=True)
-    else:
-        executer(["pdftoppm", "-r", "180", "-f", "1", "-l", "1",
-                  "-singlefile", "-png", pdf, str(tmp_png.with_suffix(""))])
-        source = tmp_png.with_suffix(".png")
-        if source != tmp_png:
-            source.replace(tmp_png)
+        for cadre in cadrees:
+            cadre.unlink(missing_ok=True)
+        return
+    executer(["pdftoppm", "-r", "180", "-f", "1", "-l", "1",
+              "-singlefile", "-png", pdf, str(tmp_png.with_suffix(""))])
+    source = tmp_png.with_suffix(".png")
+    if source != tmp_png:
+        source.replace(tmp_png)
     if pleine_page:
         magick(tmp_png, "-resize", "560x", "-bordercolor", "#cccccc",
                "-border", "1", "-quality", "80", sortie)

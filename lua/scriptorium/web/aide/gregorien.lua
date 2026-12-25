@@ -7,8 +7,12 @@ return function (c)
   end
   local function ligne_neume (nom, ecriture, id, description)
     local e = c.ex.par_id[id]
+    local attributs = {}
+    if nom == "Note liquescente" then
+      attributs.class = "nom-long"
+    end
     return h.tr({
-      h.td(h.strong(E(nom))),
+      h.td(attributs, h.strong(E(nom))),
       h.td(k(ecriture)),
       h.td(c.img(e.image, e.alt)),
       h.td(E(description)),
@@ -19,12 +23,10 @@ return function (c)
     { "e", "mi" }, { "f", "fa" }, { "g", "sol" }, { "h", "la" },
     { "i", "si" }, { "j", "do" }, { "k", "ré" }, { "l", "mi" }, { "m", "fa" },
   }
-  local lignes_hauteurs = {}
+  local lettres_hauteurs, notes_hauteurs = {}, {}
   for _, ligne in ipairs(hauteurs) do
-    lignes_hauteurs[#lignes_hauteurs + 1] = h.tr({
-      h.td(k(ligne[1])),
-      h.td(E(ligne[2])),
-    })
+    lettres_hauteurs[#lettres_hauteurs + 1] = h.th({ scope = "col" }, E(ligne[1]))
+    notes_hauteurs[#notes_hauteurs + 1] = h.td(E(ligne[2]))
   end
   return {
     {
@@ -58,12 +60,11 @@ return function (c)
         h.p("Les notes s’écrivent avec les lettres de " .. k("a") .. " à " .. k("m") ..
           ". " .. k("a") .. " est la plus basse et " .. k("m") .. " la plus haute ; chaque lettre monte d’un cran sur la portée. En clé " ..
           k("(c4)") .. ", elles valent :"),
-        h.table({ class = "aide-hauteurs" },
-          h.thead(h.tr({
-            h.th({ scope = "col" }, "Lettre"),
-            h.th({ scope = "col" }, "Nom de la note en clé (c4)"),
-          })),
-          h.tbody(lignes_hauteurs)),
+        h.div({ class = "table-defilement" },
+          h.table({ class = "aide-hauteurs" },
+            h.tbody(
+              h.tr(lettres_hauteurs),
+              h.tr(notes_hauteurs)))),
         h.p("Pour écrire une note, mettez sa lettre entre parenthèses après la syllabe : " ..
           k("(g)") .. " pour la hauteur g, " .. k("(h)") .. " pour la hauteur h. Plusieurs lettres dans les mêmes parenthèses forment un neume."),
         c.exemple("gabc-hauteurs"),
@@ -73,31 +74,32 @@ return function (c)
       id = "neumes", titre = "Les neumes courants",
       blocs = {
         h.p("Un neume est un groupe de notes chantées sur une même syllabe. Voici les plus fréquents ; la lettre de gauche est la première note chantée."),
-        h.table({ class = "aide-neumes" },
-          h.thead(h.tr({
-            h.th({ scope = "col" }, "Nom"),
-            h.th({ scope = "col" }, "Écriture"),
-            h.th({ scope = "col" }, "Image"),
-            h.th({ scope = "col" }, "Description"),
-          })),
-          h.tbody({
-            ligne_neume("Punctum", "(g)", "gabc-punctum",
-              "Une seule note carrée."),
-            ligne_neume("Podatus", "(gh)", "gabc-podatus",
-              "Deux notes qui montent : la première est plus basse, la seconde plus haute."),
-            ligne_neume("Clivis", "(hg)", "gabc-clivis",
-              "Deux notes qui descendent : la première est plus haute, la seconde plus basse."),
-            ligne_neume("Torculus", "(ghg)", "gabc-torculus",
-              "Trois notes : monter puis redescendre."),
-            ligne_neume("Porrectus", "(hgh)", "gabc-porrectus",
-              "Trois notes : descendre puis remonter."),
-            ligne_neume("Scandicus", "(ghi)", "gabc-scandicus",
-              "Trois notes qui montent l’une après l’autre."),
-            ligne_neume("Quilisma", "(gwh)", "gabc-quilisma",
-              "Note ondulée (w) suivie de la note plus haute."),
-            ligne_neume("Note liquescente", "(hg~)", "gabc-liquescent",
-              "Seule la dernière note est réduite, pour adoucir le passage entre deux consonnes ou une diphtongue."),
-          })),
+        h.div({ class = "table-defilement" },
+          h.table({ class = "aide-neumes" },
+            h.thead(h.tr({
+              h.th({ scope = "col" }, "Nom"),
+              h.th({ scope = "col" }, "Écriture"),
+              h.th({ scope = "col" }, "Image"),
+              h.th({ scope = "col" }, "Description"),
+            })),
+            h.tbody({
+              ligne_neume("Punctum", "(g)", "gabc-punctum",
+                "Une seule note carrée."),
+              ligne_neume("Podatus", "(gh)", "gabc-podatus",
+                "Deux notes qui montent : la première est plus basse, la seconde plus haute."),
+              ligne_neume("Clivis", "(hg)", "gabc-clivis",
+                "Deux notes qui descendent : la première est plus haute, la seconde plus basse."),
+              ligne_neume("Torculus", "(ghg)", "gabc-torculus",
+                "Trois notes : monter puis redescendre."),
+              ligne_neume("Porrectus", "(hgh)", "gabc-porrectus",
+                "Trois notes : descendre puis remonter."),
+              ligne_neume("Scandicus", "(ghi)", "gabc-scandicus",
+                "Trois notes qui montent l’une après l’autre."),
+              ligne_neume("Quilisma", "(gwh)", "gabc-quilisma",
+                "Note ondulée (w) suivie de la note plus haute."),
+              ligne_neume("Note liquescente", "(hg~)", "gabc-liquescent",
+                "Seule la dernière note est réduite, pour adoucir le passage entre deux consonnes ou une diphtongue."),
+            }))),
       },
     },
     {
