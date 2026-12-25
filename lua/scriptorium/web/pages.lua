@@ -75,6 +75,7 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .plan-crayon:hover,.plan-crayon:focus-visible{opacity:1}
 [role=treeitem][aria-current=page]>.plan-ligne{background:Highlight;color:HighlightText}
 [role=treeitem][aria-current=page]>.plan-ligne .plan-titre{font-weight:bold}
+.plan-niveau-courant>.plan-ligne .plan-titre{font-weight:bold}
 [role=treeitem]:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
 .plan-marque{flex:none;font-size:.75rem;line-height:1;opacity:.7;cursor:help}
 .plan-marque[data-etat=a-jour]{color:#2e7d32}
@@ -666,9 +667,9 @@ function M.erreur_document (erreur)
 end
 
 -- Ligne d'état de l'enregistrement, toujours présente pour ne rien déplacer.
-function M.message_document ()
+function M.message_document (texte)
   return h.p({ id = "message-document", class = "note", role = "status",
-    ["aria-live"] = "polite" }, "")
+    ["aria-live"] = "polite" }, E(texte or ""))
 end
 
 function M.libre (d)
@@ -687,6 +688,15 @@ function M.libre (d)
         h.button { type = "submit", "Supprimer" },
       },
     }
+  end
+  local message_autres = ""
+  if fichier and d.autres_jours and d.autres_jours > 0 then
+    if d.autres_jours == 1 then
+      message_autres = "Ce chant figure aussi dans un autre jour : la correction y vaudra aussi."
+    else
+      message_autres = "Ce chant figure aussi dans " .. d.autres_jours
+        .. " autres jours : la correction y vaudra aussi."
+    end
   end
   local explication = "1,5 s après la dernière frappe, enregistre et lance la gravure."
   -- L'explication : au survol, et lue par les lecteurs d'écran.
@@ -722,7 +732,7 @@ function M.libre (d)
         ["data-gabc"] = fichier and "1" or nil,
         ["data-modele"] = d.modele and "1" or nil }, E(source)),
     },
-    M.message_document(),
+    M.message_document(message_autres),
     h.details { class = "complements",
       h.summary("Fichiers joints (" .. #fichiers .. ") et aide"),
       h.h2("Fichiers joints"),

@@ -666,6 +666,8 @@ grep -q 'Chant GABC' editeur-servi.js ||
   echec "mode GABC absent de /editeur.js"
 grep -q 'cm-chemin-chant' editeur-servi.js ||
   echec "chemin de chant absent de /editeur.js"
+grep -q 'plan-niveau-courant' editeur-servi.js ||
+  echec "marque du jour courant absente de /editeur.js"
 curl -s --max-time 30 -D entetes -o /dev/null "$url/doc?nom=libre"
 grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
@@ -1316,6 +1318,7 @@ e(p[1].genre, "Introitus", "genre 1")
 e(p[1].titre, "Lux fulgebit", "titre 1")
 e(p[1].ligne, 2, "ligne 1")
 e(p[1].source, "gabc/149.gabc", "source 1")
+e(p[1].chemin, nil, "pas de champ chemin")
 e(p[2].id, "12", "id 2")
 e(p[2].genre, "Graduate", "genre 2")
 e(p[2].titre, nil, "titre 2")
@@ -1339,11 +1342,14 @@ grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
   echec "CSS du plan ne cible pas aria-current=page"
 ! grep -q 'aria-current=true' message ||
   echec "CSS du plan cherche encore aria-current=true"
+contient '.plan-niveau-courant>.plan-ligne .plan-titre{font-weight:bold}'
 types
 pas_autofermants
 
 # Édition d'un chant GABC : page, fil d'Ariane, refus de chemins, accès.
 obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
+contient 'id="panneau-plan"'
+contient 'id="bascule-plan"'
 contient 'data-gabc="1"'
 contient 'data-fichier="gabc/149.gabc"'
 contient 'action="/doc?nom=arbre&amp;partie=partes/jour.sil&amp;fichier=gabc/149.gabc"'
@@ -1401,6 +1407,37 @@ grep -qF '>Introitus : Lux fulgebit</h1>' message ||
   echec "fil du chant du maître sans titre courant"
 grep -qF '>Chant maître</a>' message ||
   echec "titre du document absent du fil du maître"
+# Un même chant cité ailleurs : message sur le nombre d'autres jours.
+partage=$docs/gabc-partage/libre
+mkdir -p "$partage/partes" "$partage/gabc"
+printf '{"type":"libre","titre":"Chants partagés"}\n' > "$docs/gabc-partage/reglages.json"
+cat > "$partage/document.sil" <<'FIN'
+\begin{document}
+\include[src=partes/j1.sil]% Jour 1
+\include[src=partes/j2.sil]% Jour 2
+\include[src=partes/j3.sil]% Jour 3
+\include[src=partes/j4.sil]% Jour 4
+\include[src=partes/j5.sil]% Jour 5
+\include[src=partes/j6.sil]% Jour 6
+\end{document}
+FIN
+printf '\cantus{gabc/149.gabc}%% Introitus : Un\n\cantus{gabc/149.gabc}%% Introitus : Un bis\n' > "$partage/partes/j1.sil"
+printf '\cantus{gabc/149.gabc}%% Introitus : Un\n' > "$partage/partes/j2.sil"
+printf '\cantus{gabc/150.gabc}%% Graduate : Deux\n' > "$partage/partes/j3.sil"
+printf '\cantus{gabc/150.gabc}%% Graduate : Deux\n' > "$partage/partes/j4.sil"
+printf '\cantus{gabc/150.gabc}%% Graduate : Deux\n' > "$partage/partes/j5.sil"
+printf '\cantus{gabc/151.gabc}%% Alleluia : Seul\n' > "$partage/partes/j6.sil"
+printf '(c4) Un(g) (::)\n' > "$partage/gabc/149.gabc"
+printf '(c4) De(g)ux (::)\n' > "$partage/gabc/150.gabc"
+printf '(c4) Seul(g) (::)\n' > "$partage/gabc/151.gabc"
+obtenir 200 '/doc?nom=gabc-partage&partie=partes/j1.sil&fichier=gabc/149.gabc'
+contient 'Ce chant figure aussi dans un autre jour : la correction y vaudra aussi.'
+! grep -q 'dans 2 autres jours' message || echec "singulier attendu pour un autre jour"
+obtenir 200 '/doc?nom=gabc-partage&partie=partes/j3.sil&fichier=gabc/150.gabc'
+contient 'Ce chant figure aussi dans 2 autres jours : la correction y vaudra aussi.'
+obtenir 200 '/doc?nom=gabc-partage&partie=partes/j6.sil&fichier=gabc/151.gabc'
+! grep -q 'Ce chant figure aussi' message ||
+  echec "message d'autres jours affiché sans autre jour"
 
 # Document découpé en fragments : page d'un niveau, fil d'Ariane, chemins
 # refusés (400) et absent (404), enregistrement, gravure séparée, empreinte
@@ -1430,6 +1467,8 @@ printf '\\begin{document}\nsecret\n\\end{document}\n' > "$travail/dehors-split.s
 ln -s "$travail/dehors-split.sil" "$split/sortant.sil"
 obtenir 200 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil'
 contient 'Dominica Prima Adventus — Niveaux'
+contient 'id="panneau-plan"'
+contient 'id="bascule-plan"'
 contient 'class="fil-ariane"'
 contient 'href="/doc?nom=niveaux"'
 contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore.sil"'

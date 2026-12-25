@@ -486,7 +486,7 @@ function M.preamble (texte)
   return table.concat(morceaux)
 end
 
--- Liste des \cantus d'un texte : { id, genre, titre, ligne, source, chemin }.
+-- Liste des \cantus d'un texte : { id, genre, titre, ligne, source }.
 -- Le commentaire de fin de ligne est « Genre : Titre » ou seulement « Genre ».
 -- L'identifiant suit la règle du paquet scriptorium : radical du fichier .gabc,
 -- sans le suffixe « -<n> » d'une occurrence.
@@ -566,7 +566,7 @@ function M.cantus (texte)
                   or source:match("([^/]+)$") or source
                 local id = radical:match("^([^-]+)%-%d+$") or radical
                 r[#r + 1] = { id = id, genre = genre, titre = titre, ligne = numero,
-                  source = source, chemin = source }
+                  source = source }
               end
               depart = j + 1
             else
@@ -600,7 +600,7 @@ end
 function M.sources_cantus (texte)
   local r, vus = {}, {}
   for _, piece in ipairs(M.cantus(texte or "")) do
-    local source = piece.source or piece.chemin
+    local source = piece.source
     if source and not vus[source] then
       vus[source] = true
       r[#r + 1] = source

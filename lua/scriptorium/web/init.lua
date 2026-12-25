@@ -472,8 +472,11 @@ local function page_document (nom, erreur, code, partie, fichier)
     d.fichiers = donnees.fichiers(racine, nom, reglages)
     d.polices = donnees.polices(racine, nom, reglages)
     local source_maitre = (partie or fichier)
-      and donnees.lire_editable(racine, nom, reglages, partie) or d.source
+      and donnees.lire_editable(racine, nom, reglages) or d.source
     d.avec_plan = #inclusions.lister(source_maitre) > 0
+    if fichier then
+      d.autres_jours = donnees.autres_jours_gabc(racine, nom, reglages, partie, fichier)
+    end
     html(pages.libre(d), code)
   else
     d.ordo = donnees.ordo(racine)

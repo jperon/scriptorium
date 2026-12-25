@@ -317,8 +317,8 @@ function suivreErreur(vue, sourceNom) {
   allerHash();
 }
 
-// Chemins des \include : info-bulle au survol et Ctrl+clic pour ouvrir le
-// niveau correspondant.
+// Chemins des \include et \cantus : info-bulle au survol et Ctrl+clic pour
+// ouvrir le niveau ou le chant correspondant.
 function liensSource(texte) {
   const includes = cheminsInclude(texte).map((c) => ({ ...c, genre: "include" }));
   return includes
@@ -357,7 +357,7 @@ const champChemins = StateField.define({
     }),
 });
 
-function ouvrirCheminsIncludes(nom, partie) {
+function ouvrirChemins(nom, partie) {
   return EditorView.domEventHandlers({
     click(evenement, vue) {
       if (
@@ -542,7 +542,7 @@ function initialiser() {
           ),
           estGabc ? langueGabc : langueSile,
           marqueErreur,
-          ...(estGabc ? [] : [champChemins, ouvrirCheminsIncludes(nom, partie)]),
+          ...(estGabc ? [] : [champChemins, ouvrirChemins(nom, partie)]),
           keymap.of([
             ...raccourcis,
             indentWithTab,

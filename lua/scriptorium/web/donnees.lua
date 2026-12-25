@@ -469,6 +469,8 @@ function M.lire_editable (racine, nom, reglages, partie)
   return M.lire(M.dossier_editable(racine, nom, reglages) .. "/" .. rel) or ""
 end
 
+local chargeur
+
 -- Valide le chant fichier=... d'un niveau : chemin relatif en .gabc dans le
 -- dossier éditable et cité par un \cantus du niveau ouvert (partie ou maître).
 -- Rend la pièce trouvée ; 400 si invalide ou non cité, 404 s'il manque.
@@ -489,7 +491,7 @@ function M.valider_gabc (racine, nom, reglages, partie, fichier)
   local source = M.lire_editable(racine, nom, reglages, partie)
   local trouve
   for _, piece in ipairs(inclusions.cantus(source)) do
-    if (piece.source or piece.chemin) == fichier then
+    if piece.source == fichier then
       trouve = piece
       break
     end
@@ -502,6 +504,40 @@ function M.valider_gabc (racine, nom, reglages, partie, fichier)
     M.refus("Ce chant n’existe plus : « " .. fichier .. " ». Revenez au jour qui le cite.", 404)
   end
   return trouve
+end
+
+-- Nombre de parties (fichiers du livre) autres que le niveau ouvert qui citent
+-- ce même GABC, avec le chargeur existant : une seule lecture par fichier.
+function M.autres_jours_gabc (racine, nom, reglages, partie, fichier)
+  local e = M.editable(reglages)
+  if not e or not fichier or fichier == "" then
+    return 0
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  local lire_info = chargeur(base)
+  local courant = partie or e.source
+  local analyse = inclusions.parcourir_inspecte(e.source, function (rel)
+    local info = lire_info(rel)
+    if not info then
+      return nil
+    end
+    return info.inclusions
+  end)
+  local n = 0
+  for _, rel in ipairs(analyse.ordre) do
+    if rel ~= courant then
+      local info = lire_info(rel)
+      if info then
+        for _, source in ipairs(info.sources or {}) do
+          if source == fichier then
+            n = n + 1
+            break
+          end
+        end
+      end
+    end
+  end
+  return n
 end
 
 function M.lire_gabc (racine, nom, reglages, fichier)
@@ -527,7 +563,7 @@ end
 -- dossier. Les dossiers parents sont résolus une fois (réels mis en cache) et
 -- seuls les fichiers qui sont des liens symboliques sont résolus à leur tour.
 -- Les GABC cités par les \cantus sont chargés de même, pour leur empreinte.
-local function chargeur (base)
+chargeur = function (base)
   local infos, gabcs = {}, {}
   local reels = {}
   local function resoudre (chemin)

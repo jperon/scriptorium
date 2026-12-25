@@ -544,7 +544,14 @@ export function initialiserArbre() {
       li.tabIndex = -1;
       li.setAttribute("aria-level", String(niveau));
       if (depliable) li.setAttribute("aria-expanded", ouvert ? "true" : "false");
-      if (estCourant) li.setAttribute("aria-current", "page");
+      const chantOuvert =
+        estCourant && Boolean(fichierCourant) && Boolean(noeud.partie);
+      const courantSurPiece = chantOuvert && ouvert;
+      if (estCourant && !courantSurPiece) {
+        li.setAttribute("aria-current", "page");
+      } else if (courantSurPiece) {
+        li.classList.add("plan-niveau-courant");
+      }
       li._noeud = noeud;
 
       const ligne = creerElement("div", "plan-ligne");
@@ -628,7 +635,7 @@ export function initialiserArbre() {
               contenu = true;
             } else {
               etatPieces.liste.forEach((piece, rang) => {
-                const source = piece.source || piece.chemin || "";
+                const source = piece.source || "";
                 const pieceLi = creerElement("li", "plan-piece");
                 pieceLi.setAttribute("role", "treeitem");
                 pieceLi.tabIndex = -1;
