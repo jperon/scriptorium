@@ -636,12 +636,17 @@ function initialiserPanneaux() {
 
   const bascule = document.getElementById("bascule-apercu");
   const agrandir = document.getElementById("agrandir-apercu");
+  const afficher = document.getElementById("afficher-apercu");
   const majControles = () => {
     const actuel = disposition.dataset.disposition || "normal";
+    const masque = actuel === "masque";
     if (bascule) {
-      const masque = actuel === "masque";
-      bascule.textContent = masque ? "Afficher l'aperçu" : "Masquer l'aperçu";
-      bascule.setAttribute("aria-pressed", masque ? "true" : "false");
+      bascule.textContent = "Masquer l'aperçu";
+      bascule.setAttribute("aria-pressed", "false");
+    }
+    if (afficher) {
+      afficher.hidden = !masque;
+      afficher.setAttribute("aria-pressed", masque ? "true" : "false");
     }
     if (agrandir) {
       const agrandi = actuel === "agrandi";
@@ -649,13 +654,13 @@ function initialiserPanneaux() {
       agrandir.setAttribute("aria-pressed", agrandi ? "true" : "false");
     }
   };
-  if (bascule) {
-    bascule.addEventListener("click", () => {
-      disposition.dataset.disposition =
-        disposition.dataset.disposition === "masque" ? "normal" : "masque";
-      majControles();
-    });
-  }
+  const basculerApercu = () => {
+    disposition.dataset.disposition =
+      disposition.dataset.disposition === "masque" ? "normal" : "masque";
+    majControles();
+  };
+  if (bascule) bascule.addEventListener("click", basculerApercu);
+  if (afficher) afficher.addEventListener("click", basculerApercu);
   if (agrandir) {
     agrandir.addEventListener("click", () => {
       disposition.dataset.disposition =

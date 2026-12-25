@@ -147,10 +147,10 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 .fil-ariane a,.fil-ariane h1{font-size:inherit;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
 .fil-ariane a{color:var(--texte-doux);text-decoration:none}
 .fil-ariane a:hover{color:var(--accent);text-decoration:underline}
-.fil-ariane h1{font-size:.95rem;color:var(--texte);flex:0 1 auto}
-.fil-ariane .fil-document{flex:0 1 auto}
+.fil-ariane .fil-document{flex:0 0 auto;max-width:min(12em, 30vw);min-width:0}
+.fil-ariane h1{font-size:.95rem;color:var(--texte);flex:1 1 auto;min-width:0}
 .fil-ariane .separateur-fil{color:var(--texte-doux);flex:none}
-.fil-milieu{flex:0 9999 auto;min-width:1.4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--texte-doux)}
+.fil-milieu{flex:0 99999 auto;min-width:1em;max-width:max-content;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--texte-doux)}
 .fil-milieu a,.fil-milieu .separateur-fil{display:inline;overflow:visible;text-overflow:clip}
 .actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem}
 .onglets-vue{display:none}
@@ -250,9 +250,9 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .separateur:hover::after,.separateur.actif::after,.separateur:focus-visible::after{opacity:1}
 .separateur:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 .apercu{position:relative;display:flex;flex-direction:column;flex:1;min-height:0}
-.barre-apercu{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.25rem .5rem;border-bottom:1px solid var(--bordure);flex:none}
-.groupe-apercu{display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-1)}
-.barre-apercu{font-size:.85rem;line-height:1.35}
+.barre-apercu{display:flex;flex-wrap:nowrap;align-items:center;gap:.2rem .4rem;padding:.2rem .4rem;border-bottom:1px solid var(--bordure);flex:none;font-size:.85rem;line-height:1.35;overflow-x:auto}
+.groupe-apercu{display:flex;flex-wrap:nowrap;align-items:center;gap:.2rem;flex:none}
+.groupe-apercu-disposition{margin-left:auto}
 .barre-apercu label{display:inline;padding:0}
 .barre-apercu input[type=number]{width:3.6rem;padding:.05rem .3rem}
 .apercu-defilement{flex:1;min-height:0;overflow:auto;background:var(--fond-doux);padding:var(--espace-2);box-sizing:border-box}
@@ -725,8 +725,8 @@ local function barre_vue (nom, titre, options, aide_page, fil, avec_plan)
         ["aria-controls"] = "panneau-apercu", ["aria-selected"] = "false", "Aperçu" },
     },
     h.div { class = "controles-large",
-      h.button { type = "button", id = "bascule-apercu", ["aria-pressed"] = "false", "Masquer l'aperçu" },
-      h.button { type = "button", id = "agrandir-apercu", ["aria-pressed"] = "false", "Agrandir l'aperçu" },
+      h.button { type = "button", id = "afficher-apercu", ["aria-pressed"] = "true",
+        ["aria-controls"] = "panneau-apercu", hidden = "hidden", "Afficher l'aperçu" },
     },
     formulaire_quitter(),
   }
@@ -750,6 +750,11 @@ local function barre_apercu ()
         title = "Zoom avant", "+" },
       h.button { type = "button", id = "apercu-largeur", "Largeur" },
       h.button { type = "button", id = "apercu-page-entiere", "Page entière" },
+    },
+    h.div { class = "groupe-apercu groupe-apercu-disposition",
+      h.button { type = "button", id = "bascule-apercu", ["aria-pressed"] = "false",
+        ["aria-controls"] = "panneau-apercu", "Masquer l'aperçu" },
+      h.button { type = "button", id = "agrandir-apercu", ["aria-pressed"] = "false", "Agrandir l'aperçu" },
     },
   }
 end
