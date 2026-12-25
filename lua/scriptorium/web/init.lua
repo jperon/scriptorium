@@ -1029,11 +1029,19 @@ local routes = {
       if fichier == "" then
         fichier = nil
       end
+      local piece
       if fichier then
-        donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+        piece = donnees.valider_gabc(racine, nom, reglages, partie, fichier)
       end
       local e = donnees.editable(reglages)
       local rel = fichier or partie or e.source
+      local titre_niveau
+      if fichier then
+        titre_niveau = inclusions.titre_cantus(piece, fichier)
+      elseif partie then
+        local fil = donnees.fil_ariane(racine, nom, reglages, partie)
+        titre_niveau = fil[#fil] and fil[#fil].titre
+      end
       local base = donnees.dossier_editable(racine, nom, reglages)
       local liste = versions.lister(base, rel)
       for _, version in ipairs(liste) do
@@ -1067,7 +1075,8 @@ local routes = {
         }
       end
       html(pages.versions({
-        nom = nom, partie = partie, fichier = fichier, rel = rel,
+        nom = nom, titre = documents.titre(reglages, nom), titre_niveau = titre_niveau,
+        partie = partie, fichier = fichier, rel = rel,
         versions = liste, selection = selection,
         lignes = lignes, changees = changees, identique = identique,
       }))

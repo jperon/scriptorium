@@ -929,8 +929,17 @@ end
 function M.versions (d)
   local nom, partie, fichier = d.nom, d.partie, d.fichier
   local adresse_versions = lien("/versions", nom, partie, fichier)
+  local titre_document = d.titre or nom
+  local titre_fragment = d.titre_niveau
+  local titre_page = "Versions précédentes"
+  if titre_fragment and titre_fragment ~= "" then
+    titre_page = titre_page .. " — " .. titre_fragment
+  end
+  if titre_document and titre_document ~= "" then
+    titre_page = titre_page .. " — " .. titre_document
+  end
   local elements = {
-    h.p { h.a { href = lien("/doc", nom, partie, fichier), "Retour à l’éditeur" } },
+    h.p { h.a { href = lien("/doc", nom, partie, fichier), "Retour au document" } },
   }
   if d.rel then
     elements[#elements + 1] = h.p({ class = "note" }, "Fichier : ", h.code(E(d.rel)))
@@ -1003,7 +1012,7 @@ function M.versions (d)
       ["aria-label"] = "Texte de la version en lecture seule",
     }, contenu)
   end
-  return M.page("Versions précédentes", elements, nil)
+  return M.page(titre_page, elements, nil)
 end
 
 return M
