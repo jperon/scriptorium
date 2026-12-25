@@ -777,12 +777,15 @@ function M.arbre_document (racine, nom, reglages, titre_racine)
     return racine_noeud
   end
   racine_noeud._empreinte = empreinte_de(e.source, false)
+  racine_noeud.empreinte = maitre.sha
   local pile = { [e.source] = true }
   local function ajouter (parent, inc)
     local rel = inc.chemin
     local info = charger(rel)
     local noeud = {
       partie = rel,
+      ligne = inc.ligne,
+      empreinte = info and info.sha or nil,
       titre = inclusions.titre_niveau(info and info.contenu, inc.titre, rel),
       enfants = { [0] = false },
     }
@@ -811,7 +814,9 @@ function M.enregistrer_editable (racine, nom, source, reglages, partie, options)
   if #source > M.TAILLE_TEXTE_MAX then
     M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
-  source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
+  if not (type(options) == "table" and options.brut == true) then
+    source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
+  end
   local e = M.editable(reglages)
   local rel = partie or e.source
   local base = M.dossier_editable(racine, nom, reglages)

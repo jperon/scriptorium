@@ -786,6 +786,114 @@ function M.chemin_relatif_valide (chemin, extension)
   return true
 end
 
+-- Découpe un texte en lignes en gardant la fin de ligne d'origine de chaque
+-- ligne : { texte, fin }. Le contenu d'une ligne ne comprend ni « \n » ni le
+-- « \r » d'un « \r\n » ; la fin est « \n », « \r\n » ou vide (dernière ligne
+-- sans saut de ligne).
+local function lignes_avec_fin (texte)
+  local r = {}
+  local pos = 1
+  local n = #texte
+  while pos <= n do
+    local fin = texte:find("\n", pos, true)
+    if fin then
+      local contenu = texte:sub(pos, fin - 1)
+      local terminaison = "\n"
+      if contenu:sub(-1) == "\r" then
+        contenu = contenu:sub(1, -2)
+        terminaison = "\r\n"
+      end
+      r[#r + 1] = { texte = contenu, fin = terminaison }
+      pos = fin + 1
+    else
+      r[#r + 1] = { texte = texte:sub(pos), fin = "" }
+      pos = n + 1
+    end
+  end
+  return r
+end
+
+local function reconstruire_lignes (lignes)
+  local morceaux = {}
+  for i, l in ipairs(lignes) do
+    morceaux[i] = l.texte .. l.fin
+  end
+  return table.concat(morceaux)
+end
+
+local function elements_de_ligne (texte, genre)
+  if genre == "include" then
+    return M.lister(texte)
+  elseif genre == "cantus" then
+    return M.cantus(texte)
+  end
+end
+
+local function element_a_ligne (elements, ligne)
+  for i, element in ipairs(elements) do
+    if element.ligne == ligne then
+      return i, element
+    end
+  end
+end
+
+-- Échange la ligne d'un \include ou d'un \cantus avec la ligne voisine de
+-- même nature dans le même fichier, « sens » valant « monter » ou
+-- « descendre ». La ligne entière (commentaire compris) est échangée ; les
+-- autres lignes restent identiques, fins de ligne comprises. Rend le nouveau
+-- texte et l'élément déplacé, ou nil et un message de refus.
+function M.deplacer_ligne (texte, genre, ligne, sens)
+  if sens ~= "monter" and sens ~= "descendre" then
+    return nil, "Déplacement inconnu."
+  end
+  local elements = elements_de_ligne(texte, genre)
+  if not elements then
+    return nil, "Ce genre de ligne n’est pas reconnu."
+  end
+  local index, element = element_a_ligne(elements, ligne)
+  if not index then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local voisin = index + (sens == "monter" and -1 or 1)
+  if voisin < 1 then
+    return nil, "Cet élément est déjà le premier."
+  end
+  if voisin > #elements then
+    return nil, "Cet élément est déjà le dernier."
+  end
+  local autre = elements[voisin]
+  if autre.ligne == element.ligne then
+    return texte, element
+  end
+  local lignes = lignes_avec_fin(texte)
+  if not lignes[element.ligne] or not lignes[autre.ligne] then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  lignes[element.ligne].texte, lignes[autre.ligne].texte =
+    lignes[autre.ligne].texte, lignes[element.ligne].texte
+  return reconstruire_lignes(lignes), element
+end
+
+-- Retire une ligne de \include ou de \cantus et garde le reste du fichier
+-- intact, fins de ligne comprises. Rend le nouveau texte et l'élément retiré,
+-- ou nil et un message de refus.
+function M.retirer_ligne (texte, genre, ligne)
+  local elements = elements_de_ligne(texte, genre)
+  if not elements then
+    return nil, "Ce genre de ligne n’est pas reconnu."
+  end
+  local index, element = element_a_ligne(elements, ligne)
+  if not index then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local lignes = lignes_avec_fin(texte)
+  if not lignes[ligne] then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  table.remove(lignes, ligne)
+  return reconstruire_lignes(lignes), element
+end
+
 -- Chemin valide : syntaxe ci-dessus et reste dans le dossier racine une fois
 -- les liens résolus. Un fichier absent mais dont le dossier existe dans la
 -- racine est valide (c'est l'appelant qui répond « absent »).

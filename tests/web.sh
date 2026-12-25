@@ -1645,6 +1645,270 @@ obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
 grep -qF 'href="/doc?nom=arbre&amp;partie=partes/jour.sil&amp;fichier=gabc/149.gabc#ligne-2"' message ||
   echec "lien vers le chant et sa ligne absent"
 contient 'Aller à la ligne 2'
+# Plan : déplacer, retirer et annuler une ligne de niveau ou de chant par la
+# route POST /plan : empreinte du parent, versions et refus.
+cat > verifier-echange.lua <<'FIN'
+local function lire (chemin)
+  local f = assert(io.open(chemin, "rb"))
+  local s = f:read("a")
+  f:close()
+  return s
+end
+local function lignes (s)
+  local r, pos = {}, 1
+  while pos <= #s do
+    local fin = s:find("\n", pos, true)
+    if fin then
+      r[#r + 1] = s:sub(pos, fin)
+      pos = fin + 1
+    else
+      r[#r + 1] = s:sub(pos)
+      pos = #s + 1
+    end
+  end
+  return r
+end
+local a, b = lignes(lire(arg[1])), lignes(lire(arg[2]))
+local i, j = tonumber(arg[3]), tonumber(arg[4])
+assert(#a == #b, "nombre de lignes différent")
+for k = 1, #a do
+  local attendu
+  if k == i then attendu = a[j]
+  elseif k == j then attendu = a[i]
+  else attendu = a[k]
+  end
+  assert(b[k] == attendu, "ligne " .. k .. " différente")
+end
+FIN
+cat > verifier-suppression.lua <<'FIN'
+local function lire (chemin)
+  local f = assert(io.open(chemin, "rb"))
+  local s = f:read("a")
+  f:close()
+  return s
+end
+local function lignes (s)
+  local r, pos = {}, 1
+  while pos <= #s do
+    local fin = s:find("\n", pos, true)
+    if fin then
+      r[#r + 1] = s:sub(pos, fin)
+      pos = fin + 1
+    else
+      r[#r + 1] = s:sub(pos)
+      pos = #s + 1
+    end
+  end
+  return r
+end
+local a, b = lignes(lire(arg[1])), lignes(lire(arg[2]))
+table.remove(a, tonumber(arg[3]))
+assert(#a == #b, "nombre de lignes différent")
+for k = 1, #a do
+  assert(b[k] == a[k], "ligne " .. k .. " différente")
+end
+FIN
+cat > verifier-message-plan.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local d = assert(DecodeJson(s))
+assert(type(d.message) == "string", "message du plan absent")
+for i = 2, #arg do
+  assert(d.message:find(arg[i], 1, true),
+    "message du plan sans « " .. arg[i] .. " » : " .. d.message)
+end
+FIN
+message_plan () {
+  sh "$exe" -i verifier-message-plan.lua message "$@"
+}
+empreinte_locale () {
+  sha256sum "$1" | cut -d' ' -f1
+}
+plan=$docs/plan/libre
+mkdir -p "$plan/partes" "$plan/gabc"
+printf '{"type":"libre","titre":"Plan"}\n' > "$docs/plan/reglages.json"
+cat > "$plan/document.sil" <<'FIN'
+\begin{document}
+% avant les inclusions
+\include[src=partes/a.sil]% A
+% au milieu
+\include[src=partes/b.sil]% B avec espaces   
+\include[src=partes/c.sil]% C
+% \include[src=partes/fantome.sil]% Commentee
+%{
+\include[src=partes/fantome.sil]% Bloc
+%}
+\end{document}
+FIN
+cat > "$plan/partes/a.sil" <<'FIN'
+\dies[clavis=a]{Jour A}
+% commentaire
+\cantus{gabc/1.gabc}% Introitus : Premier
+% ligne entre
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+%{
+\cantus{gabc/fantome.gabc}% Dans bloc
+%}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+% \cantus{gabc/commente.gabc}% Commentee
+FIN
+printf '\\dies[clavis=b]{Jour B}\n\\cantus{gabc/1.gabc}%% Introitus : Premier\n' \
+  > "$plan/partes/b.sil"
+printf '\\dies[clavis=c]{Jour C}\n' > "$plan/partes/c.sil"
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > "$plan/gabc/1.gabc"
+printf '(c4) De(g)ux (::)\n' > "$plan/gabc/2.gabc"
+printf '(c4) Trois(g) (::)\n' > "$plan/gabc/3.gabc"
+cp "$plan/document.sil" plan-doc-orig.sil
+cp "$plan/partes/a.sil" plan-a-orig.sil
+sha_doc=$(empreinte_locale "$plan/document.sil")
+sha_a=$(empreinte_locale "$plan/partes/a.sil")
+
+# Arbre : ligne de l'include dans le parent et empreinte du fichier.
+obtenir 200 '/arbre?nom=plan'
+contient '"ligne":3'
+contient '"ligne":5'
+contient "\"empreinte\":\"$sha_doc\""
+obtenir 200 '/arbre?nom=plan&partie=partes/a.sil'
+contient '"ligne":3'
+contient '"ligne":5'
+contient '"ligne":9'
+! grep -q 'fantome' message || echec "cantus d'un bloc de commentaire listé"
+! grep -q 'commente' message || echec "cantus commenté listé"
+
+# Route unique en POST, refus d'origine, d'hôte, de genre, de ligne, d'empreinte.
+obtenir 404 '/plan?nom=plan'
+obtenir 403 '/plan?nom=plan' -H 'Origin: http://exemple.invalid' \
+  -d operation=monter -d genre=include -d ligne=5 -d "empreinte=$sha_doc"
+obtenir 403 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+obtenir 403 '/plan?nom=plan' -H "Host: exemple.invalid:$port" -H "Origin: $url" \
+  -d operation=monter -d genre=include -d ligne=5 -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=inconnue -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=autre -d ligne=5 \
+  -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=abc \
+  -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=0 \
+  -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=5
+contient 'empreinte'
+poster 409 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=5 \
+  -d "empreinte=0000"
+contient 'Le texte a changé entre-temps : rechargez la page.'
+cmp plan-doc-orig.sil "$plan/document.sil" || echec "refus ayant modifié le maître"
+poster 400 '/plan?nom=plan&partie=..%2Fx.sil' -d operation=monter \
+  -d genre=include -d ligne=1 -d "empreinte=$sha_doc"
+poster 404 '/plan?nom=plan&partie=partes/absent.sil' -d operation=monter \
+  -d genre=include -d ligne=1 -d "empreinte=$sha_doc"
+
+# Monter et descendre un niveau : échange des lignes, commentaires compris,
+# reste du fichier intact, version précédente gardée.
+poster 200 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+message_plan 'Jour B' 'monté'
+sh "$exe" -i verifier-echange.lua plan-doc-orig.sil "$plan/document.sil" 3 5
+vdir=$plan/versions/document.sil
+[ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "version précédente absente après déplacement"
+vfichier=$(find "$vdir" -maxdepth 1 -name '*.txt' | head -n 1)
+cmp plan-doc-orig.sil "$vfichier" || echec "version précédente différente"
+sha_doc2=$(empreinte_locale "$plan/document.sil")
+poster 200 '/plan?nom=plan' -d operation=descendre -d genre=include -d ligne=3 \
+  -d "empreinte=$sha_doc2"
+message_plan 'Jour B' 'descendu'
+cmp plan-doc-orig.sil "$plan/document.sil" || echec "aller-retour non fidèle"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=3 \
+  -d "empreinte=$sha_doc"
+contient 'déjà le premier'
+poster 400 '/plan?nom=plan' -d operation=descendre -d genre=include -d ligne=6 \
+  -d "empreinte=$sha_doc"
+contient 'déjà le dernier'
+for ligne in 2 7 9; do
+  poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne="$ligne" \
+    -d "empreinte=$sha_doc"
+  contient 'plus un élément'
+  poster 400 '/plan?nom=plan' -d operation=retirer -d genre=include -d ligne="$ligne" \
+    -d "empreinte=$sha_doc"
+  contient 'plus un élément'
+done
+cmp plan-doc-orig.sil "$plan/document.sil" || echec "ligne de commentaire touchée"
+
+# Retirer un niveau : seule la ligne part, le fichier reste, puis annuler.
+poster 200 '/plan?nom=plan' -d operation=retirer -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+message_plan 'Jour B' 'a été retiré.'
+sh "$exe" -i verifier-suppression.lua plan-doc-orig.sil "$plan/document.sil" 5
+test -f "$plan/partes/b.sil" || echec "fichier du jour effacé du disque"
+cmp plan-a-orig.sil "$plan/partes/a.sil" || echec "autre fichier modifié"
+sha_apres=$(empreinte_locale "$plan/document.sil")
+poster 200 '/plan?nom=plan' -d operation=annuler \
+  --data-urlencode 'source@plan-doc-orig.sil' -d "empreinte=$sha_apres"
+message_plan 'Texte précédent rétabli.'
+cmp plan-doc-orig.sil "$plan/document.sil" || echec "annuler n'a pas rétabli"
+poster 400 '/plan?nom=plan' -d operation=annuler -d "empreinte=$sha_doc"
+contient 'texte précédent'
+# Annuler refusé si le fichier a changé entre-temps.
+poster 200 '/plan?nom=plan' -d operation=retirer -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+sha_retrait=$(empreinte_locale "$plan/document.sil")
+printf '\n%% modifié entre-temps\n' >> "$plan/document.sil"
+poster 409 '/plan?nom=plan' -d operation=annuler \
+  --data-urlencode 'source@plan-doc-orig.sil' -d "empreinte=$sha_retrait"
+contient 'Le texte a changé entre-temps : rechargez la page.'
+grep -q 'modifié entre-temps' "$plan/document.sil" ||
+  echec "annuler refusé a modifié le fichier"
+cp plan-doc-orig.sil "$plan/document.sil"
+
+# Chants : monter, descendre, retirer, annuler ; commentaires et blocs ignorés.
+poster 400 '/plan?nom=plan&partie=partes/a.sil' -d operation=monter \
+  -d genre=cantus -d ligne=7 -d "empreinte=$sha_a"
+contient 'plus un élément'
+poster 400 '/plan?nom=plan&partie=partes/a.sil' -d operation=retirer \
+  -d genre=cantus -d ligne=10 -d "empreinte=$sha_a"
+contient 'plus un élément'
+poster 200 '/plan?nom=plan&partie=partes/a.sil' -d operation=monter \
+  -d genre=cantus -d ligne=5 -d "empreinte=$sha_a"
+message_plan 'Graduate : Deuxieme' 'monté'
+sh "$exe" -i verifier-echange.lua plan-a-orig.sil "$plan/partes/a.sil" 3 5
+vdir_a=$plan/versions/partes/a.sil
+[ "$(find "$vdir_a" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "version précédente du jour absente"
+sha_a2=$(empreinte_locale "$plan/partes/a.sil")
+poster 200 '/plan?nom=plan&partie=partes/a.sil' -d operation=descendre \
+  -d genre=cantus -d ligne=3 -d "empreinte=$sha_a2"
+cmp plan-a-orig.sil "$plan/partes/a.sil" || echec "aller-retour du chant non fidèle"
+poster 400 '/plan?nom=plan&partie=partes/a.sil' -d operation=monter \
+  -d genre=cantus -d ligne=3 -d "empreinte=$sha_a"
+contient 'déjà le premier'
+poster 400 '/plan?nom=plan&partie=partes/a.sil' -d operation=descendre \
+  -d genre=cantus -d ligne=9 -d "empreinte=$sha_a"
+contient 'déjà le dernier'
+poster 200 '/plan?nom=plan&partie=partes/a.sil' -d operation=retirer \
+  -d genre=cantus -d ligne=5 -d "empreinte=$sha_a"
+message_plan 'Graduate : Deuxieme' 'a été retiré.'
+sh "$exe" -i verifier-suppression.lua plan-a-orig.sil "$plan/partes/a.sil" 5
+test -f "$plan/gabc/2.gabc" || echec "fichier GABC effacé par le retrait"
+sha_a_apres=$(empreinte_locale "$plan/partes/a.sil")
+poster 200 '/plan?nom=plan&partie=partes/a.sil' -d operation=annuler \
+  --data-urlencode 'source@plan-a-orig.sil' -d "empreinte=$sha_a_apres"
+cmp plan-a-orig.sil "$plan/partes/a.sil" || echec "annuler le chant non fidèle"
+
+# Fins de ligne CRLF conservées octet pour octet lors d'un échange.
+plan_crlf=$docs/plan-crlf/libre
+mkdir -p "$plan_crlf/partes"
+printf '{"type":"libre","titre":"Plan CRLF"}\n' > "$docs/plan-crlf/reglages.json"
+printf '\\begin{document}\r\n\\include[src=partes/x.sil]%% X\r\n%% entre\r\n\\include[src=partes/y.sil]%% Y\r\n\\end{document}\r\n' \
+  > "$plan_crlf/document.sil"
+printf 'X\r\n' > "$plan_crlf/partes/x.sil"
+printf 'Y\r\n' > "$plan_crlf/partes/y.sil"
+cp "$plan_crlf/document.sil" plan-crlf-orig.sil
+sha_crlf=$(empreinte_locale "$plan_crlf/document.sil")
+poster 200 '/plan?nom=plan-crlf' -d operation=monter -d genre=include -d ligne=4 \
+  -d "empreinte=$sha_crlf"
+sh "$exe" -i verifier-echange.lua plan-crlf-orig.sil "$plan_crlf/document.sil" 2 4
+
 # Sans partie, le chant du maître s'ouvre avec l'aperçu du maître.
 mkdir -p "$docs/gabc-maitre/libre/gabc"
 printf '{"type":"libre","titre":"Chant maître"}\n' > "$docs/gabc-maitre/reglages.json"
@@ -2077,6 +2341,9 @@ contient 'boucle locale'
 obtenir 403 '/versions?nom=libre'
 contient 'boucle locale'
 poster 403 '/versions?nom=libre&version=20260101T000000Z' -d ''
+poster 403 '/plan?nom=libre' -d operation=monter -d genre=include -d ligne=1 \
+  -d empreinte=x
+contient 'boucle locale'
 poster 403 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/graver?nom=libre' -d ''
@@ -2105,6 +2372,9 @@ contient 'boucle locale'
 obtenir 403 '/versions?nom=mes-jours'
 contient 'boucle locale'
 poster 403 '/versions?nom=mes-jours&version=20260101T000000Z' -d ''
+poster 403 '/plan?nom=mes-jours' -d operation=monter -d genre=include -d ligne=1 \
+  -d empreinte=x
+contient 'boucle locale'
 poster 403 '/doc?nom=mes-jours' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=mes-jours' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/fichier/supprimer?nom=mes-jours' -d fichier=monchant.gabc

@@ -661,6 +661,19 @@ local function graver_document (nom, partie)
   succes_ou_redirection(adresse("/suivi", nom, partie))
 end
 
+-- Titre lisible de la ligne du plan retirée ou déplacée : titre déclaré du
+-- niveau pour un \include, « Genre : Titre » pour un \cantus.
+local function titre_element_plan (base, genre, element)
+  if genre == "cantus" then
+    return inclusions.titre_cantus(element, element.source or element.id)
+  end
+  local enfant
+  if inclusions.chemin_valide(base, element.chemin) then
+    enfant = donnees.lire(base .. "/" .. element.chemin)
+  end
+  return inclusions.titre_niveau(enfant, element.titre, element.chemin)
+end
+
 local routes = {
   GET = {
     ["/"] = function (_, p) accueil(p.corbeille[1]) end,
@@ -1008,6 +1021,79 @@ local routes = {
       reglages.exclues[jour.key] = #rangs > 0 and rangs or nil
       donnees.enregistrer(racine, nom, reglages)
       rediriger("/doc?nom=" .. nom)
+    end,
+    ["/plan"] = function (nom, p)
+      local reglages = exiger_editable(nom)
+      exiger_libre()
+      local partie = valider_partie(nom, reglages, p)
+      local operation = p.operation[1] or ""
+      if operation ~= "monter" and operation ~= "descendre"
+        and operation ~= "retirer" and operation ~= "annuler" then
+        donnees.refus("Action du plan inconnue : rechargez la page.", 400)
+      end
+      local empreinte = p.empreinte[1]
+      if not empreinte or empreinte == "" then
+        donnees.refus("L’empreinte du texte est absente : rechargez la page.", 400)
+      end
+      local contenu = donnees.lire_editable(racine, nom, reglages, partie)
+      if empreinte ~= donnees.empreinte(contenu) then
+        donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
+      end
+      local base = donnees.dossier_editable(racine, nom, reglages)
+      local e = donnees.editable(reglages)
+      local rel = partie or e.source
+      local nouveau, element, message, avant
+      if operation == "annuler" then
+        local precedent = p.source[1]
+        if precedent == nil then
+          donnees.refus("Le texte précédent n’a pas été reçu : rechargez la page.", 400)
+        end
+        nouveau = precedent
+        message = "Texte précédent rétabli."
+      else
+        local genre = p.genre[1]
+        if genre ~= "include" and genre ~= "cantus" then
+          donnees.refus("Ce genre de ligne n’est pas reconnu.", 400)
+        end
+        local ligne_texte = p.ligne[1] or ""
+        local ligne
+        if ligne_texte:match("^%d+$") then
+          ligne = tonumber(ligne_texte)
+        end
+        if not ligne or ligne < 1 then
+          donnees.refus("Numéro de ligne invalide.", 400)
+        end
+        local titre
+        if operation == "retirer" then
+          nouveau, element = inclusions.retirer_ligne(contenu, genre, ligne)
+          if not nouveau then
+            donnees.refus(element, 400)
+          end
+          avant = contenu
+          titre = titre_element_plan(base, genre, element)
+          message = "« " .. titre .. " » a été retiré."
+        else
+          nouveau, element = inclusions.deplacer_ligne(contenu, genre, ligne, operation)
+          if not nouveau then
+            donnees.refus(element, 400)
+          end
+          titre = titre_element_plan(base, genre, element)
+          message = "« " .. titre .. " » a été "
+            .. (operation == "monter" and "monté." or "descendu.")
+        end
+      end
+      donnees.enregistrer_editable(racine, nom, nouveau, reglages, partie,
+        { forcer = true, brut = true })
+      local corps = {
+        message = message,
+        empreinte = donnees.empreinte(nouveau),
+        texte = nouveau,
+        chemin = rel,
+      }
+      if avant then
+        corps.avant = avant
+      end
+      reponse_json(EncodeJson(corps))
     end,
     ["/graver"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
