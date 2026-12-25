@@ -26,7 +26,7 @@
       flake = false;
     };
     scriptorium-source = {
-      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=b9e73f7ddc4a230a79d0ff0946b5e3d630996ea5";
+      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=0ae53d4858b060bc8aad1057032388297c93bf4d";
       flake = false;
     };
   };
