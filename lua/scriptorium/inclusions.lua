@@ -587,7 +587,7 @@ end
 -- Titre déclaré par un fichier de niveau : premier \sectio[…] ou \dies[…]
 -- du code hors commentaires, accolades équilibrées. Un titre vide ou qui
 -- contient une commande SILE (barre oblique inverse) est ignoré.
-local function titre_declare (texte)
+local function titre_et_commande (texte)
   if not texte or texte == "" then
     return nil
   end
@@ -618,7 +618,7 @@ local function titre_declare (texte)
         if code:sub(i, i) == "[" then
           local j = fermer_options(code, i + 1)
           if not j then
-            return nil
+            return nil, nom, nil, code
           end
           i = j + 1
           while code:sub(i, i):match("%s") do
@@ -626,7 +626,7 @@ local function titre_declare (texte)
           end
         end
         if code:sub(i, i) ~= "{" then
-          return nil
+          return nil, nom, nil, code
         end
         local profondeur = 1
         local j = i + 1
@@ -642,20 +642,41 @@ local function titre_declare (texte)
             if profondeur == 0 then
               local titre = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
               if titre == "" or titre:find("\\", 1, true) then
-                return nil
+                return nil, nom, j, code
               end
-              return titre
+              return titre, nom, j, code
             end
             j = j + 1
           else
             j = j + 1
           end
         end
-        return nil
+        return nil, nom, nil, code
       end
     end
     pos = s + 1
   end
+end
+
+local function titre_declare (texte)
+  local titre = titre_et_commande(texte)
+  return titre
+end
+
+-- Vrai si le fichier est un jour (son premier titre déclaré est un \dies).
+function M.est_jour (texte)
+  local _, nom = titre_et_commande(texte)
+  return nom == "dies"
+end
+
+-- Vrai si le texte est un jour (\dies) dont le titre n'est suivi d'aucun
+-- contenu hors commentaires et lignes vides.
+function M.jour_sans_contenu (texte)
+  local _, nom, fin, code = titre_et_commande(texte)
+  if nom ~= "dies" or not fin or not code then
+    return false
+  end
+  return code:sub(fin + 1):match("^%s*$") ~= nil
 end
 
 -- Titre d'un niveau : titre déclaré par son fichier, sinon commentaire de
@@ -672,6 +693,31 @@ function M.titre_niveau (texte, commentaire, chemin)
     end
   end
   return chemin and M.nom_partie(chemin) or ""
+end
+
+-- Jours sans contenu d'un document depuis « depart » : liste de
+-- { chemin, titre }. lire(chemin) rend le texte du fichier ou nil.
+function M.jours_sans_contenu (depart, lire)
+  local contenus = {}
+  local analyse = M.parcourir_inspecte(depart, function (rel)
+    local contenu = lire(rel)
+    if contenu == nil then
+      return nil
+    end
+    contenus[rel] = contenu
+    return M.lister(contenu)
+  end)
+  local vides = {}
+  for _, rel in ipairs(analyse.ordre) do
+    local contenu = contenus[rel]
+    if contenu and M.jour_sans_contenu(contenu) then
+      vides[#vides + 1] = {
+        chemin = rel,
+        titre = M.titre_niveau(contenu, nil, rel),
+      }
+    end
+  end
+  return vides
 end
 
 -- Titre lisible d'un \cantus : « Genre : Titre », à défaut genre, titre ou id.
@@ -784,6 +830,464 @@ function M.chemin_relatif_valide (chemin, extension)
     end
   end
   return true
+end
+
+-- Découpe un texte en lignes en gardant la fin de ligne d'origine de chaque
+-- ligne : { texte, fin }. Le contenu d'une ligne ne comprend ni « \n » ni le
+-- « \r » d'un « \r\n » ; la fin est « \n », « \r\n » ou vide (dernière ligne
+-- sans saut de ligne).
+local function lignes_avec_fin (texte)
+  local r = {}
+  local pos = 1
+  local n = #texte
+  while pos <= n do
+    local fin = texte:find("\n", pos, true)
+    if fin then
+      local contenu = texte:sub(pos, fin - 1)
+      local terminaison = "\n"
+      if contenu:sub(-1) == "\r" then
+        contenu = contenu:sub(1, -2)
+        terminaison = "\r\n"
+      end
+      r[#r + 1] = { texte = contenu, fin = terminaison }
+      pos = fin + 1
+    else
+      r[#r + 1] = { texte = texte:sub(pos), fin = "" }
+      pos = n + 1
+    end
+  end
+  return r
+end
+
+local function reconstruire_lignes (lignes)
+  local morceaux = {}
+  for i, l in ipairs(lignes) do
+    morceaux[i] = l.texte .. l.fin
+  end
+  return table.concat(morceaux)
+end
+
+local function terminaison_fichier (lignes)
+  for _, l in ipairs(lignes) do
+    if l.fin ~= "" then
+      return l.fin
+    end
+  end
+  return "\n"
+end
+
+local function lignes_decodees_avec_fin (texte)
+  local lignes = lignes_avec_fin(texte or "")
+  local en_bloc = false
+  for _, l in ipairs(lignes) do
+    local code, commentaire
+    code, commentaire, en_bloc = decouper_ligne(l.texte, en_bloc)
+    l.code = code
+    l.commentaire = commentaire
+  end
+  return lignes
+end
+
+local commandes_structurantes = {
+  cantus = true, include = true, dies = true, sectio = true, mensis = true,
+}
+
+local function commande_structurante (code)
+  local nom = code:match("^%s*\\([%a]+)")
+  return nom ~= nil and commandes_structurantes[nom] == true
+end
+
+local function ligne_include_seule (code)
+  local debut = code:match("^%s*()")
+  if code:sub(debut, debut + 7) ~= "\\include" then
+    return false
+  end
+  local j = debut + 8
+  if code:sub(j, j):match("%a") then
+    return false
+  end
+  while code:sub(j, j):match("%s") do
+    j = j + 1
+  end
+  if code:sub(j, j) ~= "[" then
+    return false
+  end
+  local fermant = fermer_options(code, j + 1)
+  if not fermant then
+    return false
+  end
+  return code:sub(fermant + 1):match("^%s*$") ~= nil
+end
+
+local function ligne_cantus_seule (code)
+  local debut = code:match("^%s*()")
+  if code:sub(debut, debut + 6) ~= "\\cantus" then
+    return false
+  end
+  local j = debut + 7
+  if code:sub(j, j):match("%a") then
+    return false
+  end
+  while code:sub(j, j):match("%s") do
+    j = j + 1
+  end
+  if code:sub(j, j) == "[" then
+    local fermant = fermer_options(code, j + 1)
+    if not fermant then
+      return false
+    end
+    j = fermant + 1
+    while code:sub(j, j):match("%s") do
+      j = j + 1
+    end
+  end
+  if code:sub(j, j) ~= "{" then
+    return false
+  end
+  local fermant = code:find("}", j + 1, true)
+  if not fermant then
+    return false
+  end
+  return code:sub(fermant + 1):match("^%s*$") ~= nil
+end
+
+local function verifier_ligne_element (lignes, ligne, genre)
+  local l = lignes[ligne]
+  if not l then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local valide
+  if genre == "include" then
+    valide = ligne_include_seule(l.code)
+  else
+    valide = ligne_cantus_seule(l.code)
+  end
+  if not valide then
+    return nil, "Cette ligne contient autre chose : modifiez-la dans le texte."
+  end
+  return true
+end
+
+local function elements_de_ligne (texte, genre)
+  if genre == "include" then
+    return M.lister(texte)
+  elseif genre == "cantus" then
+    return M.cantus(texte)
+  end
+end
+
+local function element_a_ligne (elements, ligne)
+  for i, element in ipairs(elements) do
+    if element.ligne == ligne then
+      return i, element
+    end
+  end
+end
+
+-- Bloc d'un chant : sa ligne et les suivantes jusqu'à la prochaine ligne
+-- structurante, sans les lignes vides finales. Rend le numéro de la première
+-- et de la dernière ligne du bloc.
+local function bloc_cantus (lignes, ligne)
+  if not lignes[ligne] then
+    return nil
+  end
+  local debut = ligne
+  local fin = ligne
+  local i = ligne + 1
+  while i <= #lignes do
+    if commande_structurante(lignes[i].code) then
+      break
+    end
+    fin = i
+    i = i + 1
+  end
+  while fin > debut and lignes[fin].texte:match("^%s*$") do
+    fin = fin - 1
+  end
+  return debut, fin
+end
+
+-- Nombre de lignes du bloc de chaque \cantus, par numéro de ligne de départ.
+function M.blocs_cantus (texte)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local r = {}
+  for _, piece in ipairs(M.cantus(texte or "")) do
+    local debut, fin = bloc_cantus(lignes, piece.ligne)
+    if debut then
+      r[piece.ligne] = fin - debut + 1
+    end
+  end
+  return r
+end
+
+local function elements_et_blocs (texte, genre)
+  local elements = elements_de_ligne(texte, genre)
+  if not elements then
+    return nil
+  end
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local blocs = {}
+  for i, element in ipairs(elements) do
+    if genre == "cantus" then
+      local debut, fin = bloc_cantus(lignes, element.ligne)
+      blocs[i] = { debut = debut, fin = fin }
+    else
+      blocs[i] = { debut = element.ligne, fin = element.ligne }
+    end
+  end
+  return elements, blocs, lignes
+end
+
+local function echanger_blocs (lignes, bloc_1, bloc_2)
+  local premier, second = bloc_1, bloc_2
+  if premier.debut > second.debut then
+    premier, second = second, premier
+  end
+  local resultat = {}
+  local function ajouter (debut, fin)
+    for i = debut, fin do
+      resultat[#resultat + 1] = lignes[i]
+    end
+  end
+  ajouter(1, premier.debut - 1)
+  ajouter(second.debut, second.fin)
+  ajouter(premier.fin + 1, second.debut - 1)
+  ajouter(premier.debut, premier.fin)
+  ajouter(second.fin + 1, #lignes)
+  local terminaison = terminaison_fichier(lignes)
+  local fichier_finit_par_nl = #lignes == 0 or lignes[#lignes].fin ~= ""
+  for i, l in ipairs(resultat) do
+    if i < #resultat then
+      if l.fin == "" then
+        l.fin = terminaison
+      end
+    elseif not fichier_finit_par_nl then
+      l.fin = ""
+    end
+  end
+  return resultat
+end
+
+local function retirer_intervalle (lignes, debut, fin)
+  local resultat = {}
+  for i = 1, debut - 1 do
+    resultat[#resultat + 1] = lignes[i]
+  end
+  for i = fin + 1, #lignes do
+    resultat[#resultat + 1] = lignes[i]
+  end
+  return resultat
+end
+
+-- Échange la ligne d'un \include, ou le bloc d'un \cantus (sa ligne et les
+-- lignes qui le suivent jusqu'à la prochaine ligne structurante, sans les
+-- lignes vides finales), avec le voisin de même nature dans le même fichier.
+-- « sens » vaut « monter » ou « descendre ». Rend le nouveau texte et
+-- l'élément déplacé, ou nil et un message de refus.
+function M.deplacer_ligne (texte, genre, ligne, sens)
+  if sens ~= "monter" and sens ~= "descendre" then
+    return nil, "Déplacement inconnu."
+  end
+  if genre ~= "include" and genre ~= "cantus" then
+    return nil, "Ce genre de ligne n’est pas reconnu."
+  end
+  local elements, blocs, lignes = elements_et_blocs(texte, genre)
+  if not elements then
+    return nil, "Ce genre de ligne n’est pas reconnu."
+  end
+  local index, element = element_a_ligne(elements, ligne)
+  if not index then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local ok, message = verifier_ligne_element(lignes, element.ligne, genre)
+  if not ok then
+    return nil, message
+  end
+  local voisin = index + (sens == "monter" and -1 or 1)
+  if voisin < 1 then
+    return nil, "Cet élément est déjà le premier."
+  end
+  if voisin > #elements then
+    return nil, "Cet élément est déjà le dernier."
+  end
+  local autre = elements[voisin]
+  ok, message = verifier_ligne_element(lignes, autre.ligne, genre)
+  if not ok then
+    return nil, message
+  end
+  if autre.ligne == element.ligne then
+    return texte, element
+  end
+  if genre == "cantus" then
+    local nouveau = echanger_blocs(lignes, blocs[index], blocs[voisin])
+    return reconstruire_lignes(nouveau), element
+  end
+  local a, b = element.ligne, autre.ligne
+  if not lignes[a] or not lignes[b] then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  lignes[a].texte, lignes[b].texte = lignes[b].texte, lignes[a].texte
+  return reconstruire_lignes(lignes), element
+end
+
+-- Retire la ligne d'un \include ou le bloc d'un \cantus et garde le reste du
+-- fichier intact, fins de ligne comprises. Rend le nouveau texte et
+-- l'élément retiré, ou nil et un message de refus.
+function M.retirer_ligne (texte, genre, ligne)
+  if genre ~= "include" and genre ~= "cantus" then
+    return nil, "Ce genre de ligne n’est pas reconnu."
+  end
+  local elements, blocs, lignes = elements_et_blocs(texte, genre)
+  if not elements then
+    return nil, "Ce genre de ligne n’est pas reconnu."
+  end
+  local index, element = element_a_ligne(elements, ligne)
+  if not index then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local ok, message = verifier_ligne_element(lignes, element.ligne, genre)
+  if not ok then
+    return nil, message
+  end
+  local bloc = blocs[index]
+  if not bloc or not bloc.debut or not bloc.fin then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local nouveau = retirer_intervalle(lignes, bloc.debut, bloc.fin)
+  return reconstruire_lignes(nouveau), element
+end
+
+-- Claviers des \dies d'un texte, hors commentaires, sous forme d'ensemble.
+function M.clavis_jours (texte)
+  local r = {}
+  for _, l in ipairs(lignes_decodees_avec_fin(texte or "")) do
+    local depart = 1
+    while true do
+      local s, e = l.code:find("\\dies", depart, true)
+      if not s then
+        break
+      end
+      local avant = s > 1 and l.code:sub(s - 1, s - 1) == "\\"
+      local apres = l.code:sub(e + 1, e + 1)
+      local traite = false
+      if not avant and not apres:match("%a") then
+        local i = e + 1
+        while l.code:sub(i, i):match("%s") do
+          i = i + 1
+        end
+        if l.code:sub(i, i) == "[" then
+          local j = fermer_options(l.code, i + 1)
+          if j then
+            local clavis = option(l.code:sub(i + 1, j - 1), "clavis")
+            if clavis and clavis ~= "" then
+              r[clavis] = true
+            end
+            depart = j + 1
+            traite = true
+          end
+        end
+      end
+      if not traite then
+        depart = e + 1
+      end
+    end
+  end
+  return r
+end
+
+-- Ligne d'un \include après laquelle insérer un nouveau jour : celle du jour
+-- désigné par « ligne », ou la dernière inclusion du fichier si « ligne » est
+-- absente ou nulle. Rend la ligne et le chemin du jour voisin, ou nil et un
+-- message de refus.
+function M.point_insertion_include (texte, ligne)
+  local elements = M.lister(texte or "")
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local element
+  if not ligne or ligne == 0 then
+    if #elements == 0 then
+      return nil, "Ce niveau ne contient encore aucun jour."
+    end
+    element = elements[#elements]
+  else
+    local _, trouve = element_a_ligne(elements, ligne)
+    if not trouve then
+      return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+    end
+    element = trouve
+  end
+  local ok, message = verifier_ligne_element(lignes, element.ligne, "include")
+  if not ok then
+    return nil, message
+  end
+  return element.ligne, element.chemin
+end
+
+-- Insère une ligne contenu après la ligne ligne_apres, en gardant les fins
+-- de ligne et la dernière ligne sans saut de ligne.
+local function inserer_ligne_apres (lignes, ligne_apres, contenu)
+  if ligne_apres == 0 then
+    return { { texte = contenu, fin = "\n" } }
+  end
+  local cible = lignes[ligne_apres]
+  if not cible then
+    return nil
+  end
+  local terminaison = terminaison_fichier(lignes)
+  local nouvelle
+  if cible.fin == "" then
+    cible.fin = terminaison
+    nouvelle = { texte = contenu, fin = "" }
+  else
+    nouvelle = { texte = contenu, fin = cible.fin }
+  end
+  table.insert(lignes, ligne_apres + 1, nouvelle)
+  return lignes
+end
+
+-- Insère une ligne \include[src=…]% Titre après la ligne ligne_apres.
+function M.inserer_include (texte, ligne_apres, src, titre)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local contenu = "\\include[src=" .. src .. "]% " .. titre
+  local nouvelle = inserer_ligne_apres(lignes, ligne_apres, contenu)
+  if not nouvelle then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  return reconstruire_lignes(nouvelle), ligne_apres + 1
+end
+
+-- Ligne d'un \cantus après laquelle insérer un nouveau chant : la fin de son
+-- bloc (versets et invocations compris) s'il est désigné par « ligne », ou la
+-- dernière ligne du jour si « ligne » est absente ou nulle.
+function M.point_insertion_cantus (texte, ligne)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  if not ligne or ligne == 0 then
+    return #lignes
+  end
+  local elements = M.cantus(texte or "")
+  local _, element = element_a_ligne(elements, ligne)
+  if not element then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local ok, message = verifier_ligne_element(lignes, element.ligne, "cantus")
+  if not ok then
+    return nil, message
+  end
+  local _, fin = bloc_cantus(lignes, element.ligne)
+  if not fin then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  return fin
+end
+
+-- Insère une ligne \cantus{source}commentaire après la ligne ligne_apres.
+function M.inserer_cantus (texte, ligne_apres, source, commentaire)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local contenu = "\\cantus{" .. source .. "}" .. (commentaire or "")
+  local nouvelle = inserer_ligne_apres(lignes, ligne_apres, contenu)
+  if not nouvelle then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  return reconstruire_lignes(nouvelle), ligne_apres + 1
 end
 
 -- Chemin valide : syntaxe ci-dessus et reste dans le dossier racine une fois

@@ -36,6 +36,34 @@ function M.ecrire (chemin, contenu)
   assert(unix.rename(tmp, chemin))
 end
 
+-- Création exclusive d'un fichier (vide ou avec contenu) : échoue si le
+-- chemin existe déjà, lien symbolique compris.
+function M.ecrire_exclusif (chemin, contenu)
+  local fd = unix.open(chemin, unix.O_WRONLY | unix.O_CREAT | unix.O_EXCL, 420)
+  if not fd then
+    return false
+  end
+  local ok = true
+  local pos = 1
+  local contenu = contenu or ""
+  while pos <= #contenu do
+    local n = unix.write(fd, contenu:sub(pos))
+    if not n or n <= 0 then
+      ok = false
+      break
+    end
+    pos = pos + n
+  end
+  local ferme = unix.close(fd)
+  if not ferme then
+    ok = false
+  end
+  if not ok then
+    pcall(unix.unlink, chemin)
+  end
+  return ok
+end
+
 -- Copie atomique d'un fichier par blocs (sans le charger en mémoire).
 function M.copier_atomique (source, destination)
   local entree = assert(io.open(source, "rb"))
@@ -151,6 +179,103 @@ function M.pieces (racine, jour)
   end
   db:close()
   return r
+end
+
+-- Chants du cache : recherche sur le titre (sans accents ni casse, æ = ae),
+-- bornée à 50 ; rend nil si le cache du modele est absent.
+function M.rechercher_chants (racine, requete)
+  local chemin = racine .. "/cache/gregobase.sqlite"
+  if not unix.stat(chemin) then
+    return nil
+  end
+  local sqlite = require("lsqlite3")
+  local cache = require("gabc_cache")
+  local db = sqlite.open(chemin, sqlite.OPEN_READONLY)
+  if not db then
+    M.refus("Les chants du modele sont illisibles : recopiez le dossier de "
+      .. "données d’origine, puis rechargez la page.", 500)
+  end
+  local normaliser = require("scriptorium.web.documents").normaliser_recherche
+  local requete_normale = normaliser(requete)
+  local r = {}
+  if requete_normale ~= "" then
+    local mots = {}
+    for mot in requete_normale:gmatch("%S+") do
+      mots[#mots + 1] = mot
+    end
+    local stmt = assert(db:prepare(
+      "SELECT id, title, usage FROM chants WHERE title IS NOT NULL AND title <> '' "
+      .. "ORDER BY title COLLATE NOCASE, id"))
+    for row in stmt:nrows() do
+      if #r < 50 then
+        local titre = tostring(row.title or "")
+        local net = normaliser(titre)
+        local correspond = true
+        for _, mot in ipairs(mots) do
+          if not net:find(mot, 1, true) then
+            correspond = false
+            break
+          end
+        end
+        if correspond then
+          local genre = row.usage
+          if genre == nil or genre == "" then
+            local gabc = cache.read_gabc(db, row.id, racine .. "/")
+            if gabc then
+              local entete = gabc:match("^(.-)\n%%") or gabc
+              local office = entete:match("office%-part%s*:%s*([^;\n]*)")
+              if office then
+                genre = office:match("^%s*(.-)%s*$")
+              end
+            end
+          end
+          r[#r + 1] = { id = tostring(row.id), titre = titre, genre = genre or "" }
+        end
+      end
+    end
+    stmt:finalize()
+  end
+  db:close()
+  return r
+end
+
+-- Chant du cache par identifiant, avec sa correction locale éventuelle
+-- (gabc_cache.read_gabc) ; rend nil s'il est absent.
+function M.gabc_du_cache (racine, id)
+  local chemin = racine .. "/cache/gregobase.sqlite"
+  if not unix.stat(chemin) then
+    return nil
+  end
+  local sqlite = require("lsqlite3")
+  local cache = require("gabc_cache")
+  local db = sqlite.open(chemin, sqlite.OPEN_READONLY)
+  if not db then
+    M.refus("Les chants du modele sont illisibles : recopiez le dossier de "
+      .. "données d’origine, puis rechargez la page.", 500)
+  end
+  local id_num = tonumber(id) or id
+  local trouve = false
+  local titre, usage
+  local stmt = db:prepare("SELECT title, usage FROM chants WHERE id = ?")
+  if stmt then
+    stmt:bind_values(id_num)
+    for row in stmt:nrows() do
+      trouve = true
+      titre = row.title
+      usage = row.usage
+    end
+    stmt:finalize()
+  end
+  if not trouve then
+    db:close()
+    return nil
+  end
+  local gabc, source = cache.read_gabc(db, id_num, racine .. "/")
+  db:close()
+  if not gabc or gabc:match("^%s*$") then
+    return nil
+  end
+  return { gabc = gabc, source = source, titre = titre, usage = usage }
 end
 
 -- Documents -----------------------------------------------------------------
@@ -550,16 +675,33 @@ function M.enregistrer_gabc (racine, nom, source, reglages, fichier, options)
   if #source > M.TAILLE_TEXTE_MAX then
     M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
-  source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
+  local brut = type(options) == "table" and options.brut == true
+  local sans_ecraser = type(options) == "table" and options.sans_ecraser == true
+  if not brut then
+    source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
+  end
   local base = M.dossier_editable(racine, nom, reglages)
   local chemin = base .. "/" .. fichier
+  if sans_ecraser and unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW) then
+    return false
+  end
   local ancien = M.lire(chemin)
   if ancien ~= nil and ancien ~= source then
     pcall(versions.garder, base, fichier, ancien,
       type(options) == "table" and options.forcer == true)
   end
-  M.ecrire(chemin, source)
+  if sans_ecraser then
+    if not M.ecrire_exclusif(chemin, source) then
+      if unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW) then
+        return false
+      end
+      M.refus("Écriture du chant impossible : le dossier du document n’est pas inscriptible.", 500)
+    end
+  else
+    M.ecrire(chemin, source)
+  end
   M.maj_empreinte(racine, nom, reglages)
+  return true
 end
 
 -- Redbean traite chaque connexion dans un processus fils : un cache Lua
@@ -777,12 +919,16 @@ function M.arbre_document (racine, nom, reglages, titre_racine)
     return racine_noeud
   end
   racine_noeud._empreinte = empreinte_de(e.source, false)
+  racine_noeud.empreinte = maitre.sha
   local pile = { [e.source] = true }
   local function ajouter (parent, inc)
     local rel = inc.chemin
     local info = charger(rel)
     local noeud = {
       partie = rel,
+      ligne = inc.ligne,
+      empreinte = info and info.sha or nil,
+      jour = (info and inclusions.est_jour(info.contenu)) and true or nil,
       titre = inclusions.titre_niveau(info and info.contenu, inc.titre, rel),
       enfants = { [0] = false },
     }
@@ -811,7 +957,9 @@ function M.enregistrer_editable (racine, nom, source, reglages, partie, options)
   if #source > M.TAILLE_TEXTE_MAX then
     M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
-  source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
+  if not (type(options) == "table" and options.brut == true) then
+    source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
+  end
   local e = M.editable(reglages)
   local rel = partie or e.source
   local base = M.dossier_editable(racine, nom, reglages)

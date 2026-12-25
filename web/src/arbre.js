@@ -313,7 +313,7 @@ function creerElement(nom, classe, texte) {
   return element;
 }
 
-export function initialiserArbre() {
+export function initialiserArbre(options = {}) {
   const panneau = document.getElementById("panneau-plan");
   const disposition = document.getElementById("disposition-document");
   if (!panneau || !disposition) return null;
@@ -326,6 +326,8 @@ export function initialiserArbre() {
   const autresListe = document.getElementById("plan-autres-liste");
   const bouton = document.getElementById("bascule-plan");
   const separateur = document.getElementById("separateur-plan");
+  const messagePlan = document.getElementById("plan-message");
+  const editeurExterne = options.editeur || null;
   if (!arbreEl) return null;
 
   initialiserSeparateur({
@@ -406,8 +408,813 @@ export function initialiserArbre() {
   let fermesFiltre = new Set();
   let pieces = new Map();
   let focusDemande = false;
+  let menuActif = null;
+  let annulation = null;
+  let piecesRelire = null;
+  let envoiPlan = false;
+  function creerDialoguePlan (classe) {
+    let element = null;
+    let declencheur = null;
+    let surAnnulation = null;
+    const fermer = (rendreFocus) => {
+      if (element && element.open) element.close();
+      if (rendreFocus && declencheur && declencheur.isConnected) {
+        declencheur.focus();
+      }
+      declencheur = null;
+      surAnnulation = null;
+    };
+    const ouvrir = (contenu, apres, annulation) => {
+      if (!element) {
+        element = document.createElement("dialog");
+        element.className = classe;
+        document.body.appendChild(element);
+        element.addEventListener("cancel", (evenement) => {
+          evenement.preventDefault();
+          if (surAnnulation) {
+            const rappel = surAnnulation;
+            surAnnulation = null;
+            rappel();
+          } else {
+            fermer(true);
+          }
+        });
+      }
+      surAnnulation = annulation || null;
+      const actif = document.activeElement;
+      const actionsActives =
+        actif && actif.closest ? actif.closest(".plan-actions") : null;
+      declencheur = actionsActives
+        ? actionsActives.querySelector(".plan-menu-bouton")
+        : actif && actif.isConnected
+          ? actif
+          : null;
+      element.replaceChildren(...contenu);
+      element.showModal();
+      if (apres) apres();
+    };
+    return {
+      ouvrir,
+      fermer,
+      get ouvert() {
+        return Boolean(element && element.open);
+      },
+    };
+  }
+
+  const dialogueRetrait = creerDialoguePlan("plan-confirmation");
+  const dialogueJour = creerDialoguePlan(
+    "plan-confirmation plan-ajout-jour",
+  );
+  const dialogueChant = creerDialoguePlan(
+    "plan-confirmation plan-ajout-chant",
+  );
+  let compteurMenu = 0;
+  let focusPlan = null;
 
   const cleNoeud = (noeud) => noeud.partie || "";
+
+  function afficherMessagePlan(texte, erreur, avecAnnuler = false) {
+    if (!messagePlan) return;
+    messagePlan.replaceChildren();
+    messagePlan.classList.toggle("plan-message-erreur", Boolean(erreur));
+    if (!texte) return;
+    const contenu = document.createElement("span");
+    contenu.textContent = texte;
+    messagePlan.appendChild(contenu);
+    if (avecAnnuler) {
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "discret plan-annuler";
+      bouton.textContent = "Annuler";
+      bouton.setAttribute("aria-label", "Annuler le retrait");
+      bouton.addEventListener("click", () => {
+        if (!annulation || envoiPlan) return;
+        const { rel, genre, empreinte, source, focus } = annulation;
+        envoyerOperation({
+          operation: "annuler",
+          genre,
+          rel,
+          empreinte,
+          source,
+          focus,
+        });
+      });
+      messagePlan.appendChild(document.createTextNode(" "));
+      messagePlan.appendChild(bouton);
+    }
+  }
+
+  function editeurModifiePour(rel) {
+    return Boolean(
+      editeurExterne &&
+        editeurExterne.fichier === rel &&
+        typeof editeurExterne.estModifie === "function" &&
+        editeurExterne.estModifie(),
+    );
+  }
+
+  function appliquerTexteEditeur(rel, texte) {
+    if (
+      editeurExterne &&
+      editeurExterne.fichier === rel &&
+      typeof editeurExterne.remplacer === "function"
+    ) {
+      editeurExterne.remplacer(texte);
+    }
+  }
+
+  async function envoyerPlan(donnees) {
+    const params = new URLSearchParams();
+    for (const [cle, valeur] of Object.entries(donnees)) {
+      if (valeur !== undefined && valeur !== null) {
+        params.append(cle, String(valeur));
+      }
+    }
+    const reponse = await fetch("/plan?nom=" + encodeURIComponent(nom), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        "X-Scriptorium": "1",
+      },
+      body: params.toString(),
+      credentials: "same-origin",
+    });
+    if (!reponse.ok) {
+      let message = "Action impossible (code " + reponse.status + ").";
+      try {
+        const texte = await reponse.text();
+        const documentErreur = new DOMParser().parseFromString(
+          texte,
+          "text/html",
+        );
+        const erreur = documentErreur.querySelector(".erreur");
+        if (erreur && erreur.textContent.trim()) {
+          message = erreur.textContent.trim();
+        }
+      } catch (_ignorer) {
+        // Garde le message avec le code HTTP.
+      }
+      throw new Error(message);
+    }
+    return reponse.json();
+  }
+
+  async function envoyerOperation({
+    operation,
+    genre,
+    ligne,
+    rel,
+    empreinte,
+    source,
+    titre,
+    genre_chant,
+    id,
+    focus,
+  }) {
+    if (envoiPlan) return;
+    if (editeurModifiePour(rel)) {
+      afficherMessagePlan(
+        "Le texte de ce fichier est modifié dans l’éditeur : enregistrez-le d’abord.",
+        true,
+      );
+      return;
+    }
+    envoiPlan = true;
+    try {
+      const donnees = {
+        operation,
+        partie: rel === maitre ? "" : rel,
+        empreinte,
+      };
+      if (operation === "annuler") {
+        donnees.source = source;
+      } else if (operation === "ajouter-jour") {
+        donnees.genre = "include";
+        if (ligne !== undefined && ligne !== null) {
+          donnees.ligne = ligne;
+        }
+        donnees.titre = titre;
+      } else if (operation === "ajouter-chant") {
+        donnees.genre = "cantus";
+        if (ligne !== undefined && ligne !== null) {
+          donnees.ligne = ligne;
+        }
+        if (id !== undefined && id !== null) {
+          donnees.id = id;
+        } else {
+          donnees.titre = titre;
+          donnees.genre_chant = genre_chant;
+        }
+      } else {
+        donnees.genre = genre;
+        donnees.ligne = ligne;
+      }
+      const resultat = await envoyerPlan(donnees);
+      if (resultat && typeof resultat.texte === "string") {
+        appliquerTexteEditeur(rel, resultat.texte);
+      }
+      if (operation === "ajouter-jour") {
+        if (resultat && resultat.partie) {
+          window.location.href =
+            adresseNiveau(resultat.partie) + "&ajouter-chant=1";
+          return;
+        }
+        afficherMessagePlan(
+          (resultat && resultat.message) || "Jour ajouté.",
+          false,
+          false,
+        );
+        await chargerArbre({ initial: false });
+        return;
+      }
+      if (operation === "ajouter-chant") {
+        if (resultat && resultat.ouvrir) {
+          let url =
+            "/doc?nom=" +
+            encodeURIComponent(nom) +
+            (rel === maitre ? "" : "&partie=" + encodeURI(rel));
+          url += "&fichier=" + encodeURI(resultat.ouvrir);
+          window.location.href = url;
+          return;
+        }
+        annulation = null;
+        afficherMessagePlan(
+          (resultat && resultat.message) || "Chant ajouté.",
+          false,
+          false,
+        );
+        piecesRelire = rel;
+        await chargerArbre({ initial: false });
+        return;
+      }
+      if (operation === "retirer") {
+        annulation = {
+          rel,
+          genre,
+          empreinte: resultat.empreinte,
+          source: resultat.avant,
+          focus,
+        };
+        afficherMessagePlan(resultat.message, false, true);
+      } else {
+        annulation = null;
+        afficherMessagePlan(resultat.message, false, false);
+      }
+      if (operation !== "retirer" && focus) {
+        focusPlan = focus;
+      }
+      if (genre === "cantus") piecesRelire = rel;
+      await chargerArbre({ initial: false });
+      if (operation === "retirer" && messagePlan) {
+        const boutonAnnuler = messagePlan.querySelector(".plan-annuler");
+        if (boutonAnnuler) boutonAnnuler.focus();
+      }
+    } catch (erreur) {
+      afficherMessagePlan(
+        erreur && erreur.message ? erreur.message : String(erreur),
+        true,
+      );
+    } finally {
+      envoiPlan = false;
+    }
+  }
+
+  function confirmerRetrait({
+    titre,
+    portee,
+    genre,
+    ligne,
+    rel,
+    empreinte,
+    focus,
+    lignes,
+  }) {
+    const texte = document.createElement("p");
+    let phrase = "Retirer « " + titre + " » ";
+    if (portee === "livre") {
+      phrase += "du livre";
+    } else if (lignes && lignes > 1) {
+      phrase +=
+        "du jour, avec les versets qui le suivent (" + lignes + " lignes)";
+    } else {
+      phrase += "du jour";
+    }
+    texte.textContent = phrase + " ?";
+    const actions = document.createElement("div");
+    actions.className = "plan-confirmation-actions";
+    const boutonRetirer = document.createElement("button");
+    boutonRetirer.type = "button";
+    boutonRetirer.className = "danger";
+    boutonRetirer.textContent = "Retirer";
+    const boutonAnnuler = document.createElement("button");
+    boutonAnnuler.type = "button";
+    boutonAnnuler.textContent = "Annuler";
+    boutonAnnuler.addEventListener("click", () => {
+      dialogueRetrait.fermer(true);
+    });
+    boutonRetirer.addEventListener("click", () => {
+      dialogueRetrait.fermer(false);
+      envoyerOperation({
+        operation: "retirer",
+        genre,
+        ligne,
+        rel,
+        empreinte,
+        focus,
+      });
+    });
+    actions.append(boutonRetirer, boutonAnnuler);
+    dialogueRetrait.ouvrir([texte, actions], () => boutonAnnuler.focus());
+  }
+
+  function demanderTitreJour({ parentRel, empreinte, ligne, apresTitre, niveauTitre }) {
+    const texte = document.createElement("p");
+    if (apresTitre) {
+      texte.textContent = "Ajouter un jour après « " + apresTitre + " »";
+    } else if (niveauTitre) {
+      texte.textContent =
+        "Ajouter un jour à la fin de « " + niveauTitre + " »";
+    } else {
+      texte.textContent = "Ajouter un jour";
+    }
+    const etiquette = document.createElement("label");
+    etiquette.setAttribute("for", "plan-titre-jour");
+    etiquette.textContent = "Titre du jour";
+    const champ = document.createElement("input");
+    champ.type = "text";
+    champ.id = "plan-titre-jour";
+    champ.name = "titre";
+    champ.autocomplete = "off";
+    champ.required = true;
+    const actions = document.createElement("div");
+    actions.className = "plan-confirmation-actions";
+    const boutonAjouter = document.createElement("button");
+    boutonAjouter.type = "button";
+    boutonAjouter.className = "principal";
+    boutonAjouter.textContent = "Ajouter";
+    const boutonAnnuler = document.createElement("button");
+    boutonAnnuler.type = "button";
+    boutonAnnuler.textContent = "Annuler";
+    boutonAnnuler.addEventListener("click", () => {
+      dialogueJour.fermer(true);
+    });
+    boutonAjouter.addEventListener("click", () => {
+      const titre = champ.value.trim();
+      if (!titre) {
+        champ.focus();
+        return;
+      }
+      dialogueJour.fermer(false);
+      envoyerOperation({
+        operation: "ajouter-jour",
+        genre: "include",
+        ligne,
+        rel: parentRel,
+        empreinte,
+        titre,
+      });
+    });
+    champ.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        boutonAjouter.click();
+      }
+    });
+    actions.append(boutonAjouter, boutonAnnuler);
+    dialogueJour.ouvrir([texte, etiquette, champ, actions], () => champ.focus());
+  }
+
+  function demanderAjoutChant({ parentRel, empreinte, ligne, apresTitre, jourTitre }) {
+    let minuterieChant = null;
+    let sequenceChant = 0;
+    let resultats = [];
+    let champRecherche = null;
+    let zoneRecherche = null;
+    let listeResultats = null;
+    let etatRecherche = null;
+
+    const fermerDialogueAjoutChant = (rendreFocus) => {
+      if (minuterieChant) {
+        clearTimeout(minuterieChant);
+        minuterieChant = null;
+      }
+      sequenceChant += 1;
+      dialogueChant.fermer(rendreFocus);
+    };
+
+    const ajouterChantCache = (chant) => {
+      if (!chant || !chant.id) return;
+      fermerDialogueAjoutChant(false);
+      envoyerOperation({
+        operation: "ajouter-chant",
+        genre: "cantus",
+        ligne,
+        rel: parentRel,
+        empreinte,
+        id: chant.id,
+      });
+    };
+
+    const afficherResultats = () => {
+      if (!listeResultats) return;
+      listeResultats.replaceChildren();
+      resultats.forEach((chant, index) => {
+        const item = document.createElement("li");
+        item.className = "plan-resultat-chant";
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", "false");
+        item.tabIndex = -1;
+        item.dataset.index = String(index);
+        const titre = document.createElement("span");
+        titre.className = "plan-chant-titre";
+        titre.textContent = chant.titre || "";
+        const genre = document.createElement("span");
+        genre.className = "plan-chant-genre";
+        genre.textContent = chant.genre || "";
+        item.append(titre, genre);
+        item.addEventListener("click", () => ajouterChantCache(chant));
+        listeResultats.appendChild(item);
+      });
+    };
+
+    const choisirOption = (option) => {
+      if (!option || !listeResultats) return;
+      for (const autre of listeResultats.querySelectorAll('[role="option"]')) {
+        autre.setAttribute("aria-selected", autre === option ? "true" : "false");
+      }
+      option.focus();
+      if (option.scrollIntoView) option.scrollIntoView({ block: "nearest" });
+    };
+
+    const contexte = document.createElement("p");
+    if (apresTitre) {
+      contexte.textContent = "Ajouter un chant après « " + apresTitre + " »";
+    } else if (jourTitre) {
+      contexte.textContent =
+        "Ajouter un chant à la fin de « " + jourTitre + " »";
+    } else {
+      contexte.textContent = "Ajouter un chant";
+    }
+
+    const saisie = document.createElement("fieldset");
+    saisie.className = "plan-saisie-chant";
+    const legende = document.createElement("legend");
+    legende.textContent = "Un chant à saisir";
+    const etiquetteTitre = document.createElement("label");
+    etiquetteTitre.setAttribute("for", "plan-chant-titre");
+    etiquetteTitre.textContent = "Titre";
+    const champTitre = document.createElement("input");
+    champTitre.type = "text";
+    champTitre.id = "plan-chant-titre";
+    champTitre.autocomplete = "off";
+    const etiquetteGenre = document.createElement("label");
+    etiquetteGenre.setAttribute("for", "plan-chant-genre");
+    etiquetteGenre.textContent = "Genre";
+    const champGenre = document.createElement("input");
+    champGenre.type = "text";
+    champGenre.id = "plan-chant-genre";
+    champGenre.autocomplete = "off";
+    champGenre.setAttribute("list", "plan-genres-chant");
+    const listeGenres = document.createElement("datalist");
+    listeGenres.id = "plan-genres-chant";
+    for (const genre of [
+      "Introitus",
+      "Scriptorium",
+      "Alleluia",
+      "Tractus",
+      "Sequentia",
+      "Offertorium",
+      "Communio",
+      "Antiphona",
+      "Hymnus",
+    ]) {
+      const option = document.createElement("option");
+      option.value = genre;
+      listeGenres.appendChild(option);
+    }
+    const boutonCreer = document.createElement("button");
+    boutonCreer.type = "button";
+    boutonCreer.className = "plan-creer-chant";
+    boutonCreer.textContent = "Créer et ouvrir";
+    const creerChant = () => {
+      const titre = champTitre.value.trim();
+      const genre = champGenre.value.trim();
+      if (!titre) {
+        champTitre.focus();
+        return;
+      }
+      if (!genre) {
+        champGenre.focus();
+        return;
+      }
+      fermerDialogueAjoutChant(false);
+      envoyerOperation({
+        operation: "ajouter-chant",
+        genre: "cantus",
+        ligne,
+        rel: parentRel,
+        empreinte,
+        titre,
+        genre_chant: genre,
+      });
+    };
+    boutonCreer.addEventListener("click", creerChant);
+    champTitre.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        creerChant();
+      }
+    });
+    champGenre.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        creerChant();
+      }
+    });
+    saisie.append(
+      legende,
+      etiquetteTitre,
+      champTitre,
+      etiquetteGenre,
+      champGenre,
+      listeGenres,
+      boutonCreer,
+    );
+
+    zoneRecherche = document.createElement("div");
+    zoneRecherche.className = "plan-recherche-chant";
+    zoneRecherche.id = "plan-recherche-zone";
+    const etiquetteRecherche = document.createElement("label");
+    etiquetteRecherche.setAttribute("for", "plan-recherche-chant");
+    etiquetteRecherche.textContent = "Chercher un chant";
+    champRecherche = document.createElement("input");
+    champRecherche.type = "search";
+    champRecherche.id = "plan-recherche-chant";
+    champRecherche.autocomplete = "off";
+    champRecherche.spellcheck = false;
+    etatRecherche = document.createElement("p");
+    etatRecherche.className = "note plan-recherche-etat";
+    etatRecherche.setAttribute("role", "status");
+    etatRecherche.setAttribute("aria-live", "polite");
+    listeResultats = document.createElement("ul");
+    listeResultats.className = "plan-resultats-chants";
+    listeResultats.id = "plan-resultats-chants";
+    listeResultats.setAttribute("role", "listbox");
+    listeResultats.setAttribute("aria-label", "Chants du cache");
+    zoneRecherche.append(
+      etiquetteRecherche,
+      champRecherche,
+      etatRecherche,
+      listeResultats,
+    );
+
+    const lancerRecherche = () => {
+      const requete = champRecherche.value.trim();
+      const sequence = ++sequenceChant;
+      if (!requete) {
+        resultats = [];
+        afficherResultats();
+        etatRecherche.textContent = "";
+        return;
+      }
+      etatRecherche.textContent = "Recherche…";
+      const url =
+        "/chants?nom=" +
+        encodeURIComponent(nom) +
+        "&requete=" +
+        encodeURIComponent(requete);
+      fetch(url, {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      })
+        .then((reponse) => {
+          if (!reponse.ok) throw new Error("HTTP " + reponse.status);
+          return reponse.json();
+        })
+        .then((donnees) => {
+          if (sequence !== sequenceChant || !dialogueChant.ouvert) return;
+          if (donnees && donnees.disponibles === false) {
+            zoneRecherche.hidden = true;
+            resultats = [];
+            afficherResultats();
+            etatRecherche.textContent = "";
+            champTitre.focus();
+            return;
+          }
+          resultats = Array.isArray(donnees && donnees.chants)
+            ? donnees.chants
+            : [];
+          afficherResultats();
+          etatRecherche.textContent = resultats.length
+            ? ""
+            : "Aucun chant trouvé.";
+        })
+        .catch(() => {
+          if (sequence === sequenceChant) {
+            etatRecherche.textContent = "Recherche impossible : réessayez.";
+          }
+        });
+    };
+    champRecherche.addEventListener("input", () => {
+      if (minuterieChant) clearTimeout(minuterieChant);
+      minuterieChant = setTimeout(() => {
+        minuterieChant = null;
+        lancerRecherche();
+      }, 200);
+    });
+    champRecherche.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "ArrowDown") {
+        evenement.preventDefault();
+        const premier = listeResultats.querySelector('[role="option"]');
+        if (premier) choisirOption(premier);
+      } else if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        const premier = listeResultats.querySelector('[role="option"]');
+        if (premier) premier.click();
+      }
+    });
+    listeResultats.addEventListener("keydown", (evenement) => {
+      const options = Array.from(
+        listeResultats.querySelectorAll('[role="option"]'),
+      );
+      if (!options.length) return;
+      const index = options.indexOf(document.activeElement);
+      if (evenement.key === "ArrowDown") {
+        evenement.preventDefault();
+        choisirOption(options[(index + 1) % options.length]);
+      } else if (evenement.key === "ArrowUp") {
+        evenement.preventDefault();
+        choisirOption(options[(index - 1 + options.length) % options.length]);
+      } else if (evenement.key === "Home") {
+        evenement.preventDefault();
+        choisirOption(options[0]);
+      } else if (evenement.key === "End") {
+        evenement.preventDefault();
+        choisirOption(options[options.length - 1]);
+      } else if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        if (index >= 0) options[index].click();
+      } else if (evenement.key === "Escape") {
+        evenement.preventDefault();
+        evenement.stopPropagation();
+        fermerDialogueAjoutChant(true);
+      }
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "plan-confirmation-actions";
+    const boutonFermer = document.createElement("button");
+    boutonFermer.type = "button";
+    boutonFermer.textContent = "Annuler";
+    boutonFermer.addEventListener("click", () => fermerDialogueAjoutChant(true));
+
+    actions.append(boutonFermer);
+    dialogueChant.ouvrir(
+      [contexte, zoneRecherche, saisie, actions],
+      () => champRecherche.focus(),
+      () => fermerDialogueAjoutChant(true),
+    );
+
+    // Vérifie la présence des données du modele : sans cache, seule la
+    // saisie est proposée.
+    fetch("/chants?nom=" + encodeURIComponent(nom) + "&requete=", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    })
+      .then((reponse) => (reponse.ok ? reponse.json() : null))
+      .then((donnees) => {
+        if (!dialogueChant.ouvert) return;
+        if (donnees && donnees.disponibles === false) {
+          zoneRecherche.hidden = true;
+          champTitre.focus();
+        }
+      })
+      .catch(() => {
+        // Le champ de recherche reste disponible.
+      });
+  }
+
+  function creerMenu(titre, actions) {
+    const enveloppe = creerElement("span", "plan-actions");
+    const bouton = creerElement("button", "plan-menu-bouton", "⋯");
+    bouton.type = "button";
+    bouton.setAttribute("aria-label", "Actions pour « " + titre + " »");
+    bouton.setAttribute("aria-haspopup", "menu");
+    bouton.setAttribute("aria-expanded", "false");
+    const menu = creerElement("div", "plan-menu");
+    compteurMenu += 1;
+    menu.id = "plan-menu-" + compteurMenu;
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Actions pour « " + titre + " »");
+    bouton.setAttribute("aria-controls", menu.id);
+    menu.hidden = true;
+    const items = [];
+    const fermer = (rendreFocus) => {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      bouton.setAttribute("aria-expanded", "false");
+      if (menuActif && menuActif.menu === menu) menuActif = null;
+      if (rendreFocus) bouton.focus();
+    };
+    const ouvrir = (versDernier) => {
+      if (menuActif && menuActif.menu !== menu) menuActif.fermer(false);
+      if (envoiPlan) return;
+      menu.hidden = false;
+      menu.classList.remove("plan-menu-haut");
+      menu.style.transform = "";
+      menu.style.maxWidth = "";
+      bouton.setAttribute("aria-expanded", "true");
+      menuActif = { menu, fermer };
+      const zone = panneau.getBoundingClientRect();
+      const rectBouton = bouton.getBoundingClientRect();
+      if (zone.width > 0) {
+        menu.style.maxWidth = Math.max(80, Math.floor(zone.width - 8)) + "px";
+      }
+      const rectMenu = menu.getBoundingClientRect();
+      const placeBas = zone.bottom - rectBouton.bottom;
+      const placeHaut = rectBouton.top - zone.top;
+      if (placeBas < rectMenu.height + 4 && placeHaut > placeBas) {
+        menu.classList.add("plan-menu-haut");
+      }
+      const rectPlace = menu.getBoundingClientRect();
+      let decalage = 0;
+      if (zone.width > 0) {
+        if (rectPlace.right > zone.right - 4) {
+          decalage = zone.right - 4 - rectPlace.right;
+        }
+        if (rectPlace.left + decalage < zone.left + 4) {
+          decalage = zone.left + 4 - rectPlace.left;
+        }
+      }
+      if (decalage) {
+        menu.style.transform = "translateX(" + Math.round(decalage) + "px)";
+      }
+      const actifs = items.filter((item) => !item.disabled);
+      const cible = versDernier ? actifs[actifs.length - 1] : actifs[0];
+      if (cible) cible.focus();
+    };
+    for (const action of actions) {
+      const item = creerElement("button", "plan-menu-item", action.libelle);
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.tabIndex = -1;
+      if (action.desactive) item.disabled = true;
+      item.addEventListener("click", () => {
+        fermer(true);
+        action.executer();
+      });
+      items.push(item);
+      menu.appendChild(item);
+    }
+    menu.addEventListener("keydown", (evenement) => {
+      const actifs = items.filter((item) => !item.disabled);
+      if (!actifs.length) return;
+      const index = actifs.indexOf(document.activeElement);
+      if (evenement.key === "ArrowDown") {
+        evenement.preventDefault();
+        actifs[(index + 1) % actifs.length].focus();
+      } else if (evenement.key === "ArrowUp") {
+        evenement.preventDefault();
+        actifs[(index - 1 + actifs.length) % actifs.length].focus();
+      } else if (evenement.key === "Home") {
+        evenement.preventDefault();
+        actifs[0].focus();
+      } else if (evenement.key === "End") {
+        evenement.preventDefault();
+        actifs[actifs.length - 1].focus();
+      } else if (evenement.key === "Escape") {
+        evenement.preventDefault();
+        evenement.stopPropagation();
+        fermer(true);
+      } else if (evenement.key === "Tab") {
+        fermer(false);
+      }
+    });
+    bouton.addEventListener("click", (evenement) => {
+      evenement.preventDefault();
+      evenement.stopPropagation();
+      if (envoiPlan) return;
+      if (menu.hidden) ouvrir(false);
+      else fermer(false);
+    });
+    bouton.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "ArrowDown") {
+        evenement.preventDefault();
+        evenement.stopPropagation();
+        ouvrir(false);
+      } else if (evenement.key === "ArrowUp") {
+        evenement.preventDefault();
+        evenement.stopPropagation();
+        ouvrir(true);
+      } else if (evenement.key === "Escape" && !menu.hidden) {
+        evenement.preventDefault();
+        fermer(true);
+      }
+    });
+    enveloppe.append(bouton, menu);
+    return enveloppe;
+  }
 
   function trouverChemin(noeud, cible, chemin = []) {
     if (!noeud) return null;
@@ -502,6 +1309,7 @@ export function initialiserArbre() {
       document.activeElement.closest &&
       document.activeElement.closest('#plan-arbre [role="treeitem"]');
     const cleFocus = actif ? actif.dataset.cle : null;
+    menuActif = null;
     arbreEl.replaceChildren();
     if (!arbre) return;
     const requete = (champ ? champ.value : "").trim();
@@ -510,7 +1318,7 @@ export function initialiserArbre() {
     arbreEl.appendChild(ul);
     const courant = partieCourante;
 
-    const rendreNoeud = (noeud, parent, niveau, tout) => {
+    const rendreNoeud = (noeud, parent, niveau, tout, parentNode) => {
       if (requete && !tout && !filtreContient(noeud, requete)) return;
       const cle = cleNoeud(noeud);
       const estCourant = cle === courant;
@@ -602,6 +1410,102 @@ export function initialiserArbre() {
       marque.title = libelle;
       marque.setAttribute("aria-label", libelle);
       ligne.appendChild(marque);
+      if (noeud.partie) {
+        const parentRel = parentNode ? parentNode.partie || maitre : maitre;
+        const empreinteParent = parentNode ? parentNode.empreinte : arbre.empreinte;
+        const freres = (parentNode && parentNode.enfants) || [];
+        const rang = freres.indexOf(noeud);
+        const titreMenu = noeud.titre || noeud.partie || "";
+        const actionsNiveau = [
+          {
+            libelle: "Monter",
+            desactive: rang <= 0,
+            executer: () =>
+              envoyerOperation({
+                operation: "monter",
+                genre: "include",
+                ligne: noeud.ligne,
+                rel: parentRel,
+                empreinte: empreinteParent,
+                focus: {
+                  genre: "include",
+                  rel: parentRel,
+                  rang: rang - 1,
+                },
+              }),
+          },
+          {
+            libelle: "Descendre",
+            desactive: rang < 0 || rang >= freres.length - 1,
+            executer: () =>
+              envoyerOperation({
+                operation: "descendre",
+                genre: "include",
+                ligne: noeud.ligne,
+                rel: parentRel,
+                empreinte: empreinteParent,
+                focus: {
+                  genre: "include",
+                  rel: parentRel,
+                  rang: rang + 1,
+                },
+              }),
+          },
+        ];
+        const estJour = noeud.jour === true;
+        const contientJours = (noeud.enfants || []).some(
+          (enfant) => enfant.jour === true,
+        );
+        if (estJour) {
+          actionsNiveau.push({
+            libelle: "Ajouter un jour après…",
+            executer: () =>
+              demanderTitreJour({
+                parentRel,
+                empreinte: empreinteParent,
+                ligne: noeud.ligne,
+                apresTitre: titreMenu,
+              }),
+          });
+        } else if (contientJours) {
+          actionsNiveau.push({
+            libelle: "Ajouter un jour…",
+            executer: () =>
+              demanderTitreJour({
+                parentRel: noeud.partie,
+                empreinte: noeud.empreinte,
+                ligne: null,
+                niveauTitre: titreMenu,
+              }),
+          });
+        }
+        if (estJour) {
+          actionsNiveau.push({
+            libelle: "Ajouter un chant…",
+            executer: () =>
+              demanderAjoutChant({
+                parentRel: noeud.partie,
+                empreinte: noeud.empreinte,
+                ligne: null,
+                jourTitre: titreMenu,
+              }),
+          });
+        }
+        actionsNiveau.push({
+          libelle: "Retirer du livre…",
+          executer: () =>
+            confirmerRetrait({
+              titre: titreMenu,
+              portee: "livre",
+              genre: "include",
+              ligne: noeud.ligne,
+              rel: parentRel,
+              empreinte: empreinteParent,
+              focus: { genre: "include", rel: parentRel, rang },
+            }),
+        });
+        ligne.appendChild(creerMenu(titreMenu, actionsNiveau));
+      }
       li.appendChild(ligne);
 
       if (depliable && ouvert) {
@@ -610,7 +1514,7 @@ export function initialiserArbre() {
           sous.setAttribute("role", "group");
           li.appendChild(sous);
           for (const enfant of enfants) {
-            rendreNoeud(enfant, sous, niveau + 1, montrerTout);
+            rendreNoeud(enfant, sous, niveau + 1, montrerTout, noeud);
           }
         }
         if (noeud.partie && ouvert) {
@@ -641,6 +1545,8 @@ export function initialiserArbre() {
                 pieceLi.tabIndex = -1;
                 pieceLi.setAttribute("aria-level", String(niveau + 1));
                 pieceLi.dataset.cle = "piece:" + cle + ":" + rang;
+                pieceLi._partie = noeud.partie;
+                pieceLi._rang = rang;
                 if (source && source === fichierCourant) {
                   pieceLi.setAttribute("aria-current", "page");
                 }
@@ -667,6 +1573,72 @@ export function initialiserArbre() {
                   crayon.setAttribute("aria-label", "Modifier ce chant");
                   pieceLigne.appendChild(crayon);
                 }
+                const titreChant = titrePiece(piece);
+                const actionsChant = [
+                  {
+                    libelle: "Monter",
+                    desactive: rang <= 0,
+                    executer: () =>
+                      envoyerOperation({
+                        operation: "monter",
+                        genre: "cantus",
+                        ligne: piece.ligne,
+                        rel: noeud.partie,
+                        empreinte: noeud.empreinte,
+                        focus: {
+                          genre: "cantus",
+                          rel: noeud.partie,
+                          rang: rang - 1,
+                        },
+                      }),
+                  },
+                  {
+                    libelle: "Descendre",
+                    desactive: rang >= etatPieces.liste.length - 1,
+                    executer: () =>
+                      envoyerOperation({
+                        operation: "descendre",
+                        genre: "cantus",
+                        ligne: piece.ligne,
+                        rel: noeud.partie,
+                        empreinte: noeud.empreinte,
+                        focus: {
+                          genre: "cantus",
+                          rel: noeud.partie,
+                          rang: rang + 1,
+                        },
+                      }),
+                  },
+                  {
+                    libelle: "Ajouter un chant après…",
+                    executer: () =>
+                      demanderAjoutChant({
+                        parentRel: noeud.partie,
+                        empreinte: noeud.empreinte,
+                        ligne: piece.ligne,
+                        apresTitre: titreChant,
+                      }),
+                  },
+                  {
+                    libelle: "Retirer du jour…",
+                    executer: () =>
+                      confirmerRetrait({
+                        titre: titreChant,
+                        portee: "jour",
+                        genre: "cantus",
+                        ligne: piece.ligne,
+                        rel: noeud.partie,
+                        empreinte: noeud.empreinte,
+                        focus: {
+                          genre: "cantus",
+                          rel: noeud.partie,
+                          rang,
+                        },
+                        lignes: piece.lignes,
+                      }),
+                  },
+                ];
+                pieceLigne.appendChild(creerMenu(titreChant, actionsChant));
                 pieceLi.appendChild(pieceLigne);
                 ulPieces.appendChild(pieceLi);
                 contenu = true;
@@ -679,7 +1651,7 @@ export function initialiserArbre() {
       parent.appendChild(li);
     };
 
-    rendreNoeud(arbre, ul, 1, false);
+    rendreNoeud(arbre, ul, 1, false, null);
     if (!arbreEl.querySelector('[role="treeitem"]')) {
       const vide = creerElement("p", "plan-vide", "Aucun résultat.");
       arbreEl.appendChild(vide);
@@ -698,6 +1670,65 @@ export function initialiserArbre() {
       if (cible) cible.focus();
       focusDemande = false;
     }
+    appliquerFocusPlan();
+  }
+
+  function trouverNoeudParPartie(noeud, partie) {
+    if (!noeud) return null;
+    if (noeud.partie === partie) return noeud;
+    for (const enfant of noeud.enfants || []) {
+      const trouve = trouverNoeudParPartie(enfant, partie);
+      if (trouve) return trouve;
+    }
+    return null;
+  }
+
+  function appliquerFocusPlan() {
+    if (!focusPlan || !arbre) return;
+    let bouton = null;
+    if (focusPlan.genre === "include") {
+      const parent =
+        focusPlan.rel === maitre || focusPlan.rel === ""
+          ? arbre
+          : trouverNoeudParPartie(arbre, focusPlan.rel);
+      const cible =
+        parent && parent.enfants ? parent.enfants[focusPlan.rang] : null;
+      if (!cible) {
+        focusPlan = null;
+        return;
+      }
+      const li = Array.from(
+        arbreEl.querySelectorAll('[role="treeitem"]'),
+      ).find((element) => element._noeud === cible);
+      bouton = li ? li.querySelector(".plan-menu-bouton") : null;
+      if (!bouton) {
+        focusPlan = null;
+        return;
+      }
+    } else if (focusPlan.genre === "cantus") {
+      const etat = pieces.get(focusPlan.rel);
+      if (!etat) return;
+      if (etat.erreur) {
+        focusPlan = null;
+        return;
+      }
+      if (!etat.charge) return;
+      const li = Array.from(
+        arbreEl.querySelectorAll('[role="treeitem"]'),
+      ).find(
+        (element) =>
+          element._partie === focusPlan.rel && element._rang === focusPlan.rang,
+      );
+      bouton = li ? li.querySelector(".plan-menu-bouton") : null;
+      if (!bouton) {
+        focusPlan = null;
+        return;
+      }
+    }
+    if (bouton) {
+      bouton.focus();
+      focusPlan = null;
+    }
   }
 
   function renderAutres() {
@@ -713,6 +1744,37 @@ export function initialiserArbre() {
     }
   }
 
+  let ajoutChantAdresseOuvert = false;
+
+  function ouvrirAjoutChantDepuisAdresse() {
+    if (ajoutChantAdresseOuvert) return;
+    let url;
+    try {
+      url = new URL(window.location.href);
+    } catch (_ignorer) {
+      return;
+    }
+    if (url.searchParams.get("ajouter-chant") !== "1") return;
+    ajoutChantAdresseOuvert = true;
+    url.searchParams.delete("ajouter-chant");
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(
+        null,
+        "",
+        url.pathname + url.search + url.hash,
+      );
+    }
+    if (!partieCourante || !arbre) return;
+    const noeud = trouverNoeudParPartie(arbre, partieCourante);
+    if (!noeud || !noeud.partie || !noeud.empreinte) return;
+    demanderAjoutChant({
+      parentRel: noeud.partie,
+      empreinte: noeud.empreinte,
+      ligne: null,
+      jourTitre: noeud.titre || noeud.partie,
+    });
+  }
+
   function chargerArbre({ initial }) {
     const url = "/arbre?nom=" + encodeURIComponent(nom);
     return fetch(url, {
@@ -726,6 +1788,9 @@ export function initialiserArbre() {
       .then((donnees) => {
         arbre = donnees && donnees.arbre ? donnees.arbre : null;
         autres = Array.isArray(donnees && donnees.autres) ? donnees.autres : [];
+        const relPieces = piecesRelire;
+        piecesRelire = null;
+        if (relPieces) pieces.delete(relPieces);
         if (initial && arbre) {
           ouverts = new Set();
           const chemin = trouverChemin(arbre, partieCourante);
@@ -744,11 +1809,18 @@ export function initialiserArbre() {
         }
         render();
         renderAutres();
+        if (relPieces && arbre) {
+          const noeud = trouverNoeudParPartie(arbre, relPieces);
+          if (noeud && noeud.partie && ouverts.has(cleNoeud(noeud))) {
+            demanderPieces(noeud);
+          }
+        }
         if (initial) {
           const courant = arbreEl.querySelector('[aria-current="page"]');
           if (courant && courant.scrollIntoView) {
             courant.scrollIntoView({ block: "nearest" });
           }
+          ouvrirAjoutChantDepuisAdresse();
         }
       })
       .catch(() => {
@@ -767,7 +1839,26 @@ export function initialiserArbre() {
     });
   }
 
+  document.addEventListener("click", (evenement) => {
+    if (!menuActif) return;
+    if (
+      evenement.target &&
+      evenement.target.closest &&
+      evenement.target.closest(".plan-actions")
+    ) {
+      return;
+    }
+    menuActif.fermer(false);
+  });
+
   arbreEl.addEventListener("keydown", (evenement) => {
+    if (
+      evenement.target &&
+      evenement.target.closest &&
+      evenement.target.closest(".plan-actions")
+    ) {
+      return;
+    }
     const item =
       evenement.target && evenement.target.closest
         ? evenement.target.closest('[role="treeitem"]')

@@ -123,12 +123,40 @@ end
 local inclusions = require("scriptorium.inclusions")
 local contenu = assert(lire(sil))
 local options = { passesMax = math.tointeger(tonumber(passes)) or math.maxinteger, async = async }
+local function verifier_jours_vides (racine, depart)
+  local vides = inclusions.jours_sans_contenu(depart, function (rel)
+    if not inclusions.chemin_valide(racine, rel) then
+      return nil
+    end
+    return lire(racine .. "/" .. rel)
+  end)
+  if #vides == 0 then
+    return
+  end
+  local noms = {}
+  for _, vide in ipairs(vides) do
+    noms[#noms + 1] = "« " .. vide.titre .. " »"
+  end
+  if #vides == 1 then
+    echec("Le jour " .. noms[1] .. " n’a encore aucun chant : ajoutez-en un "
+      .. "depuis le plan (menu ⋯), puis gravez.")
+  end
+  echec("Les jours " .. table.concat(noms, ", ") .. " n’ont encore aucun chant : "
+    .. "ajoutez-en un depuis le plan (menu ⋯), puis gravez.")
+end
 if inclusions.est_document(contenu) then
   if maitre then
     echec("--maitre ne s'emploie qu'avec un fragment")
   end
+  local racine = dirname(sil)
+  local depart = sil:match("([^/]+)$")
+  verifier_jours_vides(racine, depart)
   options.sil = sil
 else
+  if inclusions.jour_sans_contenu(contenu) then
+    echec("Ce jour n’a encore aucun chant : ajoutez-en un depuis le plan "
+      .. "(menu ⋯), puis gravez.")
+  end
   local fragment = unix.realpath(sil) or echec("fragment introuvable : " .. sil)
   local racine = racine_document(fragment)
     or echec("racine du document introuvable (aucun dossier packages/scriptorium au-dessus de "

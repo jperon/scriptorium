@@ -134,6 +134,16 @@ return function (c)
       },
     },
     {
+      id = "modifier-plan", titre = "Modifier le livre depuis le plan",
+      blocs = {
+        h.p("Le plan sert aussi à réorganiser le livre sans modifier son texte. Chaque ligne du plan a un bouton « ⋯ » : il apparaît quand on passe la souris sur la ligne ou quand on y arrive au clavier, et il reste visible sur un écran tactile. Un clic ou la touche Entrée ouvre son menu ; les flèches parcourent les choix et Échap ferme le menu."),
+        h.p("Sur une section, une période ou un jour, « Monter » et « Descendre » échangent la ligne avec la ligne voisine du même genre. Sur un chant, ils déplacent aussi les lignes qui le suivent (versets, invocations). « Retirer du livre… » pour un niveau, ou « Retirer du jour… » pour un chant, demande confirmation en nommant l’élément, puis l’enlève. Le message qui suit propose « Annuler » : il remet le texte précédent, sauf si le fichier a été modifié entre-temps."),
+        h.p("Sur un jour, « Ajouter un jour après… » ; sur une période ou un mois qui contient des jours, « Ajouter un jour… » ajoute à la fin. Écrivez le titre du nouveau jour, puis cliquez sur « Ajouter » : le jour est créé et ouvert, avec la fenêtre « Ajouter un chant » déjà ouverte. Vous pouvez la fermer par « Annuler » : le jour reste vide, sans erreur ; pour le graver, il faut d’abord lui ajouter un chant."),
+        h.p("Sur un jour, « Ajouter un chant… » ajoute un chant à la fin ; sur un chant, « Ajouter un chant après… » l’ajoute après ses versets et ses invocations. Dans la fenêtre, cherchez un chant du modele par quelques lettres de son titre : les accents et les majuscules ne comptent pas, et æ peut s’écrire ae ; le genre est affiché à côté du titre. Les flèches parcourent les résultats, Entrée ajoute le résultat choisi et Échap ferme la fenêtre. La seconde possibilité, « Un chant à saisir », sert quand le chant n’est pas dans la liste : indiquez son titre et son genre (choisissez dans la liste ou écrivez librement), puis « Créer et ouvrir » crée un petit chant et l’ouvre dans l’éditeur. Si les données du modele manquent, seule cette saisie est proposée."),
+        h.p("Si vous avez modifié le texte dans l’éditeur sans l’enregistrer et que l’action du plan touche ce même fichier, Scriptorium refuse et demande de l’enregistrer d’abord. Sinon, si le fichier touché est ouvert dans l’éditeur, le nouveau texte s’y affiche. Pour le détail des commandes du texte, voyez " .. h.a({ href = "#modifier" }, "Modifier le texte du modele") .. " et " .. h.a({ href = "#chant" }, "Corriger un chant") .. "."),
+      },
+    },
+    {
       id = "modifier", titre = "Modifier le texte du modele",
       blocs = {
         h.p("La page du livre entier contient seulement la liste de ses sections : chaque ligne ouvre la section, la période ou le jour correspondant. Les titres, les jours et les chants se modifient dans la page du jour."),

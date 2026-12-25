@@ -176,6 +176,36 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .plan-piece .plan-titre{font-size:.8rem;opacity:.9}
 .plan-crayon{flex:none;color:var(--texte-doux);text-decoration:none;padding:0 .1rem;font-size:.85rem}
 .plan-crayon:hover,.plan-crayon:focus-visible{color:var(--accent)}
+.plan-actions{position:relative;flex:none;display:flex}
+.disposition-document .plan-menu-bouton{opacity:0;width:1.2rem;height:1.3rem;padding:0;margin:0;border:0;background:none;color:var(--texte-doux);font-size:.9rem;line-height:1;border-radius:var(--rayon-petit)}
+.plan-ligne:hover .plan-menu-bouton,.plan-ligne:focus-within .plan-menu-bouton,.plan-menu-bouton:focus-visible,.plan-menu-bouton[aria-expanded=true]{opacity:1}
+.plan-menu-bouton:hover,.plan-menu-bouton:focus-visible{color:var(--accent);background:var(--fond-doux)}
+@media (hover:none),(pointer:coarse){.plan-menu-bouton{opacity:1}}
+.plan-menu{position:absolute;right:0;top:100%;z-index:30;box-sizing:border-box;width:max-content;max-width:calc(100vw - 1rem);display:flex;flex-direction:column;padding:.15rem;background:var(--fond-carte);border:1px solid var(--bordure);border-radius:var(--rayon);box-shadow:var(--ombre)}
+.plan-menu.plan-menu-haut{top:auto;bottom:100%}
+.plan-menu[hidden]{display:none}
+.disposition-document .plan-menu-item{font-size:.8rem;text-align:left;justify-content:flex-start;border:0;border-radius:var(--rayon-petit);padding:.25rem .45rem;margin:0;background:none;white-space:normal}
+.plan-menu-item:hover,.plan-menu-item:focus-visible{background:var(--accent-fond);color:var(--accent)}
+.plan-menu-item:disabled{opacity:.5}
+.plan-message{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;margin:.2rem 0;font-size:.8rem}
+.plan-message:empty{display:none}
+.plan-message-erreur{color:var(--accent);font-weight:600}
+dialog.plan-confirmation{border:1px solid var(--bordure);border-radius:var(--rayon);background:var(--fond-carte);color:var(--texte);box-shadow:var(--ombre);padding:var(--espace-4);max-width:min(90vw,22rem)}
+dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
+.plan-ajout-jour input[type=text]{width:100%;box-sizing:border-box;margin-top:.2rem}
+.plan-saisie-chant{border:1px solid var(--bordure);border-radius:var(--rayon-petit);padding:.3rem .45rem .4rem;margin:.3rem 0}
+.plan-saisie-chant legend{font-weight:600;padding:0 .2rem}
+.plan-saisie-chant label,.plan-recherche-chant label{display:block;font-size:.8rem;padding:.15rem 0 0}
+.plan-saisie-chant input,.plan-recherche-chant input{width:100%;box-sizing:border-box}
+.plan-saisie-chant button{margin:.35rem 0 0}
+.plan-recherche-chant{margin:.3rem 0}
+.plan-recherche-etat{margin:.15rem 0}
+.plan-resultats-chants{list-style:none;margin:.2rem 0 0;padding:0;max-height:12rem;overflow:auto;border:1px solid var(--bordure);border-radius:var(--rayon-petit);background:var(--fond-champ)}
+.plan-resultat-chant{display:flex;justify-content:space-between;gap:.5rem;padding:.3rem .45rem;font-size:.85rem;cursor:pointer}
+.plan-resultat-chant:hover,.plan-resultat-chant:focus-visible,.plan-resultat-chant[aria-selected=true]{background:var(--accent-fond);color:var(--accent);outline:none}
+.plan-chant-titre{min-width:0;overflow-wrap:anywhere}
+.plan-chant-genre{flex:none;color:var(--texte-doux);font-size:.8rem}
+.plan-confirmation-actions{display:flex;justify-content:flex-end;gap:.3rem;margin-top:.6rem}
 [role=treeitem][aria-current=page]>.plan-ligne{background:var(--accent-fond);color:var(--accent)}
 [role=treeitem][aria-current=page]>.plan-ligne .plan-titre{font-weight:bold}
 .plan-niveau-courant>.plan-ligne .plan-titre{font-weight:bold}
@@ -762,6 +792,8 @@ function M.page_document (titre, saisie, d, tete, options)
         h.input { type = "search", id = "plan-filtre", placeholder = "Filtrer…",
           autocomplete = "off", spellcheck = "false" },
       },
+      h.div { id = "plan-message", class = "note plan-message", role = "status",
+        ["aria-live"] = "polite" },
       h.div { class = "plan-arbre", id = "plan-arbre", role = "tree",
         ["aria-label"] = "Plan du document" },
       h.details { class = "plan-autres", id = "plan-autres",

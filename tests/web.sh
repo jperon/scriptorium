@@ -685,6 +685,16 @@ grep -q 'cm-chemin-chant' editeur-servi.js ||
   echec "chemin de chant absent de /editeur.js"
 grep -q 'plan-niveau-courant' editeur-servi.js ||
   echec "marque du jour courant absente de /editeur.js"
+for morceau in 'plan-menu-bouton' 'plan-menu-haut' 'plan-confirmation' \
+  'plan-annuler' 'plan-ajout-jour' 'plan-ajout-chant' \
+  'plan-recherche-chant' 'Retirer du livre' 'Retirer du jour' \
+  'Actions pour' 'avec les versets qui le suivent' 'Ajouter un jour apr' \
+  'Ajouter un chant apr' 'ajouter-jour' 'ajouter-chant' 'genre_chant' \
+  'Un chant' 'replaceState' 'ajouter-chant=1' 'plan-genres-chant' \
+  'Offertorium'; do
+  grep -qF "$morceau" editeur-servi.js ||
+    echec "menu du plan incomplet dans /editeur.js ($morceau)"
+done
 curl -s --max-time 30 -D entetes -o /dev/null "$url/doc?nom=libre"
 grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
@@ -699,7 +709,18 @@ poster 200 /quitter -d confirme=1
 contient 'Scriptorium est arrêté'
 attendre_fin_serveur 10000 "$debut"
 [ "$code_serveur" = 0 ] || echec "quitter pendant gravure : code $code_serveur"
-attendre libre arrete
+# Sur une machine rapide, la gravure peut être finie avant /quitter : l'état
+# est alors « fini » ; sinon l'arrêt demandé donne « arrete ».
+for i in $(seq 60); do
+  case "$(etat_de libre)" in
+    arrete|fini) break ;;
+  esac
+  sleep 0.5
+done
+case "$(etat_de libre)" in
+  arrete|fini) ;;
+  *) echec "libre : état $(etat_de libre), attendu arrete ou fini" ;;
+esac
 aucune_gravure
 demarrer
 poster 303 '/doc?nom=libre' --data-urlencode 'source@donnees/documents/libre/libre/document.sil' -d graver=1
@@ -1572,9 +1593,16 @@ obtenir 200 '/arbre?nom=arbre&partie=partes/jour-deux.sil'
 obtenir 200 '/doc?nom=arbre'
 contient 'id="panneau-plan"'
 contient 'id="bascule-plan"'
+contient 'id="plan-message"'
 contient 'role="tree"'
 contient 'Autres fichiers'
 contient 'class="panneaux-edition"'
+contient '.plan-ligne:focus-within .plan-menu-bouton'
+contient '@media (hover:none),(pointer:coarse){.plan-menu-bouton{opacity:1}}'
+contient 'dialog.plan-confirmation'
+contient '.plan-ajout-jour input'
+contient '.plan-resultat-chant'
+contient '.plan-menu.plan-menu-haut{top:auto;bottom:100%}'
 grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
   echec "CSS du plan ne cible pas aria-current=page"
 ! grep -q 'aria-current=true' message ||
@@ -1645,6 +1673,823 @@ obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
 grep -qF 'href="/doc?nom=arbre&amp;partie=partes/jour.sil&amp;fichier=gabc/149.gabc#ligne-2"' message ||
   echec "lien vers le chant et sa ligne absent"
 contient 'Aller à la ligne 2'
+# Plan : déplacer, retirer et annuler une ligne de niveau ou de chant par la
+# route POST /plan : empreinte du parent, versions et refus.
+cat > verifier-echange.lua <<'FIN'
+local function lire (chemin)
+  local f = assert(io.open(chemin, "rb"))
+  local s = f:read("a")
+  f:close()
+  return s
+end
+local function lignes (s)
+  local r, pos = {}, 1
+  while pos <= #s do
+    local fin = s:find("\n", pos, true)
+    if fin then
+      r[#r + 1] = s:sub(pos, fin)
+      pos = fin + 1
+    else
+      r[#r + 1] = s:sub(pos)
+      pos = #s + 1
+    end
+  end
+  return r
+end
+local a, b = lignes(lire(arg[1])), lignes(lire(arg[2]))
+local i, j = tonumber(arg[3]), tonumber(arg[4])
+assert(#a == #b, "nombre de lignes différent")
+for k = 1, #a do
+  local attendu
+  if k == i then attendu = a[j]
+  elseif k == j then attendu = a[i]
+  else attendu = a[k]
+  end
+  assert(b[k] == attendu, "ligne " .. k .. " différente")
+end
+FIN
+cat > verifier-suppression.lua <<'FIN'
+local function lire (chemin)
+  local f = assert(io.open(chemin, "rb"))
+  local s = f:read("a")
+  f:close()
+  return s
+end
+local function lignes (s)
+  local r, pos = {}, 1
+  while pos <= #s do
+    local fin = s:find("\n", pos, true)
+    if fin then
+      r[#r + 1] = s:sub(pos, fin)
+      pos = fin + 1
+    else
+      r[#r + 1] = s:sub(pos)
+      pos = #s + 1
+    end
+  end
+  return r
+end
+local a, b = lignes(lire(arg[1])), lignes(lire(arg[2]))
+table.remove(a, tonumber(arg[3]))
+assert(#a == #b, "nombre de lignes différent")
+for k = 1, #a do
+  assert(b[k] == a[k], "ligne " .. k .. " différente")
+end
+FIN
+cat > verifier-bloc-echange.lua <<'FIN'
+local function lire (chemin)
+  local f = assert(io.open(chemin, "rb"))
+  local s = f:read("a")
+  f:close()
+  return s
+end
+local function lignes (s)
+  local r, pos = {}, 1
+  while pos <= #s do
+    local fin = s:find("\n", pos, true)
+    if fin then
+      r[#r + 1] = s:sub(pos, fin)
+      pos = fin + 1
+    else
+      r[#r + 1] = s:sub(pos)
+      pos = #s + 1
+    end
+  end
+  return r
+end
+local a, b = lignes(lire(arg[1])), lignes(lire(arg[2]))
+local a1, a2, b1, b2 = tonumber(arg[3]), tonumber(arg[4]),
+  tonumber(arg[5]), tonumber(arg[6])
+local attendu = {}
+local function ajouter (debut, fin)
+  for i = debut, fin do attendu[#attendu + 1] = a[i] end
+end
+ajouter(1, a1 - 1)
+ajouter(b1, b2)
+ajouter(a2 + 1, b1 - 1)
+ajouter(a1, a2)
+ajouter(b2 + 1, #a)
+assert(#attendu == #b, "nombre de lignes différent")
+for k = 1, #attendu do
+  assert(b[k] == attendu[k], "ligne " .. k .. " différente")
+end
+FIN
+cat > verifier-bloc-suppression.lua <<'FIN'
+local function lire (chemin)
+  local f = assert(io.open(chemin, "rb"))
+  local s = f:read("a")
+  f:close()
+  return s
+end
+local function lignes (s)
+  local r, pos = {}, 1
+  while pos <= #s do
+    local fin = s:find("\n", pos, true)
+    if fin then
+      r[#r + 1] = s:sub(pos, fin)
+      pos = fin + 1
+    else
+      r[#r + 1] = s:sub(pos)
+      pos = #s + 1
+    end
+  end
+  return r
+end
+local a, b = lignes(lire(arg[1])), lignes(lire(arg[2]))
+local debut, fin = tonumber(arg[3]), tonumber(arg[4])
+local attendu = {}
+for i = 1, debut - 1 do attendu[#attendu + 1] = a[i] end
+for i = fin + 1, #a do attendu[#attendu + 1] = a[i] end
+assert(#attendu == #b, "nombre de lignes différent")
+for k = 1, #attendu do
+  assert(b[k] == attendu[k], "ligne " .. k .. " différente")
+end
+FIN
+cat > verifier-message-plan.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local d = assert(DecodeJson(s))
+assert(type(d.message) == "string", "message du plan absent")
+for i = 2, #arg do
+  assert(d.message:find(arg[i], 1, true),
+    "message du plan sans « " .. arg[i] .. " » : " .. d.message)
+end
+FIN
+message_plan () {
+  sh "$exe" -i verifier-message-plan.lua message "$@"
+}
+empreinte_locale () {
+  sha256sum "$1" | cut -d' ' -f1
+}
+plan=$docs/plan/libre
+mkdir -p "$plan/partes" "$plan/gabc"
+printf '{"type":"libre","titre":"Plan"}\n' > "$docs/plan/reglages.json"
+cat > "$plan/document.sil" <<'FIN'
+\begin{document}
+% avant les inclusions
+\include[src=partes/a.sil]% A
+% au milieu
+\include[src=partes/b.sil]% B avec espaces   
+\include[src=partes/c.sil]% C
+% \include[src=partes/fantome.sil]% Commentee
+%{
+\include[src=partes/fantome.sil]% Bloc
+%}
+\end{document}
+FIN
+cat > "$plan/partes/a.sil" <<'FIN'
+\dies[clavis=a]{Jour A}
+% commentaire
+\cantus{gabc/1.gabc}% Introitus : Premier
+% ligne entre
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+%{
+\cantus{gabc/fantome.gabc}% Dans bloc
+%}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+% \cantus{gabc/commente.gabc}% Commentee
+FIN
+printf '\\dies[clavis=b]{Jour B}\n\\cantus{gabc/1.gabc}%% Introitus : Premier\n' \
+  > "$plan/partes/b.sil"
+printf '\\dies[clavis=c]{Jour C}\n' > "$plan/partes/c.sil"
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > "$plan/gabc/1.gabc"
+printf '(c4) De(g)ux (::)\n' > "$plan/gabc/2.gabc"
+printf '(c4) Trois(g) (::)\n' > "$plan/gabc/3.gabc"
+cp "$plan/document.sil" plan-doc-orig.sil
+cp "$plan/partes/a.sil" plan-a-orig.sil
+sha_doc=$(empreinte_locale "$plan/document.sil")
+sha_a=$(empreinte_locale "$plan/partes/a.sil")
+
+# Arbre : ligne de l'include dans le parent et empreinte du fichier.
+obtenir 200 '/arbre?nom=plan'
+contient '"ligne":3'
+contient '"ligne":5'
+contient "\"empreinte\":\"$sha_doc\""
+obtenir 200 '/arbre?nom=plan&partie=partes/a.sil'
+contient '"ligne":3'
+contient '"ligne":5'
+contient '"ligne":9'
+! grep -q 'fantome' message || echec "cantus d'un bloc de commentaire listé"
+! grep -q 'commente' message || echec "cantus commenté listé"
+
+# Route unique en POST, refus d'origine, d'hôte, de genre, de ligne, d'empreinte.
+obtenir 404 '/plan?nom=plan'
+obtenir 403 '/plan?nom=plan' -H 'Origin: http://exemple.invalid' \
+  -d operation=monter -d genre=include -d ligne=5 -d "empreinte=$sha_doc"
+obtenir 403 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+obtenir 403 '/plan?nom=plan' -H "Host: exemple.invalid:$port" -H "Origin: $url" \
+  -d operation=monter -d genre=include -d ligne=5 -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=inconnue -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=autre -d ligne=5 \
+  -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=abc \
+  -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=0 \
+  -d "empreinte=$sha_doc"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=5
+contient 'empreinte'
+poster 409 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=5 \
+  -d "empreinte=0000"
+contient 'Le texte a changé entre-temps : rechargez la page.'
+cmp plan-doc-orig.sil "$plan/document.sil" || echec "refus ayant modifié le maître"
+poster 400 '/plan?nom=plan&partie=..%2Fx.sil' -d operation=monter \
+  -d genre=include -d ligne=1 -d "empreinte=$sha_doc"
+poster 404 '/plan?nom=plan&partie=partes/absent.sil' -d operation=monter \
+  -d genre=include -d ligne=1 -d "empreinte=$sha_doc"
+
+# Monter et descendre un niveau : échange des lignes, commentaires compris,
+# reste du fichier intact, version précédente gardée.
+poster 200 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+message_plan 'Jour B' 'monté'
+sh "$exe" -i verifier-echange.lua plan-doc-orig.sil "$plan/document.sil" 3 5
+vdir=$plan/versions/document.sil
+[ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "version précédente absente après déplacement"
+vfichier=$(find "$vdir" -maxdepth 1 -name '*.txt' | head -n 1)
+cmp plan-doc-orig.sil "$vfichier" || echec "version précédente différente"
+sha_doc2=$(empreinte_locale "$plan/document.sil")
+poster 200 '/plan?nom=plan' -d operation=descendre -d genre=include -d ligne=3 \
+  -d "empreinte=$sha_doc2"
+message_plan 'Jour B' 'descendu'
+cmp plan-doc-orig.sil "$plan/document.sil" || echec "aller-retour non fidèle"
+poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne=3 \
+  -d "empreinte=$sha_doc"
+contient 'déjà le premier'
+poster 400 '/plan?nom=plan' -d operation=descendre -d genre=include -d ligne=6 \
+  -d "empreinte=$sha_doc"
+contient 'déjà le dernier'
+for ligne in 2 7 9; do
+  poster 400 '/plan?nom=plan' -d operation=monter -d genre=include -d ligne="$ligne" \
+    -d "empreinte=$sha_doc"
+  contient 'plus un élément'
+  poster 400 '/plan?nom=plan' -d operation=retirer -d genre=include -d ligne="$ligne" \
+    -d "empreinte=$sha_doc"
+  contient 'plus un élément'
+done
+cmp plan-doc-orig.sil "$plan/document.sil" || echec "ligne de commentaire touchée"
+
+# Retirer un niveau : seule la ligne part, le fichier reste, puis annuler.
+poster 200 '/plan?nom=plan' -d operation=retirer -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+message_plan 'Jour B' 'a été retiré.'
+sh "$exe" -i verifier-suppression.lua plan-doc-orig.sil "$plan/document.sil" 5
+test -f "$plan/partes/b.sil" || echec "fichier du jour effacé du disque"
+cmp plan-a-orig.sil "$plan/partes/a.sil" || echec "autre fichier modifié"
+sha_apres=$(empreinte_locale "$plan/document.sil")
+poster 200 '/plan?nom=plan' -d operation=annuler \
+  --data-urlencode 'source@plan-doc-orig.sil' -d "empreinte=$sha_apres"
+message_plan 'Texte précédent rétabli.'
+cmp plan-doc-orig.sil "$plan/document.sil" || echec "annuler n'a pas rétabli"
+poster 400 '/plan?nom=plan' -d operation=annuler -d "empreinte=$sha_doc"
+contient 'texte précédent'
+# Annuler refusé si le fichier a changé entre-temps.
+poster 200 '/plan?nom=plan' -d operation=retirer -d genre=include -d ligne=5 \
+  -d "empreinte=$sha_doc"
+sha_retrait=$(empreinte_locale "$plan/document.sil")
+printf '\n%% modifié entre-temps\n' >> "$plan/document.sil"
+poster 409 '/plan?nom=plan' -d operation=annuler \
+  --data-urlencode 'source@plan-doc-orig.sil' -d "empreinte=$sha_retrait"
+contient 'Le texte a changé entre-temps : rechargez la page.'
+grep -q 'modifié entre-temps' "$plan/document.sil" ||
+  echec "annuler refusé a modifié le fichier"
+cp plan-doc-orig.sil "$plan/document.sil"
+
+# Chants : monter, descendre, retirer, annuler ; commentaires et blocs ignorés.
+poster 400 '/plan?nom=plan&partie=partes/a.sil' -d operation=monter \
+  -d genre=cantus -d ligne=7 -d "empreinte=$sha_a"
+contient 'plus un élément'
+poster 400 '/plan?nom=plan&partie=partes/a.sil' -d operation=retirer \
+  -d genre=cantus -d ligne=10 -d "empreinte=$sha_a"
+contient 'plus un élément'
+poster 200 '/plan?nom=plan&partie=partes/a.sil' -d operation=monter \
+  -d genre=cantus -d ligne=5 -d "empreinte=$sha_a"
+message_plan 'Graduate : Deuxieme' 'monté'
+sh "$exe" -i verifier-bloc-echange.lua plan-a-orig.sil "$plan/partes/a.sil" 3 4 5 8
+vdir_a=$plan/versions/partes/a.sil
+[ "$(find "$vdir_a" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "version précédente du jour absente"
+sha_a2=$(empreinte_locale "$plan/partes/a.sil")
+poster 200 '/plan?nom=plan&partie=partes/a.sil' -d operation=descendre \
+  -d genre=cantus -d ligne=3 -d "empreinte=$sha_a2"
+cmp plan-a-orig.sil "$plan/partes/a.sil" || echec "aller-retour du chant non fidèle"
+poster 400 '/plan?nom=plan&partie=partes/a.sil' -d operation=monter \
+  -d genre=cantus -d ligne=3 -d "empreinte=$sha_a"
+contient 'déjà le premier'
+poster 400 '/plan?nom=plan&partie=partes/a.sil' -d operation=descendre \
+  -d genre=cantus -d ligne=9 -d "empreinte=$sha_a"
+contient 'déjà le dernier'
+poster 200 '/plan?nom=plan&partie=partes/a.sil' -d operation=retirer \
+  -d genre=cantus -d ligne=5 -d "empreinte=$sha_a"
+message_plan 'Graduate : Deuxieme' 'a été retiré.'
+sh "$exe" -i verifier-bloc-suppression.lua plan-a-orig.sil "$plan/partes/a.sil" 5 8
+test -f "$plan/gabc/2.gabc" || echec "fichier GABC effacé par le retrait"
+sha_a_apres=$(empreinte_locale "$plan/partes/a.sil")
+poster 200 '/plan?nom=plan&partie=partes/a.sil' -d operation=annuler \
+  --data-urlencode 'source@plan-a-orig.sil' -d "empreinte=$sha_a_apres"
+cmp plan-a-orig.sil "$plan/partes/a.sil" || echec "annuler le chant non fidèle"
+
+# Fins de ligne CRLF conservées octet pour octet lors d'un échange.
+plan_crlf=$docs/plan-crlf/libre
+mkdir -p "$plan_crlf/partes"
+printf '{"type":"libre","titre":"Plan CRLF"}\n' > "$docs/plan-crlf/reglages.json"
+printf '\\begin{document}\r\n\\include[src=partes/x.sil]%% X\r\n%% entre\r\n\\include[src=partes/y.sil]%% Y\r\n\\end{document}\r\n' \
+  > "$plan_crlf/document.sil"
+printf 'X\r\n' > "$plan_crlf/partes/x.sil"
+printf 'Y\r\n' > "$plan_crlf/partes/y.sil"
+cp "$plan_crlf/document.sil" plan-crlf-orig.sil
+sha_crlf=$(empreinte_locale "$plan_crlf/document.sil")
+poster 200 '/plan?nom=plan-crlf' -d operation=monter -d genre=include -d ligne=4 \
+  -d "empreinte=$sha_crlf"
+sh "$exe" -i verifier-echange.lua plan-crlf-orig.sil "$plan_crlf/document.sil" 2 4
+
+# Blocs de chant : versets et invocations déplacés et retirés avec leur
+# chant, ligne fautive refusée, dernière ligne sans saut de ligne.
+cat > verifier-blocs.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local p = assert(DecodeJson(s))
+assert(#p == 4, "quatre chants attendus")
+assert(p[1].lignes == 3, "bloc du chant 1 : " .. tostring(p[1].lignes))
+assert(p[2].lignes == 2, "bloc du chant 2 : " .. tostring(p[2].lignes))
+assert(p[3].lignes == 5, "bloc du chant 3 : " .. tostring(p[3].lignes))
+assert(p[4].lignes == 1, "bloc du chant 4 : " .. tostring(p[4].lignes))
+FIN
+blocs=$docs/plan-blocs/libre
+mkdir -p "$blocs/partes" "$blocs/gabc"
+printf '{"type":"libre","titre":"Plan blocs"}\n' > "$docs/plan-blocs/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/jour.sil]%% Jour\n\\end{document}\n' \
+  > "$blocs/document.sil"
+cat > "$blocs/partes/jour.sil" <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Avec versets
+\versus{1. Premier verset}
+\versus{2. Deuxieme verset}
+
+\cantus{gabc/2.gabc}% Graduate : Deux lignes
+\versus{Reponse}
+\cantus{gabc/3.gabc}% Supplicatio : Avec invocations
+\invocationes{
+\invocatio{Une}
+\invocatio{Deux}
+}
+\cantus{gabc/4.gabc}% Alleluia : Dernier
+FIN
+for i in 1 2 3 4; do
+  printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > "$blocs/gabc/$i.gabc"
+done
+cp "$blocs/partes/jour.sil" blocs-jour-orig.sil
+sha_blocs=$(empreinte_locale "$blocs/partes/jour.sil")
+obtenir 200 '/arbre?nom=plan-blocs&partie=partes/jour.sil'
+sh "$exe" -i verifier-blocs.lua message
+# Chant avec versets déplacé (descendre) puis remis.
+poster 200 '/plan?nom=plan-blocs&partie=partes/jour.sil' -d operation=descendre \
+  -d genre=cantus -d ligne=2 -d "empreinte=$sha_blocs"
+message_plan 'Avec versets' 'descendu'
+sh "$exe" -i verifier-bloc-echange.lua blocs-jour-orig.sil \
+  "$blocs/partes/jour.sil" 2 4 6 7
+# Chant avec invocations déplacé (monter).
+cp blocs-jour-orig.sil "$blocs/partes/jour.sil"
+poster 200 '/plan?nom=plan-blocs&partie=partes/jour.sil' -d operation=monter \
+  -d genre=cantus -d ligne=8 -d "empreinte=$sha_blocs"
+message_plan 'Avec invocations' 'monté'
+sh "$exe" -i verifier-bloc-echange.lua blocs-jour-orig.sil \
+  "$blocs/partes/jour.sil" 6 7 8 12
+# Chant avec versets retiré (le bloc entier, pas la ligne vide finale).
+cp blocs-jour-orig.sil "$blocs/partes/jour.sil"
+poster 200 '/plan?nom=plan-blocs&partie=partes/jour.sil' -d operation=retirer \
+  -d genre=cantus -d ligne=2 -d "empreinte=$sha_blocs"
+message_plan 'Avec versets' 'a été retiré.'
+sh "$exe" -i verifier-bloc-suppression.lua blocs-jour-orig.sil \
+  "$blocs/partes/jour.sil" 2 4
+# Chant avec invocations retiré, puis annulé : le bloc entier revient.
+cp blocs-jour-orig.sil "$blocs/partes/jour.sil"
+poster 200 '/plan?nom=plan-blocs&partie=partes/jour.sil' -d operation=retirer \
+  -d genre=cantus -d ligne=8 -d "empreinte=$sha_blocs"
+message_plan 'Avec invocations' 'a été retiré.'
+sh "$exe" -i verifier-bloc-suppression.lua blocs-jour-orig.sil \
+  "$blocs/partes/jour.sil" 8 12
+sha_invoc=$(empreinte_locale "$blocs/partes/jour.sil")
+poster 200 '/plan?nom=plan-blocs&partie=partes/jour.sil' -d operation=annuler \
+  --data-urlencode 'source@blocs-jour-orig.sil' -d "empreinte=$sha_invoc"
+cmp blocs-jour-orig.sil "$blocs/partes/jour.sil" ||
+  echec "annuler n'a pas rétabli le bloc d'invocations"
+
+# Dernière ligne sans saut de ligne : échange et retraits de blocs.
+fin=$docs/plan-fin/libre
+mkdir -p "$fin/partes"
+printf '{"type":"libre","titre":"Plan fin"}\n' > "$docs/plan-fin/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/jour.sil]%% Jour\n\\end{document}\n' \
+  > "$fin/document.sil"
+printf '\\cantus{gabc/1.gabc}%% Un\n\\versus{A}\n\\cantus{gabc/2.gabc}%% Deux\n\\versus{B}' \
+  > "$fin/partes/jour.sil"
+cp "$fin/partes/jour.sil" fin-orig.sil
+sha_fin=$(empreinte_locale "$fin/partes/jour.sil")
+poster 200 '/plan?nom=plan-fin&partie=partes/jour.sil' -d operation=monter \
+  -d genre=cantus -d ligne=3 -d "empreinte=$sha_fin"
+printf '\\cantus{gabc/2.gabc}%% Deux\n\\versus{B}\n\\cantus{gabc/1.gabc}%% Un\n\\versus{A}' \
+  > fin-attendu.sil
+cmp fin-attendu.sil "$fin/partes/jour.sil" ||
+  echec "échange des blocs sans saut de ligne final incorrect"
+cp fin-orig.sil "$fin/partes/jour.sil"
+poster 200 '/plan?nom=plan-fin&partie=partes/jour.sil' -d operation=retirer \
+  -d genre=cantus -d ligne=1 -d "empreinte=$sha_fin"
+printf '\\cantus{gabc/2.gabc}%% Deux\n\\versus{B}' > fin-attendu.sil
+cmp fin-attendu.sil "$fin/partes/jour.sil" ||
+  echec "retrait du premier bloc sans saut de ligne final incorrect"
+cp fin-orig.sil "$fin/partes/jour.sil"
+poster 200 '/plan?nom=plan-fin&partie=partes/jour.sil' -d operation=retirer \
+  -d genre=cantus -d ligne=3 -d "empreinte=$sha_fin"
+printf '\\cantus{gabc/1.gabc}%% Un\n\\versus{A}\n' > fin-attendu.sil
+cmp fin-attendu.sil "$fin/partes/jour.sil" ||
+  echec "retrait du dernier bloc sans saut de ligne final incorrect"
+
+# Ligne portant deux éléments ou un autre texte que l'élément et son
+# commentaire : refus pour déplacer comme pour retirer.
+refus=$docs/plan-refus/libre
+mkdir -p "$refus/partes"
+printf '{"type":"libre","titre":"Plan refus"}\n' > "$docs/plan-refus/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/jour.sil]%% Jour\n\\end{document}\n' \
+  > "$refus/document.sil"
+cat > "$refus/partes/jour.sil" <<'FIN'
+\dies{Refus}
+\cantus{gabc/1.gabc} \cantus{gabc/2.gabc}% Deux chants
+\cantus{gabc/3.gabc} % commentaire valide
+texte \cantus{gabc/4.gabc}% Texte avant
+\cantus{gabc/5.gabc} \tabula{}% Texte apres
+\include[src=a.sil] \include[src=b.sil]% Deux inclusions
+\include[src=c.sil] \tabula{}% Texte apres inclusion
+FIN
+cp "$refus/partes/jour.sil" refus-jour-orig.sil
+sha_refus=$(empreinte_locale "$refus/partes/jour.sil")
+for cas in 'cantus:2' 'cantus:4' 'cantus:5' 'include:6' 'include:7'; do
+  genre=${cas%%:*}
+  ligne=${cas##*:}
+  for operation in monter descendre retirer; do
+    poster 400 '/plan?nom=plan-refus&partie=partes/jour.sil' \
+      -d operation="$operation" -d genre="$genre" -d ligne="$ligne" \
+      -d "empreinte=$sha_refus"
+    contient 'Cette ligne contient autre chose : modifiez-la dans le texte.'
+  done
+done
+cmp refus-jour-orig.sil "$refus/partes/jour.sil" ||
+  echec "un refus de ligne modifiée a touché le fichier"
+
+# Ajouter un jour : dialogue de titre, fichier libre dans le dossier du jour
+# voisin, inclusion dans le parent, refus et nettoyage en cas d'échec.
+cat > verifier-partie-jour.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local d = assert(DecodeJson(s))
+assert(d.partie == arg[2], "partie du jour ajoutée : " .. tostring(d.partie))
+FIN
+jours=$docs/plan-jours/libre
+mkdir -p "$jours/partes/periode"
+printf '{"type":"libre","titre":"Plan jours"}\n' > "$docs/plan-jours/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/periode.sil]%% Periode\n\\end{document}\n' \
+  > "$jours/document.sil"
+cat > "$jours/partes/periode.sil" <<'FIN'
+% Periode
+\include[src=partes/periode/a.sil]% Jour A
+\include[src=partes/periode/b.sil]% Jour B
+FIN
+printf '\\dies[clavis=a]{Jour A}\n' > "$jours/partes/periode/a.sil"
+printf '\\dies[clavis=jour]{Jour B}\n' > "$jours/partes/periode/b.sil"
+cp "$jours/partes/periode.sil" periode-orig.sil
+sha_periode=$(empreinte_locale "$jours/partes/periode.sil")
+obtenir 200 '/arbre?nom=plan-jours'
+[ "$(grep -o '"jour":true' message | wc -l)" = 2 ] ||
+  echec "deux jours attendus dans l'arbre"
+grep -q '"partie":"partes\\/periode.sil"' message ||
+  echec "periode absente de l'arbre"
+# Refus de titre et d'empreinte, sans fichier créé ni parent modifié.
+for mauvais in '' '   '; do
+  poster 400 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+    -d operation=ajouter-jour -d genre=include -d ligne=2 \
+    -d "empreinte=$sha_periode" --data-urlencode "titre=$mauvais"
+  contient 'titre'
+done
+for mauvais in 'a\b' 'a{b' 'a}b' 'a%b' $'a\nb'; do
+  poster 400 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+    -d operation=ajouter-jour -d genre=include -d ligne=2 \
+    -d "empreinte=$sha_periode" --data-urlencode "titre=$mauvais"
+  contient 'Le titre ne peut pas contenir'
+done
+poster 409 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=0000" --data-urlencode 'titre=Refus'
+contient 'Le texte a changé entre-temps : rechargez la page.'
+poster 400 '/plan?nom=plan-jours&partie=..%2Fx.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=$sha_periode" --data-urlencode 'titre=Refus'
+cmp periode-orig.sil "$jours/partes/periode.sil" ||
+  echec "refus d'ajout de jour ayant modifié le parent"
+test ! -e "$jours/partes/periode/jour.sil" ||
+  echec "fichier de jour créé après un refus"
+# Ajout après le jour A : clavis jour déjà pris par B, nom jour-2 libre.
+poster 200 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=$sha_periode" --data-urlencode 'titre=Fête des anges'
+message_plan 'Fête des anges' 'ajouté'
+sh "$exe" -i verifier-partie-jour.lua message partes/periode/jour-2.sil
+printf '\\dies[clavis=jour-2]{Fête des anges}\n' > jour-attendu.sil
+cmp jour-attendu.sil "$jours/partes/periode/jour-2.sil" ||
+  echec "contenu du nouveau jour incorrect"
+cat > periode-attendu.sil <<'FIN'
+% Periode
+\include[src=partes/periode/a.sil]% Jour A
+\include[src=partes/periode/jour-2.sil]% Fête des anges
+\include[src=partes/periode/b.sil]% Jour B
+FIN
+cmp periode-attendu.sil "$jours/partes/periode.sil" ||
+  echec "inclusion du nouveau jour mal placée"
+vper=$jours/versions/partes/periode.sil
+[ "$(find "$vper" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "version précédente du parent absente après ajout"
+cmp periode-orig.sil "$(find "$vper" -maxdepth 1 -name '*.txt' | head -n 1)" ||
+  echec "version précédente du parent différente"
+# Ajout à la fin de la période (sans ligne) : après la dernière inclusion.
+sha_periode2=$(empreinte_locale "$jours/partes/periode.sil")
+poster 200 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include \
+  -d "empreinte=$sha_periode2" --data-urlencode 'titre=Dernier jour'
+message_plan 'Dernier jour' 'ajouté'
+sh "$exe" -i verifier-partie-jour.lua message partes/periode/jour-3.sil
+printf '\\dies[clavis=jour-3]{Dernier jour}\n' > jour-attendu.sil
+cmp jour-attendu.sil "$jours/partes/periode/jour-3.sil" ||
+  echec "contenu du jour ajouté à la fin incorrect"
+cat > periode-attendu.sil <<'FIN'
+% Periode
+\include[src=partes/periode/a.sil]% Jour A
+\include[src=partes/periode/jour-2.sil]% Fête des anges
+\include[src=partes/periode/b.sil]% Jour B
+\include[src=partes/periode/jour-3.sil]% Dernier jour
+FIN
+cmp periode-attendu.sil "$jours/partes/periode.sil" ||
+  echec "jour de fin mal inclus"
+# Un fichier existant n'est jamais écrasé : jour-4.sil présent, jour-5 créé.
+printf 'sentinel\n' > "$jours/partes/periode/jour-4.sil"
+sha_periode3=$(empreinte_locale "$jours/partes/periode.sil")
+poster 200 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=$sha_periode3" --data-urlencode 'titre=Encadre'
+sh "$exe" -i verifier-partie-jour.lua message partes/periode/jour-5.sil
+printf 'sentinel\n' > jour-attendu.sil
+cmp jour-attendu.sil "$jours/partes/periode/jour-4.sil" ||
+  echec "fichier existant écrasé par l'ajout d'un jour"
+printf '\\dies[clavis=jour-5]{Encadre}\n' > jour-attendu.sil
+cmp jour-attendu.sil "$jours/partes/periode/jour-5.sil" ||
+  echec "nom libre non choisi après un fichier existant"
+# Seconde écriture en échec : aucun fichier orphelin ne reste.
+echec_jour=$docs/plan-echec/libre
+mkdir -p "$echec_jour/partes/periode"
+printf '{"type":"libre","titre":"Plan echec"}\n' > "$docs/plan-echec/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/periode.sil]%% Periode\n\\end{document}\n' \
+  > "$echec_jour/document.sil"
+{
+  printf '%% Periode\n\\include[src=partes/periode/a.sil]%% A\n'
+  head -c 1048576 /dev/zero | tr '\0' 'a'
+  printf '\n'
+} > "$echec_jour/partes/periode.sil"
+printf '\\dies[clavis=a]{A}\n' > "$echec_jour/partes/periode/a.sil"
+sha_echec=$(empreinte_locale "$echec_jour/partes/periode.sil")
+cp "$echec_jour/partes/periode.sil" periode-echec-orig.sil
+poster 400 '/plan?nom=plan-echec&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=$sha_echec" --data-urlencode 'titre=Trop long'
+contient '1 Mo'
+test ! -e "$echec_jour/partes/periode/jour.sil" ||
+  echec "fichier orphelin laissé après l'échec du parent"
+cmp periode-echec-orig.sil "$echec_jour/partes/periode.sil" ||
+  echec "parent modifié malgré l'échec de l'ajout"
+
+# Chants : recherche serveur sur le cache, ajout après un bloc ou à la fin,
+# correction du cache, fichier existant jamais écrasé, chant à saisir.
+cat > verifier-ouvrir-chant.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local d = assert(DecodeJson(s))
+assert(d.ouvrir == arg[2], "fichier à ouvrir : " .. tostring(d.ouvrir))
+FIN
+chants_doc=$docs/plan-chants/libre
+mkdir -p "$chants_doc/partes" "$chants_doc/gabc"
+printf '{"type":"libre","titre":"Plan chants"}\n' > "$docs/plan-chants/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/jour.sil]%% Jour\n\\end{document}\n' \
+  > "$chants_doc/document.sil"
+cat > "$chants_doc/partes/jour.sil" <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+FIN
+for i in 1 2 3; do
+  printf '(c4) Al(g) (::)\n' > "$chants_doc/gabc/$i.gabc"
+done
+cp "$chants_doc/partes/jour.sil" chants-jour-orig.sil
+sha_chants=$(empreinte_locale "$chants_doc/partes/jour.sil")
+
+# Recherche : casse, accents, æ = ae, genre affiché, bornée à 50.
+obtenir 200 '/chants?nom=plan-chants&requete=LUX%20%C3%86TERNA'
+contient '"disponibles":true'
+contient '"id":"241"'
+contient '"titre":"Lux aeterna"'
+contient '"genre":"Communio"'
+obtenir 200 '/chants?nom=plan-chants&requete=CAELO'
+contient '"id":"19928"'
+obtenir 200 '/chants?nom=plan-chants&requete=c%C3%A6lo'
+contient '"id":"19928"'
+obtenir 200 '/chants?nom=plan-chants&requete=a'
+[ "$(grep -o '"id":' message | wc -l)" -le 50 ] ||
+  echec "recherche de chants : plus de 50 résultats"
+obtenir 200 '/chants?nom=plan-chants&requete=zzzzintrouvable'
+grep -qF '"chants":[]' message || echec '"chants":[] absent de la réponse'
+
+# Ajout après un chant avec versets : la correction locale du cache (447) est
+# écrite dans gabc/447.gabc et la ligne a la forme du générateur.
+poster 200 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d ligne=2 -d id=447 \
+  -d "empreinte=$sha_chants"
+message_plan 'Psalmus' 'ajouté'
+cat > chants-jour-attendu.sil <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/447.gabc}% Psalmus : Deus Deus meus (Ps. 21 - Textus antiquus)
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+FIN
+cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
+  echec "ajout après un chant avec versets mal placé ou mal commenté"
+cmp "$depot/cache/corrections/447.gabc" "$chants_doc/gabc/447.gabc" ||
+  echec "correction du cache non écrite dans gabc/447.gabc"
+
+# Ajout après un chant avec invocations : après le bloc entier.
+cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
+poster 200 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d ligne=4 -d id=132 \
+  -d "empreinte=$sha_chants"
+message_plan 'Introitus : Ad te levavi' 'ajouté'
+cat > chants-jour-attendu.sil <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/132.gabc}% Introitus : Ad te levavi
+\cantus{gabc/3.gabc}% Alleluia : Trois
+FIN
+cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
+  echec "ajout après un chant avec invocations mal placé"
+test -f "$chants_doc/gabc/132.gabc" || echec "gabc/132.gabc absent"
+
+# Ajout à la fin du jour : un gabc/917.gabc existant n'est jamais écrasé.
+cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
+printf 'correction utilisateur\n' > "$chants_doc/gabc/917.gabc"
+poster 200 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d id=917 \
+  -d "empreinte=$sha_chants"
+message_plan 'Introitus : Lux fulgebit' 'ajouté'
+cat > chants-jour-attendu.sil <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+\cantus{gabc/917.gabc}% Introitus : Lux fulgebit
+FIN
+cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
+  echec "ajout à la fin du jour incorrect"
+printf 'correction utilisateur\n' > chants-gabc-attendu.gabc
+cmp chants-gabc-attendu.gabc "$chants_doc/gabc/917.gabc" ||
+  echec "gabc/917.gabc existant écrasé"
+test ! -e "$chants_doc/versions/gabc/917.gabc" ||
+  echec "version créée pour un gabc existant non modifié"
+
+# Chant à saisir : GABC minimal valide, nom libre, ligne ajoutée, ouverture.
+cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
+printf 'sentinel manuel\n' > "$chants_doc/gabc/chant.gabc"
+poster 200 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus \
+  --data-urlencode 'titre=Mon chant' -d genre_chant=Antiphona \
+  -d "empreinte=$sha_chants"
+sh "$exe" -i verifier-ouvrir-chant.lua message gabc/chant-2.gabc
+message_plan 'Antiphona : Mon chant' 'ajouté'
+cat > chant-minimal-attendu.gabc <<'FIN'
+name:Mon chant;
+office-part:Antiphona;
+%%
+(c4) A(g) (::)
+FIN
+cmp chant-minimal-attendu.gabc "$chants_doc/gabc/chant-2.gabc" ||
+  echec "gabc minimal du chant à saisir incorrect"
+printf 'sentinel manuel\n' > chants-gabc-attendu.gabc
+cmp chants-gabc-attendu.gabc "$chants_doc/gabc/chant.gabc" ||
+  echec "fichier gabc existant écrasé par la saisie"
+cat > chants-jour-attendu.sil <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+\cantus{gabc/chant-2.gabc}% Antiphona : Mon chant
+FIN
+cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
+  echec "chant à saisir non ajouté à la fin du jour"
+# Refus de saisie incomplète ou avec point-virgule.
+cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
+poster 400 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d genre_chant=Antiphona \
+  -d "empreinte=$sha_chants"
+contient 'titre'
+poster 400 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus --data-urlencode 'titre=Mon chant' \
+  -d "empreinte=$sha_chants"
+contient 'genre'
+poster 400 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus --data-urlencode 'titre=a;b' \
+  -d genre_chant=Antiphona -d "empreinte=$sha_chants"
+contient 'ne peuvent pas contenir'
+cmp chants-jour-orig.sil "$chants_doc/partes/jour.sil" ||
+  echec "un refus de chant à saisir a modifié le jour"
+poster 404 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d id=999999 \
+  -d "empreinte=$sha_chants"
+contient 'cache du modele'
+
+# Jour sans chant : détection dans inclusions.lua, refus de gravure, message clair.
+cat > verifier-jours-vides.lua <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local I = require("scriptorium.inclusions")
+local function e (texte, attendu, message)
+  local r = I.jour_sans_contenu(texte)
+  assert(r == attendu, message .. " : " .. tostring(r))
+end
+e("\\dies[clavis=a]{A}\n% commentaire\n", true, "jour vide")
+e("\\dies[clavis=a]{A}\n\n", true, "jour vide lignes")
+e("%{\ncommentaire\n%}\n\\dies[clavis=a]{A}\n", true, "jour vide bloc")
+e("\\dies[clavis=a]{A}\n\\versus{x}\n", false, "versus")
+e("\\dies[clavis=a]{A}\n\\cantus{gabc/x.gabc}\n", false, "cantus")
+e("\\dies[clavis=a]{A}\n\\include[src=x.sil]\n", false, "include")
+e("\\dies[clavis=a]{A} \\tabula{}\n", false, "meme ligne")
+e("\\sectio[id=s]{S}\n", false, "section")
+print("inclusions : jours vides reconnus")
+FIN
+sh "$exe" -i verifier-jours-vides.lua
+cat > verifier-diagnostic-titres.lua <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local diagnostiquer = require("scriptorium.web.diagnostic")
+local message = "grave : titre(s) orphelin(s), césurable(s) ou avec point final (titres.tsv)"
+local traduction = diagnostiquer(message, "livre.sil")
+assert(traduction, "traduction absente")
+assert(traduction ~= message, "message non traduit")
+assert(traduction:find("titre", 1, true) and traduction:find("seul", 1, true),
+  "traduction incompréhensible : " .. traduction)
+print("diagnostic : titres orphelins expliqué")
+FIN
+sh "$exe" -i verifier-diagnostic-titres.lua
+vide=$docs/plan-vide/libre
+mkdir -p "$vide/partes/periode"
+printf '{"type":"libre","titre":"Plan vide"}\n' > "$docs/plan-vide/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/periode.sil]%% Periode\n\\end{document}\n' \
+  > "$vide/document.sil"
+cat > "$vide/partes/periode.sil" <<'FIN'
+% Periode
+\include[src=partes/periode/vide1.sil]% Jour vide un
+\include[src=partes/periode/vide2.sil]% Jour vide deux
+FIN
+printf '\\dies[clavis=vide1]{Jour vide un}\n%% commentaire\n' > "$vide/partes/periode/vide1.sil"
+printf '\\dies[clavis=vide2]{Jour vide deux}\n\n' > "$vide/partes/periode/vide2.sil"
+poster 400 '/graver?nom=plan-vide&partie=partes/periode/vide1.sil' -d ''
+contient 'aucun chant'
+contient 'menu'
+poster 400 '/graver?nom=plan-vide' -d ''
+contient 'Jour vide un'
+contient 'Jour vide deux'
+contient 'aucun chant'
+test ! -e "$docs/plan-vide/.verrou" || echec "gravure lancée pour un jour vide"
+test ! -e "$docs/plan-vide/etat.json" || echec "état écrit pour un jour vide"
+
 # Sans partie, le chant du maître s'ouvre avec l'aperçu du maître.
 mkdir -p "$docs/gabc-maitre/libre/gabc"
 printf '{"type":"libre","titre":"Chant maître"}\n' > "$docs/gabc-maitre/reglages.json"
@@ -2077,6 +2922,11 @@ contient 'boucle locale'
 obtenir 403 '/versions?nom=libre'
 contient 'boucle locale'
 poster 403 '/versions?nom=libre&version=20260101T000000Z' -d ''
+poster 403 '/plan?nom=libre' -d operation=monter -d genre=include -d ligne=1 \
+  -d empreinte=x
+contient 'boucle locale'
+obtenir 403 '/chants?nom=libre&requete=ad'
+contient 'boucle locale'
 poster 403 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/graver?nom=libre' -d ''
@@ -2105,6 +2955,11 @@ contient 'boucle locale'
 obtenir 403 '/versions?nom=mes-jours'
 contient 'boucle locale'
 poster 403 '/versions?nom=mes-jours&version=20260101T000000Z' -d ''
+poster 403 '/plan?nom=mes-jours' -d operation=monter -d genre=include -d ligne=1 \
+  -d empreinte=x
+contient 'boucle locale'
+obtenir 403 '/chants?nom=mes-jours&requete=ad'
+contient 'boucle locale'
 poster 403 '/doc?nom=mes-jours' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=mes-jours' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/fichier/supprimer?nom=mes-jours' -d fichier=monchant.gabc
@@ -2128,6 +2983,9 @@ pas_autofermants
 ! grep -q '<select' message || echec "sélecteur proposé sans données du modele"
 poster 303 /documents -d nom=sans -d type=libre
 test -f donnees-sans/documents/sans/libre/document.sil
+obtenir 200 '/chants?nom=sans&requete=ad'
+contient '"disponibles":false'
+grep -qF '"chants":[]' message || echec '"chants":[] absent de la réponse'
 poster 400 /documents -d nom=modele-sans -d profil=manuel
 contient 'données absentes'
 test ! -e donnees-sans/documents/modele-sans

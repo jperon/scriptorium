@@ -295,12 +295,81 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   Le module est `web/src/arbre.js`, importé par `editeur.js` ; le séparateur
   de la saisie et celui du plan partagent `initialiserSeparateur`. Données JSON :
   `GET /arbre?nom=…` rend `{ arbre = nœud, autres = [fichiers joints de la racine] }`,
-  chaque nœud `{ partie (absent pour le maître), titre, enfants = [...],
-  apercu = "a-jour" | "en-retard" | "absent" }`, avec `manquant = true` pour
-  un fragment absent ; `GET /arbre?nom=…&partie=<niveau>` rend la liste
-  `[ { id, genre, titre, ligne } ]` des `\cantus` du fichier (`[]` s'il n'y
-  en a pas). Mêmes contrôles d'accès et validation de `partie=` que `/doc`.
-  Un document sans `\include` n'a ni panneau ni bouton.
+  chaque nœud `{ partie (absent pour le maître), titre, ligne, empreinte,
+  jour, enfants = [...], apercu = "a-jour" | "en-retard" | "absent" }`, avec
+  `manquant = true` pour un fragment absent ; `ligne` est la ligne de
+  l'`\include` dans le fichier parent, `empreinte` le SHA-256 du fichier du
+  nœud (celui du maître pour la racine) et `jour = true` pour un fichier de
+  jour (`\dies`). `GET /arbre?nom=…&partie=<niveau>`
+  rend la liste `[ { id, genre, titre, ligne, lignes, source } ]` des
+  `\cantus` du fichier (`[]` s'il n'y en a pas) ; `lignes` est le nombre de
+  lignes du bloc du chant. Mêmes contrôles d'accès et validation de
+  `partie=` que `/doc`. Un document sans `\include` n'a ni panneau ni bouton.
+  Chaque ligne du plan (niveaux et chants) porte un bouton « ⋯ » (visible au
+  survol et au focus, toujours visible sur écran tactile, avec `aria-label`)
+  qui ouvre un menu clavier (Entrée, flèches, Échap) : « Monter »,
+  « Descendre », « Ajouter un jour après… » sur un jour,
+  « Ajouter un jour… » à la fin d'un niveau qui contient des jours, et, pour
+  un niveau, « Retirer du livre… », pour un chant, « Retirer du jour… ».
+  Un jour porte aussi « Ajouter un chant… » (à la fin du jour) et un chant
+  « Ajouter un chant après… » (après son bloc entier, versets et invocations
+  compris). « Ajouter un jour » demande le titre dans une boîte de dialogue
+  de la page, crée un fichier libre (nom `jour`, puis `jour-2`…) dans le
+  dossier du jour voisin, sans jamais écraser un fichier existant, contenant
+  `\dies[clavis=<nom libre>]{Titre}` (titre refusé s'il contient `\`, `{`,
+  `}`, `%` ou un saut de ligne), l'inclut après le jour choisi ou après la
+  dernière inclusion du niveau, puis ouvre le nouveau jour. Si l'écriture du
+  parent échoue, le fichier de jour qui vient d'être créé est retiré.
+  « Ajouter un chant » ouvre une fenêtre avec, d'abord, « Un chant à saisir »
+  (titre, genre), puis une recherche serveur sur le titre des chants du cache
+  (`GET /chants?nom=…&requete=…`, sans accents ni casse, `æ` = `ae`, genre
+  affiché, 50 résultats au plus, réponse `{ disponibles, chants }`, 200 ms
+  après la frappe). Les flèches parcourent les résultats, Entrée ajoute,
+  Échap ferme. Sans cache du modele, seule la saisie est proposée. L'ajout
+  (`POST /plan` `operation=ajouter-chant`, `id` du cache ou `titre` et
+  `genre_chant`, `ligne` facultative) écrit `gabc/<id>.gabc` seulement s'il
+  manque (jamais écrasé, par `donnees.enregistrer_gabc` avec
+  `sans_ecraser`, contenu brut de `gabc_cache.read_gabc`, corrections
+  comprises), ajoute la ligne `\cantus{gabc/<id>.gabc}` avec le commentaire
+  du générateur (`liturgie`, orthographe du profil), ou pour une saisie crée
+  un GABC minimal valide (`name:…;`, `office-part:…;`, `%%`, `(c4) A(g) (::)`)
+  et l'ouvre dans l'éditeur ; si l'écriture du parent échoue, le GABC créé
+  par cet ajout est retiré. Le menu s'ouvre vers le haut quand la place manque
+  dessous et reste dans la largeur du plan. Monter et descendre échangent la
+  ligne entière d'un `\include` (commentaire compris) ou le bloc entier d'un
+  `\cantus` avec le voisin de même nature dans le même fichier parent, les
+  autres lignes restant intactes octet pour octet y compris leurs fins de
+  ligne. Le bloc d'un chant comprend sa ligne et les suivantes jusqu'à la
+  prochaine ligne structurante (`\cantus`, `\include`, `\dies`, `\sectio`,
+  `\mensis`) ou la fin du fichier, sans les lignes vides finales ; retirer
+  enlève la ligne ou le bloc entier du parent et laisse le fichier sur le
+  disque. Une ligne qui porte deux éléments ou un autre texte que l'élément
+  et son commentaire est refusée : « Cette ligne contient autre chose :
+  modifiez-la dans le texte. ». La confirmation est une boîte de dialogue
+  dans la page qui nomme l'élément, et ajoute « avec les versets qui le
+  suivent » quand le bloc du chant a plus d'une ligne ; après le retrait, le
+  message « … a été retiré. » porte un bouton « Annuler » qui remet le texte
+  précédent. Le focus revient au bouton « ⋯ » de l'élément déplacé ou rétabli,
+  et au bouton « Annuler » après un retrait. Toutes ces écritures passent par
+  la route unique `POST /plan` (champs `operation` = `monter` | `descendre` |
+  `retirer` | `annuler` | `ajouter-jour` | `ajouter-chant`, `genre` =
+  `include` | `cantus`, `ligne`, `partie` du parent, `empreinte` de ce parent
+  telle que la page la connaît, `source` pour annuler, `titre`, `genre_chant`
+  et `id` pour les ajouts), puis par `donnees.enregistrer_editable` avec conservation
+  forcée de la version précédente et sans normaliser les fins de ligne ; une
+  empreinte différente répond 409 « Le texte a changé entre-temps :
+  rechargez la page. ». Les lignes d'un commentaire ou d'un bloc de
+  commentaire ne sont jamais touchées (liste issue de `inclusions.lua`). Si
+  le fichier touché est ouvert dans l'éditeur avec des modifications non
+  enregistrées, l'action demande de l'enregistrer d'abord ; sinon l'éditeur
+  affiche le nouveau texte. Pendant une gravure, l'écriture se comporte comme
+  un enregistrement ordinaire.
+  Un jour sans contenu (`inclusions.jour_sans_contenu`, `\dies` sans `\cantus`,
+  `\include`, `\versus` ni autre contenu sous son titre) n'est pas gravé :
+  `gravure.lancer` et la commande `grave` répondent un message clair, en
+  nommant les jours vides pour le document entier. Après l'ajout d'un jour,
+  l'adresse du nouveau jour porte `ajouter-chant=1`, retiré par
+  `history.replaceState`, et la fenêtre « Ajouter un chant » s'ouvre.
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
