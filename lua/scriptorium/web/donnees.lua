@@ -3,6 +3,7 @@
 -- gravure.log, donnees/ (données dérivées) et livre/ (document écrit).
 -- Les fichiers d'origine (cache/, ordo/, profils/) ne sont que lus.
 
+local inclusions = require("scriptorium.inclusions")
 local modeles = require("scriptorium.web.modeles")
 
 local M = {}
@@ -408,23 +409,131 @@ function M.lire_empreinte (racine, nom)
   return texte and texte:match("^%x+") or nil
 end
 
-function M.lire_editable (racine, nom, reglages)
+function M.maj_empreinte (racine, nom, reglages)
   local e = M.editable(reglages)
-  return M.lire(M.dossier_editable(racine, nom, reglages) .. "/" .. e.source) or ""
+  if e then
+    M.ecrire_empreinte(racine, nom, M.empreinte_editable(racine, nom, reglages))
+  end
 end
 
-function M.empreinte_editable (racine, nom, reglages)
-  return M.empreinte(M.lire_editable(racine, nom, reglages))
+-- Chemin d'un fragment ou du maître dans le dossier éditable.
+function M.chemin_editable (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  return M.dossier_editable(racine, nom, reglages) .. "/" .. (partie or e.source)
 end
 
-function M.enregistrer_editable (racine, nom, source, reglages)
+-- Dossier des sorties d'un fragment : gravures/<chemin sous partes/ sans
+-- .sil>/ dans le dossier éditable.
+function M.dossier_partie (racine, nom, reglages, partie)
+  return M.dossier_editable(racine, nom, reglages) .. "/gravures/"
+    .. inclusions.chemin_gravure(partie)
+end
+
+-- Dossier de l'état, du journal et de l'aperçu : le document pour le maître,
+-- le dossier gravures/… pour un fragment.
+function M.dossier_etat (racine, nom, partie, reglages)
+  if not partie or partie == "" then
+    return M.dossier(racine, nom)
+  end
+  reglages = reglages or M.reglages(racine, nom)
+  return M.dossier_partie(racine, nom, reglages, partie)
+end
+
+-- Valide le chemin d'un fragment et vérifie qu'il existe : 400 si le chemin
+-- est invalide, 404 avec un conseil si le fichier est absent.
+function M.valider_partie (racine, nom, reglages, partie)
+  if not partie or partie == "" then
+    return nil
+  end
+  local e = M.editable(reglages)
+  if not e then
+    M.refus("Ce document n’a pas de texte à modifier.", 400)
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  if partie == e.source or not inclusions.chemin_valide(base, partie) then
+    M.refus("Chemin de fragment invalide : il doit être relatif au document, en segments "
+      .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par "
+      .. ".sil et rester dans le dossier du document.", 400)
+  end
+  local etat = unix.stat(base .. "/" .. partie)
+  if not etat or not unix.S_ISREG(etat:mode()) then
+    M.refus("Ce fragment n’existe plus : « " .. partie .. " ». Revenez au livre en retirant "
+      .. "« partie » de l’adresse, ou vérifiez que le fichier n’a pas été retiré ou renommé.", 404)
+  end
+  return partie
+end
+
+function M.lire_editable (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  local rel = partie or e.source
+  return M.lire(M.dossier_editable(racine, nom, reglages) .. "/" .. rel) or ""
+end
+
+-- Cache des empreintes par fichier, validé par (taille, date de modification) :
+-- l'état est sondé toutes les 1,5 s et un livre peut compter des centaines de
+-- fragments.
+local cache_empreintes = {}
+
+local function info_fichier (chemin)
+  local etat = unix.stat(chemin)
+  if not etat or not unix.S_ISREG(etat:mode()) then
+    cache_empreintes[chemin] = nil
+    return nil
+  end
+  local seconde, nano = etat:mtim()
+  local taille = etat:size()
+  local connu = cache_empreintes[chemin]
+  if connu and connu.taille == taille and connu.seconde == seconde
+    and connu.nano == (nano or 0) then
+    return connu
+  end
+  local contenu = M.lire(chemin)
+  if contenu == nil then
+    cache_empreintes[chemin] = nil
+    return nil
+  end
+  connu = {
+    taille = taille,
+    seconde = seconde,
+    nano = nano or 0,
+    sha = M.empreinte(contenu),
+    inclusions = inclusions.lister(contenu),
+  }
+  cache_empreintes[chemin] = connu
+  return connu
+end
+
+-- Empreinte d'un niveau : le fichier lui-même et tous les fragments qu'il
+-- atteint. Sans inclusion, c'est le SHA-256 du fichier seul.
+function M.empreinte_editable (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  local base = M.dossier_editable(racine, nom, reglages)
+  local depart = partie or e.source
+  local hashs = {}
+  local analyse = inclusions.parcourir_inspecte(depart, function (rel)
+    local info = info_fichier(base .. "/" .. rel)
+    if not info then
+      return nil
+    end
+    hashs[rel] = info.sha
+    return info.inclusions
+  end)
+  return inclusions.combiner(analyse, hashs, M.empreinte)
+end
+
+function M.enregistrer_editable (racine, nom, source, reglages, partie)
   if #source > M.TAILLE_TEXTE_MAX then
     M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
   source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
   local e = M.editable(reglages)
-  M.ecrire(M.dossier_editable(racine, nom, reglages) .. "/" .. e.source, source)
-  M.enregistrer_empreinte(racine, nom, source)
+  local rel = partie or e.source
+  local base = M.dossier_editable(racine, nom, reglages)
+  local chemin = base .. "/" .. rel
+  M.ecrire(chemin, source)
+  cache_empreintes[chemin] = nil
+  -- L'empreinte enregistrée est celle du maître (avec ses fragments atteints).
+  M.maj_empreinte(racine, nom, reglages)
 end
 
 M.TAILLE_TEXTE_MAX = 1024 * 1024
@@ -574,18 +683,71 @@ function M.preparer_polices (racine, nom, reglages)
   copier(ed)
 end
 
-function M.pdf (racine, nom, reglages)
+function M.pdf (racine, nom, reglages, partie)
   reglages = reglages or M.reglages(racine, nom)
   local e = M.editable(reglages)
   if not e then
     return nil
   end
+  if partie and partie ~= "" then
+    return M.dossier_partie(racine, nom, reglages, partie) .. "/"
+      .. inclusions.nom_partie(partie) .. ".pdf"
+  end
   return M.dossier(racine, nom) .. "/" .. e.dossier .. "/" .. e.pdf
 end
 
 -- Dernier PDF réussi, copié à part pour rester affichable pendant une gravure.
-function M.apercu_pdf (racine, nom)
+function M.apercu_pdf (racine, nom, partie, reglages)
+  if partie and partie ~= "" then
+    reglages = reglages or M.reglages(racine, nom)
+    return M.dossier_partie(racine, nom, reglages, partie) .. "/dernier.pdf"
+  end
   return M.dossier(racine, nom) .. "/dernier.pdf"
+end
+
+-- Fil d'Ariane du maître jusqu'à un fragment, d'après les commentaires de fin
+-- de ligne des \include : { { partie = nil, titre = "Livre" }, … }.
+function M.fil_ariane (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  if not e then
+    return {}
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  if not partie or partie == "" then
+    return { { partie = nil, titre = "Livre" } }
+  end
+  local function nom_court (chemin)
+    local base_nom = chemin:match("([^/]+)$") or chemin
+    return (base_nom:gsub("%.sil$", ""))
+  end
+  local vus = { [e.source] = true }
+  local function chercher (chemin, cible)
+    local contenu = M.lire(base .. "/" .. chemin)
+    if not contenu then
+      return nil
+    end
+    for _, inc in ipairs(inclusions.lister(contenu)) do
+      if inc.chemin == cible then
+        return { { partie = inc.chemin, titre = inc.titre or nom_court(inc.chemin) } }
+      end
+      if not vus[inc.chemin] then
+        vus[inc.chemin] = true
+        local reste = chercher(inc.chemin, cible)
+        if reste then
+          table.insert(reste, 1, { partie = inc.chemin,
+            titre = inc.titre or nom_court(inc.chemin) })
+          return reste
+        end
+      end
+    end
+    return nil
+  end
+  local suite = chercher(e.source, partie)
+  if not suite then
+    suite = { { partie = partie, titre = nom_court(partie) } }
+  end
+  table.insert(suite, 1, { partie = nil, titre = "Livre" })
+  return suite
 end
 
 -- Réglages de mise en page ----------------------------------------------------

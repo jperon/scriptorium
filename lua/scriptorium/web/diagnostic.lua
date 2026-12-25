@@ -52,9 +52,28 @@ local traductions = {
   end },
 }
 
--- Ligne et colonne dans le source (document.sil ou livre.sil) ; « near » :
--- erreur d'un fichier inclus.
+local function normaliser (chemin)
+  chemin = chemin:gsub("^%./", "")
+  return chemin
+end
+
+local function nom_fichier (chemin)
+  return chemin:match("([^/]+)$") or chemin
+end
+
+-- Ligne, colonne et fichier désignés par le message de SILE. « source » est
+-- le fichier édité (document.sil, livre.sil ou fragment) ; un message peut
+-- désigner un autre .sil du document (fichier inclus).
 local function position (bloc, source)
+  local candidats = {}
+  for chemin, ligne, colonne in
+    bloc:gmatch("([%w%._/%-]+%.sil):(%d+):?(%d*)") do
+    if colonne == "" then
+      colonne = nil
+    end
+    candidats[#candidats + 1] = { chemin = normaliser(chemin), ligne = tonumber(ligne),
+      colonne = tonumber(colonne) }
+  end
   local motif = source:gsub("%.", "%%.")
   local ligne, colonne = bloc:match("\n%s*at " .. motif .. ":(%d+):(%d+)")
   if not ligne then
@@ -64,7 +83,25 @@ local function position (bloc, source)
     and not bloc:find(" near ", 1, true) then
     ligne = bloc:match("%]:(%d+): parse error")
   end
-  return tonumber(ligne), tonumber(colonne)
+  if ligne then
+    return tonumber(ligne), tonumber(colonne), source
+  end
+  for _, c in ipairs(candidats) do
+    if c.chemin == source then
+      return c.ligne, c.colonne, source
+    end
+  end
+  for _, c in ipairs(candidats) do
+    if c.chemin:match("^%.partie%-") == nil
+      and c.chemin:find("%.partie%-", 1, true) == nil then
+      return c.ligne, c.colonne, c.chemin
+    end
+  end
+  if #candidats > 0 then
+    local c = candidats[#candidats]
+    return c.ligne, c.colonne, source
+  end
+  return nil, nil, source
 end
 
 -- « bloc » : le message complet de SILE. « source » : nom du fichier éditable
@@ -72,16 +109,16 @@ end
 -- traduction (ou rien), la ligne et la colonne.
 return function (bloc, source)
   source = source or "document.sil"
-  local ligne, colonne = position(bloc, source)
+  local ligne, colonne, fichier = position(bloc, source)
   for _, t in ipairs(traductions) do
     local capture = bloc:match(t[1])
     if capture then
-      return t[2](capture), ligne, colonne
+      return t[2](capture), ligne, colonne, fichier
     end
   end
   -- Déjà en français : sans l'endroit, que la ligne donne.
   if bloc:match("^police introuvable") then
-    return (bloc:gsub("\n%s*at " .. source:gsub("%.", "%%.") .. ":.*$", "")), ligne, colonne
+    return (bloc:gsub("\n%s*at " .. source:gsub("%.", "%%.") .. ":.*$", "")), ligne, colonne, fichier
   end
-  return nil, ligne, colonne
+  return nil, ligne, colonne, fichier
 end

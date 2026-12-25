@@ -174,8 +174,8 @@ function M.dupliquer (racine, nom)
           return false
         end
         if est_dossier then
-          return relatif == "tmp-gabc" or relatif == ".cache" or relatif == ".home"
-            or relatif == ".tmp"
+          return relatif == "tmp-gabc" or relatif == "gravures" or relatif == ".cache"
+            or relatif == ".home" or relatif == ".tmp"
         end
         local racine_relatif = not relatif:find("/", 1, true)
         if racine_relatif and (relatif == e.pdf or relatif == "livre-sile.log") then
