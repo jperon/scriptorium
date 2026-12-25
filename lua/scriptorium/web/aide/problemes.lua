@@ -90,7 +90,7 @@ return function (c)
             "Le bouton « Arrêter » est dans le bloc « Gravure », sous l’aperçu ; sans JavaScript, ou pour une autre gravure, attendez la fin ou arrêtez la gravure en cours, puis recommencez."),
           ligne("Texte enregistré. Une gravure est déjà en cours : …",
             "Le texte a été enregistré, mais la gravure n’a pas pu démarrer tout de suite (sans JavaScript, ou une autre gravure tourne).",
-            "Attendez la fin ou arrêtez la gravure en cours : le texte enregistré sera gravé à la fin, ou relancez « Enregistrer et graver »."),
+            "Attendez la fin de la gravure en cours ou arrêtez-la, puis cliquez de nouveau sur « Enregistrer et graver »."),
           ligne("la gravure s'est arrêtée sans message : recommencez ; le journal donne le détail.",
             "La gravure s’est arrêtée sans écrire de message compréhensible.",
             "Ouvrez « Journal » dans le bloc « Gravure » pour lire le détail, puis cliquez de nouveau sur « Enregistrer et graver »."),
