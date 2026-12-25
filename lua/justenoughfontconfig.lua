@@ -23,9 +23,12 @@ function fontconfig._face (options)
   end
   local police, nom = fontes.trouver(famille, graisse, italique, style)
   if not police then
+    local familles = fontes.familles()
     local message = "police introuvable : famille « " .. famille
-      .. " » absente du dossier des polices du document.\nPolices disponibles : "
-      .. table.concat(fontes.familles(), ", ") .. "."
+      .. " » absente du dossier des polices du document."
+    if #familles > 0 then
+      message = message .. "\nPolices disponibles : " .. table.concat(familles, ", ") .. "."
+    end
     -- L'endroit du document, comme dans les erreurs de SILE.
     local ok, lieu = pcall(function () return SILE.traceStack:locationHead() end)
     if ok and lieu then

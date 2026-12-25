@@ -7,8 +7,9 @@ local aide = [[
   scriptorium.com document --profil NOM -o DOSSIER [--sections a,b]
       [--jours a,b | --periode a,b] [--donnees DOSSIER]
 
---donnees (défaut : dossier courant) contient cache/, ordo/, profils/,
-ressources/ et polices/. Le générateur, le paquet scriptorium, sile-gabc et le
+--donnees (défaut : dossier courant) contient cache/, ordo/, profils/ et
+ressources/ ; polices/ est facultatif (un fichier du même nom y remplace
+celui de l'exécutable). Le générateur, le paquet scriptorium, sile-gabc et le
 moteur viennent de l'exécutable. Le dossier se grave ensuite avec
 « scriptorium.com grave DOSSIER/livre.sil ».
 ]]

@@ -26,11 +26,13 @@ sh scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
 générateur (`src/livre.moon`), sans shell ni outil externe. Options :
 `--profil`, `--sections`, `--jours`, `--periode`, `--donnees <dossier>` (défaut :
 le dossier courant), `-o <dossier>`. Les données sont `cache/`, `ordo/`,
-`profils/`, `ressources/` et `polices/` :
-`LinLibertine_R.otf`, `LinLibertine_RI.otf`, `LinLibertine_RB.otf`,
-`LinLibertine_RBI.otf`, `EBGaramond-Regular.otf`, non embarquées. Le programme
-(paquet scriptorium, sile-gabc, moteur) vient de l'exécutable. Un dossier de
-sortie non vide qui n'est pas un document est refusé sans rien y toucher.
+`profils/`, `ressources/` ; `polices/` est facultatif. Les polices nécessaires
+(`LinLibertine_R.otf`, `LinLibertine_RI.otf`, `LinLibertine_RB.otf`,
+`LinLibertine_RBI.otf`, `EBGaramond-Regular.otf`) sont embarquées dans
+l'exécutable ; un fichier du même nom dans `<données>/polices/` l'emporte sur
+celle de l'exécutable. Le programme (paquet scriptorium, sile-gabc, moteur) vient
+de l'exécutable. Un dossier de sortie non vide qui n'est pas un document est
+refusé sans rien y toucher.
 Les liens symboliques de `ressources/` (le dossier lui-même ou dedans) sont
 suivis : le document reçoit leur contenu, jamais un lien. Un lien cassé, en
 boucle ou menant dans le dossier de sortie arrête la commande avant toute
@@ -109,8 +111,9 @@ que si le système l'enregistre (binfmt) ; sinon, « Exec format error ». Conve
 une copie locale en ELF, à placer à côté de `donnees/` (elle ne tourne alors
 plus que sous Linux) : `sh scriptorium.com --assimilate`.
 
-- Données : `cache/`, `ordo/`, `profils/`, `ressources/`, `polices/` (comme pour
-  `document`) dans `--donnees` ; par défaut le dossier `donnees/` du dossier
+- Données : `cache/`, `ordo/`, `profils/`, `ressources/` et, facultatif,
+  `polices/` (comme pour `document` ; un même nom de fichier l'emporte sur les
+  polices embarquées) dans `--donnees` ; par défaut le dossier `donnees/` du dossier
   courant s'il existe (jamais créé là), sinon `donnees/` à côté de
   l'exécutable, créé s'il n'existe pas. Si ce dossier n'est pas inscriptible
   (exécutable dans `/nix/store`), créer `donnees/` dans le dossier courant ou
@@ -127,8 +130,9 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
 - Documents éditables : `donnees.editable(reglages)` dit où est le texte
   (`libre/` et `document.sil`/`document.pdf` pour un document libre, `livre/`
   et `livre.sil`/`livre.pdf` pour un modele créé). Le dossier contient le
-  source, les fichiers joints et `fonts/` (copie des polices de `polices/` et
-  des polices jointes `.otf`/`.ttf`), et le PDF. Un fragment (chemin relatif
+  source, les fichiers joints et `fonts/` (copie des polices jointes
+  `.otf`/`.ttf`, de `<données>/polices/` et des polices embarquées, chaque nom
+  de fichier présent dans les données ou joint l'emportant), et le PDF. Un fragment (chemin relatif
   sous le dossier du document, `partie=` sur `/doc`, `/etat`, `/pdf`,
   `/graver`, `/arreter`, `/suivi`) s'ouvre dans la même page, avec un fil
   d'Ariane dont le premier élément porte le titre du document et le dernier,
@@ -379,7 +383,8 @@ y est lié, aucun programme `scoretk` n'est nécessaire.
   `cosmo/scoretk/`).
 - Lua (dérivation `contenu`, ajoutée au zip à dates fixes) : SILE 0.15.13 et sa
   fermeture Lua, sile-gabc et gabc-engine, sile-lilypond, le paquet scriptorium, les licences
-  (`/zip/LICENCES`) ; aucune police ni donnée.
+  (`/zip/LICENCES`) ; les polices des documents dans `/zip/sile/polices/`
+  (Linux Libertine O et EB Garamond) ; aucune donnée.
 - `lua/` : ce qui remplace le binaire Rust et les modules absents
   (`justenoughicu`, `justenoughfontconfig`, `rusile`, `bit`, cales Lua 5.4).
 

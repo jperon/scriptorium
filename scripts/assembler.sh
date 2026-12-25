@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Assemble le contenu Lua de /zip (aucune police, aucune donnée, aucun profil).
+# Assemble le contenu de /zip : code Lua, scripts web et polices des
+# documents (aucune donnée, aucun profil).
 #
-#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES VERSION REV SILE_LILYPOND EDITEUR APERCU WORKER CONFORT [AIDE]
+#   assembler.sh DEST LUA SILE LUAENV SILE_GABC SCRIPTORIUM LICENCES VERSION REV SILE_LILYPOND EDITEUR APERCU WORKER CONFORT [AIDE] [POLICES]
 #
 # Demande moonc (générateur de document de scriptorium). VERSION : version de
 # SILE ; REV : révision de sile-gabc (consignées dans les documents écrits).
@@ -12,12 +13,14 @@
 # (CodeMirror empaqueté par la dérivation editeur), servi à /editeur.js ;
 # APERCU, WORKER : apercu.js et pdf.worker.js (PDF.js) servis à /apercu.js et
 # /pdf.worker.js ; CONFORT : confort.js (page d'un modele), servi à /confort.js ;
-# AIDE : images du guide d'aide, servies à /aide/.
+# AIDE : images du guide d'aide, servies à /aide/ ; POLICES : les cinq
+# fichiers de polices livrés dans /zip/sile/polices/.
 set -euo pipefail
 
 dest=$1 notre=$2 sile=$3 luaenv=$4 gabc=$5 scriptorium=$6 licences=$7
 version_sile=$8 rev_gabc=$9 lilypond=${10} editeur=${11} apercu=${12} worker=${13} confort=${14}
 aide=${15:-}
+polices=${16:-}
 
 mkdir -p "$dest/.lua" "$dest/sile/packages/gabc" "$dest/sile/vendor/gabc" "$dest/sile/packages/scriptorium"
 
@@ -64,6 +67,12 @@ install -m644 "$confort" "$dest/confort.js"
 if [ -n "$aide" ] && [ -d "$aide" ]; then
   mkdir -p "$dest/aide"
   cp -r --no-preserve=mode "$aide/." "$dest/aide/"
+fi
+
+# Polices des documents, livrées dans /zip/sile/polices/.
+if [ -n "$polices" ] && [ -d "$polices" ]; then
+  mkdir -p "$dest/sile/polices"
+  cp -r --no-preserve=mode "$polices/." "$dest/sile/polices/"
 fi
 
 # Générateur de document : les modules MoonScript de scriptorium.

@@ -5,6 +5,9 @@ local lfs = require("lfs")
 
 local fontes = {}
 
+-- Polices livrées dans l'exécutable : /zip/sile/polices/.
+local EMBARQUEES = "/zip/sile/polices"
+
 local dossier, liste
 
 function fontes.dossier (chemin)
@@ -123,6 +126,88 @@ local function lire (chemin)
     italique = italique or oblique,
     cmap = tables.cmap,
   }
+end
+
+-- Fichiers .otf/.ttf d'un dossier (sans sous-dossiers), nom -> chemin ;
+-- unix.opendir lit aussi /zip. Un dossier absent ne rend rien.
+local function fichiers_du_dossier (chemin)
+  local r = {}
+  if not chemin or chemin == "" then
+    return r
+  end
+  local ok, repertoire = pcall(unix.opendir, chemin)
+  if not ok or not repertoire then
+    return r
+  end
+  for nom in repertoire do
+    if nom ~= "." and nom ~= ".." and nom:lower():match("%.[ot]tf$") then
+      local entree = chemin .. "/" .. nom
+      local etat = unix.stat(entree)
+      if etat and unix.S_ISREG(etat:mode()) then
+        r[nom] = entree
+      end
+    end
+  end
+  return r
+end
+
+local embarquees
+
+local function fichiers_embarques ()
+  if not embarquees then
+    embarquees = fichiers_du_dossier(EMBARQUEES)
+  end
+  return embarquees
+end
+
+-- Règle unique de résolution des polices : pour un même nom de fichier, le
+-- premier dossier de « dossiers » l'emporte ; les polices de l'exécutable
+-- (/zip/sile/polices) viennent en dernier recours. Rend nom de fichier -> chemin.
+local function table_polices (dossiers)
+  local r = {}
+  for _, d in ipairs(dossiers or {}) do
+    for nom, chemin in pairs(fichiers_du_dossier(d)) do
+      if not r[nom] then
+        r[nom] = chemin
+      end
+    end
+  end
+  for nom, chemin in pairs(fichiers_embarques()) do
+    if not r[nom] then
+      r[nom] = chemin
+    end
+  end
+  return r
+end
+
+-- Polices retenues par la règle unique, triées par nom de fichier.
+function fontes.choisir (dossiers)
+  local r = {}
+  for nom, chemin in pairs(table_polices(dossiers)) do
+    r[#r + 1] = { nom = nom, chemin = chemin }
+  end
+  table.sort(r, function (a, b) return a.nom < b.nom end)
+  return r
+end
+
+-- Chemin de la police de nom de fichier « nom » selon la même règle.
+function fontes.chemin (nom, dossiers)
+  return table_polices(dossiers)[nom]
+end
+
+-- Familles des polices retenues par la règle unique, triées.
+function fontes.familles_choisies (dossiers)
+  local vues, r = {}, {}
+  for _, entree in ipairs(fontes.choisir(dossiers)) do
+    local ok, police = pcall(lire, entree.chemin)
+    local nom = ok and police.familles[1]
+    if nom and not vues[nom] then
+      vues[nom] = true
+      r[#r + 1] = nom
+    end
+  end
+  table.sort(r)
+  return r
 end
 
 function fontes.liste ()
