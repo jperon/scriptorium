@@ -45,6 +45,10 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
 - `tests/natif.lua`, `tests/document.sh`,
   `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
   `tests/scoretk.sh`, `tests/web.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
+- Guide d'aide (`lua/scriptorium/web/aide.lua`, `lua/scriptorium/web/aide/*.lua`,
+  `web/aide/`, `scripts/captures-aide.py`) et partie technique (commandes,
+  interface web, sécurité, LilyPond, construction, tests) : lire
+  `docs/technique.md` avant d'y toucher.
 
 ## Commandes
 

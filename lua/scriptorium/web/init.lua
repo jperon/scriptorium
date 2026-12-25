@@ -12,6 +12,7 @@ local modeles = require("scriptorium.web.modeles")
 local page_accueil = require("scriptorium.web.accueil")
 local gravure = require("scriptorium.web.gravure")
 local pages = require("scriptorium.web.pages")
+local pages_aide = require("scriptorium.web.aide")
 
 local M = {}
 
@@ -493,8 +494,12 @@ local function creer_depuis_modele (p)
   if modele.genre == "libre" then
     exiger_libre()
   end
+  local source = modele.source
+  if source then
+    source = modeles.avec_titre(source, titre)
+  end
   return documents.creer(racine, { titre = titre, genre = modele.genre, mode = modele.mode,
-    source = modele.source, profil = p.profil[1] })
+    source = source, profil = p.profil[1] })
 end
 
 local routes = {
@@ -502,6 +507,10 @@ local routes = {
     ["/"] = function (_, p) accueil(p.corbeille[1]) end,
     -- Pas d'icône : sans cela, chaque navigateur reçoit un refus.
     ["/favicon.ico"] = function () SetStatus(204) end,
+    ["/aide"] = function (_, p)
+      local corps, code = pages_aide.page(p.page[1])
+      html(corps, code)
+    end,
     ["/editeur.js"] = function () servir_script("editeur.js") end,
     ["/apercu.js"] = function () servir_script("apercu.js") end,
     ["/confort.js"] = function () servir_script("confort.js") end,
@@ -679,6 +688,26 @@ for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confo
   SANS_DOCUMENT[chemin] = true
 end
 
+-- Sert une image du guide contre la liste blanche de aide.lua : aucun chemin
+-- libre n'est accepté.
+local function servir_image_aide (nom)
+  local type_image = pages_aide.image(nom)
+  if not type_image then
+    donnees.refus("Cette page n’existe pas : revenez à l’accueil.", 404)
+  end
+  local f = io.open("/zip/aide/" .. nom, "rb")
+  if not f then
+    donnees.refus("Cette image manque dans Scriptorium : téléchargez-le de nouveau.", 404)
+  end
+  local contenu = f:read("a") or ""
+  f:close()
+  SetStatus(200)
+  SetHeader("Content-Type", type_image.type)
+  SetHeader("Cache-Control", "no-store")
+  SetHeader("X-Content-Type-Options", "nosniff")
+  Write(contenu)
+end
+
 local function traiter ()
   local methode, chemin = GetMethod(), GetPath()
   if methode == "HEAD" then
@@ -694,14 +723,22 @@ local function traiter ()
   if methode ~= "GET" and methode ~= "POST" then
     donnees.refus("méthode refusée.", 405)
   end
+  if methode == "GET" then
+    local nom_image = chemin:match("^/aide/(.+)$")
+    if nom_image then
+      servir_image_aide(nom_image)
+      return
+    end
+  end
   local route = routes[methode][chemin]
   if not route then
     donnees.refus("Cette page n’existe pas : revenez à l’accueil.", 404)
   end
   local p = parametres()
   local nom = p.nom[1]
+  local est_aide = chemin == "/aide" or chemin:match("^/aide/") ~= nil
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
-  if not SANS_DOCUMENT[chemin] then
+  if not SANS_DOCUMENT[chemin] and not est_aide then
     local dossier = donnees.dossier(racine, nom)
     if unix.stat(dossier .. "/reglages.json")
       and donnees.type(donnees.reglages(racine, nom)) == "libre" then

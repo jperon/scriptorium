@@ -303,7 +303,7 @@
           ${sile-gabc} ${scriptorium-source} ${licences} \
           ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js \
           ${editeur}/apercu.js ${editeur}/pdf.worker.js \
-          ${editeur}/confort.js
+          ${editeur}/confort.js ${./web/aide}
       '';
 
       scriptorium =
