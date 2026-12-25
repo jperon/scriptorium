@@ -129,19 +129,19 @@ return function (c)
         },
         h.p("À droite de chaque titre, une petite marque indique l’état de son aperçu ; passez la souris dessus pour lire son nom : ● « Aperçu à jour », ◐ « Aperçu en retard », ○ « Jamais gravé »."),
         h.p("Pour régler la largeur du plan, tirez son bord droit avec la souris, ou placez le curseur sur ce bord et utilisez les flèches gauche et droite ; un double-clic sur le bord rétablit la largeur habituelle. Sur un petit écran, le plan se superpose à la page : il est fermé à l’ouverture, s’ouvre avec « Plan », puis se ferme après un choix ou avec la touche Échap."),
-        h.p("La rubrique « Autres fichiers », repliée en bas du plan, liste les fichiers joints au document."),
+        h.p("La rubrique « Autres fichiers », repliée en bas du plan, liste les mêmes fichiers joints que « Fichiers joints » sous l’éditeur : les fichiers déposés à la racine du dossier du document dont l’extension est reconnue (images, chants GABC, partitions, polices, textes SILE, PDF), sauf les fichiers réservés au livre lui-même (document.sil, livre.sil, livre.pdf…) ; ni les sous-dossiers ni les extensions inconnues n’y figurent."),
         c.figure("plan.webp", "Un jour ouvert dans le plan à gauche, avec son texte dans l’éditeur et l’aperçu du jour à droite."),
       },
     },
     {
       id = "modifier", titre = "Modifier le texte du modele",
       blocs = {
-        h.p("Depuis le découpage du livre, la page du livre entier ne contient plus que la liste de ses sections : chaque ligne ouvre la section, la période ou le jour correspondant. Les titres, les jours et les chants se modifient dans la page du jour."),
+        h.p("La page du livre entier contient seulement la liste de ses sections : chaque ligne ouvre la section, la période ou le jour correspondant. Les titres, les jours et les chants se modifient dans la page du jour."),
         h.ol {
           c.etape("Dans le plan, ouvrez la section, la période ou le jour à modifier.",
             "la page s’ouvre avec son texte dans l’éditeur et son aperçu à droite ; les boutons sont « Enregistrer », « Enregistrer et graver » et « Graver automatiquement »."),
           c.etape("Pour changer le titre d’une section ou d’un jour, modifiez le texte entre les accolades d’une ligne " .. k("\\sectio[id=…]{…}") .. " (dans la page de la section) ou " .. k("\\dies[clavis=…]{…}") .. " (dans la page du jour). Par exemple, dans " .. k("\\dies[clavis=Sep15, gradus=16]{Septem Dolorum B. Mariae V.}") .. ", remplacez le titre par le vôtre.",
-            "le nouveau titre apparaît dans le plan et dans l’aperçu après « Enregistrer et graver »."),
+            "le nouveau titre apparaît dans le plan dès l’enregistrement (rechargez la page si elle n’est pas mise à jour), et dans l’aperçu après « Enregistrer et graver »."),
           c.etape("Pour retirer un chant d’un jour, supprimez sa ligne " .. k("\\cantus{gabc/…}") .. " avec son commentaire, puis enregistrez.",
             "le chant n’est plus gravé à cet endroit."),
           c.etape("Pour déplacer un chant d’un jour à l’autre, ouvrez le jour de départ, coupez la ligne du chant avec son commentaire et cliquez sur « Enregistrer » ; ouvrez ensuite le jour d’arrivée, collez la ligne sous le titre du jour et cliquez sur « Enregistrer et graver ».",
@@ -161,7 +161,7 @@ return function (c)
           c.etape("Ouvrez le jour depuis le plan, puis modifiez son texte dans l’éditeur.",
             "le chemin en haut de la page se termine par le titre du jour ; l’aperçu à droite est celui de ce jour."),
           c.etape("Cliquez sur « Enregistrer et graver ».",
-            "seul ce jour est gravé : comptez quelques secondes une fois ses chants déjà gravés. L’aperçu du jour se met à jour ; les aperçus du livre et des autres jours sont marqués « Aperçu en retard » dans le plan."),
+            "seul ce jour est gravé : comptez quelques secondes une fois ses chants déjà gravés. L’aperçu du jour se met à jour ; ceux de la période, de la section et du livre sont marqués « Aperçu en retard » dans le plan."),
           c.etape("Quand plusieurs jours sont prêts, revenez au livre par le chemin en haut de la page, puis cliquez sur « Enregistrer et graver ».",
             "le livre entier est gravé avec tous les jours."),
         },
@@ -171,7 +171,7 @@ return function (c)
     {
       id = "chant", titre = "Corriger un chant",
       blocs = {
-        h.p("Il n’y a qu’un seul texte par chant dans le livre : le corriger change le chant partout où il figure. Seul le jour ouvert est regravé ; les autres aperçus sont marqués « Aperçu en retard » dans le plan."),
+        h.p("Il n’y a qu’un seul texte par chant dans le livre : le corriger change le chant partout où il figure. Modifier le chant marque « Aperçu en retard » les aperçus de ce jour, de sa période, de sa section et du livre, ainsi que ceux des autres jours où le même chant figure et de leurs périodes et sections ; les autres jours, où il ne figure pas, ne sont pas marqués. Seul le jour ouvert est regravé."),
         h.ol {
           c.etape("Ouvrez le jour qui contient le chant, dépliez-le dans le plan si besoin, puis cliquez sur le petit crayon « Modifier ce chant » à droite du chant.",
             "la page du chant s’ouvre : son texte GABC est dans l’éditeur et l’aperçu du jour reste à droite. Le titre du chant apparaît à la fin du chemin en haut de la page, sans lien."),
@@ -180,7 +180,7 @@ return function (c)
           c.etape("Cliquez sur « Enregistrer » pour garder sans graver, ou sur « Enregistrer et graver » pour regraver le jour.",
             "le chant est enregistré tel quel ; la gravure du jour prend une quinzaine de secondes après une petite retouche, et environ une minute pour les introïts à grande lettrine ornée."),
           c.etape("Si le chant figure aussi dans d’autres jours, lisez le message sous l’éditeur : « Ce chant figure aussi dans un autre jour : la correction y vaudra aussi. » (ou « dans 2 autres jours », « dans 3 autres jours »…).",
-            "la correction s’applique à tous ces jours ; leurs aperçus et celui du livre sont marqués « Aperçu en retard » jusqu’à leur gravure."),
+            "la correction s’applique à tous ces jours ; les aperçus des autres jours où il figure, de leurs périodes et sections, ainsi que celui du livre, sont marqués « Aperçu en retard » jusqu’à leur gravure."),
         },
         h.p("Depuis l’éditeur d’un jour, Ctrl+clic (ou Cmd+clic) sur le chemin d’un chant, dans une ligne " .. k("\\cantus{…}") .. ", ouvre aussi ce chant ; une info-bulle le signale au survol."),
         h.p("Si une erreur de gravure se trouve dans un chant, le lien « Aller à la ligne N » ouvre le chant à la ligne à corriger."),
