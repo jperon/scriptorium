@@ -1,7 +1,10 @@
 -- Opérations système du générateur de document (module « livre » de scriptorium),
 -- réalisées dans l'exécutable : le programme vient de /zip, les polices de
--- <données>/polices/, sans shell ni outil externe. Les fonctions attendues
--- sont celles de src/depot.moon (dépôt scriptorium).
+-- <données>/polices/ ou, à défaut, de /zip/sile/polices/, sans shell ni outil
+-- externe. Les fonctions attendues sont celles de src/depot.moon (dépôt
+-- scriptorium).
+
+local fontes = require("scriptorium.fontes")
 
 local zip = "/zip/sile"
 
@@ -198,13 +201,18 @@ function depot.verifier (reglages)
     noms[#noms + 1] = nom
   end
   table.sort(noms)
+  local disponibles = {}
+  for _, entree in ipairs(fontes.choisir({ dossier })) do
+    disponibles[entree.nom] = entree.chemin
+  end
   for _, nom in ipairs(noms) do
-    if not est_fichier(dossier .. "/" .. nom) then
+    if not disponibles[nom] then
       manquantes[#manquantes + 1] = nom
     end
   end
   if #manquantes > 0 then
-    error("polices absentes de " .. dossier .. "/ : " .. table.concat(manquantes, ", ")
+    error("polices absentes de " .. dossier .. "/ et de l'exécutable : "
+      .. table.concat(manquantes, ", ")
       .. " (fichiers attendus : " .. table.concat(noms, ", ") .. ")", 0)
   end
 end
@@ -248,7 +256,9 @@ end
 
 local function copier_police (racine, spec, sortie)
   local nom = verifie(polices[spec], "police inconnue de scriptorium.com", spec)
-  copier(racine .. "polices/" .. nom, sortie .. "/fonts/" .. nom)
+  local source = fontes.chemin(nom, { racine .. "polices" })
+  verifie(source, "police absente", nom)
+  copier(source, sortie .. "/fonts/" .. nom)
 end
 
 function depot.versions (sortie)
@@ -283,7 +293,8 @@ end
 
 function depot.terminer () end
 
--- Dépôt d'un appel : les polices viennent de la racine donnée.
+-- Dépôt d'un appel : les polices viennent de la racine donnée, ou à défaut de
+-- l'exécutable.
 return function (racine)
   local d = {}
   for nom, f in pairs(depot) do

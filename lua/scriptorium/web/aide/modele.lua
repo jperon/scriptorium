@@ -215,9 +215,9 @@ return function (c)
       id = "donnees", titre = "Si le modèle Modele n’est pas proposé",
       blocs = {
         h.p("Si la page d’accueil affiche « Les données du modele n’ont pas été trouvées : le modele n’est pas proposé. », les dossiers de données du modele manquent. Le formulaire ne propose alors que les documents libres."),
-        h.p("Ouvrez « Détail » sous ce message : il indique le dossier où Scriptorium cherche ses données. Placez-y les cinq dossiers ",
-          k("cache/") .. ", " .. k("ordo/") .. ", " .. k("profils/") .. ", " .. k("ressources/") .. " et ",
-          k("polices/") .. ". Vous pouvez aussi lancer Scriptorium avec l’option " .. k("--donnees DOSSIER") ..
+        h.p("Ouvrez « Détail » sous ce message : il indique le dossier où Scriptorium cherche ses données. Placez-y les quatre dossiers ",
+          k("cache/") .. ", " .. k("ordo/") .. ", " .. k("profils/") .. " et ",
+          k("ressources/") .. ". Vous pouvez aussi lancer Scriptorium avec l’option " .. k("--donnees DOSSIER") ..
           " pour désigner un autre dossier de données."),
         h.p("Après avoir placé les dossiers, rechargez la page d’accueil : les modèles « Modele : quelques jours », « Modele : une période » et « Modele : livre entier » apparaissent."),
         h.p("Si le message dit « Les données du modele sont abîmées (…) » ou « Les chants du modele sont illisibles », recopiez le dossier de données d’origine, puis rechargez la page."),

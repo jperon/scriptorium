@@ -295,7 +295,7 @@ function M.enregistrer (racine, nom, reglages)
 end
 
 local DONNEES_MODELE = { "cache/gregobase.sqlite", "ordo/ordo.lua",
-  "ordo/periodes.lua", "ordo/tons-psaume.lua", "profils", "ressources", "polices" }
+  "ordo/periodes.lua", "ordo/tons-psaume.lua", "profils", "ressources" }
 
 -- Données nécessaires à un document modele, vérifiées avant de créer son
 -- dossier ; un document libre n'en a pas besoin.
@@ -902,30 +902,26 @@ function M.supprimer_fichier (racine, nom, fichier, reglages)
   assert(unix.unlink(chemin))
 end
 
--- Familles de polices qu'aura le document (données et fichiers joints).
+-- Familles de polices qu'aura le document : fichiers joints, puis
+-- <données>/polices/ (un même nom de fichier l'emporte sur l'exécutable) et
+-- polices de l'exécutable.
 function M.polices (racine, nom, reglages)
   local fontes = require("scriptorium.fontes")
-  local vues, r = {}, {}
-  for _, dossier in ipairs({ racine .. "/polices", M.dossier_editable(racine, nom, reglages) }) do
-    fontes.dossier(dossier)
-    local ok, familles = pcall(fontes.familles)
-    for _, famille in ipairs(ok and familles or {}) do
-      if not vues[famille] then
-        vues[famille] = true
-        r[#r + 1] = famille
-      end
-    end
-  end
-  table.sort(r)
-  return r
+  return fontes.familles_choisies({
+    M.dossier_editable(racine, nom, reglages),
+    racine .. "/polices",
+  })
 end
 
--- Copie dans <document éditable>/fonts/ les polices des données et celles
--- jointes. Les polices écrites par le générateur viennent des mêmes données
--- du modele : elles sont recopiées, rien de nécessaire ne disparaît.
+-- Copie dans <document éditable>/fonts/ les polices retenues par la règle
+-- unique : fichiers joints, puis <données>/polices/, les polices de
+-- l'exécutable servant de repli par nom de fichier. Les polices écrites par
+-- le générateur viennent des mêmes données du modele : elles sont recopiées,
+-- rien de nécessaire ne disparaît.
 function M.preparer_polices (racine, nom, reglages)
   local ed = M.dossier_editable(racine, nom, reglages)
   local fonts = ed .. "/fonts"
+  local fontes = require("scriptorium.fontes")
   assert(unix.makedirs(fonts))
   local dossier = unix.opendir(fonts)
   if dossier then
@@ -939,26 +935,12 @@ function M.preparer_polices (racine, nom, reglages)
       end
     end
   end
-  local function copier (source)
-    local d = unix.opendir(source)
-    if not d then
-      return
-    end
-    for fichier in d do
-      if fichier:lower():match("%.[ot]tf$") then
-        local chemin = source .. "/" .. fichier
-        local etat = unix.stat(chemin)
-        if etat and unix.S_ISREG(etat:mode()) then
-          local contenu = M.lire(chemin)
-          if contenu then
-            M.ecrire(fonts .. "/" .. fichier, contenu)
-          end
-        end
-      end
+  for _, police in ipairs(fontes.choisir({ ed, racine .. "/polices" })) do
+    local contenu = M.lire(police.chemin)
+    if contenu then
+      M.ecrire(fonts .. "/" .. police.nom, contenu)
     end
   end
-  copier(racine .. "/polices")
-  copier(ed)
 end
 
 function M.pdf (racine, nom, reglages, partie)

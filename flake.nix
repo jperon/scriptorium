@@ -296,6 +296,19 @@
       versionSile = pkgs.sile.version;
       revGabc = sile-gabc.rev or "inconnu";
 
+      # Polices des documents, livrées dans /zip/sile/polices/ ; un fichier du
+      # même nom dans <données>/polices/ l'emporte à l'usage. Les paquets
+      # nixpkgs de ces polices ne contiennent pas de fichier de licence
+      # (OFL-1.1 dans leurs métadonnées) : aucune n'est embarquée.
+      policesModele = pkgs.runCommand "scriptorium-polices" { } ''
+        mkdir -p $out
+        for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do
+          install -m644 "${pkgs.libertine}/share/fonts/opentype/public/$f.otf" "$out/$f.otf"
+        done
+        install -m644 ${pkgs.eb-garamond}/share/fonts/opentype/EBGaramond12-Regular.otf \
+          $out/EBGaramond-Regular.otf
+      '';
+
       contenu = pkgs.runCommand "scriptorium-contenu" { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; } ''
         bash ${./scripts/assembler.sh} $out ${./lua} \
           ${pkgs.sile}/share/sile \
@@ -303,7 +316,7 @@
           ${sile-gabc} ${scriptorium-source} ${licences} \
           ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js \
           ${editeur}/apercu.js ${editeur}/pdf.worker.js \
-          ${editeur}/confort.js ${./web/aide}
+          ${editeur}/confort.js ${./web/aide} ${policesModele}
       '';
 
       scriptorium =
@@ -468,6 +481,7 @@
           bibliotheques
           scoretk-lib
           scoretk-programme
+          policesModele
           ;
       };
 

@@ -106,7 +106,7 @@ local function sans_modele (racine)
     h.p("Les données du modele n'ont pas été trouvées : le modele n’est pas proposé."),
     h.details {
       h.summary("Détail"),
-      h.div { h.p { "Placez les dossiers cache/, ordo/, profils/, ressources/ et polices/ dans "
+      h.div { h.p { "Placez les dossiers cache/, ordo/, profils/ et ressources/ dans "
         .. E(racine) .. ", ou indiquez leur dossier avec l’option --donnees au lancement." } },
     },
   }
