@@ -125,38 +125,10 @@ function M.creer_document (racine, nom, reglages)
     end
     return false, message or "la commande document a échoué."
   end
-  -- Cale SILE : tri des identifiants de pièces non numériques (chant ajouté
-  -- à la main). Copiée dans le document et chargée avant le paquet scriptorium.
-  local ok, erreur = pcall(function ()
-    assert(unix.makedirs(tmp .. "/scriptorium/web"))
-    local cale = donnees.lire("/zip/.lua/scriptorium/web/cale_sile.lua")
-    assert(cale, "cale SILE absente")
-    donnees.ecrire(tmp .. "/scriptorium/web/cale_sile.lua", cale)
-    -- Le manifeste du générateur ne vaut plus quand l'utilisateur retire,
-    -- déplace ou ajoute un \cantus : sans lui, le paquet vérifie le compte
-    -- lui-même.
-    unix.unlink(tmp .. "/occurrences.tsv")
-    local sil = tmp .. "/livre.sil"
-    local source = donnees.lire(sil)
-    if source and not source:find("scriptorium.web.cale_sile", 1, true) then
-      local marque = "\\use[module=packages.scriptorium"
-      local i = source:find(marque, 1, true)
-      if i then
-        local debut = i
-        while debut > 1 and source:sub(debut - 1, debut - 1) ~= "\n" do
-          debut = debut - 1
-        end
-        source = source:sub(1, debut - 1)
-          .. '\\lua{ require("scriptorium.web.cale_sile").installer() }\n'
-          .. source:sub(debut)
-        donnees.ecrire(sil, source)
-      end
-    end
-  end)
-  if not ok then
-    donnees.supprimer_dossier(tmp)
-    return false, tostring(erreur)
-  end
+  -- Le manifeste du générateur ne vaut plus quand l'utilisateur retire,
+  -- déplace ou ajoute un \cantus : sans lui, le paquet vérifie le compte
+  -- lui-même.
+  unix.unlink(tmp .. "/occurrences.tsv")
   local cible = dossier .. "/livre"
   local ancien
   if unix.stat(cible, unix.AT_SYMLINK_NOFOLLOW) then
@@ -177,6 +149,18 @@ function M.creer_document (racine, nom, reglages)
     return false, "renommage du document impossible : " .. tostring(erreur)
   end
   if ancien then
+    -- Garde le cache de gravure de l'ancien document dans le nouveau.
+    local cache_ancien = ancien .. "/tmp-gabc"
+    if unix.stat(cache_ancien) then
+      local cache_nouveau = cible .. "/tmp-gabc"
+      donnees.supprimer_dossier(cache_nouveau)
+      local ok_cache, erreur_cache = unix.rename(cache_ancien, cache_nouveau)
+      if not ok_cache then
+        donnees.supprimer_dossier(cible)
+        unix.rename(ancien, cible)
+        return false, "déplacement du cache de gravure impossible : " .. tostring(erreur_cache)
+      end
+    end
     donnees.supprimer_dossier(ancien)
   end
   return true

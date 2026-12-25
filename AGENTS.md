@@ -104,10 +104,10 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   `scoretk-cli/src/main.rs`.
 - Ne jamais commiter de binaire ni de source tierce ; ne pas toucher à
   `/opt/cosmo`.
-- Web : un `livre.sil` créé porte une ligne `\lua` (cale `scriptorium.web.cale_sile`
-  pour les identifiants de chants non numériques) et n'a plus `occurrences.tsv`,
-  pour que le contrôle des pièces suive le texte modifié. `html.moon` n'échappe
-  rien (`EscapeHtml` partout, attributs compris),
+- Web : un `livre.sil` créé n'a plus `occurrences.tsv`, pour que le contrôle des
+  pièces suive le texte modifié ; quand un ancien `livre/` est remplacé à la
+  création, son cache `tmp-gabc` est renommé dans le nouveau. `html.moon`
+  n'échappe rien (`EscapeHtml` partout, attributs compris),
   n'autoferme que les éléments vides de HTML et l'ordre de ses attributs varie
   (ne pas le tester). Les fichiers d'origine ne
   sont jamais écrits ; aucun texte reçu n'entre dans du Lua. Un document SILE

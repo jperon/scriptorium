@@ -123,12 +123,11 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   la racine de `livre/` écrit par le générateur ou le lanceur), puis grave
   avec `sile` dans ce dossier pour un libre, et par `scriptorium.grave` sur
   `livre/livre.sil` pour un modele créé (le texte n'est jamais réécrit par le
-  générateur ; le livre créé porte une ligne `\lua` chargeant la cale
-  `scriptorium.web.cale_sile` pour les identifiants de chants ajoutés non
-  numériques, et n'a plus `occurrences.tsv`). En cas d'échec, les erreurs les
-  plus fréquentes sont dites en français, avec « Aller à la ligne N » quand
-  SILE donne la ligne dans le source (marquée dans l'éditeur jusqu'à la
-  gravure suivante) ; le message
+  générateur ; le livre créé n'a plus `occurrences.tsv`, et le remplacement
+  d'un ancien `livre/` à la création transmet son cache `tmp-gabc` au
+  nouveau). En cas d'échec, les erreurs les plus fréquentes sont dites en
+  français, avec « Aller à la ligne N » quand SILE donne la ligne dans le
+  source (marquée dans l'éditeur jusqu'à la gravure suivante) ; le message
   d'origine reste dans le journal. Au-dessus de l'éditeur, une barre d'une
   ligne insère titre, gras, italique, rouge, chant grégorien, musique, image
   jointe et saut de page. La saisie de « \ » (ou Ctrl+Espace) propose

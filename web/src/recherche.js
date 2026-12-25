@@ -30,17 +30,28 @@ export function compte(nombre, chose) {
   return `${nombre} ${chose}${s} choisi${e}${s}`;
 }
 
+function resumeLivre(nombre, singulier, pluriel, vide) {
+  if (nombre === 0) {
+    return vide;
+  }
+  return `Le livre contiendra ${nombre} ${nombre > 1 ? pluriel : singulier}.`;
+}
+
 // « choix » : { mode, jours, periodes, parties, entier }.
 export function resume({ mode, jours, periodes, parties, entier }) {
-  let texte;
   if (mode === "jours") {
-    texte = compte(jours, "jour");
-  } else if (mode === "periodes") {
-    texte = compte(periodes, "période");
-  } else if (entier) {
-    texte = "livre entier : peut durer plusieurs heures la première fois";
-  } else {
-    texte = compte(parties, "partie");
+    return resumeLivre(jours, "jour", "jours", "Aucun jour choisi pour l’instant.");
   }
-  return `Le livre contiendra : ${texte}.`;
+  if (mode === "periodes") {
+    return resumeLivre(
+      periodes,
+      "période",
+      "périodes",
+      "Aucune période choisie pour l’instant.",
+    );
+  }
+  if (entier) {
+    return "Le livre contiendra tout le modele (première gravure : plusieurs heures).";
+  }
+  return resumeLivre(parties, "partie", "parties", "Aucune partie choisie pour l’instant.");
 }

@@ -148,20 +148,25 @@ local function livre_entier (d)
   return true
 end
 
+local function resume_livre (n, singulier, pluriel, vide)
+  if n == 0 then
+    return vide
+  end
+  return "Le livre contiendra " .. n .. " " .. (n > 1 and pluriel or singulier) .. "."
+end
+
 -- La ligne qui dit, avant de créer, ce que contiendra le livre.
 function M.resume (d)
   local r = d.reglages
-  local texte
   if r.mode == "jours" then
-    texte = M.compte(#r.jours, "jour", "choisi")
+    return resume_livre(#r.jours, "jour", "jours", "Aucun jour choisi pour l’instant.")
   elseif r.mode == "periodes" then
-    texte = M.compte(#r.periodes, "période", "choisi")
+    return resume_livre(#r.periodes, "période", "périodes",
+      "Aucune période choisie pour l’instant.")
   elseif livre_entier(d) then
-    texte = "livre entier : peut durer plusieurs heures la première fois"
-  else
-    texte = M.compte(#r.sections, "partie", "choisi")
+    return "Le livre contiendra tout le modele (première gravure : plusieurs heures)."
   end
-  return "Le livre contiendra : " .. texte .. "."
+  return resume_livre(#r.sections, "partie", "parties", "Aucune partie choisie pour l’instant.")
 end
 
 local function liste_deroulante (nom, choix, choisi)

@@ -37,7 +37,7 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 .disposition-document{height:100%;display:flex;flex-direction:column}
 .disposition-document.glisse{cursor:col-resize;user-select:none;-webkit-user-select:none}
 .disposition-document button{margin:0;padding:.25rem .6rem}
-.disposition-document .barre-vue button{font-size:.85rem;padding:.1rem .45rem;white-space:nowrap}
+.disposition-document .barre-vue button,.disposition-document .barre-apercu button{font-size:.85rem;padding:.1rem .45rem;white-space:nowrap}
 .barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;padding:.2rem .5rem;font-size:.85rem;border-bottom:1px solid #8886;flex:none}
 .barre-vue h1{font-size:.95rem;margin:0;flex:1 1 0;min-width:2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
@@ -525,7 +525,7 @@ function M.libre (d)
   local refaire = ""
   if d.modele then
     refaire = h.div({ class = "refaire" },
-      h.p({ class = "note" }, "La grandeur et la mise en page se fixent à la création."),
+      h.p({ class = "note" }, "La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
       h.form { method = "post", action = lien("/refaire", nom),
         h.button { type = "submit", "Nouveau modele avec les mêmes choix" },
       })

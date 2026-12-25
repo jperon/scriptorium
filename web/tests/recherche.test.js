@@ -25,11 +25,26 @@ test("compte accorde en genre et en nombre", () => {
 
 test("resume dit ce que contiendra le livre", () => {
   const choix = { mode: "jours", jours: 3, periodes: 1, parties: 2, entier: true };
-  assert.equal(resume(choix), "Le livre contiendra : 3 jours choisis.");
-  assert.equal(resume({ ...choix, mode: "periodes" }), "Le livre contiendra : 1 période choisie.");
-  assert.match(resume({ ...choix, mode: "sections" }), /livre entier/);
+  assert.equal(resume(choix), "Le livre contiendra 3 jours.");
+  assert.equal(resume({ ...choix, jours: 1 }), "Le livre contiendra 1 jour.");
+  assert.equal(resume({ ...choix, jours: 0 }), "Aucun jour choisi pour l’instant.");
+  assert.equal(resume({ ...choix, mode: "periodes" }), "Le livre contiendra 1 période.");
+  assert.equal(resume({ ...choix, mode: "periodes", periodes: 0 }),
+    "Aucune période choisie pour l’instant.");
+  assert.equal(resume({ ...choix, mode: "periodes", periodes: 2 }),
+    "Le livre contiendra 2 périodes.");
+  assert.equal(resume({ ...choix, mode: "sections" }),
+    "Le livre contiendra tout le modele (première gravure : plusieurs heures).");
   assert.equal(
     resume({ ...choix, mode: "sections", entier: false }),
-    "Le livre contiendra : 2 parties choisies.",
+    "Le livre contiendra 2 parties.",
+  );
+  assert.equal(
+    resume({ ...choix, mode: "sections", entier: false, parties: 1 }),
+    "Le livre contiendra 1 partie.",
+  );
+  assert.equal(
+    resume({ ...choix, mode: "sections", entier: false, parties: 0 }),
+    "Aucune partie choisie pour l’instant.",
   );
 });

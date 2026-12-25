@@ -294,7 +294,7 @@ contient 'rel="noopener"'
 contient 'Nouveau modele : essai'
 contient 'id="formulaire-doc"'
 contient 'id="resume-gravure"'
-contient 'Le livre contiendra :'
+contient 'Le livre contiendra tout le modele (première gravure : plusieurs heures).'
 contient 'class="modele"'
 contient '>Créer le document<'
 contient '>Enregistrer les choix<'
@@ -318,11 +318,24 @@ poster 400 '/doc?nom=essai' "${choix[@]}" -d 'corps=10);os.exit()'
 poster 400 '/doc?nom=essai' "${choix[@]}" --data-urlencode 'section=<script>alert(2)</script>'
 contient '&lt;script&gt;alert(2)'
 ! grep -q '<script>alert' message || echec "texte reçu non échappé"
-# Créer refuse un choix vide et laisse le document en préparation.
+# Créer refuse un choix vide, réaffiche la préparation avec le message en tête.
 poster 400 '/doc?nom=essai' -d profil=manuel -d mode=jours -d creer=1
 contient 'aucun jour choisi'
+contient 'Nouveau modele : essai'
+contient 'id="formulaire-doc"'
+contient 'class="erreur"'
+! grep -q 'Action impossible' message || echec "page Action impossible pour un choix vide"
+grep -o '<input [^>]*>' message | grep 'name="mode"' | grep 'value="jours"' | grep -q 'checked' ||
+  echec "choix mode=jours perdu sur la page de préparation"
 ! grep -q '"cree"' donnees/documents/essai/reglages.json || echec "modele créé malgré un choix vide"
 test ! -e donnees/documents/essai/livre || echec "dossier livre créé malgré un choix vide"
+# Un autre refus pendant la création réaffiche aussi la préparation.
+poster 400 '/doc?nom=essai' "${choix[@]}" -d largeur=10 -d format=libre -d creer=1
+contient 'nombre de 90 à 420'
+contient 'Nouveau modele : essai'
+contient 'id="formulaire-doc"'
+! grep -q 'Action impossible' message || echec "page Action impossible pour un refus de création"
+test ! -e donnees/documents/essai/livre || echec "dossier livre créé malgré un refus"
 # Enregistrer les choix sans créer.
 poster 303 '/doc?nom=essai' "${choix[@]}"
 grep -q '"Credo I"' donnees/documents/essai/reglages.json || echec "choix non enregistrés"
@@ -337,6 +350,9 @@ poster 303 '/doc?nom=essai' "${choix[@]}" -d corps=11 -d creer=1
 grep -q '"cree":true' donnees/documents/essai/reglages.json || echec "modele non marqué créé"
 grep -q '^profil.font.size = 11$' donnees/documents/essai/donnees/profils/manuel-web.lua
 test -f donnees/documents/essai/livre/livre.sil || echec "livre.sil absent après création"
+! grep -q '\\lua{' donnees/documents/essai/livre/livre.sil || echec "ligne \\lua dans le livre.sil créé"
+grep -q '^\\cantus.*}% [^:]* : ' donnees/documents/essai/livre/livre.sil ||
+  echec "commentaire de chant absent du livre.sil"
 test -f donnees/documents/essai/livre/fonts/LinLibertine_R.otf || echec "police du modele absente"
 test -f donnees/documents/essai/livre/fonts/EBGaramond-Regular.otf || echec "police EB Garamond absente"
 obtenir 200 '/doc?nom=essai'
@@ -358,7 +374,7 @@ contient 'aria-valuenow="50"'
 contient 'form="formulaire-doc"'
 contient 'id="formulaire-doc"'
 contient 'Nouveau modele avec les mêmes choix'
-contient 'La grandeur et la mise en page se fixent à la création.'
+contient 'La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite.'
 ! grep -q 'action="/graver' message || echec "bouton « Graver » en double sur la page d'un modele créé"
 ! (grep -o '<form [^>]*>' message | grep -q 'class="modele"') || echec "formulaire de préparation sur un modele créé"
 types
@@ -495,6 +511,7 @@ contient 'aria-describedby="explication-auto"'
 ! grep -q 'peut exécuter du Lua' message || echec "avertissement Lua affiché dans la page"
 ! grep -q 'action="/graver' message || echec "bouton « Graver » en double sur la page d'un document libre"
 contient '.cm-panels label{display:inline-flex'
+contient '.disposition-document .barre-apercu button{font-size:.85rem'
 contient 'name="graver_auto"'
 contient 'Graver automatiquement'
 contient_quitter
@@ -704,6 +721,17 @@ obtenir 200 '/doc?nom=libre'
 contient '&lt;/textarea&gt;&lt;script&gt;alert(3)&lt;/script&gt;'
 ! grep -q '<script>alert' message || echec "source non échappée"
 
+# Un POST sans champ source n'écrit jamais le texte.
+cp donnees/documents/libre/libre/document.sil libre-avant-perte.sil
+poster 303 '/doc?nom=libre' -D entetes -d profil=manuel -d mode=jours
+grep -qi '^location: /doc?nom=libre' entetes || echec "ancien formulaire libre : redirection"
+cmp libre-avant-perte.sil donnees/documents/libre/libre/document.sil ||
+  echec "document libre modifié sans champ source (formulaire)"
+poster 400 '/doc?nom=libre' -d ''
+contient 'reçu'
+cmp libre-avant-perte.sil donnees/documents/libre/libre/document.sil ||
+  echec "document libre modifié sans champ source (refus)"
+
 # Accueil : titre libre, identifiant de dossier, collision, refus.
 docs=donnees/documents
 creer_modele () {
@@ -843,7 +871,7 @@ grep -q '"mode":"jours"' "$docs/mes-jours/reglages.json" || echec "mode jours"
 obtenir 200 '/doc?nom=mes-jours'
 contient 'Nouveau modele : Mes jours'
 contient 'id="resume-gravure"'
-contient 'Le livre contiendra : aucun jour choisi.'
+contient 'Aucun jour choisi pour l’instant.'
 contient 'src="/confort.js"'
 contient '>Créer le document<'
 contient '>Enregistrer les choix<'
@@ -860,15 +888,22 @@ grep -q '"Sep15"' "$docs/mes-jours/reglages.json" || echec "choix non enregistr�
 poster 303 '/doc?nom=mes-jours' -d profil=manuel -d mode=jours -d jour=Sep15 -d corps=11
 ! grep -q '"cree"' "$docs/mes-jours/reglages.json" || echec "Enregistrer les choix a créé le document"
 test ! -e "$docs/mes-jours/livre" || echec "livre créé sans Créer le document"
+obtenir 200 '/doc?nom=mes-jours'
+contient 'Le livre contiendra 1 jour.'
 poster 303 '/doc?nom=mes-jours' -d profil=manuel -d mode=jours -d jour=Sep15 -d corps=11 -d creer=1
 grep -q '"cree":true' "$docs/mes-jours/reglages.json" || echec "création depuis modele-jours"
 test -f "$docs/mes-jours/livre/livre.sil" || echec "livre.sil absent (modèle jours)"
+sh "$exe" document --donnees "$docs/mes-jours/donnees" --profil manuel-web \
+  --sections proprium-sanctorum --jours Sep15 -o direct-mes-jours >/dev/null 2>&1 ||
+  echec "commande document directe"
+cmp direct-mes-jours/livre.sil "$docs/mes-jours/livre/livre.sil" ||
+  echec "livre.sil créé différent de la commande document"
 # Modèle période : préparation, choix vide refusé, puis création.
 creer_modele 'Une période' modele-periodes -d profil=manuel
 grep -q '"mode":"periodes"' "$docs/une-periode/reglages.json" || echec "mode périodes"
 obtenir 200 '/doc?nom=une-periode'
 contient 'Nouveau modele : Une période'
-contient 'Le livre contiendra : aucune période choisie.'
+contient 'Aucune période choisie pour l’instant.'
 poster 400 '/doc?nom=une-periode' -d profil=manuel -d mode=periodes -d creer=1
 contient 'aucune période choisie'
 ! grep -q '"cree"' "$docs/une-periode/reglages.json" || echec "période créée sans choix"
@@ -880,7 +915,7 @@ creer_modele 'Tout' modele-livre -d profil=lutrin
 grep -q '"mode":"sections"' "$docs/tout/reglages.json" || echec "mode sections"
 obtenir 200 '/doc?nom=tout'
 contient 'Nouveau modele : Tout'
-contient 'livre entier'
+contient 'Le livre contiendra tout le modele'
 contient 'lutrin — A3, 297 × 420 mm'
 poster 303 '/doc?nom=tout' -d profil=lutrin -d mode=sections \
   -d section=proprium-de-tempore -d section=commune-sanctorum \
@@ -905,7 +940,7 @@ local f = assert(io.open(arg[1], "rb"))
 local s = f:read("a")
 f:close()
 s = s:gsub("{Septem Dolorum B%. Mariae V%.}", "{Titre changé}")
-s = s:gsub("(\n\\cantus{gabc/149%.gabc})", "%1\n\\cantus{monchant.gabc}")
+s = s:gsub("(\n\\cantus{gabc/149%.gabc}[^\n]*)", "%1\n\\cantus{monchant.gabc}")
 s = s:gsub("\\end{document}", "%% modification conservée\n\\end{document}")
 local out = assert(io.open(arg[2], "wb"))
 out:write(s)
@@ -925,6 +960,18 @@ test -f "$docs/mes-jours/livre/fonts/ma-police.otf" || echec "police jointe abse
 test -f "$docs/mes-jours/livre/fonts/LinLibertine_R.otf" || echec "police du modele retirée"
 test -f "$docs/mes-jours/livre/fonts/EBGaramond-Regular.otf" || echec "EB Garamond retirée"
 
+# Un ancien formulaire de préparation renvoyé après création n'écrit rien.
+cp "$src_mes" grad-avant-perte.sil
+poster 303 '/doc?nom=mes-jours' -D entetes -d creer=1
+grep -qi '^location: /doc?nom=mes-jours' entetes || echec "double création : redirection"
+cmp grad-avant-perte.sil "$src_mes" || echec "texte modifié par un double clic sur Créer"
+poster 303 '/doc?nom=mes-jours' -D entetes -d profil=manuel -d mode=jours --data-urlencode 'jour=Sep15'
+grep -qi '^location: /doc?nom=mes-jours' entetes || echec "ancien formulaire modele : redirection"
+cmp grad-avant-perte.sil "$src_mes" || echec "texte modifié par un ancien formulaire"
+poster 400 '/doc?nom=mes-jours' -d ''
+contient 'reçu'
+cmp grad-avant-perte.sil "$src_mes" || echec "texte modifié sans champ source"
+
 # Dupliquer un modele créé : livre/ copié sans PDF, journal ni tmp-gabc.
 poster 303 '/dupliquer?nom=mes-jours' -d ''
 copie_grad=$docs/mes-jours-copie
@@ -939,7 +986,7 @@ grep -q '"cree":true' "$copie_grad/reglages.json" || echec "copie du modele sans
 # Refaire avec les mêmes choix : autre document en préparation, titre (copie).
 obtenir 200 '/doc?nom=mes-jours'
 contient 'Nouveau modele avec les mêmes choix'
-contient 'La grandeur et la mise en page se fixent à la création.'
+contient 'La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite.'
 poster 303 '/refaire?nom=mes-jours' -D entetes -d ''
 refait=$(sed -n 's/^[Ll]ocation: \/doc?nom=\([a-z0-9-]*\).*/\1/p' entetes | tr -d '\r')
 [ -n "$refait" ] || echec "refaire sans redirection vers le document"
@@ -990,6 +1037,16 @@ contient 'href="/pdf?nom=ancien&amp;apercu=1"'
 get_code=$(curl -s --max-time 30 -o morceau -w '%{http_code}' "$url/pdf?nom=ancien&apercu=1")
 [ "$get_code" = 200 ] || echec "ancien PDF du modele : code $get_code"
 cmp morceau essai-avant.pdf || echec "ancien PDF du modele différent"
+
+# Remplacer un ancien livre/ conserve son cache tmp-gabc.
+creer_modele 'Reprise' modele-jours -d profil=manuel
+poster 303 '/doc?nom=reprise' -d profil=manuel -d mode=jours -d jour=Sep15
+mkdir -p "$docs/reprise/livre/tmp-gabc"
+printf 'cache conservé\n' > "$docs/reprise/livre/tmp-gabc/temoin"
+poster 303 '/doc?nom=reprise' -d profil=manuel -d mode=jours -d jour=Sep15 -d creer=1
+grep -q '"cree":true' "$docs/reprise/reglages.json" || echec "reprise non créée"
+test -f "$docs/reprise/livre/tmp-gabc/temoin" || echec "cache tmp-gabc perdu au remplacement"
+test -f "$docs/reprise/livre/livre.sil" || echec "livre.sil absent à la reprise"
 
 # Taille du texte : 1 Mo accepté, au-delà refusé.
 head -c $((1024 * 1024)) /dev/zero | tr '\0' 'a' > texte1m.sil

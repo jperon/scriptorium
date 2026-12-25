@@ -295,6 +295,25 @@ local function choisies (recues, connues)
   return r
 end
 
+-- Champs du formulaire de préparation d'un modele (ancien formulaire renvoyé
+-- après la création, ou double clic sur « Créer le document »).
+local champs_preparation = { "creer", "mode", "profil", "section", "annexe",
+  "periode", "jour", "pieces", "format" }
+
+local function est_preparation (p)
+  for _, cle in ipairs(champs_preparation) do
+    if #p[cle] > 0 then
+      return true
+    end
+  end
+  for _, champ in ipairs(donnees.champs) do
+    if #p[champ.nom] > 0 then
+      return true
+    end
+  end
+  return false
+end
+
 local function enregistrer (nom, p)
   local reglages = donnees.reglages(racine, nom)
   local ordo = donnees.ordo(racine)
@@ -607,7 +626,18 @@ local routes = {
     ["/doc"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       if donnees.editable(reglages) then
-        donnees.enregistrer_editable(racine, nom, p.source[1] or "", reglages)
+        local source = p.source[1]
+        if source == nil then
+          if est_preparation(p) then
+            -- Ancien formulaire de préparation renvoyé après la création :
+            -- le document existe déjà, ne rien écrire.
+            succes_ou_redirection("/doc?nom=" .. nom)
+          else
+            donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
+          end
+          return
+        end
+        donnees.enregistrer_editable(racine, nom, source, reglages)
         reglages.graver_auto = p.graver_auto[1] ~= nil
         donnees.enregistrer(racine, nom, reglages)
         if p.graver[1] then
@@ -620,19 +650,32 @@ local routes = {
       end
       if p.creer[1] then
         exiger_libre()
-        enregistrer(nom, p)
-        reglages = donnees.reglages(racine, nom)
-        -- Un choix vide est refusé avant toute écriture du document.
-        donnees.selection(donnees.ordo(racine), reglages)
-        local ok, message = gravure.exclusivement(racine, nom, function ()
-          return gravure.creer_document(racine, nom, reglages)
+        local ok, resultat, code = pcall(function ()
+          enregistrer(nom, p)
+          local choix = donnees.reglages(racine, nom)
+          -- Un choix vide est refusé avant toute écriture du document.
+          donnees.selection(donnees.ordo(racine), choix)
+          local ok_creation, message = gravure.exclusivement(racine, nom, function ()
+            return gravure.creer_document(racine, nom, choix)
+          end)
+          if not ok_creation then
+            return "Création du document impossible : " .. message, 500
+          end
+          choix.cree = true
+          donnees.enregistrer(racine, nom, choix)
+          return nil
         end)
         if not ok then
-          page_document(nom, "Création du document impossible : " .. message, 500)
+          if type(resultat) == "table" then
+            page_document(nom, resultat.message, 400)
+            return
+          end
+          error(resultat, 0)
+        end
+        if resultat then
+          page_document(nom, resultat, code or 400)
           return
         end
-        reglages.cree = true
-        donnees.enregistrer(racine, nom, reglages)
         rediriger("/doc?nom=" .. nom)
         return
       end
