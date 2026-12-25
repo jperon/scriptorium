@@ -865,7 +865,7 @@ function M.libre (d)
     },
     M.message_document(message),
     h.details { class = "complements",
-      h.summary("Fichiers joints (" .. #fichiers .. ") et aide"),
+      h.summary("Fichiers joints (" .. #fichiers .. "), versions précédentes, aide"),
       h.p { h.a { href = lien("/versions", nom, partie, fichier), "Versions précédentes" } },
       h.h2("Fichiers joints"),
       #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
@@ -923,6 +923,35 @@ function M.versions (d)
   if d.selection then
     local selection = d.selection
     elements[#elements + 1] = h.h2("Version du " .. E(selection.date_complete))
+    local identique = d.identique == true
+    local legende
+    if identique then
+      legende = "Identique au texte actuel."
+    elseif not (d.lignes and d.changees) then
+      legende = "Texte trop long pour montrer les différences."
+    else
+      local changee = false
+      for _, marquee in ipairs(d.changees) do
+        if marquee then
+          changee = true
+          break
+        end
+      end
+      if not changee then
+        legende = "Cette version ne contient aucune ligne nouvelle ; le texte actuel en a seulement en plus."
+      else
+        legende = "Les lignes sur fond coloré diffèrent du texte actuel."
+      end
+    end
+    elements[#elements + 1] = h.p({ class = "note version-legende" }, E(legende))
+    if not identique then
+      elements[#elements + 1] = h.form {
+        method = "post",
+        action = adresse_versions,
+        h.input { type = "hidden", name = "version", value = E(selection.id) },
+        h.button { type = "submit", class = "principal", "Revenir à cette version" },
+      }
+    end
     local contenu
     if d.lignes and d.changees then
       local morceaux = {}
@@ -941,12 +970,6 @@ function M.versions (d)
       class = "version-texte",
       ["aria-label"] = "Texte de la version en lecture seule",
     }, contenu)
-    elements[#elements + 1] = h.form {
-      method = "post",
-      action = adresse_versions,
-      h.input { type = "hidden", name = "version", value = E(selection.id) },
-      h.button { type = "submit", class = "principal", "Revenir à cette version" },
-    }
   end
   return M.page("Versions précédentes", elements, nil, "documents")
 end

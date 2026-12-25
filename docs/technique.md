@@ -198,16 +198,22 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   l'enregistrement. Le dossier `versions/` n'est ni gravé, ni listé dans
   « Autres fichiers », ni compté dans les empreintes, ni copié par
   « Dupliquer ». Le lien « Versions précédentes » est dans le bloc
-  « Fichiers joints et aide » sous l'éditeur (pas dans la barre du haut).
-  `GET /versions?nom=…&partie=…&fichier=…` liste les versions en français
-  (« aujourd’hui à 14 h 32 », date complète sinon, de la plus récente à la
-  plus ancienne) ; `&version=<identifiant>` montre le texte en lecture seule
-  avec les lignes changées par rapport au texte actuel mises en évidence (diff
-  par lignes simple côté serveur, borné en taille : au-delà, le texte seul).
-  Le bouton « Revenir à cette version » (`POST /versions` avec `version=…`)
-  enregistre par la fonction de l'éditeur avec conservation forcée du texte
-  actuel, puis revient à l'éditeur avec le message « Version du … rétablie. ».
-  Sans script. Mêmes contrôles que l'édition : boucle locale seulement (403),
+  « Fichiers joints (N), versions précédentes, aide » sous l'éditeur (pas dans
+  la barre du haut). `GET /versions?nom=…&partie=…&fichier=…` liste les
+  versions en français (« aujourd’hui à 14 h 32 », date complète sinon, de la
+  plus récente à la plus ancienne) ; seul `version=<identifiant>` choisit une
+  version (`id` n'est pas accepté) et montre son texte en lecture seule, avec
+  au-dessus la légende et le bouton « Revenir à cette version » (sauf texte
+  identique, où « Identique au texte actuel. » s'affiche sans bouton). Les
+  lignes changées portent un fond coloré avec « Les lignes sur fond coloré
+  diffèrent du texte actuel. » ; sans ligne nouvelle alors que le texte actuel
+  diffère : « Cette version ne contient aucune ligne nouvelle ; le texte
+  actuel en a seulement en plus. » ; diff par lignes simple côté serveur,
+  borné en taille : au-delà, « Texte trop long pour montrer les différences. »
+  et le texte seul. Le bouton (`POST /versions` avec `version=…`) enregistre
+  par la fonction de l'éditeur avec conservation forcée du texte actuel, puis
+  revient à l'éditeur avec le message « Version du … rétablie. ». Sans script.
+  Mêmes contrôles que l'édition : boucle locale seulement (403),
   `Host`/`Origin`, `partie=` et `fichier=` validés par les fonctions
   existantes, identifiant de version validé par motif strict (jamais un
   chemin), tout texte affiché échappé par `pages.E`.

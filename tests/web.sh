@@ -854,8 +854,9 @@ cmp libre-avant-perte.sil donnees/documents/libre/libre/document.sil ||
   echec "document libre modifié sans champ source (refus)"
 
 # Versions précédentes : conservation côté serveur, texte identique, tranche de
-# 5 minutes (horodatage manipulé), liste, diff par lignes, rétablissement,
-# chemin invalide, absence de l'arbre et de la copie, ni gravé ni compté.
+# 5 minutes (version vieillie en renommant le fichier), liste, diff par lignes,
+# rétablissement, chemin invalide, absence de l'arbre et de la copie, ni gravé
+# ni compté.
 vdoc=donnees/documents/document-versions
 vbase=$vdoc/libre
 vsrc=$vbase/document.sil
@@ -885,8 +886,10 @@ printf '\\begin[papersize=a6,class=plain]{document}\nDeuxième modification.\n\\
 poster 303 '/doc?nom=document-versions' --data-urlencode 'source@v2.sil'
 [ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
   echec "tranche de 5 minutes non respectée"
-# Horodatage manipulé : la dernière version date de plus de 5 minutes.
-touch -d '10 minutes ago' "$vdir/$vid1.txt"
+# Horodatage manipulé : la dernière version est vieillie en renommant son
+# fichier de plus de 5 minutes.
+mv "$vdir/$vid1.txt" "$vdir/20190101T120000Z.txt"
+vid1=20190101T120000Z
 printf '\\begin[papersize=a6,class=plain]{document}\nTroisième modification.\n\\end{document}\n' > v3.sil
 poster 303 '/doc?nom=document-versions' --data-urlencode 'source@v3.sil'
 [ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 2 ] ||
@@ -904,11 +907,24 @@ version=$vid1" ] || echec "versions non listées de la plus récente à la plus 
 # Choisir une version : lecture seule et lignes changées mises en évidence.
 obtenir 200 "/versions?nom=document-versions&version=$vid1"
 contient 'Ancien texte gardé.'
+contient 'Les lignes sur fond coloré diffèrent du texte actuel.'
 contient '<mark class="ligne-changee">'
 contient 'Revenir à cette version'
 contient 'method="post"'
 ! grep -q 'name="source"' message || echec "éditeur présent sur la page des versions"
 ! grep -q 'Troisième modification' message || echec "texte actuel montré à la place de la version"
+cat > verifier-page-version.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local legende = s:find("Les lignes sur fond coloré diffèrent du texte actuel.", 1, true)
+local bouton = s:find("Revenir à cette version", 1, true)
+local texte = s:find('class="version-texte"', 1, true)
+assert(legende and bouton and texte, "légende, bouton ou texte absent de la page")
+assert(legende < texte, "légende sous le texte")
+assert(bouton < texte, "bouton sous le texte")
+FIN
+sh "$exe" -i verifier-page-version.lua message
 # Ni gravé : la version ancienne n'apparaît pas dans le PDF et le dossier ne
 # change pas.
 (cd "$vdir" && sha256sum *.txt) > versions-avant-gravure
@@ -935,6 +951,17 @@ obtenir 200 "/doc?nom=document-versions&retablie=$vid1"
 contient 'Version du '
 contient 'rétablie.'
 contient 'Ancien texte gardé.'
+# Version identique au texte actuel : pas de bouton pour rétablir.
+obtenir 200 "/versions?nom=document-versions&version=$vid1"
+contient 'Identique au texte actuel.'
+! grep -q 'Revenir à cette version' message ||
+  echec "bouton de rétablissement sur une version identique"
+# Seul le paramètre version choisit une version, jamais id.
+obtenir 200 "/versions?nom=document-versions&id=$vid1"
+! grep -q 'Revenir à cette version' message ||
+  echec "paramètre id encore accepté en GET"
+poster 400 '/versions?nom=document-versions&id=20190101T120000Z' -d ''
+contient 'version'
 # Chemin ou identifiant invalide : 400, jamais un chemin.
 obtenir 400 '/versions?nom=document-versions&partie=..%2Fx.sil'
 contient 'invalide'
@@ -959,9 +986,11 @@ assert(entete, "barre du haut absente")
 assert(not entete:find("Versions précédentes", 1, true),
   "lien Versions précédentes dans la barre du haut")
 local complements = s:match('<details class="complements">(.-)</details>')
-assert(complements, "bloc Fichiers joints et aide absent")
+assert(complements, "bloc Fichiers joints, versions précédentes, aide absent")
+assert(complements:find('<summary>Fichiers joints (0), versions précédentes, aide</summary>', 1, true),
+  "résumé du bloc sans versions précédentes")
 assert(complements:find('href="/versions?nom=document-versions"', 1, true),
-  "lien Versions précédentes absent du bloc Fichiers joints et aide")
+  "lien Versions précédentes absent du bloc Fichiers joints, versions précédentes, aide")
 FIN
 sh "$exe" -i verifier-lien-versions.lua message
 # Ni listé dans « Autres fichiers ».
@@ -975,10 +1004,15 @@ test ! -e "$copie_versions/libre/versions" ||
   echec "dossier versions copié par Dupliquer"
 cmp v0.sil "$copie_versions/libre/document.sil" || echec "source copiée différente"
 # Borne de 30 versions par fichier : les plus anciennes sont effacées.
+# Les versions présentes sont vieillies en renommant leur fichier.
+i=0
+for f in "$vdir"/*.txt; do
+  i=$((i + 1))
+  mv "$f" "$vdir/20180101T0000$(printf '%02d' "$i")Z.txt"
+done
 for i in $(seq -w 0 29); do
   printf 'ancienne version %s\n' "$i" > "$vdir/20000101T0000${i}Z.txt"
 done
-find "$vdir" -maxdepth 1 -name '*.txt' -exec touch -d '10 minutes ago' {} +
 printf '\\begin[papersize=a6,class=plain]{document}\nQuatrième modification.\n\\end{document}\n' > v4.sil
 poster 303 '/doc?nom=document-versions' --data-urlencode 'source@v4.sil'
 [ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 30 ] ||
@@ -991,6 +1025,51 @@ test -f "$vdir/20000101T000004Z.txt" ||
   echec "version 20000101T000004Z effacée à tort"
 grep -l 'Ancien texte gardé' "$vdir"/*.txt >/dev/null ||
   echec "version du texte précédant la borne absente"
+
+# Version dont aucune ligne n'est nouvelle : le texte actuel en a en plus.
+ddoc=donnees/documents/document-diff
+mkdir -p "$ddoc/libre"
+printf '{"type":"libre","titre":"Document diff"}\n' > "$ddoc/reglages.json"
+printf '\\begin{document}\nLigne A.\nLigne B.\n\\end{document}\n' > diff0.sil
+cp diff0.sil "$ddoc/libre/document.sil"
+printf '\\begin{document}\nLigne A.\nLigne B.\nLigne C ajoutée.\n\\end{document}\n' > diff1.sil
+poster 303 '/doc?nom=document-diff' --data-urlencode 'source@diff1.sil'
+ddir=$ddoc/libre/versions/document.sil
+did=$(find "$ddir" -maxdepth 1 -name '*.txt' -printf '%f\n' | sed 's/\.txt$//')
+obtenir 200 "/versions?nom=document-diff&version=$did"
+contient 'Cette version ne contient aucune ligne nouvelle ; le texte actuel en a seulement en plus.'
+contient 'Revenir à cette version'
+! grep -q '<mark class="ligne-changee">' message ||
+  echec "lignes marquées sans ligne nouvelle"
+
+# Au-delà de la borne de diff : le texte seul et le message, sans marque.
+ldoc=donnees/documents/document-long
+mkdir -p "$ldoc/libre/versions/document.sil"
+printf '{"type":"libre","titre":"Document long"}\n' > "$ldoc/reglages.json"
+{
+  printf '\\begin{document}\n'
+  head -c 70000 /dev/zero | tr '\0' 'a'
+  printf '\n\\end{document}\n'
+} > "$ldoc/libre/document.sil"
+printf 'ancien texte\n' > "$ldoc/libre/versions/document.sil/20190101T120000Z.txt"
+obtenir 200 '/versions?nom=document-long&version=20190101T120000Z'
+contient 'Texte trop long pour montrer les différences.'
+contient 'Revenir à cette version'
+! grep -q '<mark class="ligne-changee">' message ||
+  echec "diff marqué au-delà de la borne"
+
+# Identifiant dans le futur (horloge reculée) : la conservation continue.
+fdoc=donnees/documents/document-futur
+mkdir -p "$fdoc/libre/versions/document.sil"
+printf '{"type":"libre","titre":"Document futur"}\n' > "$fdoc/reglages.json"
+printf '\\begin{document}\nTexte futur initial.\n\\end{document}\n' > "$fdoc/libre/document.sil"
+printf 'version future\n' > "$fdoc/libre/versions/document.sil/20991231T235959Z.txt"
+printf '\\begin{document}\nTexte futur modifié.\n\\end{document}\n' > futur-modifie.sil
+poster 303 '/doc?nom=document-futur' --data-urlencode 'source@futur-modifie.sil'
+[ "$(find "$fdoc/libre/versions/document.sil" -maxdepth 1 -name '*.txt' | wc -l)" = 2 ] ||
+  echec "identifiant futur a bloqué la conservation"
+grep -l 'Texte futur initial' "$fdoc/libre/versions/document.sil"/*.txt >/dev/null ||
+  echec "ancien texte non conservé malgré un identifiant futur"
 
 # Accueil : titre libre, identifiant de dossier, collision, refus.
 docs=donnees/documents

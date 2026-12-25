@@ -146,7 +146,7 @@ return function (c)
             "le chant n’est plus gravé à cet endroit."),
           c.etape("Pour déplacer un chant d’un jour à l’autre, ouvrez le jour de départ, coupez la ligne du chant avec son commentaire et cliquez sur « Enregistrer » ; ouvrez ensuite le jour d’arrivée, collez la ligne sous le titre du jour et cliquez sur « Enregistrer et graver ».",
             "le chant est retiré du premier jour et gravé sous le second."),
-          c.etape("Pour ajouter un chant à vous : ouvrez « Fichiers joints (N) et aide » sous le texte, cliquez sur « Ajouter un fichier », choisissez votre fichier " .. k("nom.gabc") .. " puis cliquez sur « Envoyer ». Ajoutez ensuite la ligne " .. k("\\cantus{nom.gabc}") .. " sous le titre du jour voulu.",
+          c.etape("Pour ajouter un chant à vous : ouvrez « Fichiers joints (N), versions précédentes, aide » sous le texte, cliquez sur « Ajouter un fichier », choisissez votre fichier " .. k("nom.gabc") .. " puis cliquez sur « Envoyer ». Ajoutez ensuite la ligne " .. k("\\cantus{nom.gabc}") .. " sous le titre du jour voulu.",
             "le nom du fichier apparaît dans « Fichiers joints » ; après « Enregistrer et graver », le chant est gravé avec les autres. Dans l’éditeur, taper " .. k("\\") .. " propose les commandes du modele " .. k("\\sectio") .. ", " .. k("\\dies") .. ", " .. k("\\cantus") .. " et " .. k("\\versus") .. ", et " .. k("\\cantus{") .. " propose les fichiers GABC joints."),
         },
         h.p("Chaque chant est suivi d’un commentaire qui donne son genre et son titre, collé à la commande : par exemple " .. k("\\cantus{gabc/917.gabc}% Introitus : Lux fulgebit") .. ". C’est ainsi qu’on repère un chant dans le texte du jour."),
@@ -206,7 +206,7 @@ return function (c)
     {
       id = "refaire", titre = "Refaire avec les mêmes choix",
       blocs = {
-        h.p("Sur la page d’un modele créé, ouvrez « Fichiers joints (N) et aide », puis cliquez sur le bouton « Nouveau modele avec les mêmes choix ». Un autre document, en préparation, est créé avec les mêmes choix (parties, périodes, jours, pièces, grandeur et mise en page) ; son titre se termine par « (copie) ». Vous pouvez alors changer les choix et cliquer sur « Créer le document »."),
+        h.p("Sur la page d’un modele créé, ouvrez « Fichiers joints (N), versions précédentes, aide », puis cliquez sur le bouton « Nouveau modele avec les mêmes choix ». Un autre document, en préparation, est créé avec les mêmes choix (parties, périodes, jours, pièces, grandeur et mise en page) ; son titre se termine par « (copie) ». Vous pouvez alors changer les choix et cliquer sur « Créer le document »."),
         h.p("Ce bouton ne modifie ni n’écrase le document en cours ; sur l’accueil, « Dupliquer » copie en plus le texte modifié et les chants."),
         h.p("Un ancien modele écrit d’un seul tenant reste valide, sans plan. « Nouveau modele avec les mêmes choix » en donne la nouvelle forme, avec un plan, sans reprendre les textes que vous aviez modifiés à la main dans l’ancien."),
       },

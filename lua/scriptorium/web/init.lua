@@ -711,10 +711,7 @@ local routes = {
         version.date = versions.date_fr(version.temps)
       end
       local choisi = p.version[1]
-      if not choisi or choisi == "" then
-        choisi = p.id[1]
-      end
-      local selection, lignes, changees
+      local selection, lignes, changees, identique
       if choisi and choisi ~= "" then
         local temps = versions.temps(choisi)
         if not temps then
@@ -730,7 +727,10 @@ local routes = {
         else
           actuel = donnees.lire_editable(racine, nom, reglages, partie)
         end
-        lignes, changees = versions.diff_lignes(actuel, texte)
+        identique = actuel == texte
+        if not identique then
+          lignes, changees = versions.diff_lignes(actuel, texte)
+        end
         selection = {
           id = choisi,
           texte = texte,
@@ -740,7 +740,7 @@ local routes = {
       html(pages.versions({
         nom = nom, partie = partie, fichier = fichier, rel = rel,
         versions = liste, selection = selection,
-        lignes = lignes, changees = changees,
+        lignes = lignes, changees = changees, identique = identique,
       }))
     end,
     ["/arbre"] = function (nom, p)
@@ -862,9 +862,6 @@ local routes = {
         donnees.valider_gabc(racine, nom, reglages, partie, fichier)
       end
       local id = p.version[1]
-      if not id or id == "" then
-        id = p.id[1]
-      end
       local temps = versions.temps(id)
       if not temps then
         donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)

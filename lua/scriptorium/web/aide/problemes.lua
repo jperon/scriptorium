@@ -87,7 +87,7 @@ return function (c)
         tableau {
           ligne("J’ai abîmé mon texte et je veux retrouver une version enregistrée avant.",
             "Scriptorium conserve les anciennes versions de chaque fichier modifiable.",
-            "Ouvrez « Fichiers joints (N) et aide » sous le texte, cliquez sur « Versions précédentes », choisissez une date, puis cliquez sur « Revenir à cette version »."),
+            "Ouvrez « Fichiers joints (N), versions précédentes, aide » sous le texte, cliquez sur « Versions précédentes », choisissez une date, puis cliquez sur « Revenir à cette version »."),
         },
       },
     },

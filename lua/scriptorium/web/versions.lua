@@ -132,8 +132,7 @@ local function dossier (base, rel)
 end
 
 -- Versions d'un fichier, de la plus récente à la plus ancienne ; chaque
--- entrée porte son identifiant (horodatage UTC), son temps et son effectif
--- (pour la tranche de 5 minutes).
+-- entrée porte son identifiant (horodatage UTC) et son temps.
 function M.lister (base, rel)
   local r = {}
   if type(base) ~= "string" or not rel_valide(rel) then
@@ -150,17 +149,8 @@ function M.lister (base, rel)
       local fichier = chemin .. "/" .. nom
       local etat = unix.stat(fichier, unix.AT_SYMLINK_NOFOLLOW)
       if etat and unix.S_ISREG(etat:mode()) then
-        local temps = M.temps(id)
-        local secondes, nanos = etat:mtim()
-        local effectif = temps
-        if secondes then
-          local modif = secondes + (nanos or 0) / 1e9
-          if modif < effectif then
-            effectif = modif
-          end
-        end
         r[#r + 1] = {
-          id = id, temps = temps, effectif = effectif,
+          id = id, temps = M.temps(id),
           nom = nom, chemin = fichier,
         }
       end
@@ -197,14 +187,13 @@ local function garder_impl (base, rel, ancien, force)
     return nil
   end
   local liste = M.lister(base, rel)
-  local recent
-  for _, version in ipairs(liste) do
-    if not recent or version.effectif > recent then
-      recent = version.effectif
-    end
-  end
+  local derniere = liste[1]
   local maintenant = os.time()
-  if not force and recent and maintenant - recent < DELAI_MIN then
+  -- La tranche de 5 minutes se juge sur l'identifiant de la dernière
+  -- version ; un identifiant dans le futur (horloge reculée) ne bloque pas
+  -- la conservation.
+  if not force and derniere and derniere.temps <= maintenant
+    and maintenant - derniere.temps < DELAI_MIN then
     elaguer(base, rel)
     return nil
   end
@@ -247,10 +236,7 @@ local function garder_impl (base, rel, ancien, force)
     unix.unlink(tmp)
     return nil
   end
-  local apres = M.lister(base, rel)
-  for i = MAX_VERSIONS + 1, #apres do
-    pcall(unix.unlink, apres[i].chemin)
-  end
+  elaguer(base, rel)
   return id
 end
 
