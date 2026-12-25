@@ -3152,7 +3152,7 @@ contient 'id="panneau-plan"'
 contient 'Autres fichiers'
 contient 'Répartir en parties'
 contient 'Ce fichier contient 2 divisions.'
-empreinte_mono=$(python3 -c "import re,sys; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
+empreinte_mono=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
 [ -n "$empreinte_mono" ] || echec "empreinte de répartition absente"
 
 # Cas d'échec : empreinte périmée, document intact.
@@ -3248,7 +3248,7 @@ SIL2
 printf '{"type":"libre","titre":"Livre 2"}\n' > donnees/documents/livre2/reglages.json
 obtenir 200 '/doc?nom=livre2'
 contient 'Répartir en parties'
-empreinte2=$(python3 -c "import re,sys; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
+empreinte2=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
 poster 200 '/repartir?nom=livre2' -d "empreinte=$empreinte2" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":2'
 test -f donnees/documents/livre2/libre/partes/un.sil || echec "chapitre Un absent"
@@ -3271,7 +3271,7 @@ SIL3
 printf '{"type":"libre","titre":"Trois"}\n' > donnees/documents/trois/reglages.json
 obtenir 200 '/doc?nom=trois'
 contient 'Répartir en parties'
-empreinte3=$(python3 -c "import re,sys; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
+empreinte3=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
 poster 200 '/repartir?nom=trois' -d "empreinte=$empreinte3" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":3'
 test -f donnees/documents/trois/libre/partes/a.sil || echec "section A non répartie"
@@ -3291,7 +3291,7 @@ SIL4
 printf '{"type":"libre","titre":"Deux"}\n' > donnees/documents/deux/reglages.json
 obtenir 200 '/doc?nom=deux'
 contient 'Répartir en parties'
-empreinte4=$(python3 -c "import re,sys; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
+empreinte4=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
 poster 200 '/repartir?nom=deux' -d "empreinte=$empreinte4" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":2'
 test -f donnees/documents/deux/libre/partes/a.sil || echec "section A absente (deux)"
@@ -3310,7 +3310,7 @@ Texte deux.
 SILC
 printf '{"type":"libre","titre":"Cloture"}\n' > donnees/documents/cloture/reglages.json
 obtenir 200 '/doc?nom=cloture'
-empreintec=$(python3 -c "import re; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
+empreintec=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
 poster 200 '/repartir?nom=cloture' -d "empreinte=$empreintec" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":2'
 grep -q '\\index' donnees/documents/cloture/libre/document.sil || echec "index perdu du maître"
