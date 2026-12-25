@@ -88,6 +88,19 @@ return function (c)
       },
     },
     {
+      id = "versions", titre = "Revenir à une version précédente",
+      blocs = {
+        h.p("Sous le texte, ouvrez « Fichiers joints (N) et aide », puis cliquez sur « Versions précédentes »."),
+        h.ol {
+          c.etape("Choisissez une date dans la liste, de la plus récente à la plus ancienne.",
+            "le texte de cette version s’affiche en lecture seule ; les lignes changées par rapport au texte actuel sont mises en évidence."),
+          c.etape("Cliquez sur « Revenir à cette version ».",
+            "le texte actuel est conservé à son tour comme version, puis le texte choisi redevient le texte du document."),
+        },
+        h.p({ class = "note", "Une version est gardée avant chaque enregistrement qui remplace le texte par un texte différent : au plus une par tranche de 5 minutes, et les 30 plus récentes par fichier. Le rétablissement garde toujours le texte actuel, même s’il vient d’être enregistré. Ces versions ne sont ni gravées, ni copiées avec le document." }),
+      },
+    },
+    {
       id = "police", titre = "Ajouter une police à un document",
       blocs = {
         h.p("Vous pouvez joindre un fichier de police " .. k(".otf") .. " ou " .. k(".ttf") .. " à un document libre ou à un modele créé, puis l’utiliser dans le texte."),

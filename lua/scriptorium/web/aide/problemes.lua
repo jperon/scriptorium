@@ -82,6 +82,16 @@ return function (c)
       },
     },
     {
+      id = "versions", titre = "Revenir à une version précédente",
+      blocs = {
+        tableau {
+          ligne("J’ai abîmé mon texte et je veux retrouver une version enregistrée avant.",
+            "Scriptorium conserve les anciennes versions de chaque fichier modifiable.",
+            "Ouvrez « Fichiers joints (N) et aide » sous le texte, cliquez sur « Versions précédentes », choisissez une date, puis cliquez sur « Revenir à cette version »."),
+        },
+      },
+    },
+    {
       id = "gravure", titre = "Pendant ou après une gravure",
       blocs = {
         tableau {

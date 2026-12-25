@@ -188,6 +188,29 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   enregistrées avant de quitter. Tab indente ; Échap puis Tab rend le focus au
   navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
   avant.
+- Versions précédentes : avant qu'un enregistrement remplace un texte par un
+  texte différent (`donnees.enregistrer_editable` pour le maître et les
+  fragments, `donnees.enregistrer_gabc` pour un chant), l'ancien texte est
+  conservé dans `<dossier éditable>/versions/<chemin relatif>/<horodatage
+  UTC>.txt` (format `AAAAMMJJTHHMMSSZ`, trié). Texte identique : rien. Au plus
+  une version par tranche de 5 minutes (sauf rétablissement, toujours gardé),
+  et les 30 plus récentes par fichier ; une version manquée n'empêche jamais
+  l'enregistrement. Le dossier `versions/` n'est ni gravé, ni listé dans
+  « Autres fichiers », ni compté dans les empreintes, ni copié par
+  « Dupliquer ». Le lien « Versions précédentes » est dans le bloc
+  « Fichiers joints et aide » sous l'éditeur (pas dans la barre du haut).
+  `GET /versions?nom=…&partie=…&fichier=…` liste les versions en français
+  (« aujourd’hui à 14 h 32 », date complète sinon, de la plus récente à la
+  plus ancienne) ; `&version=<identifiant>` montre le texte en lecture seule
+  avec les lignes changées par rapport au texte actuel mises en évidence (diff
+  par lignes simple côté serveur, borné en taille : au-delà, le texte seul).
+  Le bouton « Revenir à cette version » (`POST /versions` avec `version=…`)
+  enregistre par la fonction de l'éditeur avec conservation forcée du texte
+  actuel, puis revient à l'éditeur avec le message « Version du … rétablie. ».
+  Sans script. Mêmes contrôles que l'édition : boucle locale seulement (403),
+  `Host`/`Origin`, `partie=` et `fichier=` validés par les fonctions
+  existantes, identifiant de version validé par motif strict (jamais un
+  chemin), tout texte affiché échappé par `pages.E`.
 - Chants GABC : depuis un jour du modele, `/doc?nom=…&partie=<niveau>&fichier=gabc/<x>.gabc`
   (partie facultative : l'aperçu est alors celui du maître) ouvre le GABC cité
   par un `\cantus` du niveau dans la même page (plan, éditeur, aperçu du
