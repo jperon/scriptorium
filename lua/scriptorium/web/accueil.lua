@@ -38,7 +38,8 @@ local function menu (d)
         h.button { type = "submit", "Renommer" },
       }),
       formulaire("/dupliquer", d, { h.button { type = "submit", "Dupliquer" } }),
-      formulaire("/corbeille", d, { h.button { type = "submit", "Mettre à la corbeille" } }),
+      formulaire("/corbeille", d, { h.button { type = "submit", class = "danger",
+        "Mettre à la corbeille" } }),
     },
   }
 end
@@ -162,7 +163,8 @@ function M.confirmer_corbeille (nom, titre)
     h.p("« " .. E(titre) .. " » quittera la liste. Son dossier sera déplacé dans la corbeille, "
       .. "sans rien effacer."),
     h.form { method = "post", action = lien("/corbeille", nom),
-      h.button { type = "submit", name = "confirme", value = "1", "Mettre à la corbeille" } },
+      h.button { type = "submit", name = "confirme", value = "1", class = "danger",
+        "Mettre à la corbeille" } },
     h.p { h.a { href = "/", "Annuler" } },
   })
 end

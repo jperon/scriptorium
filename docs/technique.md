@@ -307,6 +307,11 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   avec le serveur, est dite arrêtée ou interrompue, et se relance.
 - Accès : boucle locale seulement par défaut, en-têtes `Host` et `Origin`
   vérifiés. Pas de mot de passe : `--adresse` ouvre l'interface au réseau.
+- Présentation : un seul jeu de variables CSS dans le `:root` du style commun
+  de `lua/scriptorium/web/pages.lua` (couleurs en `light-dark()`,
+  `color-scheme: light dark`, polices système, rayons, espacements, ombres) ;
+  `styles.lua`, `aide.lua` et les thèmes injectés par `web/src/editeur.js` les
+  réutilisent. Aucune ressource externe.
 - À l'arrêt par `SIGTERM` ou `SIGHUP`, redbean signale tout son groupe de
   processus : un script qui lance le serveur doit lui donner le sien
   (`setsid`, ou `set -m` en bash).
