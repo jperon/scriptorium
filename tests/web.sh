@@ -3173,9 +3173,9 @@ test -f donnees/documents/monolivre/libre/partes/second-chapitre.sil ||
   echec "partie second-chapitre absente"
 grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/partes/premier-chapitre.sil ||
   echec "ligne modifiée perdue après répartition"
-grep -q '\\include[src=partes/premier-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
+grep -Fq '\\include[src=partes/premier-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
   echec "include du premier chapitre absent du maître"
-grep -q '\\include[src=partes/second-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
+grep -Fq '\\include[src=partes/second-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
   echec "include du second chapitre absent du maître"
 grep -q 'Avant le premier chapitre' donnees/documents/monolivre/libre/document.sil ||
   echec "texte avant la première division perdu"
