@@ -98,8 +98,10 @@ end
 -- Copie un arbre en suivant les liens symboliques : la copie n'en contient
 -- aucun, le document reste autonome. Sans « cible », vérifie seulement que la
 -- copie réussira (avant tout effacement) ; « interdit » : chemin réel du
--- dossier que la copie va vider, où aucun lien ne doit mener.
-local function copier_arbre (source, cible, interdit, ancetres)
+-- dossier que la copie va vider, où aucun lien ne doit mener ; « filtre »
+-- facultatif : fonction appelée sur chaque fichier copié, qui décide de le
+-- retenir ou non.
+local function copier_arbre (source, cible, interdit, ancetres, filtre)
   ancetres = ancetres or {}
   local etat = unix.stat(source)
   if not etat then
@@ -123,13 +125,16 @@ local function copier_arbre (source, cible, interdit, ancetres)
       creer_dossier(cible)
     end
     for _, nom in ipairs(entrees(source)) do
-      copier_arbre(source .. "/" .. nom, cible and cible .. "/" .. nom, interdit, ancetres)
+      copier_arbre(source .. "/" .. nom, cible and cible .. "/" .. nom, interdit, ancetres,
+        filtre)
     end
     ancetres[cle] = nil
   elseif not unix.S_ISREG(mode) then
     error("ni fichier ni dossier : " .. source, 0)
   elseif cible then
-    copier(source, cible)
+    if not filtre or filtre(source) then
+      copier(source, cible)
+    end
   elseif not unix.access(source, unix.R_OK) then
     error("fichier illisible : " .. source, 0)
   end
@@ -249,9 +254,24 @@ function depot.copier_programme (sortie)
   end
 end
 
+-- Original d'une lettrine dont la version gravée existe (contour PNG et PDF) :
+-- le paquet scriptorium substitue ces deux fichiers, l'original est inutile. Sans
+-- la paire complète, l'original reste copié.
+local function lettrine_gravee (source)
+  local dossier, nom = source:match("^(.*/lettrines/)([^/]+)%.png$")
+  if not nom then
+    return false
+  end
+  local gravure = dossier .. "gravure/" .. nom
+  return est_fichier(gravure .. ".png") and est_fichier(gravure .. ".pdf")
+end
+
 function depot.copier_donnees (sortie, racine, profil)
   copier(racine .. "profils/" .. profil .. ".lua", sortie .. "/profils/" .. profil .. ".lua")
-  copier_arbre(racine .. "ressources", sortie .. "/ressources")
+  copier_arbre(racine .. "ressources", sortie .. "/ressources", nil, nil,
+    function (source)
+      return not lettrine_gravee(source)
+    end)
 end
 
 local function copier_police (racine, spec, sortie)
