@@ -123,6 +123,15 @@ local h2 = I.empreinte("livre.sil", function (p) return fichiers[p] end, hacher)
 if h1 == h2 then error("empreinte du maître inchangée après modification du fragment") end
 eq(I.empreinte("commun.sil", function (p) return fichiers[p] end, hacher), "y\n",
   "empreinte simple")
+fichiers["partes/chant.sil"] = "\\cantus{gabc/x.gabc}% Introitus : X\n"
+fichiers["gabc/x.gabc"] = "(c4) Al(g)le(lu)ia.(g) (::)\n"
+local cantus = I.cantus(fichiers["partes/chant.sil"])
+eq(#cantus, 1, "un cantus")
+eq(cantus[1].source, "gabc/x.gabc", "source du cantus")
+local g1 = I.empreinte("partes/chant.sil", function (p) return fichiers[p] end, hacher)
+fichiers["gabc/x.gabc"] = "(c4) Al(g)le(lu)ia.(g) (::)\n% modifié\n"
+local g2 = I.empreinte("partes/chant.sil", function (p) return fichiers[p] end, hacher)
+if g1 == g2 then error("empreinte inchangée après modification du GABC") end
 io.write("inclusions : réussi\n")
 FIN
 (cd "$travail" && sh "$exe" -i test-inclusions.lua)

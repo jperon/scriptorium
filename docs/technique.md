@@ -140,7 +140,13 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   le préambule du maître (`inclusions.preamble`), sans dépendre du corps du
   maître : modifier un jour rend périmés les aperçus de ce jour, de ses
   ancêtres et du livre, pas ceux des jours voisins, et changer le profil ou
-  un paquet du maître périme aussi les parties. Un fragment de document libre
+  un paquet du maître périme aussi les parties. L'empreinte couvre aussi le
+  contenu des GABC cités par les `\cantus` des fichiers atteints, dans
+  `donnees` (état, arbre) comme dans `grave.lua` (état de reprise et
+  `texte_sha256`) : modifier un chant marque le jour, ses ancêtres et le livre
+  en retard. Les empreintes enregistrées avant cette prise en compte ne
+  correspondent plus : un aperçu existant est dit « en retard » une fois, ce
+  qui est accepté. Un fragment de document libre
   se grave en une passe, comme le document libre. La page donne le source SILE
   (prérempli d'un modèle texte, GABC et LilyPond pour un libre), permet
   d'enregistrer (texte de 1 Mo au plus), d'envoyer et de supprimer des
@@ -170,6 +176,25 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   enregistrées avant de quitter. Tab indente ; Échap puis Tab rend le focus au
   navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
   avant.
+- Chants GABC : depuis un jour du modele, `/doc?nom=…&partie=<niveau>&fichier=gabc/<x>.gabc`
+  (partie facultative : l'aperçu est alors celui du maître) ouvre le GABC cité
+  par un `\cantus` du niveau dans la même page (plan, éditeur, aperçu du
+  niveau, Enregistrer, Enregistrer et graver, gravure automatique). Le fichier
+  est refusé (400) s'il n'est pas cité, si son chemin n'est pas relatif en
+  `.gabc` dans le dossier éditable ou s'il sort par un lien symbolique, et 404
+  s'il manque ; mêmes contrôles d'accès que `/doc`. « Enregistrer et graver »
+  grave le niveau, pas le chant. Le dernier élément du fil d'Ariane est le
+  titre du chant (sans lien), le jour redevient un lien. L'éditeur colorie le
+  GABC avec le mode des blocs de chant de `langage.js` et n'affiche pas la
+  barre d'outils SILE ; le chant est enregistré tel quel (UTF-8, fins de ligne
+  normalisées). Dans le plan, chaque pièce garde son lien vers sa ligne et
+  porte à droite un crayon « Modifier ce chant » ; la pièce ouverte est
+  marquée courante. Ctrl+clic (ou Cmd+clic) sur un chemin de `\cantus` dans
+  l'éditeur d'un jour ouvre le chant, avec info-bulle. Une erreur de gravure
+  dont `etat.fichier` désigne un GABC ouvre ce chant à la ligne. Le
+  générateur actuel partage `gabc/<id>.gabc` pour toutes les occurrences d'un
+  même identifiant : le suffixe `-<n>` n'est pas un autre emplacement et aucune
+  mention d'autres fichiers n'est affichée.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
   d'un document éditable (libre ou modele créé) : moitié-moitié au départ,
   séparateur déplaçable à la souris et au clavier, double-clic pour rétablir la
@@ -212,9 +237,10 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   jamais gravé) rafraîchie sur `scriptorium-etat`. Déplier un niveau charge
   ses pièces (`\cantus`) et un clic ouvre le jour à la ligne voulue
   (`#ligne-N`), y compris par `hashchange` ou un second clic sur la même pièce
-  sans recharger ni quitter la page. Les liens sont de vrais `<a href>` ;
-  Ctrl+clic (ou Cmd+clic) sur le chemin d'un `\include` dans l'éditeur ouvre
-  aussi ce niveau, une info-bulle le signale. Sous 60 rem le plan est fermé à
+  sans recharger ni quitter la page ; le filtre ne déclenche aucune requête et
+  un jour ne se déplie qu'au clic. Les liens sont de vrais `<a href>` ;
+  Ctrl+clic (ou Cmd+clic) sur le chemin d'un `\include` ou d'un `\cantus` dans
+  l'éditeur ouvre le niveau ou le chant, une info-bulle le signale. Sous 60 rem le plan est fermé à
   l'ouverture, se superpose, s'ouvre par le bouton « Plan », se ferme par
   Échap ou après un choix, et son état local ne modifie pas la préférence
   large ; `aria-pressed` suit l'état réel, y compris au changement de seuil.

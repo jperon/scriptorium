@@ -174,6 +174,24 @@ attendre_partie () {
   tail -n 20 "$donnees_web/documents/$nom/libre/gravures/$rel/gravure.log" 2>/dev/null || true
   echec "$nom $partie : état $(etat_partie_de "$nom" "$partie"), attendu $attendu"
 }
+# Attend l'état d'un fragment de document libre ou modele (livre/ ou libre/).
+attendre_partie_doc () {
+  local nom=$1 partie=$2 attendu=$3 i base rel
+  rel=${partie#partes/}
+  rel=${rel%.sil}
+  if [ -d "$donnees_web/documents/$nom/livre" ]; then
+    base="$donnees_web/documents/$nom/livre/gravures/$rel"
+  else
+    base="$donnees_web/documents/$nom/libre/gravures/$rel"
+  fi
+  for i in $(seq 1200); do
+    [ "$(sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' "$base/etat.json" 2>/dev/null)" = "$attendu" ] && return 0
+    sleep 0.5
+  done
+  tail -n 20 "$base/gravure.log" 2>/dev/null || true
+  echec "$nom $partie : état attendu $attendu"
+}
+
 # Aucun processus de gravure ne reste (les nôtres portent le dossier de travail).
 aucune_gravure () {
   local i
@@ -642,6 +660,12 @@ grep -q 'Aucun autre fichier joint' editeur-servi.js || echec "module arbre abse
 grep -q 'Ctrl+clic' editeur-servi.js || echec "aide Ctrl+clic absente de /editeur.js"
 grep -qF '"aria-current","page"' editeur-servi.js ||
   echec "aria-current=page absent de /editeur.js"
+grep -q 'Modifier ce chant' editeur-servi.js ||
+  echec "lien crayon absent de /editeur.js"
+grep -q 'Chant GABC' editeur-servi.js ||
+  echec "mode GABC absent de /editeur.js"
+grep -q 'cm-chemin-chant' editeur-servi.js ||
+  echec "chemin de chant absent de /editeur.js"
 curl -s --max-time 30 -D entetes -o /dev/null "$url/doc?nom=libre"
 grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
@@ -1235,6 +1259,12 @@ printf 'Sans titre.\n' > "$arbre/partes/sans-titre.sil"
 printf '\include[src=partes/cycle-b.sil]%% Cycle B\n' > "$arbre/partes/cycle-a.sil"
 printf '\include[src=partes/cycle-a.sil]%% Cycle A encore\n' > "$arbre/partes/cycle-b.sil"
 printf '(c4) Al(g)le(g) (::)\n' > "$arbre/joint.gabc"
+mkdir -p "$arbre/gabc"
+printf 'name: Lux fulgebit;\n(c4) Lux(g) ful(gh)ge(hi)bit.(i) (::)\n' > "$arbre/gabc/149.gabc"
+printf 'name: Graduate;\n(c4) Gra(g)du(gh)a(hi)le.(i) (::)\n' > "$arbre/gabc/12-2.gabc"
+printf 'name: Autre;\n(c4) Au(g)tre.(g) (::)\n' > "$arbre/gabc/autre.gabc"
+printf 'secret\n' > "$travail/dehors-gabc.gabc"
+ln -s "$travail/dehors-gabc.gabc" "$arbre/gabc/sortant.gabc"
 obtenir 200 '/arbre?nom=arbre'
 cat > verifier-arbre.lua <<'FIN'
 local f = assert(io.open(arg[1], "rb"))
@@ -1285,13 +1315,16 @@ e(p[1].id, "149", "id 1")
 e(p[1].genre, "Introitus", "genre 1")
 e(p[1].titre, "Lux fulgebit", "titre 1")
 e(p[1].ligne, 2, "ligne 1")
+e(p[1].source, "gabc/149.gabc", "source 1")
 e(p[2].id, "12", "id 2")
 e(p[2].genre, "Graduate", "genre 2")
 e(p[2].titre, nil, "titre 2")
 e(p[2].ligne, 3, "ligne 2")
+e(p[2].source, "gabc/12-2.gabc", "source 2")
 e(p[3].id, "monchant", "id 3")
 e(p[3].genre, nil, "genre 3")
 e(p[3].ligne, 4, "ligne 3")
+e(p[3].source, "monchant.gabc", "source 3")
 FIN
 sh "$exe" -i verifier-pieces.lua message
 obtenir 200 '/arbre?nom=arbre&partie=partes/jour-deux.sil'
@@ -1308,6 +1341,66 @@ grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
   echec "CSS du plan cherche encore aria-current=true"
 types
 pas_autofermants
+
+# Édition d'un chant GABC : page, fil d'Ariane, refus de chemins, accès.
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
+contient 'data-gabc="1"'
+contient 'data-fichier="gabc/149.gabc"'
+contient 'action="/doc?nom=arbre&amp;partie=partes/jour.sil&amp;fichier=gabc/149.gabc"'
+contient 'Chant GABC'
+! grep -q 'class="barre-insertion"' message ||
+  echec "barre d'insertion sur la page d'un chant"
+contient 'href="/doc?nom=arbre&amp;partie=partes/jour.sil"'
+grep -qF '>Introitus : Lux fulgebit</h1>' message ||
+  echec "titre du chant en h1 absent"
+! grep -qF '>Introitus : Lux fulgebit</a>' message ||
+  echec "chant courant encore en lien"
+types
+pas_autofermants
+for mauvais in '..%2Fx.gabc' '%2Fetc%2Fx.gabc' 'gabc%2F..%2Fsecret.gabc' \
+  'gabc%2Fsortant.gabc' 'gabc%2F149.txt' 'gabc%2Fautre.gabc'; do
+  obtenir 400 "/doc?nom=arbre&partie=partes/jour.sil&fichier=$mauvais"
+  contient 'chant'
+  poster 400 "/doc?nom=arbre&partie=partes/jour.sil&fichier=$mauvais" \
+    --data-urlencode 'source=refusé'
+done
+obtenir 404 '/doc?nom=arbre&partie=partes/jour.sil&fichier=monchant.gabc'
+contient 'existe plus'
+poster 404 '/doc?nom=arbre&partie=partes/jour.sil&fichier=monchant.gabc' \
+  --data-urlencode 'source=absent'
+printf 'name: Lux fulgebit;\r\n(c4) Lux(g) ful(gh)ge(hi)bit.(i) (::)\r\n' > gabc-149-modifie.gabc
+poster 303 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc' -D entetes \
+  --data-urlencode 'source@gabc-149-modifie.gabc'
+grep -qi '^location: /doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc' entetes ||
+  echec "redirection d'enregistrement de chant incorrecte"
+printf 'name: Lux fulgebit;\n(c4) Lux(g) ful(gh)ge(hi)bit.(i) (::)\n' > gabc-149-attendu.gabc
+cmp gabc-149-attendu.gabc "$arbre/gabc/149.gabc" ||
+  echec "chant GABC non enregistré ou fins de ligne non normalisées"
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
+contient 'Lux fulgebit;'
+# Erreur de gravure située dans le chant : le lien ouvre le chant à la ligne.
+mkdir -p "$arbre/gravures/jour"
+printf '{"etat":"echec","ligne":2,"fichier":"gabc/149.gabc","message":"Erreur dans un chant grégorien."}\n' \
+  > "$arbre/gravures/jour/etat.json"
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
+grep -qF 'href="/doc?nom=arbre&amp;partie=partes/jour.sil&amp;fichier=gabc/149.gabc#ligne-2"' message ||
+  echec "lien vers le chant et sa ligne absent"
+contient 'Aller à la ligne 2'
+# Sans partie, le chant du maître s'ouvre avec l'aperçu du maître.
+mkdir -p "$docs/gabc-maitre/libre/gabc"
+printf '{"type":"libre","titre":"Chant maître"}\n' > "$docs/gabc-maitre/reglages.json"
+cat > "$docs/gabc-maitre/libre/document.sil" <<'FIN'
+\begin{document}
+\cantus{gabc/149.gabc}% Introitus : Lux fulgebit
+\end{document}
+FIN
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > "$docs/gabc-maitre/libre/gabc/149.gabc"
+obtenir 200 '/doc?nom=gabc-maitre&fichier=gabc/149.gabc'
+contient 'data-gabc="1"'
+grep -qF '>Introitus : Lux fulgebit</h1>' message ||
+  echec "fil du chant du maître sans titre courant"
+grep -qF '>Chant maître</a>' message ||
+  echec "titre du document absent du fil du maître"
 
 # Document découpé en fragments : page d'un niveau, fil d'Ariane, chemins
 # refusés (400) et absent (404), enregistrement, gravure séparée, empreinte
@@ -1490,6 +1583,69 @@ contient 'Aller à la ligne 2'
 contient 'Commande inconnue'
 obtenir 200 '/doc?nom=erreur-niveau&partie=partes/mauvais.sil'
 contient '\\inconnue'
+
+# Chant d'un modele : enregistrer marque le jour, ses ancêtres et le livre en
+# retard ; « Enregistrer et graver » grave le niveau et son PDF change.
+poster 303 /documents -d nom=gabc-essai -d profil=manuel
+poster 303 '/doc?nom=gabc-essai' -d profil=manuel -d mode=jours \
+  --data-urlencode 'jour=Sep15' -d creer=1
+poster 303 '/graver?nom=gabc-essai' -d ''
+attendre gabc-essai fini
+jour_gabc=$(grep -rl '^\\dies' "$docs/gabc-essai/livre/partes" | head -n 1)
+[ -n "$jour_gabc" ] || echec "fragment du jour de gabc-essai introuvable"
+rel_gabc=${jour_gabc#"$docs/gabc-essai/livre/"}
+gabc_rel=$(grep -o '\\cantus[^}]*}' "$jour_gabc" | head -n 1 | sed 's/^[^{]*{//;s/}$//')
+[ -n "$gabc_rel" ] || echec "cantus de gabc-essai introuvable"
+test -f "$docs/gabc-essai/livre/$gabc_rel" || echec "fichier GABC de gabc-essai absent"
+poster 303 "/graver?nom=gabc-essai&partie=$rel_gabc" -d ''
+attendre_partie_doc gabc-essai "$rel_gabc" fini
+rel_grav=${rel_gabc#partes/}
+rel_grav=${rel_grav%.sil}
+nom_jour=${rel_gabc##*/}
+nom_jour=${nom_jour%.sil}
+part_pdf="$docs/gabc-essai/livre/gravures/$rel_grav/$nom_jour.pdf"
+test -f "$part_pdf" || echec "PDF du niveau de gabc-essai absent"
+cp "$part_pdf" gabc-partie-avant.pdf
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > gabc-nouveau.gabc
+poster 303 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel" \
+  --data-urlencode 'source@gabc-nouveau.gabc'
+cmp gabc-nouveau.gabc "$docs/gabc-essai/livre/$gabc_rel" ||
+  echec "chant GABC de gabc-essai non enregistré"
+obtenir 200 "/etat?nom=gabc-essai&partie=$rel_gabc"
+grep -q '"apercu_perime":true' message ||
+  echec "jour non signalé en retard après modification du chant"
+obtenir 200 '/etat?nom=gabc-essai'
+grep -q '"apercu_perime":true' message ||
+  echec "livre non signalé en retard après modification du chant"
+parent_gabc=${rel_gabc%/*}
+anc1="$parent_gabc.sil"
+dossier_sec=${parent_gabc%/*}
+anc2="$dossier_sec.sil"
+for anc in "$anc1" "$anc2"; do
+  rel=${anc#partes/}
+  rel=${rel%.sil}
+  mkdir -p "$docs/gabc-essai/livre/gravures/$rel"
+  cp "$part_pdf" "$docs/gabc-essai/livre/gravures/$rel/dernier.pdf"
+  printf '{"etat":"fini","texte_sha256":"ancien"}\n' \
+    > "$docs/gabc-essai/livre/gravures/$rel/etat.json"
+done
+obtenir 200 "/etat?nom=gabc-essai&partie=$anc1"
+grep -q '"apercu_perime":true' message ||
+  echec "ancêtre non signalé en retard après modification du chant"
+obtenir 200 '/arbre?nom=gabc-essai'
+[ "$(grep -o '"apercu":"en-retard"' message | wc -l)" = 4 ] ||
+  echec "arbre : jour, ancêtres et livre non marqués en retard"
+poster 303 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel" -D entetes \
+  --data-urlencode 'source@gabc-nouveau.gabc' -d graver=1
+grep -qi "^location: /suivi?nom=gabc-essai&partie=$rel_gabc" entetes ||
+  echec "Enregistrer et graver d'un chant ne grave pas le niveau"
+! grep -qi 'fichier=' entetes || echec "fichier= dans la redirection de gravure"
+attendre_partie_doc gabc-essai "$rel_gabc" fini
+cmp -s gabc-partie-avant.pdf "$part_pdf" &&
+  echec "PDF du niveau inchangé après modification du chant"
+obtenir 200 "/etat?nom=gabc-essai&partie=$rel_gabc"
+grep -q '"apercu_perime":false' message ||
+  echec "jour encore signalé en retard après gravure du niveau"
 
 # Quitter sans gravure : réponse complète, arrêt sous 10 s même avec une
 # connexion keep-alive inactive, et le groupe du serveur n'est pas signalé.
