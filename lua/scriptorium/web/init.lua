@@ -493,8 +493,12 @@ local function creer_depuis_modele (p)
   if modele.genre == "libre" then
     exiger_libre()
   end
+  local source = modele.source
+  if source then
+    source = modeles.avec_titre(source, titre)
+  end
   return documents.creer(racine, { titre = titre, genre = modele.genre, mode = modele.mode,
-    source = modele.source, profil = p.profil[1] })
+    source = source, profil = p.profil[1] })
 end
 
 local routes = {

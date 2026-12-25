@@ -647,6 +647,19 @@ for modele in vide chants partition messe; do
     { cat "$docs/$cree/gravure.log"; echec "modèle $modele : avertissements"; }
 done
 
+# Le titre choisi remplace celui du modèle ; les caractères spéciaux de SILE
+# sont échappés et s'affichent tels quels dans le PDF.
+creer_modele 'Titre \ { } %' chants
+titre_hostile=$cree
+grep -qF 'Titre \\ \{ \} \%' "$docs/$titre_hostile/libre/document.sil" ||
+  echec "titre du modèle non remplacé ou mal échappé"
+! grep -qF 'Feuille de chants' "$docs/$titre_hostile/libre/document.sil" ||
+  echec "ancien titre du modèle encore présent"
+poster 303 "/graver?nom=$titre_hostile" -d ''
+attendre "$titre_hostile" fini
+pdftotext "$docs/$titre_hostile/libre/document.pdf" - | grep -qF 'Titre \ { } %' ||
+  echec "titre hostile absent du PDF gravé"
+
 # Modèles de modele : le mode choisi ; « pièces » enregistre avant d'ouvrir.
 creer_modele 'Mes jours' modele-jours -d profil=manuel
 grep -q '"mode":"jours"' "$docs/mes-jours/reglages.json" || echec "mode jours"

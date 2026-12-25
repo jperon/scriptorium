@@ -143,9 +143,11 @@ function M.accueil (d)
     d.jete and h.p { class = "message", role = "status",
       "Le document a été mis à la corbeille. Rien n’est effacé : il se trouve dans le dossier "
         .. E(d.jete) } or "",
+    #d.documents > 0 and h.p { class = "actions-ligne",
+      h.a { class = "bouton", href = "#nouveau-document", "Nouveau document" } } or "",
     h.h2("Vos documents"),
     liste(d),
-    h.h2("Nouveau document"),
+    h.h2({ id = "nouveau-document" }, "Nouveau document"),
     nouveau(d),
   })
 end

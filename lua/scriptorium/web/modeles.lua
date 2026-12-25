@@ -35,7 +35,7 @@ local CHANTS = document([=[
 \medskip
 
 % Un refrain ou un texte à lire ensemble.
-\strong{R/.} Louez le Seigneur, tous les peuples.
+\strong{℟.} Louez le Seigneur, tous les peuples.
 \medskip
 
 % Une traduction, en italique.
@@ -139,6 +139,27 @@ M.liste = {
   { id = "modele-livre", genre = "modele", mode = "sections", nom = "Modele : livre entier",
     explication = "Tout le modele ; la composition dure longtemps." },
 }
+
+-- Les caractères que SILE prendrait pour de la syntaxe sont précédés d'une
+-- barre oblique inverse, qui les fait afficher tels quels.
+local function echapper_titre (titre)
+  return (titre:gsub("[\\{}%%]", "\\%0"))
+end
+
+-- Remplace dans le source le titre du modèle (la première ligne centrée en
+-- gras) par le titre choisi, échappé pour SILE.
+function M.avec_titre (source, titre)
+  local echappe = echapper_titre(titre)
+  local remplace = false
+  local resultat = source:gsub("(\\center{\\font%[size=16pt,weight=700%]{)(.-)(}})", function (avant, contenu, apres)
+    if remplace then
+      return avant .. contenu .. apres
+    end
+    remplace = true
+    return avant .. echappe .. apres
+  end, 1)
+  return resultat
+end
 
 function M.trouver (id)
   for _, modele in ipairs(M.liste) do
