@@ -131,10 +131,7 @@ return function (bloc, source)
   end
   -- Déjà en français : sans l'endroit, que la ligne donne.
   if bloc:match("^police introuvable") then
-    local message = bloc:gsub("\n%s*at " .. source:gsub("%.", "%%.") .. ":.*$", "")
-    -- Sans aucune police lisible, ne pas laisser « Polices disponibles : . ».
-    message = message:gsub("\nPolices disponibles :%s*%.\n?", "")
-    return message, ligne, colonne, fichier
+    return (bloc:gsub("\n%s*at " .. source:gsub("%.", "%%.") .. ":.*$", "")), ligne, colonne, fichier
   end
   return nil, ligne, colonne, fichier
 end

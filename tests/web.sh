@@ -43,15 +43,21 @@ empreintes () {
 empreintes > avant
 
 # Message de police introuvable : sans aucune police, pas de liste vide.
-cat > diagnostic-vide.lua <<'FIN'
+mkdir polices-vides
+cat > police-vide.lua <<'FIN'
 package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
-local diagnostic = require("scriptorium.web.diagnostic")
-local message = "police introuvable : famille « Absente » absente du dossier des polices du document.\nPolices disponibles : ."
-local traduction = diagnostic(message, "document.sil")
-assert(traduction, "message non reconnu")
-assert(not traduction:find("Polices disponibles", 1, true), traduction)
+local fontes = require("scriptorium.fontes")
+fontes.dossier("polices-vides")
+local fontconfig = require("justenoughfontconfig")
+local ok, message = pcall(function ()
+  return fontconfig._face({ family = "Absente" })
+end)
+assert(not ok, "police absente acceptée")
+message = tostring(message)
+assert(message:find("^police introuvable"), message)
+assert(not message:find("Polices disponibles", 1, true), message)
 FIN
-sh "$exe" -i diagnostic-vide.lua
+sh "$exe" -i police-vide.lua
 
 echec () {
   echo "web : $*"

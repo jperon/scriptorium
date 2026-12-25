@@ -256,7 +256,9 @@
             )
           );
         in
-        pkgs.runCommand "scriptorium-licences" { } ''
+        pkgs.runCommand "scriptorium-licences"
+          { nativeBuildInputs = [ pkgs.python3Packages.fonttools ]; }
+          ''
           copier() {
             mkdir -p $out/$1
             trouve=0
@@ -289,6 +291,30 @@
           mkdir -p $out/editeur
           cp -r --no-preserve=mode ${editeur}/licences/. $out/editeur/
           cp --no-preserve=mode ${editeur}/pdfjs-dist-LICENSE $out/editeur/pdfjs-dist-LICENSE
+          # Polices embarquées : notice exacte de leurs tables « name »
+          # (champs 0, 13, 14) et texte complet de l'OFL 1.1 présent dans
+          # gabc-engine, sans l'en-tête de droits d'une autre police.
+          mkdir -p $out/polices
+          python3 - $out/polices ${policesModele}/*.otf <<'PY'
+import sys
+from pathlib import Path
+from fontTools.ttLib import TTFont
+
+sortie = Path(sys.argv[1])
+for chemin in sys.argv[2:]:
+    police = TTFont(chemin)
+    noms = police["name"]
+    champs = []
+    for ident in (0, 13, 14):
+        rec = noms.getName(ident, 3, 1, 0x409) or noms.getName(ident, 1, 0, 0)
+        if rec is not None:
+            champs.append(rec.toUnicode())
+    (sortie / (Path(chemin).stem + ".txt")).write_text(
+        "\n".join(champs) + "\n", encoding="utf-8")
+PY
+          awk 'vu || /^SIL OPEN FONT LICENSE$/ { vu = 1; print }' \
+            ${sile-gabc}/vendor/gabc/LICENSE-OFL.txt \
+            > $out/polices/LICENSE-OFL.txt
         '';
 
       # Contenu Lua de /zip : sa modification ne recompile rien en C.
