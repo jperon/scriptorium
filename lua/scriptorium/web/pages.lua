@@ -71,6 +71,8 @@ a.plan-titre,.plan-titre{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow
 a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .plan-titre[aria-disabled=true]{opacity:.6;font-style:italic}
 .plan-piece .plan-titre{font-size:.8rem;opacity:.9}
+.plan-crayon{flex:none;color:inherit;text-decoration:none;opacity:.6;padding:0 .1rem;font-size:.85rem}
+.plan-crayon:hover,.plan-crayon:focus-visible{opacity:1}
 [role=treeitem][aria-current=page]>.plan-ligne{background:Highlight;color:HighlightText}
 [role=treeitem][aria-current=page]>.plan-ligne .plan-titre{font-weight:bold}
 [role=treeitem]:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
@@ -82,7 +84,7 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .plan-autres summary{cursor:pointer}
 .plan-autres ul{list-style:none;margin:.2rem 0;padding-left:.8rem}
 .plan-chargement,.plan-vide{font-size:.8rem;opacity:.7;padding:.1rem 0 .1rem 1.1rem}
-.cm-chemin-include{text-decoration:underline dotted;text-underline-offset:2px}
+.cm-chemin-include,.cm-chemin-chant{text-decoration:underline dotted;text-underline-offset:2px}
 .panneau-saisie>.erreur,#message-document{flex:none;margin:.3rem 0}
 #message-document{min-height:1.45em;font-size:.9rem}
 .saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;margin:0;padding:.25rem 0}
@@ -303,19 +305,26 @@ function M.journal_etat (etat)
   end
 end
 
-local function lien (chemin, nom, partie)
+local function lien (chemin, nom, partie, fichier)
   local adresse = chemin .. "?nom=" .. E(nom)
   if partie and partie ~= "" then
     adresse = adresse .. "&amp;partie=" .. E(partie)
+  end
+  if fichier and fichier ~= "" then
+    adresse = adresse .. "&amp;fichier=" .. E(fichier)
   end
   return adresse
 end
 M.lien = lien
 M.etats = etats
 
+local function est_gabc (chemin)
+  return type(chemin) == "string" and chemin:match("%.gabc$") ~= nil
+end
+
 -- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
 -- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
--- page du fragment désigné.
+-- page du fragment désigné. Un GABC s'ouvre dans le niveau courant.
 local function cible_erreur (fichier, source, maitre, partie)
   if not fichier or fichier == "" or fichier == source then
     return partie
@@ -347,9 +356,17 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
       "Que faire ?" }))
   local ligne = etat.ligne
   local fichier = etat.fichier or source
-  local cible = cible_erreur(etat.fichier, source, maitre, partie)
+  local href
+  if est_gabc(fichier) then
+    href = lien("/doc", nom, partie, fichier)
+  else
+    href = lien("/doc", nom, cible_erreur(etat.fichier, source, maitre, partie))
+  end
+  if ligne then
+    href = href .. "#ligne-" .. ligne
+  end
   blocs[#blocs + 1] = h.p({ id = "etat-ligne", hidden = not ligne and "hidden" or nil },
-    h.a({ href = lien("/doc", nom, cible) .. (ligne and ("#ligne-" .. ligne) or ""),
+    h.a({ href = href,
       ["data-ligne"] = ligne and tostring(ligne) or "",
       ["data-fichier"] = E(fichier) },
       ligne and ("Aller à la ligne " .. ligne) or ""))
@@ -390,11 +407,17 @@ local script_etat = [[
     if (el) el.hidden = !visible;
   }
   function lienDoc(fichier, ligne) {
-    var cible;
-    if (!fichier || fichier === source) cible = partie;
-    else if (maitre && fichier === maitre) cible = "";
-    else cible = fichier;
-    var href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(cible);
+    var href;
+    if (fichier && /\.gabc$/.test(fichier)) {
+      href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(partie)
+        + "&fichier=" + encodeURIComponent(fichier);
+    } else {
+      var cible;
+      if (!fichier || fichier === source) cible = partie;
+      else if (maitre && fichier === maitre) cible = "";
+      else cible = fichier;
+      href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(cible);
+    }
     if (ligne) href += "#ligne-" + ligne;
     return href;
   }
@@ -604,6 +627,7 @@ function M.page_document (titre, saisie, d, tete, options)
     panneaux[#panneaux + 1] = balise("section", { class = "panneau panneau-plan",
       id = "panneau-plan", ["aria-label"] = "Plan", ["data-nom"] = E(d.nom),
       ["data-maitre"] = E(d.editable and d.editable.source or ""),
+      ["data-fichier"] = E(d.fichier or ""),
       ["data-partie"] = E(d.partie or "") }, {
       h.div { class = "plan-entete",
         h.label({ ["for"] = "plan-filtre", class = "masque-visuel" }, "Filtrer le plan"),
@@ -652,13 +676,14 @@ function M.libre (d)
   local polices, etat, erreur = d.polices, d.etat, d.erreur
   local auto = d.reglages.graver_auto == true
   local partie = d.partie
+  local fichier = d.fichier
   local source_nom = d.source_nom or d.editable.source
   local liste = {}
-  for _, fichier in ipairs(fichiers) do
+  for _, nom_fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
-      E(fichier), " ",
+      E(nom_fichier), " ",
       h.form { method = "post", action = lien("/fichier/supprimer", nom, partie),
-        h.input { type = "hidden", name = "fichier", value = E(fichier) },
+        h.input { type = "hidden", name = "fichier", value = E(nom_fichier) },
         h.button { type = "submit", "Supprimer" },
       },
     }
@@ -683,14 +708,18 @@ function M.libre (d)
   end
   local saisie = {
     M.erreur_document(erreur),
-    h.form { method = "post", action = lien("/doc", nom, partie), id = FORMULAIRE, class = "saisie-source",
-      h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (" .. E(source_nom) .. ")" },
+    h.form { method = "post", action = lien("/doc", nom, partie, fichier), id = FORMULAIRE, class = "saisie-source",
+      h.label { ["for"] = "source", class = "masque-visuel",
+        fichier and ("Chant GABC (" .. E(d.titre_piece or source_nom) .. ")")
+          or ("Source SILE (" .. E(source_nom) .. ")") },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
         spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
         ["data-polices"] = E(EncodeJson(polices)),
         ["data-source"] = E(source_nom),
         ["data-nom"] = E(nom),
         ["data-partie"] = partie and E(partie) or nil,
+        ["data-fichier"] = fichier and E(fichier) or nil,
+        ["data-gabc"] = fichier and "1" or nil,
         ["data-modele"] = d.modele and "1" or nil }, E(source)),
     },
     M.message_document(),
@@ -712,8 +741,8 @@ function M.libre (d)
     .. h.script({ src = "/apercu.js", defer = "defer" }, "")
     .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or "")
   local titre_page
-  if partie then
-    titre_page = (d.titre_niveau or partie) .. " — " .. d.titre
+  if partie or fichier then
+    titre_page = (d.titre_niveau or fichier or partie) .. " — " .. d.titre
   else
     titre_page = d.modele and ("Modele " .. d.titre) or ("Document libre " .. d.titre)
   end

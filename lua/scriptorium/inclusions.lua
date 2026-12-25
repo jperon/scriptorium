@@ -289,26 +289,35 @@ local function hacher_defaut (texte)
   return EncodeHex(Sha256(texte))
 end
 
--- Empreinte d'un seul fichier : son SHA-256, ou, pour une partie, celle du
--- préambule du maître et du fichier réunis.
-function M.combiner_fichier (rel, sha, hacher, preambule)
+-- Empreinte d'un seul fichier : son SHA-256, ou celle du préambule du maître,
+-- du fichier et des GABC cités par ses \cantus réunis.
+function M.combiner_fichier (rel, sha, hacher, preambule, gabc, hashs)
   hacher = hacher or hacher_defaut
-  if preambule == nil then
+  if preambule == nil and (not gabc or #gabc == 0) then
     return sha
   end
-  return hacher("preambule\t" .. hacher(preambule) .. "\nfichier\t" .. rel
-    .. "\t" .. sha .. "\n")
+  local morceaux = {}
+  if preambule ~= nil then
+    morceaux[#morceaux + 1] = "preambule\t" .. hacher(preambule) .. "\n"
+  end
+  morceaux[#morceaux + 1] = "fichier\t" .. rel .. "\t" .. sha .. "\n"
+  for _, source in ipairs(gabc or {}) do
+    morceaux[#morceaux + 1] = "gabc\t" .. source .. "\t"
+      .. ((hashs and hashs[source]) or "") .. "\n"
+  end
+  return hacher(table.concat(morceaux))
 end
 
 -- Empreinte d'un parcours : sans inclusion atteinte, celle de l'unique fichier
 -- (même valeur qu'un sha256 de son contenu) ; sinon celle de la liste des
--- fichiers et de leurs empreintes, des manquants et des cycles.
+-- fichiers, des GABC cités, des manquants et des cycles.
 function M.combiner (analyse, hashs, hacher, preambule)
   hacher = hacher or hacher_defaut
+  local gabc = analyse.gabc or {}
   if #analyse.ordre == 1 and #analyse.manquants == 0 and #analyse.cycles == 0
     and hashs[analyse.ordre[1]] then
     return M.combiner_fichier(analyse.ordre[1], hashs[analyse.ordre[1]], hacher,
-      preambule)
+      preambule, gabc, hashs)
   end
   local morceaux = {}
   if preambule ~= nil then
@@ -317,6 +326,10 @@ function M.combiner (analyse, hashs, hacher, preambule)
   for _, chemin in ipairs(analyse.ordre) do
     morceaux[#morceaux + 1] = "fichier\t" .. chemin .. "\t"
       .. (hashs[chemin] or "") .. "\n"
+  end
+  for _, source in ipairs(gabc) do
+    morceaux[#morceaux + 1] = "gabc\t" .. source .. "\t"
+      .. (hashs[source] or "") .. "\n"
   end
   for _, m in ipairs(analyse.manquants) do
     morceaux[#morceaux + 1] = "manquant\t" .. m.chemin .. "\t"
@@ -329,10 +342,31 @@ function M.combiner (analyse, hashs, hacher, preambule)
   return hacher(table.concat(morceaux))
 end
 
+-- Ajoute à une analyse la liste ordonnée (sans doublon) des GABC cités par
+-- les \cantus des fichiers visités ; sources_de(chemin) rend les sources de
+-- ce fichier (nil s'il est absent).
+function M.ajouter_gabc (analyse, sources_de)
+  local vus, gabc = {}, {}
+  for _, chemin in ipairs(analyse.ordre) do
+    local sources = sources_de(chemin)
+    if sources then
+      for _, source in ipairs(sources) do
+        if not vus[source] then
+          vus[source] = true
+          gabc[#gabc + 1] = source
+        end
+      end
+    end
+  end
+  analyse.gabc = gabc
+  return gabc
+end
+
 -- Empreinte du fichier de départ et de tous ses fragments atteints. Avec
 -- « preambule », l'empreinte d'une partie couvre aussi le préambule du maître :
 -- un changement de profil ou de paquet du maître la rend périmée, sans qu'une
--- modification de son corps ne change rien pour la partie.
+-- modification de son corps ne change rien pour la partie. Les GABC cités par
+-- les \cantus comptent aussi.
 function M.empreinte (depart, lire, hacher, preambule)
   hacher = hacher or hacher_defaut
   local contenus = {}
@@ -347,6 +381,15 @@ function M.empreinte (depart, lire, hacher, preambule)
   local hashs = {}
   for _, chemin in ipairs(analyse.ordre) do
     hashs[chemin] = hacher(contenus[chemin])
+  end
+  local gabc = M.ajouter_gabc(analyse, function (chemin)
+    return M.sources_cantus(contenus[chemin])
+  end)
+  for _, source in ipairs(gabc) do
+    local contenu = lire(source)
+    if contenu ~= nil then
+      hashs[source] = hacher(contenu)
+    end
   end
   return M.combiner(analyse, hashs, hacher, preambule)
 end
@@ -443,15 +486,39 @@ function M.preamble (texte)
   return table.concat(morceaux)
 end
 
--- Liste des \cantus d'un texte : { id, genre, titre, ligne }. Le commentaire
--- de fin de ligne est « Genre : Titre » ou seulement « Genre ». L'identifiant
--- suit la règle du paquet scriptorium : radical du fichier .gabc, sans le
--- suffixe « -<n> » d'une occurrence.
+-- Liste des \cantus d'un texte : { id, genre, titre, ligne, source, chemin }.
+-- Le commentaire de fin de ligne est « Genre : Titre » ou seulement « Genre ».
+-- L'identifiant suit la règle du paquet scriptorium : radical du fichier .gabc,
+-- sans le suffixe « -<n> » d'une occurrence.
 function M.cantus (texte)
   local r = {}
-  for numero, l in ipairs(lignes_decodees(texte)) do
-    local code, commentaire = l.code, l.commentaire
-    if code then
+  texte = texte or ""
+  local n = #texte
+  local pos = 1
+  local numero = 0
+  local en_bloc = false
+  while pos <= n do
+    local fin = texte:find("\n", pos, true)
+    local ligne
+    if fin then
+      ligne = texte:sub(pos, fin - 1)
+      pos = fin + 1
+    else
+      ligne = texte:sub(pos)
+      pos = n + 1
+    end
+    if ligne:sub(-1) == "\r" then
+      ligne = ligne:sub(1, -2)
+    end
+    numero = numero + 1
+    local code, commentaire
+    if not en_bloc and not ligne:find("\\cantus", 1, true)
+      and not ligne:find("%{", 1, true) then
+      code = nil
+    else
+      code, commentaire, en_bloc = decouper_ligne(ligne, en_bloc)
+    end
+    if code and code:find("\\cantus", 1, true) then
       local genre, titre
       if commentaire then
         local brut = commentaire:match("^%s*(.-)%s*$")
@@ -498,7 +565,8 @@ function M.cantus (texte)
                 local radical = source:match("([^/]+)%.gabc$")
                   or source:match("([^/]+)$") or source
                 local id = radical:match("^([^-]+)%-%d+$") or radical
-                r[#r + 1] = { id = id, genre = genre, titre = titre, ligne = numero }
+                r[#r + 1] = { id = id, genre = genre, titre = titre, ligne = numero,
+                  source = source, chemin = source }
               end
               depart = j + 1
             else
@@ -511,6 +579,31 @@ function M.cantus (texte)
           depart = e + 1
         end
       end
+    end
+  end
+  return r
+end
+
+-- Titre lisible d'un \cantus : « Genre : Titre », à défaut genre, titre ou id.
+function M.titre_cantus (piece, defaut)
+  if piece.genre and piece.genre ~= "" and piece.titre and piece.titre ~= "" then
+    return piece.genre .. " : " .. piece.titre
+  elseif piece.titre and piece.titre ~= "" then
+    return piece.titre
+  elseif piece.genre and piece.genre ~= "" then
+    return piece.genre
+  end
+  return defaut or piece.id or "Chant"
+end
+
+-- Chemins source des \cantus d'un texte, dans l'ordre, sans doublon.
+function M.sources_cantus (texte)
+  local r, vus = {}, {}
+  for _, piece in ipairs(M.cantus(texte or "")) do
+    local source = piece.source or piece.chemin
+    if source and not vus[source] then
+      vus[source] = true
+      r[#r + 1] = source
     end
   end
   return r
@@ -579,14 +672,16 @@ function M.nom_partie (partie)
   return (base:gsub("%.sil$", ""))
 end
 
--- Syntaxe d'un chemin de fragment : relatif, segments [A-Za-z0-9._-] sans
--- segment commençant par un point, finit par .sil.
-function M.chemin_relatif_valide (chemin)
+-- Syntaxe d'un chemin relatif : segments [A-Za-z0-9._-] sans segment
+-- commençant par un point, finit par l'extension donnée (.sil par défaut).
+function M.chemin_relatif_valide (chemin, extension)
+  extension = extension or ".sil"
   if type(chemin) ~= "string" or chemin == "" or #chemin > 4096 then
     return false
   end
   if chemin:sub(1, 1) == "/" or chemin:find("\\", 1, true)
-    or chemin:find("\0", 1, true) or not chemin:match("%.sil$") then
+    or chemin:find("\0", 1, true)
+    or #chemin <= #extension or chemin:sub(-#extension) ~= extension then
     return false
   end
   if chemin:find("//", 1, true) or chemin:sub(-1) == "/" then
@@ -601,11 +696,11 @@ function M.chemin_relatif_valide (chemin)
   return true
 end
 
--- Chemin de fragment valide : syntaxe ci-dessus et reste dans le dossier
--- racine une fois les liens résolus. Un fichier absent mais dont le dossier
--- existe dans la racine est valide (c'est l'appelant qui répond « absent »).
-function M.chemin_valide (racine, chemin, resoudre)
-  if not M.chemin_relatif_valide(chemin) then
+-- Chemin valide : syntaxe ci-dessus et reste dans le dossier racine une fois
+-- les liens résolus. Un fichier absent mais dont le dossier existe dans la
+-- racine est valide (c'est l'appelant qui répond « absent »).
+function M.chemin_valide (racine, chemin, resoudre, extension)
+  if not M.chemin_relatif_valide(chemin, extension) then
     return false
   end
   if resoudre == nil then

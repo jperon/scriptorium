@@ -40,12 +40,12 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
-import { langueSile } from "./langage.js";
+import { langueGabc, langueSile } from "./langage.js";
 import { creerBarre } from "./barre.js";
 import { sourceCompletion } from "./completion.js";
 import { inserer } from "./insertion.js";
 import { marqueErreur, marquer, position } from "./erreur.js";
-import { cheminsInclude, initialiserArbre } from "./arbre.js";
+import { cheminsCantus, cheminsInclude, initialiserArbre } from "./arbre.js";
 
 // Listes données par la page (attributs « data-… » du <textarea>).
 function liste(element, nom) {
@@ -319,13 +319,20 @@ function suivreErreur(vue, sourceNom) {
 
 // Chemins des \include : info-bulle au survol et Ctrl+clic pour ouvrir le
 // niveau correspondant.
+function liensSource(texte) {
+  const includes = cheminsInclude(texte).map((c) => ({ ...c, genre: "include" }));
+  return includes
+    .concat(cheminsCantus(texte))
+    .sort((a, b) => a.debut - b.debut);
+}
+
 const champChemins = StateField.define({
   create(state) {
-    return cheminsInclude(state.doc.toString());
+    return liensSource(state.doc.toString());
   },
   update(chemins, transaction) {
     return transaction.docChanged
-      ? cheminsInclude(transaction.state.doc.toString())
+      ? liensSource(transaction.state.doc.toString())
       : chemins;
   },
   provide: (champ) =>
@@ -334,15 +341,23 @@ const champChemins = StateField.define({
       return Decoration.set(
         chemins.map((chemin) =>
           Decoration.mark({
-            class: "cm-chemin-include",
-            attributes: { title: "Ctrl+clic (ou Cmd+clic) pour ouvrir ce niveau" },
+            class:
+              chemin.genre === "cantus"
+                ? "cm-chemin-chant"
+                : "cm-chemin-include",
+            attributes: {
+              title:
+                chemin.genre === "cantus"
+                  ? "Ctrl+clic (ou Cmd+clic) pour ouvrir ce chant"
+                  : "Ctrl+clic (ou Cmd+clic) pour ouvrir ce niveau",
+            },
           }).range(chemin.debut, chemin.fin),
         ),
       );
     }),
 });
 
-function ouvrirCheminsIncludes(nom) {
+function ouvrirCheminsIncludes(nom, partie) {
   return EditorView.domEventHandlers({
     click(evenement, vue) {
       if (
@@ -364,7 +379,12 @@ function ouvrirCheminsIncludes(nom) {
       evenement.preventDefault();
       const adresse = new URL("/doc", window.location.origin);
       adresse.searchParams.set("nom", nom);
-      adresse.searchParams.set("partie", trouve.chemin);
+      if (trouve.genre === "cantus") {
+        if (partie) adresse.searchParams.set("partie", partie);
+        adresse.searchParams.set("fichier", trouve.chemin);
+      } else {
+        adresse.searchParams.set("partie", trouve.chemin);
+      }
       window.location.href = adresse.pathname + adresse.search;
       return true;
     },
@@ -382,6 +402,9 @@ function initialiser() {
   const modele = textarea.dataset.modele === "1";
   const sourceNom = textarea.dataset.source || "document.sil";
   const nom = textarea.dataset.nom || "";
+  const fichier = textarea.dataset.fichier || "";
+  const estGabc = Boolean(fichier);
+  const partie = textarea.dataset.partie || "";
 
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
@@ -484,7 +507,13 @@ function initialiser() {
           history(),
           bracketMatching(),
           closeBrackets(),
-          autocompletion({ override: [sourceCompletion({ polices, fichiers, modele })] }),
+          ...(estGabc
+            ? []
+            : [
+                autocompletion({
+                  override: [sourceCompletion({ polices, fichiers, modele })],
+                }),
+              ]),
           search({ top: true }),
           highlightSelectionMatches(),
           EditorView.lineWrapping,
@@ -500,7 +529,9 @@ function initialiser() {
             }
           }),
           EditorView.contentAttributes.of({
-            "aria-label": `Source SILE (${sourceNom})`,
+            "aria-label": estGabc
+              ? `Chant GABC (${sourceNom})`
+              : `Source SILE (${sourceNom})`,
             spellcheck: "false",
             autocapitalize: "off",
             autocorrect: "off",
@@ -509,10 +540,9 @@ function initialiser() {
           coloration.of(
             syntaxHighlighting(estSombre() ? colorationSombre : colorationClaire),
           ),
-          langueSile,
+          estGabc ? langueGabc : langueSile,
           marqueErreur,
-          champChemins,
-          ouvrirCheminsIncludes(nom),
+          ...(estGabc ? [] : [champChemins, ouvrirCheminsIncludes(nom, partie)]),
           keymap.of([
             ...raccourcis,
             indentWithTab,
@@ -530,17 +560,19 @@ function initialiser() {
     return;
   }
 
-  const barre = creerBarre(fichiers, (action, fichier) => {
-    const { from, to } = vue.state.selection.main;
-    vue.dispatch({
-      ...inserer(contenu(), from, to, action, fichier),
-      annotations: isolateHistory.of("full"),
-      scrollIntoView: true,
-      userEvent: "input",
+  if (!estGabc) {
+    const barre = creerBarre(fichiers, (action, fichier) => {
+      const { from, to } = vue.state.selection.main;
+      vue.dispatch({
+        ...inserer(contenu(), from, to, action, fichier),
+        annotations: isolateHistory.of("full"),
+        scrollIntoView: true,
+        userEvent: "input",
+      });
+      vue.focus();
     });
-    vue.focus();
-  });
-  zone.insertBefore(barre, zone.firstChild);
+    zone.insertBefore(barre, zone.firstChild);
+  }
 
   suivreErreur(vue, sourceNom);
   initialiserArbre();

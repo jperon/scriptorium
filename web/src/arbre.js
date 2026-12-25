@@ -261,6 +261,51 @@ export function cheminsInclude(texte) {
   return resultats;
 }
 
+// Chemins des \cantus du source, avec leur position dans le texte.
+export function cheminsCantus(texte) {
+  const code = masquerCommentaires(texte || "");
+  const resultats = [];
+  let depart = 0;
+  while (true) {
+    const pos = code.indexOf("\\cantus", depart);
+    if (pos < 0) break;
+    const avant = pos > 0 ? code[pos - 1] : "";
+    const apres = code[pos + 7] || "";
+    if (avant === "\\" || /[A-Za-z]/.test(apres)) {
+      depart = pos + 7;
+      continue;
+    }
+    let i = pos + 7;
+    while (i < code.length && /\s/.test(code[i])) i += 1;
+    if (code[i] === "[") {
+      const finOptions = fermerOptions(code, i + 1);
+      if (finOptions < 0) break;
+      i = finOptions + 1;
+      while (i < code.length && /\s/.test(code[i])) i += 1;
+    }
+    if (code[i] !== "{") {
+      depart = pos + 7;
+      continue;
+    }
+    const fin = code.indexOf("}", i + 1);
+    if (fin < 0) break;
+    let debut = i + 1;
+    let finVal = fin;
+    while (debut < finVal && /\s/.test(code[debut])) debut += 1;
+    while (finVal > debut && /\s/.test(code[finVal - 1])) finVal -= 1;
+    if (finVal > debut) {
+      resultats.push({
+        debut,
+        fin: finVal,
+        chemin: code.slice(debut, finVal),
+        genre: "cantus",
+      });
+    }
+    depart = fin + 1;
+  }
+  return resultats;
+}
+
 function creerElement(nom, classe, texte) {
   const element = document.createElement(nom);
   if (classe) element.className = classe;
@@ -275,6 +320,7 @@ export function initialiserArbre() {
   const nom = panneau.dataset.nom || "";
   const maitre = panneau.dataset.maitre || "";
   const partieCourante = panneau.dataset.partie || "";
+  const fichierCourant = panneau.dataset.fichier || "";
   const champ = document.getElementById("plan-filtre");
   const arbreEl = document.getElementById("plan-arbre");
   const autresListe = document.getElementById("plan-autres-liste");
@@ -357,6 +403,7 @@ export function initialiserArbre() {
   let arbre = null;
   let autres = [];
   let ouverts = new Set();
+  let fermesFiltre = new Set();
   let pieces = new Map();
   let focusDemande = false;
 
@@ -429,10 +476,18 @@ export function initialiserArbre() {
       });
   }
 
-  function basculer(noeud) {
+  function basculer(noeud, etaitOuvert) {
     const cle = cleNoeud(noeud);
-    if (ouverts.has(cle)) {
-      ouverts.delete(cle);
+    const requete = (champ ? champ.value : "").trim();
+    const aEnfants = (noeud.enfants || []).length > 0;
+    if (etaitOuvert) {
+      if (requete && aEnfants) {
+        fermesFiltre.add(cle);
+      } else {
+        ouverts.delete(cle);
+      }
+    } else if (requete && aEnfants) {
+      fermesFiltre.delete(cle);
     } else {
       ouverts.add(cle);
       demanderPieces(noeud);
@@ -468,9 +523,20 @@ export function initialiserArbre() {
           ? tousEnfants.filter((enfant) => filtreContient(enfant, requete))
           : tousEnfants;
       const ouvertReel = ouverts.has(cle);
-      const ouvert = requete ? (montrerTout ? true : enfants.length > 0) : ouvertReel;
+      let ouvert = ouvertReel;
+      if (requete) {
+        if (tousEnfants.length === 0) {
+          // Un jour sans niveau enfant ne s'ouvre que sur un clic (ses pièces
+          // ne sont jamais chargées par le filtre).
+          ouvert = ouvertReel;
+        } else if (montrerTout || enfants.length > 0) {
+          ouvert = !fermesFiltre.has(cle);
+        } else {
+          ouvert = false;
+        }
+      }
       const depliable =
-        !noeud.manquant && (enfants.length > 0 || Boolean(noeud.partie));
+        !noeud.manquant && (tousEnfants.length > 0 || Boolean(noeud.partie));
 
       const li = creerElement("li");
       li.setAttribute("role", "treeitem");
@@ -494,7 +560,7 @@ export function initialiserArbre() {
         bascule.addEventListener("click", (evenement) => {
           evenement.preventDefault();
           evenement.stopPropagation();
-          basculer(noeud);
+          basculer(noeud, ouvert);
         });
         ligne.appendChild(bascule);
       } else {
@@ -540,15 +606,7 @@ export function initialiserArbre() {
             rendreNoeud(enfant, sous, niveau + 1, montrerTout);
           }
         }
-        if (noeud.partie && (ouvertReel || (requete && correspondIci))) {
-          if (
-            requete &&
-            correspondIci &&
-            !pieces.has(cle) &&
-            (noeud.enfants || []).length === 0
-          ) {
-            demanderPieces(noeud);
-          }
+        if (noeud.partie && ouvert) {
           const etatPieces = pieces.get(cle);
           if (etatPieces) {
             const ulPieces = creerElement("ul", "plan-niveau plan-pieces");
@@ -570,11 +628,15 @@ export function initialiserArbre() {
               contenu = true;
             } else {
               etatPieces.liste.forEach((piece, rang) => {
+                const source = piece.source || piece.chemin || "";
                 const pieceLi = creerElement("li", "plan-piece");
                 pieceLi.setAttribute("role", "treeitem");
                 pieceLi.tabIndex = -1;
                 pieceLi.setAttribute("aria-level", String(niveau + 1));
                 pieceLi.dataset.cle = "piece:" + cle + ":" + rang;
+                if (source && source === fichierCourant) {
+                  pieceLi.setAttribute("aria-current", "page");
+                }
                 const pieceLigne = creerElement("div", "plan-ligne");
                 const espace = creerElement("span", "plan-bascule", "");
                 espace.setAttribute("aria-hidden", "true");
@@ -586,6 +648,18 @@ export function initialiserArbre() {
                 lienPiece.textContent = titrePiece(piece);
                 lienPiece.title = titrePiece(piece) + " — ligne " + piece.ligne;
                 pieceLigne.appendChild(lienPiece);
+                if (source) {
+                  const crayon = document.createElement("a");
+                  crayon.className = "plan-crayon";
+                  crayon.href =
+                    adresseNiveau(noeud.partie) +
+                    "&fichier=" +
+                    encodeURI(source);
+                  crayon.textContent = "✎";
+                  crayon.title = "Modifier ce chant";
+                  crayon.setAttribute("aria-label", "Modifier ce chant");
+                  pieceLigne.appendChild(crayon);
+                }
                 pieceLi.appendChild(pieceLigne);
                 ulPieces.appendChild(pieceLi);
                 contenu = true;
@@ -680,7 +754,10 @@ export function initialiserArbre() {
   }
 
   if (champ) {
-    champ.addEventListener("input", () => render());
+    champ.addEventListener("input", () => {
+      fermesFiltre = new Set();
+      render();
+    });
   }
 
   arbreEl.addEventListener("keydown", (evenement) => {
@@ -701,20 +778,13 @@ export function initialiserArbre() {
     const noeud = item._noeud;
     const deplier = () => {
       if (!noeud) return;
-      if (!ouverts.has(cle)) {
-        ouverts.add(cle);
-        demanderPieces(noeud);
-      } else {
-        return;
+      if (item.getAttribute("aria-expanded") === "false") {
+        basculer(noeud, false);
       }
-      focusDemande = true;
-      render();
     };
     const replier = () => {
-      if (noeud && ouverts.has(cle)) {
-        ouverts.delete(cle);
-        focusDemande = true;
-        render();
+      if (noeud && item.getAttribute("aria-expanded") === "true") {
+        basculer(noeud, true);
       }
     };
     const focaliser = (cible) => {
@@ -756,6 +826,12 @@ export function initialiserArbre() {
         if (parent && parent !== item) focaliser(parent);
       }
     } else if (evenement.key === "Enter") {
+      if (
+        evenement.target.closest &&
+        evenement.target.closest(".plan-crayon")
+      ) {
+        return;
+      }
       const ligne = Array.from(item.children).find((enfant) =>
         enfant.classList && enfant.classList.contains("plan-ligne"),
       );

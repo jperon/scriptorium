@@ -63,7 +63,7 @@ end
 
 -- Ligne, colonne et fichier désignés par le message de SILE. « source » est
 -- le fichier édité (document.sil, livre.sil ou fragment) ; un message peut
--- désigner un autre .sil du document (fichier inclus).
+-- désigner un autre .sil du document (fichier inclus) ou un GABC.
 local function position (bloc, source)
   local candidats = {}
   for chemin, ligne, colonne in
@@ -73,6 +73,19 @@ local function position (bloc, source)
     end
     candidats[#candidats + 1] = { chemin = normaliser(chemin), ligne = tonumber(ligne),
       colonne = tonumber(colonne) }
+  end
+  for chemin, ligne, colonne in
+    bloc:gmatch("([%w%._/%-]+%.gabc):(%d+):?(%d*)") do
+    if colonne == "" then
+      colonne = nil
+    end
+    candidats[#candidats + 1] = { chemin = normaliser(chemin), ligne = tonumber(ligne),
+      colonne = tonumber(colonne), gabc = true }
+  end
+  for _, c in ipairs(candidats) do
+    if c.gabc then
+      return c.ligne, c.colonne, c.chemin
+    end
   end
   local motif = source:gsub("%.", "%%.")
   local ligne, colonne = bloc:match("\n%s*at " .. motif .. ":(%d+):(%d+)")

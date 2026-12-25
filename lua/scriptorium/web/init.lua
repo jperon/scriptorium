@@ -234,11 +234,15 @@ local function valider_partie (nom, reglages, p)
   return donnees.valider_partie(racine, nom, reglages, partie_demandee(p))
 end
 
--- Adresse d'une route du document en conservant le niveau demandé.
-local function adresse (chemin, nom, partie)
+-- Adresse d'une route du document en conservant le niveau demandé et, pour
+-- l'édition d'un chant, le fichier GABC.
+local function adresse (chemin, nom, partie, fichier)
   local r = chemin .. "?nom=" .. nom
   if partie then
     r = r .. "&partie=" .. partie
+  end
+  if fichier then
+    r = r .. "&fichier=" .. fichier
   end
   return r
 end
@@ -433,27 +437,42 @@ local function enregistrer (nom, p)
   donnees.enregistrer(racine, nom, reglages)
 end
 
-local function page_document (nom, erreur, code, partie)
+local function page_document (nom, erreur, code, partie, fichier)
   local reglages = donnees.reglages(racine, nom)
+  local piece
+  if fichier then
+    piece = donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+  end
   local etat = gravure.etat(racine, nom, partie)
   local e = donnees.editable(reglages)
   local apercu = chemin_apercu(nom, etat, reglages, partie) ~= nil
   local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
     etat = etat, pdf = pdf_present(nom, etat, reglages, partie), partie = partie,
+    fichier = fichier, piece = piece,
     apercu = apercu, apercu_perime = apercu_est_perime(nom, etat, apercu, reglages, partie),
     erreur = erreur }
   if e then
     d.editable = e
     d.modele = donnees.type(reglages) ~= "libre"
-    d.source_nom = partie or e.source
-    d.source = donnees.lire_editable(racine, nom, reglages, partie)
+    if fichier then
+      d.source_nom = fichier
+      d.source = donnees.lire_gabc(racine, nom, reglages, fichier)
+      d.titre_piece = inclusions.titre_cantus(piece, fichier)
+      d.fil = donnees.fil_ariane(racine, nom, reglages, partie)
+      d.fil[#d.fil + 1] = { titre = d.titre_piece }
+      d.titre_niveau = d.titre_piece
+    else
+      d.source_nom = partie or e.source
+      d.source = donnees.lire_editable(racine, nom, reglages, partie)
+      if partie then
+        d.fil = donnees.fil_ariane(racine, nom, reglages, partie)
+        d.titre_niveau = d.fil[#d.fil].titre
+      end
+    end
     d.fichiers = donnees.fichiers(racine, nom, reglages)
     d.polices = donnees.polices(racine, nom, reglages)
-    if partie then
-      d.fil = donnees.fil_ariane(racine, nom, reglages, partie)
-      d.titre_niveau = d.fil[#d.fil].titre
-    end
-    local source_maitre = partie and donnees.lire_editable(racine, nom, reglages) or d.source
+    local source_maitre = (partie or fichier)
+      and donnees.lire_editable(racine, nom, reglages, partie) or d.source
     d.avec_plan = #inclusions.lister(source_maitre) > 0
     html(pages.libre(d), code)
   else
@@ -625,6 +644,18 @@ local function creer_depuis_modele (p)
     source = source, profil = p.profil[1] })
 end
 
+local function graver_document (nom, partie)
+  local ok_lancer, erreur_lancer = pcall(gravure.lancer, racine, nom, serveur, partie)
+  if not ok_lancer then
+    if type(erreur_lancer) == "table" and erreur_lancer.code == 409 then
+      donnees.refus("Texte enregistré. Une gravure est déjà en cours : attendez qu’elle "
+        .. "finisse ou arrêtez-la, puis recommencez.", 409)
+    end
+    error(erreur_lancer, 0)
+  end
+  succes_ou_redirection(adresse("/suivi", nom, partie))
+end
+
 local routes = {
   GET = {
     ["/"] = function (_, p) accueil(p.corbeille[1]) end,
@@ -641,7 +672,11 @@ local routes = {
     ["/doc"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
-      page_document(nom, nil, nil, partie)
+      local fichier = p.fichier[1]
+      if fichier == "" then
+        fichier = nil
+      end
+      page_document(nom, nil, nil, partie, fichier)
     end,
     ["/arbre"] = function (nom, p)
       local reglages = exiger_editable(nom)
@@ -753,7 +788,27 @@ local routes = {
     ["/doc"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
+      local fichier = p.fichier[1]
+      if fichier == "" then
+        fichier = nil
+      end
       if donnees.editable(reglages) then
+        if fichier then
+          donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+          local source = p.source[1]
+          if source == nil then
+            donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
+          end
+          donnees.enregistrer_gabc(racine, nom, source, reglages, fichier)
+          reglages.graver_auto = p.graver_auto[1] ~= nil
+          donnees.enregistrer(racine, nom, reglages)
+          if p.graver[1] then
+            graver_document(nom, partie)
+          else
+            succes_ou_redirection(adresse("/doc", nom, partie, fichier))
+          end
+          return
+        end
         local source = p.source[1]
         if source == nil then
           if est_preparation(p) then
@@ -769,15 +824,7 @@ local routes = {
         reglages.graver_auto = p.graver_auto[1] ~= nil
         donnees.enregistrer(racine, nom, reglages)
         if p.graver[1] then
-          local ok_lancer, erreur_lancer = pcall(gravure.lancer, racine, nom, serveur, partie)
-          if not ok_lancer then
-            if type(erreur_lancer) == "table" and erreur_lancer.code == 409 then
-              donnees.refus("Texte enregistré. Une gravure est déjà en cours : attendez qu’elle "
-                .. "finisse ou arrêtez-la, puis recommencez.", 409)
-            end
-            error(erreur_lancer, 0)
-          end
-          succes_ou_redirection(adresse("/suivi", nom, partie))
+          graver_document(nom, partie)
         else
           succes_ou_redirection(adresse("/doc", nom, partie))
         end
