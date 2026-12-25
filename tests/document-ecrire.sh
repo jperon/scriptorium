@@ -53,6 +53,11 @@ mkdir autre && echo precieux > autre/fichier
 attendre 1 "n'est pas un document" "${essai[@]}" -o autre
 test "$(ls -A autre)" = fichier
 
+# Lettrine dont la gravure est incomplète (PNG sans PDF) : l'original reste dû.
+printf 'original\n' > donnees/ressources/lettrines/sans-paire.png
+printf 'gravure\n' > donnees/ressources/lettrines/gravure/sans-paire.png
+(cd donnees && find ressources -type f | sort | xargs sha256sum) > donnees-avant
+
 attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
 # Le maître n'a que des \include ; les chants sont dans le fichier du jour.
 ! grep -q '^\\cantus' doc/livre.sil ||
@@ -60,10 +65,20 @@ attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
 chants=$(cat $(find doc/partes -name '*.sil') | grep -c '^\\cantus' || true)
 test "$chants" = 5 || { echo "$chants chants dans doc/partes (attendu 5)"; exit 1; }
 grep -q '^sile-gabc	' doc/VERSIONS
+# Lettrines : l'original n'est pas copié quand la paire gravée (PNG et PDF)
+# existe ; sans paire complète, il reste copié. Les données ne changent pas.
+test ! -e doc/ressources/lettrines/LuxFulgebit.png
+test -f doc/ressources/lettrines/gravure/LuxFulgebit.png
+test -f doc/ressources/lettrines/gravure/LuxFulgebit.pdf
+test -e donnees/ressources/lettrines/LuxFulgebit.png
+test -f doc/ressources/lettrines/sans-paire.png
+test -f doc/ressources/lettrines/gravure/sans-paire.png
 # Un document existant est réécrit à l'identique.
 cp -r doc premier
 attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
 diff -r premier doc
+(cd donnees && find ressources -type f | sort | xargs sha256sum) > donnees-apres
+cmp donnees-avant donnees-apres
 
 # Liens symboliques dans les données : contenu copié, aucun lien dans le document.
 mv donnees/ressources res
@@ -75,7 +90,18 @@ attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
 test -z "$(find doc -type l)"
 test "$(cat doc/ressources/dossier-lie/f)" = contenu
 test "$(cat doc/ressources/fichier-lie)" = contenu
-diff -r res doc/ressources
+# Tout est copié à l'identique, sauf les originaux des lettrines qui ont leur
+# paire gravée.
+cp -rL res attendu
+for f in attendu/lettrines/*.png; do
+  nom=${f##*/}
+  nom=${nom%.png}
+  if [ -f "attendu/lettrines/gravure/$nom.png" ] &&
+     [ -f "attendu/lettrines/gravure/$nom.pdf" ]; then
+    rm "$f"
+  fi
+done
+diff -r attendu doc/ressources
 # Un lien cassé, en boucle ou vers la sortie : arrêt, document intact.
 cp -r doc intact
 ln -s nulle-part res/casse
