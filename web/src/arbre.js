@@ -1796,6 +1796,18 @@ export function initialiserArbre(options = {}) {
           const chemin = trouverChemin(arbre, partieCourante);
           const noeuds = chemin || [arbre];
           for (const noeud of noeuds) ouverts.add(cleNoeud(noeud));
+          // Ouvre en chaîne les niveaux sans choix jusqu'au jour.
+          let fin = noeuds[noeuds.length - 1];
+          while (fin) {
+            const enfants = fin.enfants || [];
+            if (enfants.length !== 1) break;
+            const enfant = enfants[0];
+            if (!enfant.partie || enfant.manquant) break;
+            ouverts.add(cleNoeud(enfant));
+            noeuds.push(enfant);
+            fin = enfant;
+            if (enfant.jour) break;
+          }
           for (const noeud of noeuds) {
             if (
               noeud.partie &&
