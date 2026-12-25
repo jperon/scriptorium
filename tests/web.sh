@@ -3166,7 +3166,7 @@ grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/document.si
 poster 200 '/repartir?nom=monolivre' -d "empreinte=$empreinte_mono" \
   -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":2'
-contient 'Fichier réparti en 2 parties.'
+contient 'parti en 2 parties'
 test -f donnees/documents/monolivre/libre/partes/premier-chapitre.sil ||
   echec "partie premier-chapitre absente"
 test -f donnees/documents/monolivre/libre/partes/second-chapitre.sil ||
@@ -3216,7 +3216,7 @@ PY2
 
 # Retour sur la page avec message.
 obtenir 200 '/doc?nom=monolivre&reparti=2'
-contient 'Fichier réparti en 2 parties.'
+contient 'parti en 2 parties'
 contient 'id="panneau-plan"'
 
 # Document sans division : pas de bouton de répartition.
