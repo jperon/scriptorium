@@ -147,8 +147,11 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 .fil-ariane a,.fil-ariane h1{font-size:inherit;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
 .fil-ariane a{color:var(--texte-doux);text-decoration:none}
 .fil-ariane a:hover{color:var(--accent);text-decoration:underline}
-.fil-ariane h1{font-size:.95rem;color:var(--texte)}
+.fil-ariane h1{font-size:.95rem;color:var(--texte);flex:0 1 auto}
+.fil-ariane .fil-document{flex:0 1 auto}
 .fil-ariane .separateur-fil{color:var(--texte-doux);flex:none}
+.fil-milieu{flex:0 9999 auto;min-width:1.4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--texte-doux)}
+.fil-milieu a,.fil-milieu .separateur-fil{display:inline;overflow:visible;text-overflow:clip}
 .actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem}
 .onglets-vue{display:none}
 .onglets-vue button[aria-selected=true]{font-weight:bold;background:var(--accent-fond);border-color:var(--accent);color:var(--accent)}
@@ -221,8 +224,9 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .plan-chargement,.plan-vide{font-size:.8rem;color:var(--texte-doux);padding:.1rem 0 .1rem 1.1rem}
 .cm-chemin-include,.cm-chemin-chant{text-decoration:underline dotted;text-underline-offset:2px}
 .panneau-saisie>.erreur,#message-document{flex:none;margin:.3rem 0}
-#message-document{min-height:1.45em;font-size:.9rem}
-.saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;margin:0;padding:.25rem 0}
+#message-document{font-size:.9rem;min-height:0}
+#message-document:empty{margin:0}
+.saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;margin:0;padding:.25rem 0 0}
 .saisie-source textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;resize:none}
 .zone-editeur{flex:1;min-height:0;display:flex;flex-direction:column}
 .zone-editeur .cm-editor{flex:1;min-height:0}
@@ -237,7 +241,7 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .choix-image{position:absolute;z-index:10;top:100%;right:0;max-width:100%;max-height:14rem;overflow:auto;display:flex;flex-direction:column;background:var(--fond-carte);border:1px solid var(--bordure);border-radius:var(--rayon);box-shadow:var(--ombre)}
 .choix-image[hidden]{display:none}
 .disposition-document .choix-image button{flex:none;text-align:left}
-.complements{flex:none;max-height:50%;overflow:auto;margin:0 0 .3rem}
+.complements{flex:none;max-height:50%;overflow:auto;margin:0}
 .complements h2{font-size:1.1rem;margin:.3rem 0}
 .complements>div{padding-left:0}
 .separateur{flex:0 0 12px;cursor:col-resize;background:var(--fond-doux);border-inline:1px solid var(--bordure);position:relative;touch-action:none;color:var(--texte-doux)}
@@ -659,20 +663,35 @@ local function fil_ariane (fil, nom)
   end
   local elements = { class = "fil-ariane", ["aria-label"] = "Fil d’Ariane" }
   local dernier = #fil
-  for i, noeud in ipairs(fil) do
-    if i > 1 then
-      elements[#elements + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
-    end
-    if i == dernier then
-      elements[#elements + 1] = h.h1({ title = E(noeud.titre) }, E(noeud.titre))
-    else
-      elements[#elements + 1] = h.a {
-        href = lien("/doc", nom, noeud.partie),
-        title = E(noeud.titre),
-        E(noeud.titre),
+  -- Nom du document : toujours lisible, lien conservé.
+  elements[#elements + 1] = h.a {
+    href = lien("/doc", nom, fil[1].partie),
+    title = E(fil[1].titre),
+    class = "fil-document",
+    E(fil[1].titre),
+  }
+  -- Niveaux intermédiaires : un seul bloc, réduit à « … » quand la place manque.
+  if dernier > 2 then
+    local milieu = { class = "fil-milieu" }
+    local titres = {}
+    for i = 2, dernier - 1 do
+      titres[#titres + 1] = fil[i].titre
+      if i > 2 then
+        milieu[#milieu + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
+      end
+      milieu[#milieu + 1] = h.a {
+        href = lien("/doc", nom, fil[i].partie),
+        title = E(fil[i].titre),
+        E(fil[i].titre),
       }
     end
+    milieu.title = E(table.concat(titres, " › "))
+    elements[#elements + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
+    elements[#elements + 1] = h.span(milieu)
   end
+  -- Dernier élément (partie ouverte), toujours lisible.
+  elements[#elements + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
+  elements[#elements + 1] = h.h1({ title = E(fil[dernier].titre) }, E(fil[dernier].titre))
   return h.nav(elements)
 end
 

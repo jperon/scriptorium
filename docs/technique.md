@@ -136,9 +136,10 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   sous le dossier du document, `partie=` sur `/doc`, `/etat`, `/pdf`,
   `/graver`, `/arreter`, `/suivi`) s'ouvre dans la même page, avec un fil
   d'Ariane dont le premier élément porte le titre du document et le dernier,
-  sans lien, est le titre courant (le `h1` de la barre) ; les ancêtres et le
-  titre se réduisent avec points de suspension, titre complet au survol, pour
-  tenir sur une ligne dès 1300 px. Le niveau a ses propres état, journal et
+  sans lien, est le titre courant (le `h1` de la barre) ; quand la place manque,
+  les niveaux intermédiaires se réduisent à un seul « … » (titre complet au
+  survol) et le nom du document comme le titre courant restent lisibles, sur une
+  seule ligne dès 1300 px. Le niveau a ses propres état, journal et
   aperçu dans `gravures/<chemin sous partes/ sans .sil>/` ;
   son empreinte couvre le fragment et ses propres fragments atteints ainsi que
   le préambule du maître (`inclusions.preamble`), sans dépendre du corps du
