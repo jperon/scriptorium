@@ -3,6 +3,7 @@
 -- gravure.log, donnees/ (données dérivées) et livre/ (document écrit).
 -- Les fichiers d'origine (cache/, ordo/, profils/) ne sont que lus.
 
+local inclusions = require("scriptorium.inclusions")
 local modeles = require("scriptorium.web.modeles")
 
 local M = {}
@@ -408,23 +409,409 @@ function M.lire_empreinte (racine, nom)
   return texte and texte:match("^%x+") or nil
 end
 
-function M.lire_editable (racine, nom, reglages)
+function M.maj_empreinte (racine, nom, reglages)
   local e = M.editable(reglages)
-  return M.lire(M.dossier_editable(racine, nom, reglages) .. "/" .. e.source) or ""
+  if e then
+    M.ecrire_empreinte(racine, nom, M.empreinte_editable(racine, nom, reglages))
+  end
 end
 
-function M.empreinte_editable (racine, nom, reglages)
-  return M.empreinte(M.lire_editable(racine, nom, reglages))
+-- Chemin d'un fragment ou du maître dans le dossier éditable.
+function M.chemin_editable (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  return M.dossier_editable(racine, nom, reglages) .. "/" .. (partie or e.source)
 end
 
-function M.enregistrer_editable (racine, nom, source, reglages)
+-- Dossier des sorties d'un fragment : gravures/<chemin sous partes/ sans
+-- .sil>/ dans le dossier éditable.
+function M.dossier_partie (racine, nom, reglages, partie)
+  return M.dossier_editable(racine, nom, reglages) .. "/gravures/"
+    .. inclusions.chemin_gravure(partie)
+end
+
+-- Dossier de l'état, du journal et de l'aperçu : le document pour le maître,
+-- le dossier gravures/… pour un fragment.
+function M.dossier_etat (racine, nom, partie, reglages)
+  if not partie or partie == "" then
+    return M.dossier(racine, nom)
+  end
+  reglages = reglages or M.reglages(racine, nom)
+  return M.dossier_partie(racine, nom, reglages, partie)
+end
+
+-- Valide le chemin d'un fragment et vérifie qu'il existe : 400 si le chemin
+-- est invalide, 404 avec un conseil si le fichier est absent.
+function M.valider_partie (racine, nom, reglages, partie)
+  if not partie or partie == "" then
+    return nil
+  end
+  local e = M.editable(reglages)
+  if not e then
+    M.refus("Ce document n’a pas de texte à modifier.", 400)
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  if partie == e.source or not inclusions.chemin_valide(base, partie) then
+    M.refus("Chemin de fragment invalide : il doit être relatif au document, en segments "
+      .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par "
+      .. ".sil et rester dans le dossier du document.", 400)
+  end
+  local etat = unix.stat(base .. "/" .. partie)
+  if not etat or not unix.S_ISREG(etat:mode()) then
+    M.refus("Ce fragment n’existe plus : « " .. partie .. " ». Revenez au livre en retirant "
+      .. "« partie » de l’adresse, ou vérifiez que le fichier n’a pas été retiré ou renommé.", 404)
+  end
+  return partie
+end
+
+function M.lire_editable (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  local rel = partie or e.source
+  return M.lire(M.dossier_editable(racine, nom, reglages) .. "/" .. rel) or ""
+end
+
+local chargeur
+
+-- Valide le chant fichier=... d'un niveau : chemin relatif en .gabc dans le
+-- dossier éditable et cité par un \cantus du niveau ouvert (partie ou maître).
+-- Rend la pièce trouvée ; 400 si invalide ou non cité, 404 s'il manque.
+function M.valider_gabc (racine, nom, reglages, partie, fichier)
+  if not fichier or fichier == "" then
+    return nil
+  end
+  local e = M.editable(reglages)
+  if not e then
+    M.refus("Ce document n’a pas de texte à modifier.", 400)
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  if not inclusions.chemin_valide(base, fichier, nil, ".gabc") then
+    M.refus("Chemin de chant invalide : il doit être relatif au document, en segments "
+      .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par "
+      .. ".gabc et rester dans le dossier du document.", 400)
+  end
+  local source = M.lire_editable(racine, nom, reglages, partie)
+  local trouve
+  for _, piece in ipairs(inclusions.cantus(source)) do
+    if piece.source == fichier then
+      trouve = piece
+      break
+    end
+  end
+  if not trouve then
+    M.refus("Ce chant n’est pas cité par le niveau ouvert : ouvrez-le depuis le plan ou le texte.", 400)
+  end
+  local etat = unix.stat(base .. "/" .. fichier)
+  if not etat or not unix.S_ISREG(etat:mode()) then
+    M.refus("Ce chant n’existe plus : « " .. fichier .. " ». Revenez au jour qui le cite.", 404)
+  end
+  return trouve
+end
+
+-- Nombre de parties (fichiers du livre) autres que le niveau ouvert qui citent
+-- ce même GABC, avec le chargeur existant : une seule lecture par fichier.
+function M.autres_jours_gabc (racine, nom, reglages, partie, fichier)
+  local e = M.editable(reglages)
+  if not e or not fichier or fichier == "" then
+    return 0
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  local lire_info = chargeur(base)
+  local courant = partie or e.source
+  local analyse = inclusions.parcourir_inspecte(e.source, function (rel)
+    local info = lire_info(rel)
+    if not info then
+      return nil
+    end
+    return info.inclusions
+  end)
+  local n = 0
+  for _, rel in ipairs(analyse.ordre) do
+    if rel ~= courant then
+      local info = lire_info(rel)
+      if info then
+        for _, source in ipairs(info.sources or {}) do
+          if source == fichier then
+            n = n + 1
+            break
+          end
+        end
+      end
+    end
+  end
+  return n
+end
+
+function M.lire_gabc (racine, nom, reglages, fichier)
+  local base = M.dossier_editable(racine, nom, reglages)
+  return M.lire(base .. "/" .. fichier) or ""
+end
+
+function M.enregistrer_gabc (racine, nom, source, reglages, fichier)
+  if #source > M.TAILLE_TEXTE_MAX then
+    M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
+  end
+  source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
+  local base = M.dossier_editable(racine, nom, reglages)
+  M.ecrire(base .. "/" .. fichier, source)
+  M.maj_empreinte(racine, nom, reglages)
+end
+
+-- Redbean traite chaque connexion dans un processus fils : un cache Lua
+-- n'est pas partagé d'une requête à l'autre. On lit donc chaque fichier une
+-- seule fois par requête et l'on calcule empreintes et inclusions ensemble.
+-- Charge les informations d'un fichier du dossier éditable, une seule fois
+-- par appelant ; infos[rel] vaut false quand le fichier est absent ou hors du
+-- dossier. Les dossiers parents sont résolus une fois (réels mis en cache) et
+-- seuls les fichiers qui sont des liens symboliques sont résolus à leur tour.
+-- Les GABC cités par les \cantus sont chargés de même, pour leur empreinte.
+chargeur = function (base)
+  local infos, gabcs = {}, {}
+  local reels = {}
+  local function resoudre (chemin)
+    local r = reels[chemin]
+    if r == nil then
+      r = unix.realpath(chemin) or false
+      reels[chemin] = r
+    end
+    return r or nil
+  end
+  local racine_reelle = resoudre(base)
+  local prefixe
+  if racine_reelle then
+    prefixe = racine_reelle:sub(-1) == "/" and racine_reelle or (racine_reelle .. "/")
+  end
+  local function dedans (chemin_reel)
+    return racine_reelle ~= nil
+      and (chemin_reel == racine_reelle or chemin_reel:sub(1, #prefixe) == prefixe)
+  end
+  local function autorise (rel, extension)
+    if not racine_reelle
+      or not inclusions.chemin_relatif_valide(rel, extension) then
+      return false
+    end
+    local parent = rel:match("^(.*)/[^/]+$") or ""
+    local chemin_parent = parent == "" and base or (base .. "/" .. parent)
+    local reel_parent = resoudre(chemin_parent)
+    if reel_parent and not dedans(reel_parent) then
+      return false
+    end
+    local chemin = base .. "/" .. rel
+    local etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
+    if not etat then
+      return false
+    end
+    local mode = etat:mode()
+    if unix.S_ISLNK(mode) then
+      local reel = resoudre(chemin)
+      if not reel or not dedans(reel) then
+        return false
+      end
+      etat = unix.stat(chemin)
+      if not etat or not unix.S_ISREG(etat:mode()) then
+        return false
+      end
+    elseif not unix.S_ISREG(mode) then
+      return false
+    end
+    return true
+  end
+  local function lire_info (rel)
+    local connu = infos[rel]
+    if connu ~= nil then
+      return connu or nil
+    end
+    if not autorise(rel, ".sil") then
+      infos[rel] = false
+      return nil
+    end
+    local contenu = M.lire(base .. "/" .. rel)
+    if contenu == nil then
+      infos[rel] = false
+      return nil
+    end
+    local info = {
+      contenu = contenu,
+      sha = M.empreinte(contenu),
+      inclusions = inclusions.lister(contenu),
+      sources = inclusions.sources_cantus(contenu),
+    }
+    infos[rel] = info
+    return info
+  end
+  local function lire_gabc (rel)
+    local connu = gabcs[rel]
+    if connu ~= nil then
+      return connu or nil
+    end
+    if not autorise(rel, ".gabc") then
+      gabcs[rel] = false
+      return nil
+    end
+    local contenu = M.lire(base .. "/" .. rel)
+    if contenu == nil then
+      gabcs[rel] = false
+      return nil
+    end
+    local info = { sha = M.empreinte(contenu) }
+    gabcs[rel] = info
+    return info
+  end
+  return lire_info, lire_gabc
+end
+
+-- L'aperçu est en retard quand l'empreinte actuelle diffère de celle que la
+-- gravure a retenue (texte_sha256 dans etat.json).
+function M.est_perime (empreinte, etat)
+  return etat ~= nil and etat.texte_sha256 ~= nil
+    and empreinte ~= etat.texte_sha256
+end
+
+-- Empreinte d'un niveau : le fichier lui-même et tous les fragments qu'il
+-- atteint ; pour une partie, le préambule du maître compte aussi. Sans
+-- inclusion, c'est le SHA-256 du fichier seul.
+function M.empreinte_editable (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  local base = M.dossier_editable(racine, nom, reglages)
+  local depart = partie or e.source
+  local lire_info, lire_gabc = chargeur(base)
+  local hashs = {}
+  local preambule
+  if depart ~= e.source then
+    local maitre = lire_info(e.source)
+    if maitre then
+      preambule = inclusions.preamble(maitre.contenu)
+    end
+  end
+  local analyse = inclusions.parcourir_inspecte(depart, function (rel)
+    local info = lire_info(rel)
+    if not info then
+      return nil
+    end
+    hashs[rel] = info.sha
+    return info.inclusions
+  end)
+  local gabc = inclusions.ajouter_gabc(analyse, function (rel)
+    local info = lire_info(rel)
+    return info and info.sources or nil
+  end)
+  for _, source in ipairs(gabc) do
+    local info = lire_gabc(source)
+    if info then
+      hashs[source] = info.sha
+    end
+  end
+  return inclusions.combiner(analyse, hashs, M.empreinte, preambule)
+end
+
+-- Arbre des \include depuis le maître, dans leur ordre : nœud { partie, titre,
+-- enfants, _empreinte }, sans partie pour le maître ; manquant = true pour un
+-- fragment absent ; un cycle s'arrête. Chaque fichier n'est lu qu'une fois
+-- par requête et l'empreinte d'un nœud réutilise ces lectures.
+function M.arbre_document (racine, nom, reglages, titre_racine)
+  local e = M.editable(reglages)
+  if not e then
+    M.refus("Ce document n’a pas de texte à modifier : créez d’abord le modele.")
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  local lire_info, lire_gabc = chargeur(base)
+  local hashs = {}
+  local function charger (rel)
+    local info = lire_info(rel)
+    if info then
+      hashs[rel] = info.sha
+    end
+    return info
+  end
+  local function charger_gabc (sources)
+    for _, source in ipairs(sources or {}) do
+      local info = lire_gabc(source)
+      if info then
+        hashs[source] = info.sha
+      end
+    end
+  end
+  local maitre = charger(e.source)
+  local preambule = maitre and inclusions.preamble(maitre.contenu) or ""
+  local empreintes = {}
+  local function empreinte_de (rel, avec_preambule)
+    local cle = (avec_preambule and "p\0" or "m\0") .. rel
+    local valeur = empreintes[cle]
+    if valeur == nil then
+      local info = charger(rel)
+      if not info then
+        return nil
+      end
+      if #info.inclusions == 0 then
+        local gabc = info.sources or {}
+        charger_gabc(gabc)
+        valeur = inclusions.combiner_fichier(rel, info.sha, M.empreinte,
+          avec_preambule and preambule or nil, gabc, hashs)
+      else
+        local analyse = inclusions.parcourir_inspecte(rel, function (r)
+          local courant = charger(r)
+          if not courant then
+            return nil
+          end
+          return courant.inclusions
+        end)
+        local gabc = inclusions.ajouter_gabc(analyse, function (r)
+          local courant = charger(r)
+          return courant and courant.sources or nil
+        end)
+        charger_gabc(gabc)
+        valeur = inclusions.combiner(analyse, hashs, M.empreinte,
+          avec_preambule and preambule or nil)
+      end
+      empreintes[cle] = valeur
+    end
+    return valeur
+  end
+  local racine_noeud = { titre = titre_racine or "Livre", enfants = { [0] = false } }
+  if not maitre then
+    return racine_noeud
+  end
+  racine_noeud._empreinte = empreinte_de(e.source, false)
+  local pile = { [e.source] = true }
+  local function ajouter (parent, inc)
+    local rel = inc.chemin
+    local info = charger(rel)
+    local noeud = {
+      partie = rel,
+      titre = inclusions.titre_niveau(info and info.contenu, inc.titre, rel),
+      enfants = { [0] = false },
+    }
+    if not info then
+      noeud.manquant = true
+    elseif pile[rel] then
+      -- Cycle : le nœud s'arrête là, sans enfants.
+      noeud._empreinte = empreinte_de(rel, rel ~= e.source)
+    else
+      noeud._empreinte = empreinte_de(rel, rel ~= e.source)
+      pile[rel] = true
+      for _, suivante in ipairs(info.inclusions) do
+        ajouter(noeud, suivante)
+      end
+      pile[rel] = nil
+    end
+    parent.enfants[#parent.enfants + 1] = noeud
+  end
+  for _, inc in ipairs(maitre.inclusions) do
+    ajouter(racine_noeud, inc)
+  end
+  return racine_noeud
+end
+
+function M.enregistrer_editable (racine, nom, source, reglages, partie)
   if #source > M.TAILLE_TEXTE_MAX then
     M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
   source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
   local e = M.editable(reglages)
-  M.ecrire(M.dossier_editable(racine, nom, reglages) .. "/" .. e.source, source)
-  M.enregistrer_empreinte(racine, nom, source)
+  local rel = partie or e.source
+  local base = M.dossier_editable(racine, nom, reglages)
+  local chemin = base .. "/" .. rel
+  M.ecrire(chemin, source)
+  -- L'empreinte enregistrée est celle du maître (avec ses fragments atteints).
+  M.maj_empreinte(racine, nom, reglages)
 end
 
 M.TAILLE_TEXTE_MAX = 1024 * 1024
@@ -574,18 +961,78 @@ function M.preparer_polices (racine, nom, reglages)
   copier(ed)
 end
 
-function M.pdf (racine, nom, reglages)
+function M.pdf (racine, nom, reglages, partie)
   reglages = reglages or M.reglages(racine, nom)
   local e = M.editable(reglages)
   if not e then
     return nil
   end
+  if partie and partie ~= "" then
+    return M.dossier_partie(racine, nom, reglages, partie) .. "/"
+      .. inclusions.nom_partie(partie) .. ".pdf"
+  end
   return M.dossier(racine, nom) .. "/" .. e.dossier .. "/" .. e.pdf
 end
 
 -- Dernier PDF réussi, copié à part pour rester affichable pendant une gravure.
-function M.apercu_pdf (racine, nom)
+function M.apercu_pdf (racine, nom, partie, reglages)
+  if partie and partie ~= "" then
+    reglages = reglages or M.reglages(racine, nom)
+    return M.dossier_partie(racine, nom, reglages, partie) .. "/dernier.pdf"
+  end
   return M.dossier(racine, nom) .. "/dernier.pdf"
+end
+
+-- Fil d'Ariane du maître jusqu'à un fragment : le titre de chaque niveau est
+-- celui que son fichier déclare (\sectio ou \dies), sinon le commentaire de
+-- l'\include qui l'appelle, sinon le nom court du fichier.
+function M.fil_ariane (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  if not e then
+    return {}
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  local titre_document = reglages.titre or nom
+  if not partie or partie == "" then
+    return { { partie = nil, titre = titre_document } }
+  end
+  local contenus = {}
+  local function contenu_de (chemin)
+    if contenus[chemin] == nil then
+      contenus[chemin] = M.lire(base .. "/" .. chemin) or false
+    end
+    return contenus[chemin] or nil
+  end
+  local vus = { [e.source] = true }
+  local function chercher (chemin, cible)
+    local contenu = contenu_de(chemin)
+    if not contenu then
+      return nil
+    end
+    for _, inc in ipairs(inclusions.lister(contenu)) do
+      if inc.chemin == cible then
+        return { { partie = inc.chemin,
+          titre = inclusions.titre_niveau(contenu_de(inc.chemin), inc.titre, inc.chemin) } }
+      end
+      if not vus[inc.chemin] then
+        vus[inc.chemin] = true
+        local reste = chercher(inc.chemin, cible)
+        if reste then
+          table.insert(reste, 1, { partie = inc.chemin,
+            titre = inclusions.titre_niveau(contenu_de(inc.chemin), inc.titre, inc.chemin) })
+          return reste
+        end
+      end
+    end
+    return nil
+  end
+  local suite = chercher(e.source, partie)
+  if not suite then
+    suite = { { partie = partie,
+      titre = inclusions.titre_niveau(contenu_de(partie), nil, partie) } }
+  end
+  table.insert(suite, 1, { partie = nil, titre = titre_document })
+  return suite
 end
 
 -- Réglages de mise en page ----------------------------------------------------

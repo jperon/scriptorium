@@ -2,8 +2,9 @@
 // Amélioration progressive : le <textarea> et le formulaire restent en place
 // sans script ; avec, l'éditeur le remplace à l'écran et recopie son contenu
 // dans le <textarea> avant toute soumission.
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, StateField } from "@codemirror/state";
 import {
+  Decoration,
   EditorView,
   drawSelection,
   dropCursor,
@@ -39,11 +40,12 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
-import { langueSile } from "./langage.js";
+import { langueGabc, langueSile } from "./langage.js";
 import { creerBarre } from "./barre.js";
 import { sourceCompletion } from "./completion.js";
 import { inserer } from "./insertion.js";
 import { marqueErreur, marquer, position } from "./erreur.js";
+import { cheminsCantus, cheminsInclude, initialiserArbre } from "./arbre.js";
 
 // Listes données par la page (attributs « data-… » du <textarea>).
 function liste(element, nom) {
@@ -222,12 +224,14 @@ const colorationSombre = HighlightStyle.define([
 ]);
 
 // La ligne fautive de la dernière gravure : marque et lien « Aller à la ligne ».
-function suivreErreur(vue) {
+// Si l'erreur désigne un autre fichier du document, le lien y navigue.
+function suivreErreur(vue, sourceNom) {
   const lien = () => document.querySelector("#etat-ligne a");
   const message = () => {
     const element = document.getElementById("etat-message");
     return element ? element.textContent : "";
   };
+  const memeFichier = (fichier) => !fichier || fichier === sourceNom;
   const aller = (ligne) => {
     const ou = position(vue.state.doc, ligne);
     if (ou === null) {
@@ -246,24 +250,145 @@ function suivreErreur(vue) {
     vue.focus();
   };
 
-  if (lien() && lien().dataset.ligne) {
+  if (lien() && lien().dataset.ligne && memeFichier(lien().dataset.fichier)) {
     vue.dispatch(marquer(vue.state, Number(lien().dataset.ligne), message()));
   }
   document.addEventListener("scriptorium-etat", (evenement) => {
     const etat = evenement.detail || {};
-    vue.dispatch(marquer(vue.state, etat.ligne, etat.message));
+    vue.dispatch(
+      marquer(
+        vue.state,
+        memeFichier(etat.fichier) ? etat.ligne : null,
+        etat.message,
+      ),
+    );
   });
   document.addEventListener("click", (evenement) => {
     const cible = evenement.target.closest && evenement.target.closest("#etat-ligne a");
     if (cible) {
+      if (!memeFichier(cible.dataset.fichier)) return;
       evenement.preventDefault();
       aller(Number(cible.dataset.ligne));
     }
   });
-  const demandee = /^#ligne-(\d+)$/.exec(window.location.hash);
-  if (demandee) {
-    aller(Number(demandee[1]));
-  }
+  const allerHash = (hash = window.location.hash) => {
+    const demandee = /^#ligne-(\d+)$/.exec(hash);
+    if (demandee) {
+      aller(Number(demandee[1]));
+    }
+  };
+  window.addEventListener("hashchange", () => allerHash());
+  document.addEventListener("click", (evenement) => {
+    const cible =
+      evenement.target &&
+      evenement.target.closest &&
+      evenement.target.closest('a[href*="#ligne-"]');
+    if (!cible || cible.closest("#etat-ligne")) return;
+    if (
+      evenement.ctrlKey ||
+      evenement.metaKey ||
+      evenement.shiftKey ||
+      evenement.altKey ||
+      (evenement.button !== undefined && evenement.button !== 0)
+    ) {
+      return;
+    }
+    let adresse;
+    try {
+      adresse = new URL(cible.href, window.location.href);
+    } catch (_ignorer) {
+      return;
+    }
+    const courante = new URL(window.location.href);
+    if (
+      adresse.origin !== courante.origin ||
+      adresse.pathname !== courante.pathname ||
+      adresse.searchParams.toString() !== courante.searchParams.toString() ||
+      !/^#ligne-\d+$/.test(adresse.hash)
+    ) {
+      return;
+    }
+    evenement.preventDefault();
+    if (window.location.hash !== adresse.hash) {
+      window.history.pushState(null, "", adresse.hash);
+    }
+    allerHash(adresse.hash);
+  });
+  allerHash();
+}
+
+// Chemins des \include et \cantus : info-bulle au survol et Ctrl+clic pour
+// ouvrir le niveau ou le chant correspondant.
+function liensSource(texte) {
+  const includes = cheminsInclude(texte).map((c) => ({ ...c, genre: "include" }));
+  return includes
+    .concat(cheminsCantus(texte))
+    .sort((a, b) => a.debut - b.debut);
+}
+
+const champChemins = StateField.define({
+  create(state) {
+    return liensSource(state.doc.toString());
+  },
+  update(chemins, transaction) {
+    return transaction.docChanged
+      ? liensSource(transaction.state.doc.toString())
+      : chemins;
+  },
+  provide: (champ) =>
+    EditorView.decorations.from(champ, (chemins) => {
+      if (!chemins.length) return Decoration.none;
+      return Decoration.set(
+        chemins.map((chemin) =>
+          Decoration.mark({
+            class:
+              chemin.genre === "cantus"
+                ? "cm-chemin-chant"
+                : "cm-chemin-include",
+            attributes: {
+              title:
+                chemin.genre === "cantus"
+                  ? "Ctrl+clic (ou Cmd+clic) pour ouvrir ce chant"
+                  : "Ctrl+clic (ou Cmd+clic) pour ouvrir ce niveau",
+            },
+          }).range(chemin.debut, chemin.fin),
+        ),
+      );
+    }),
+});
+
+function ouvrirChemins(nom, partie) {
+  return EditorView.domEventHandlers({
+    click(evenement, vue) {
+      if (
+        !(evenement.ctrlKey || evenement.metaKey) ||
+        evenement.altKey ||
+        evenement.shiftKey
+      ) {
+        return false;
+      }
+      const pos = vue.posAtCoords({
+        x: evenement.clientX,
+        y: evenement.clientY,
+      });
+      if (pos === null) return false;
+      const trouve = vue.state
+        .field(champChemins)
+        .find((chemin) => pos >= chemin.debut && pos < chemin.fin);
+      if (!trouve || !nom) return false;
+      evenement.preventDefault();
+      const adresse = new URL("/doc", window.location.origin);
+      adresse.searchParams.set("nom", nom);
+      if (trouve.genre === "cantus") {
+        if (partie) adresse.searchParams.set("partie", partie);
+        adresse.searchParams.set("fichier", trouve.chemin);
+      } else {
+        adresse.searchParams.set("partie", trouve.chemin);
+      }
+      window.location.href = adresse.pathname + adresse.search;
+      return true;
+    },
+  });
 }
 
 function initialiser() {
@@ -276,6 +401,10 @@ function initialiser() {
   const polices = liste(textarea, "polices");
   const modele = textarea.dataset.modele === "1";
   const sourceNom = textarea.dataset.source || "document.sil";
+  const nom = textarea.dataset.nom || "";
+  const fichier = textarea.dataset.fichier || "";
+  const estGabc = Boolean(fichier);
+  const partie = textarea.dataset.partie || "";
 
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
@@ -378,7 +507,13 @@ function initialiser() {
           history(),
           bracketMatching(),
           closeBrackets(),
-          autocompletion({ override: [sourceCompletion({ polices, fichiers, modele })] }),
+          ...(estGabc
+            ? []
+            : [
+                autocompletion({
+                  override: [sourceCompletion({ polices, fichiers, modele })],
+                }),
+              ]),
           search({ top: true }),
           highlightSelectionMatches(),
           EditorView.lineWrapping,
@@ -394,7 +529,9 @@ function initialiser() {
             }
           }),
           EditorView.contentAttributes.of({
-            "aria-label": `Source SILE (${sourceNom})`,
+            "aria-label": estGabc
+              ? `Chant GABC (${sourceNom})`
+              : `Source SILE (${sourceNom})`,
             spellcheck: "false",
             autocapitalize: "off",
             autocorrect: "off",
@@ -403,8 +540,9 @@ function initialiser() {
           coloration.of(
             syntaxHighlighting(estSombre() ? colorationSombre : colorationClaire),
           ),
-          langueSile,
+          estGabc ? langueGabc : langueSile,
           marqueErreur,
+          ...(estGabc ? [] : [champChemins, ouvrirChemins(nom, partie)]),
           keymap.of([
             ...raccourcis,
             indentWithTab,
@@ -422,19 +560,22 @@ function initialiser() {
     return;
   }
 
-  const barre = creerBarre(fichiers, (action, fichier) => {
-    const { from, to } = vue.state.selection.main;
-    vue.dispatch({
-      ...inserer(contenu(), from, to, action, fichier),
-      annotations: isolateHistory.of("full"),
-      scrollIntoView: true,
-      userEvent: "input",
+  if (!estGabc) {
+    const barre = creerBarre(fichiers, (action, fichier) => {
+      const { from, to } = vue.state.selection.main;
+      vue.dispatch({
+        ...inserer(contenu(), from, to, action, fichier),
+        annotations: isolateHistory.of("full"),
+        scrollIntoView: true,
+        userEvent: "input",
+      });
+      vue.focus();
     });
-    vue.focus();
-  });
-  zone.insertBefore(barre, zone.firstChild);
+    zone.insertBefore(barre, zone.firstChild);
+  }
 
-  suivreErreur(vue);
+  suivreErreur(vue, sourceNom);
+  initialiserArbre();
 
   textarea.hidden = true;
   window.editeurScriptorium = {

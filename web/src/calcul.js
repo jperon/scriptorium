@@ -94,15 +94,16 @@ export function decalagePage(hauteurs, page) {
 // mémorisée (texte, ou null si rien ne l'est). « Number(null) » vaut 0 : sans
 // ce contrôle, la saisie s'ouvrirait à la largeur minimale.
 export const LARGEUR_SAISIE = { min: 20, max: 80, defaut: 50 };
+export const LARGEUR_PLAN = { min: 12, max: 45, defaut: 22 };
 
-export function borneLargeur(valeur) {
-  return Math.max(LARGEUR_SAISIE.min, Math.min(LARGEUR_SAISIE.max, valeur));
+export function borneLargeur(valeur, bornes = LARGEUR_SAISIE) {
+  return Math.max(bornes.min, Math.min(bornes.max, valeur));
 }
 
-export function largeurMemorisee(texte) {
+export function largeurMemorisee(texte, bornes = LARGEUR_SAISIE) {
   if (texte === null || texte === undefined || String(texte).trim() === "") {
-    return LARGEUR_SAISIE.defaut;
+    return bornes.defaut;
   }
   const valeur = Number(texte);
-  return Number.isFinite(valeur) ? borneLargeur(valeur) : LARGEUR_SAISIE.defaut;
+  return Number.isFinite(valeur) ? borneLargeur(valeur, bornes) : bornes.defaut;
 }

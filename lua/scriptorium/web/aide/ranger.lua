@@ -64,7 +64,7 @@ return function (c)
           h.li { k("documents/") .. " contient un dossier par document, nommé par son identifiant (par exemple " .. k("vepres-de-noel") .. ")." },
           h.li { "Pour un document libre, le texte est dans " .. k("documents/<identifiant>/libre/document.sil") ..
             " et le PDF dans " .. k("documents/<identifiant>/libre/document.pdf") .. " à côté." },
-          h.li { "Pour un modele créé, le texte est dans " .. k("documents/<identifiant>/livre/livre.sil") .. ", les chants dans " .. k("livre/gabc/") .. " et le PDF dans " .. k("documents/<identifiant>/livre/livre.pdf") .. ". Un modele en préparation n’a pas encore de texte." },
+          h.li { "Pour un modele créé, le livre est dans " .. k("documents/<identifiant>/livre/livre.sil") .. " (la liste des sections), les textes des sections, périodes et jours dans " .. k("livre/partes/") .. ", les chants dans " .. k("livre/gabc/") .. " et le PDF dans " .. k("documents/<identifiant>/livre/livre.pdf") .. ". Un modele en préparation n’a pas encore de texte." },
           h.li { k("corbeille/") .. " contient les documents mis à la corbeille." },
           h.li { k("cache/") .. ", " .. k("ordo/") .. ", " .. k("profils/") .. ", " .. k("ressources/") ..
             " et " .. k("polices/") .. " sont les données du modele et les polices ; elles ne sont pas modifiées par l’interface." },

@@ -629,3 +629,23 @@ export const modeSile = {
 };
 
 export const langueSile = StreamLanguage.define(modeSile);
+
+// Mode GABC seul, pour l'édition d'un fichier gabc/<id>.gabc : réutilise le
+// tokeniseur des blocs de chant de modeSile, sans contexte SILE autour.
+export const modeGabc = {
+  name: "gabc",
+  startState() {
+    return contexteGabc("fichier", null);
+  },
+  copyState(etat) {
+    return Object.assign({}, etat);
+  },
+  blankLine(etat) {
+    etat.note = false;
+  },
+  token(stream, etat) {
+    return tokeniserGabc(stream, etat, { pile: [etat] });
+  },
+};
+
+export const langueGabc = StreamLanguage.define(modeGabc);

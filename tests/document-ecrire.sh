@@ -48,7 +48,11 @@ attendre 1 "n'est pas un document" "${essai[@]}" -o autre
 test "$(ls -A autre)" = fichier
 
 attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
-test "$(grep -c '^\\cantus' doc/livre.sil)" = 5
+# Le maître n'a que des \include ; les chants sont dans le fichier du jour.
+! grep -q '^\\cantus' doc/livre.sil ||
+  { echo "chants dans le maître"; exit 1; }
+chants=$(cat $(find doc/partes -name '*.sil') | grep -c '^\\cantus' || true)
+test "$chants" = 5 || { echo "$chants chants dans doc/partes (attendu 5)"; exit 1; }
 grep -q '^sile-gabc	' doc/VERSIONS
 # Un document existant est réécrit à l'identique.
 cp -r doc premier

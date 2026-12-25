@@ -1,0 +1,833 @@
+-- Inclusions d'un document SILE découpé en maître et fragments.
+--
+-- Module pur : le contenu des fichiers est fourni par une fonction de lecture
+-- reçue en argument ; seul chemin_valide touche au système (par unix.realpath,
+-- remplaçable par un résolveur fourni). Les chemins d'inclusion sont toujours
+-- relatifs au dossier du maître.
+
+local M = {}
+
+-- Sépare une ligne en code et commentaire, en tenant compte des commentaires
+-- de bloc « %{ … %} » ouverts sur les lignes précédentes (etat_bloc) et des
+-- « % » échappés. Rend le code, le commentaire de fin de ligne éventuel et
+-- l'état de bloc pour la ligne suivante.
+local function decouper_ligne (ligne, en_bloc)
+  local code = {}
+  local n = #ligne
+  local i = 1
+  local commentaire
+  while i <= n do
+    if en_bloc then
+      local fin = ligne:find("%}", i, true)
+      if not fin then
+        i = n + 1
+      else
+        en_bloc = false
+        i = fin + 2
+      end
+    else
+      local p = ligne:find("%", i, true)
+      if not p then
+        code[#code + 1] = ligne:sub(i)
+        break
+      end
+      local nbs = 0
+      local j = p - 1
+      while j >= 1 and ligne:sub(j, j) == "\\" do
+        nbs = nbs + 1
+        j = j - 1
+      end
+      if nbs % 2 == 1 then
+        code[#code + 1] = ligne:sub(i, p)
+        i = p + 1
+      elseif ligne:sub(p + 1, p + 1) == "{" then
+        code[#code + 1] = ligne:sub(i, p - 1)
+        en_bloc = true
+        i = p + 2
+      else
+        code[#code + 1] = ligne:sub(i, p - 1)
+        commentaire = ligne:sub(p + 1)
+        i = n + 1
+      end
+    end
+  end
+  return table.concat(code), commentaire, en_bloc
+end
+
+local function sans_commentaire (ligne)
+  local code, commentaire = decouper_ligne(ligne, false)
+  return code, commentaire
+end
+
+-- Position du « ] » qui ferme les options ouvertes à « debut », hors
+-- guillemets ; nil s'il manque.
+local function fermer_options (texte, debut)
+  local quote = nil
+  local i = debut
+  while i <= #texte do
+    local c = texte:sub(i, i)
+    if quote then
+      if c == "\\" then
+        i = i + 1
+      elseif c == quote then
+        quote = nil
+      end
+    elseif c == '"' or c == "'" then
+      quote = c
+    elseif c == "]" then
+      return i
+    end
+    i = i + 1
+  end
+end
+
+-- Découpe les options d'une commande sur les virgules hors guillemets et
+-- accolades.
+local function champs_options (texte)
+  local champs = {}
+  local debut, quote, profondeur = 1, nil, 0
+  local i = 1
+  while i <= #texte do
+    local c = texte:sub(i, i)
+    if quote then
+      if c == "\\" then
+        i = i + 1
+      elseif c == quote then
+        quote = nil
+      end
+    elseif c == '"' or c == "'" then
+      quote = c
+    elseif c == "{" then
+      profondeur = profondeur + 1
+    elseif c == "}" and profondeur > 0 then
+      profondeur = profondeur - 1
+    elseif c == "," and profondeur == 0 then
+      champs[#champs + 1] = texte:sub(debut, i - 1)
+      debut = i + 1
+    end
+    i = i + 1
+  end
+  champs[#champs + 1] = texte:sub(debut)
+  return champs
+end
+
+local function nettoyer_valeur (valeur)
+  valeur = valeur:match("^%s*(.-)%s*$")
+  local debut, fin = valeur:sub(1, 1), valeur:sub(-1)
+  if #valeur >= 2 and (debut == '"' or debut == "'") and fin == debut then
+    valeur = valeur:sub(2, -2)
+  elseif #valeur >= 2 and debut == "{" and fin == "}" then
+    valeur = valeur:sub(2, -2)
+  end
+  return valeur
+end
+
+local function option (options, nom)
+  for _, champ in ipairs(champs_options(options)) do
+    local cle, valeur = champ:match("^%s*([%w_%-]+)%s*=%s*(.-)%s*$")
+    if cle == nom then
+      return nettoyer_valeur(valeur)
+    end
+  end
+end
+
+-- Options simples d'un \include : « src=… » seul ou parmi d'autres champs,
+-- sans guillemets ni accolades. Évite le découpage caractère par caractère du
+-- cas courant sans changer le résultat du cas général.
+local function src_options (code, i)
+  local fermant = code:find("]", i + 1, true)
+  if fermant then
+    local options = code:sub(i + 1, fermant - 1)
+    if not options:find('"', 1, true) and not options:find("'", 1, true)
+      and not options:find("{", 1, true) and not options:find("}", 1, true) then
+      local src = options:match("^%s*src%s*=%s*([^,;%s]+)")
+        or options:match("[,;]%s*src%s*=%s*([^,;%s]+)")
+      if src == "" then
+        src = nil
+      end
+      return src, options, fermant
+    end
+  end
+  local j = fermer_options(code, i + 1)
+  if not j then
+    return nil
+  end
+  local options = code:sub(i + 1, j - 1)
+  local src = option(options, "src")
+  if src == "" then
+    src = nil
+  end
+  return src, options, j
+end
+
+-- Liste ordonnée des \include d'un texte : { chemin, src, titre, ligne,
+-- options }. Les \include en commentaire sont ignorés ; src peut être entre
+-- guillemets et d'autres options peuvent l'entourer. Le titre est le
+-- commentaire de fin de ligne, sans le « % » ni les espaces de bord.
+function M.lister (texte)
+  local r = {}
+  texte = texte or ""
+  local n = #texte
+  local pos = 1
+  local numero = 0
+  local en_bloc = false
+  while pos <= n do
+    local fin = texte:find("\n", pos, true)
+    local ligne
+    if fin then
+      ligne = texte:sub(pos, fin - 1)
+      pos = fin + 1
+    else
+      ligne = texte:sub(pos)
+      pos = n + 1
+    end
+    if ligne:sub(-1) == "\r" then
+      ligne = ligne:sub(1, -2)
+    end
+    numero = numero + 1
+    local code, commentaire
+    -- Ligne ordinaire (ni \include ni bloc %{ à ouvrir) : inutile de la
+    -- découper caractère par caractère, le gros des fragments est ainsi.
+    if not en_bloc and not ligne:find("\\include", 1, true)
+      and not ligne:find("%{", 1, true) then
+      code = nil
+    else
+      code, commentaire, en_bloc = decouper_ligne(ligne, en_bloc)
+    end
+    if code then
+      local titre = commentaire and commentaire:match("^%s*(.-)%s*$")
+      if titre == "" then
+        titre = nil
+      end
+      local depart = 1
+      while true do
+        local s, e = code:find("\\include", depart, true)
+        if not s then
+          break
+        end
+        local avant = s > 1 and code:sub(s - 1, s - 1) == "\\"
+        local apres = code:sub(e + 1, e + 1)
+        local traite = false
+        if not avant and not apres:match("%a") then
+          local i = e + 1
+          while code:sub(i, i):match("%s") do
+            i = i + 1
+          end
+          if code:sub(i, i) == "[" then
+            local src, options, j = src_options(code, i)
+            if j then
+              if src then
+                r[#r + 1] = { chemin = src, src = src, titre = titre, ligne = numero,
+                  options = options }
+              end
+              depart = j + 1
+              traite = true
+            end
+          end
+        end
+        if not traite then
+          depart = e + 1
+        end
+      end
+    end
+  end
+  return r
+end
+
+local function explorer (analyse, vus, en_cours, inspecter, chemin, parent, ligne)
+  if en_cours[chemin] then
+    analyse.cycles[#analyse.cycles + 1] = { chemin = chemin, depuis = parent,
+      fichier = parent, ligne = ligne }
+    return
+  end
+  if vus[chemin] then
+    return
+  end
+  local liste = inspecter(chemin)
+  if liste == nil then
+    analyse.manquants[#analyse.manquants + 1] = { chemin = chemin, depuis = parent,
+      fichier = parent, ligne = ligne }
+    return
+  end
+  vus[chemin] = true
+  en_cours[chemin] = true
+  analyse.present[chemin] = true
+  analyse.ordre[#analyse.ordre + 1] = chemin
+  analyse.inclusions[chemin] = liste
+  for _, inc in ipairs(liste) do
+    explorer(analyse, vus, en_cours, inspecter, inc.chemin, chemin, inc.ligne)
+  end
+  en_cours[chemin] = nil
+end
+
+-- Parcourt les fichiers atteints en appelant inspecter(chemin). inspecter rend
+-- la liste des inclusions du fichier, ou nil s'il est absent. Chaque fichier
+-- existant n'est visité qu'une fois ; les cycles et les fichiers manquants
+-- sont consignés avec le fichier et la ligne qui les incluent.
+function M.parcourir_inspecte (depart, inspecter)
+  local analyse = { ordre = {}, inclusions = {}, present = {},
+    manquants = {}, cycles = {} }
+  explorer(analyse, {}, {}, inspecter, depart, nil, nil)
+  return analyse
+end
+
+-- Même parcours, en lisant les fichiers par lire(chemin) -> texte ou nil.
+function M.parcourir (depart, lire)
+  return M.parcourir_inspecte(depart, function (chemin)
+    local contenu = lire(chemin)
+    if contenu == nil then
+      return nil
+    end
+    return M.lister(contenu)
+  end)
+end
+
+local function hacher_defaut (texte)
+  if not (EncodeHex and Sha256) then
+    error("inclusions : fonction de hachage requise")
+  end
+  return EncodeHex(Sha256(texte))
+end
+
+-- Empreinte d'un seul fichier : son SHA-256, ou celle du préambule du maître,
+-- du fichier et des GABC cités par ses \cantus réunis.
+function M.combiner_fichier (rel, sha, hacher, preambule, gabc, hashs)
+  hacher = hacher or hacher_defaut
+  if preambule == nil and (not gabc or #gabc == 0) then
+    return sha
+  end
+  local morceaux = {}
+  if preambule ~= nil then
+    morceaux[#morceaux + 1] = "preambule\t" .. hacher(preambule) .. "\n"
+  end
+  morceaux[#morceaux + 1] = "fichier\t" .. rel .. "\t" .. sha .. "\n"
+  for _, source in ipairs(gabc or {}) do
+    morceaux[#morceaux + 1] = "gabc\t" .. source .. "\t"
+      .. ((hashs and hashs[source]) or "") .. "\n"
+  end
+  return hacher(table.concat(morceaux))
+end
+
+-- Empreinte d'un parcours : sans inclusion atteinte, celle de l'unique fichier
+-- (même valeur qu'un sha256 de son contenu) ; sinon celle de la liste des
+-- fichiers, des GABC cités, des manquants et des cycles.
+function M.combiner (analyse, hashs, hacher, preambule)
+  hacher = hacher or hacher_defaut
+  local gabc = analyse.gabc or {}
+  if #analyse.ordre == 1 and #analyse.manquants == 0 and #analyse.cycles == 0
+    and hashs[analyse.ordre[1]] then
+    return M.combiner_fichier(analyse.ordre[1], hashs[analyse.ordre[1]], hacher,
+      preambule, gabc, hashs)
+  end
+  local morceaux = {}
+  if preambule ~= nil then
+    morceaux[#morceaux + 1] = "preambule\t" .. hacher(preambule) .. "\n"
+  end
+  for _, chemin in ipairs(analyse.ordre) do
+    morceaux[#morceaux + 1] = "fichier\t" .. chemin .. "\t"
+      .. (hashs[chemin] or "") .. "\n"
+  end
+  for _, source in ipairs(gabc) do
+    morceaux[#morceaux + 1] = "gabc\t" .. source .. "\t"
+      .. (hashs[source] or "") .. "\n"
+  end
+  for _, m in ipairs(analyse.manquants) do
+    morceaux[#morceaux + 1] = "manquant\t" .. m.chemin .. "\t"
+      .. (m.depuis or "") .. "\t" .. tostring(m.ligne or 0) .. "\n"
+  end
+  for _, c in ipairs(analyse.cycles) do
+    morceaux[#morceaux + 1] = "cycle\t" .. c.chemin .. "\t"
+      .. (c.depuis or "") .. "\t" .. tostring(c.ligne or 0) .. "\n"
+  end
+  return hacher(table.concat(morceaux))
+end
+
+-- Ajoute à une analyse la liste ordonnée (sans doublon) des GABC cités par
+-- les \cantus des fichiers visités ; sources_de(chemin) rend les sources de
+-- ce fichier (nil s'il est absent).
+function M.ajouter_gabc (analyse, sources_de)
+  local vus, gabc = {}, {}
+  for _, chemin in ipairs(analyse.ordre) do
+    local sources = sources_de(chemin)
+    if sources then
+      for _, source in ipairs(sources) do
+        if not vus[source] then
+          vus[source] = true
+          gabc[#gabc + 1] = source
+        end
+      end
+    end
+  end
+  analyse.gabc = gabc
+  return gabc
+end
+
+-- Empreinte du fichier de départ et de tous ses fragments atteints. Avec
+-- « preambule », l'empreinte d'une partie couvre aussi le préambule du maître :
+-- un changement de profil ou de paquet du maître la rend périmée, sans qu'une
+-- modification de son corps ne change rien pour la partie. Les GABC cités par
+-- les \cantus comptent aussi.
+function M.empreinte (depart, lire, hacher, preambule)
+  hacher = hacher or hacher_defaut
+  local contenus = {}
+  local analyse = M.parcourir(depart, function (chemin)
+    local contenu = lire(chemin)
+    if contenu == nil then
+      return nil
+    end
+    contenus[chemin] = contenu
+    return contenu
+  end)
+  local hashs = {}
+  for _, chemin in ipairs(analyse.ordre) do
+    hashs[chemin] = hacher(contenus[chemin])
+  end
+  local gabc = M.ajouter_gabc(analyse, function (chemin)
+    return M.sources_cantus(contenus[chemin])
+  end)
+  for _, source in ipairs(gabc) do
+    local contenu = lire(source)
+    if contenu ~= nil then
+      hashs[source] = hacher(contenu)
+    end
+  end
+  return M.combiner(analyse, hashs, hacher, preambule)
+end
+
+-- Découpe un texte en lignes, en gardant le saut de ligne d'origine.
+local function lignes_de (texte)
+  local r = {}
+  local pos = 1
+  local n = #texte
+  while pos <= n do
+    local fin = texte:find("\n", pos, true)
+    local ligne, brut
+    if fin then
+      ligne = texte:sub(pos, fin - 1)
+      brut = texte:sub(pos, fin)
+      pos = fin + 1
+    else
+      ligne = texte:sub(pos)
+      brut = ligne
+      pos = n + 1
+    end
+    r[#r + 1] = { texte = (ligne:gsub("\r$", "")), brut = brut }
+  end
+  return r
+end
+
+local function est_begin_document (code)
+  return code:match("^%s*\\begin%s*%b[]%s*{document}") ~= nil
+    or code:match("^%s*\\begin%s*{document}") ~= nil
+end
+
+local function commande (code)
+  return code:match("^%s*\\([%a]+)")
+end
+
+-- Lignes d'un texte avec leur code hors commentaires (blocs compris).
+local function lignes_decodees (texte)
+  local ls = lignes_de(texte or "")
+  local en_bloc = false
+  for _, l in ipairs(ls) do
+    local code, commentaire
+    code, commentaire, en_bloc = decouper_ligne(l.texte, en_bloc)
+    l.code, l.commentaire = code, commentaire
+  end
+  return ls
+end
+
+-- Dit si un texte est un document maître (il contient \begin{document} hors
+-- commentaire), par opposition à un fragment.
+function M.est_document (texte)
+  for _, l in ipairs(lignes_decodees(texte)) do
+    if est_begin_document(l.code) then
+      return true
+    end
+  end
+  return false
+end
+
+-- Préambule d'un maître : du début jusqu'au dernier \use qui précède le
+-- contenu (les lignes vides, commentaires, \begin{document} et \use ne sont
+-- pas du contenu). À défaut de \use, jusqu'au \begin{document}.
+function M.preamble (texte)
+  local ls = lignes_decodees(texte)
+  local debut_contenu
+  for i, l in ipairs(ls) do
+    if not l.code:match("^%s*$") and not est_begin_document(l.code)
+      and commande(l.code) ~= "use" then
+      debut_contenu = i
+      break
+    end
+  end
+  local limite = debut_contenu and (debut_contenu - 1) or #ls
+  local dernier_use
+  for i = 1, limite do
+    if commande(ls[i].code) == "use" then
+      dernier_use = i
+    end
+  end
+  local fin = dernier_use
+  if not fin then
+    for i = 1, limite do
+      if est_begin_document(ls[i].code) then
+        fin = i
+      end
+    end
+  end
+  if not fin then
+    fin = limite
+  end
+  local morceaux = {}
+  for i = 1, fin do
+    morceaux[#morceaux + 1] = ls[i].brut
+  end
+  return table.concat(morceaux)
+end
+
+-- Liste des \cantus d'un texte : { id, genre, titre, ligne, source }.
+-- Le commentaire de fin de ligne est « Genre : Titre » ou seulement « Genre ».
+-- L'identifiant suit la règle du paquet scriptorium : radical du fichier .gabc,
+-- sans le suffixe « -<n> » d'une occurrence.
+function M.cantus (texte)
+  local r = {}
+  texte = texte or ""
+  local n = #texte
+  local pos = 1
+  local numero = 0
+  local en_bloc = false
+  while pos <= n do
+    local fin = texte:find("\n", pos, true)
+    local ligne
+    if fin then
+      ligne = texte:sub(pos, fin - 1)
+      pos = fin + 1
+    else
+      ligne = texte:sub(pos)
+      pos = n + 1
+    end
+    if ligne:sub(-1) == "\r" then
+      ligne = ligne:sub(1, -2)
+    end
+    numero = numero + 1
+    local code, commentaire
+    if not en_bloc and not ligne:find("\\cantus", 1, true)
+      and not ligne:find("%{", 1, true) then
+      code = nil
+    else
+      code, commentaire, en_bloc = decouper_ligne(ligne, en_bloc)
+    end
+    if code and code:find("\\cantus", 1, true) then
+      local genre, titre
+      if commentaire then
+        local brut = commentaire:match("^%s*(.-)%s*$")
+        if brut ~= "" then
+          local g, t = brut:match("^(.-)%s*:%s*(.+)$")
+          if g and g ~= "" then
+            genre, titre = g, t
+          else
+            genre = brut
+          end
+        end
+      end
+      local depart = 1
+      while true do
+        local s, e = code:find("\\cantus", depart, true)
+        if not s then
+          break
+        end
+        local avant = s > 1 and code:sub(s - 1, s - 1) == "\\"
+        local apres = code:sub(e + 1, e + 1)
+        local traite = false
+        if not avant and not apres:match("%a") then
+          local i = e + 1
+          while code:sub(i, i):match("%s") do
+            i = i + 1
+          end
+          if code:sub(i, i) == "[" then
+            local j = fermer_options(code, i + 1)
+            if j then
+              i = j + 1
+              while code:sub(i, i):match("%s") do
+                i = i + 1
+              end
+              traite = true
+            end
+          else
+            traite = true
+          end
+          if traite and code:sub(i, i) == "{" then
+            local j = code:find("}", i + 1, true)
+            if j then
+              local source = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
+              if source ~= "" then
+                local radical = source:match("([^/]+)%.gabc$")
+                  or source:match("([^/]+)$") or source
+                local id = radical:match("^([^-]+)%-%d+$") or radical
+                r[#r + 1] = { id = id, genre = genre, titre = titre, ligne = numero,
+                  source = source }
+              end
+              depart = j + 1
+            else
+              depart = e + 1
+            end
+          else
+            depart = e + 1
+          end
+        else
+          depart = e + 1
+        end
+      end
+    end
+  end
+  return r
+end
+
+-- Titre déclaré par un fichier de niveau : premier \sectio[…] ou \dies[…]
+-- du code hors commentaires, accolades équilibrées. Un titre vide ou qui
+-- contient une commande SILE (barre oblique inverse) est ignoré.
+local function titre_declare (texte)
+  if not texte or texte == "" then
+    return nil
+  end
+  local morceaux = {}
+  for _, l in ipairs(lignes_decodees(texte)) do
+    morceaux[#morceaux + 1] = l.code
+  end
+  local code = table.concat(morceaux, "\n")
+  local pos = 1
+  while true do
+    local s = code:find("\\", pos, true)
+    if not s then
+      return nil
+    end
+    local n = 0
+    local k = s - 1
+    while k >= 1 and code:sub(k, k) == "\\" do
+      n = n + 1
+      k = k - 1
+    end
+    if n % 2 == 0 then
+      local nom = code:sub(s + 1):match("^(%a+)")
+      if nom == "sectio" or nom == "dies" then
+        local i = s + #nom + 1
+        while code:sub(i, i):match("%s") do
+          i = i + 1
+        end
+        if code:sub(i, i) == "[" then
+          local j = fermer_options(code, i + 1)
+          if not j then
+            return nil
+          end
+          i = j + 1
+          while code:sub(i, i):match("%s") do
+            i = i + 1
+          end
+        end
+        if code:sub(i, i) ~= "{" then
+          return nil
+        end
+        local profondeur = 1
+        local j = i + 1
+        while j <= #code do
+          local c = code:sub(j, j)
+          if c == "\\" then
+            j = j + 2
+          elseif c == "{" then
+            profondeur = profondeur + 1
+            j = j + 1
+          elseif c == "}" then
+            profondeur = profondeur - 1
+            if profondeur == 0 then
+              local titre = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
+              if titre == "" or titre:find("\\", 1, true) then
+                return nil
+              end
+              return titre
+            end
+            j = j + 1
+          else
+            j = j + 1
+          end
+        end
+        return nil
+      end
+    end
+    pos = s + 1
+  end
+end
+
+-- Titre d'un niveau : titre déclaré par son fichier, sinon commentaire de
+-- l'\include qui l'appelle, sinon nom court du fichier.
+function M.titre_niveau (texte, commentaire, chemin)
+  local titre = titre_declare(texte)
+  if titre then
+    return titre
+  end
+  if commentaire then
+    local c = commentaire:match("^%s*(.-)%s*$")
+    if c ~= "" then
+      return c
+    end
+  end
+  return chemin and M.nom_partie(chemin) or ""
+end
+
+-- Titre lisible d'un \cantus : « Genre : Titre », à défaut genre, titre ou id.
+function M.titre_cantus (piece, defaut)
+  if piece.genre and piece.genre ~= "" and piece.titre and piece.titre ~= "" then
+    return piece.genre .. " : " .. piece.titre
+  elseif piece.titre and piece.titre ~= "" then
+    return piece.titre
+  elseif piece.genre and piece.genre ~= "" then
+    return piece.genre
+  end
+  return defaut or piece.id or "Chant"
+end
+
+-- Chemins source des \cantus d'un texte, dans l'ordre, sans doublon.
+function M.sources_cantus (texte)
+  local r, vus = {}, {}
+  for _, piece in ipairs(M.cantus(texte or "")) do
+    local source = piece.source
+    if source and not vus[source] then
+      vus[source] = true
+      r[#r + 1] = source
+    end
+  end
+  return r
+end
+
+local function module_scriptorium (options)
+  return option(options, "module") == "packages.scriptorium"
+end
+
+local function ajouter_exitus (ligne, dossier)
+  local avant, options, apres = ligne:match("^(.-\\use%s*%[)(.-)(%].*)$")
+  if not avant or not module_scriptorium(options) then
+    return ligne
+  end
+  local existant = options:match("(exitus%s*=%s*)(\"[^\"]*\"|'[^']*'|[^,]*)")
+  if existant then
+    local remplacement = (options:gsub("(exitus%s*=%s*)(\"[^\"]*\"|'[^']*'|[^,]*)",
+      function (debut)
+        return debut .. dossier
+      end, 1))
+    return avant .. remplacement .. apres
+  end
+  local corps = options
+  if corps:match("^%s*$") then
+    corps = corps .. "exitus=" .. dossier
+  elseif corps:match(",%s*$") then
+    corps = corps .. " exitus=" .. dossier
+  else
+    corps = corps .. ", exitus=" .. dossier
+  end
+  return avant .. corps .. apres
+end
+
+-- Enveloppe d'un fragment : le préambule du maître avec exitus=dossier ajouté
+-- au \use de packages.scriptorium s'il y est, l'inclusion du fragment et la fin
+-- du document.
+function M.enveloppe (preambule, fragment, dossier)
+  local lignes = lignes_de(preambule or "")
+  local en_bloc = false
+  for i, l in ipairs(lignes) do
+    local code, _, suivant = decouper_ligne(l.texte, en_bloc)
+    local ligne = l.texte
+    if code:find("\\use", 1, true) then
+      ligne = ajouter_exitus(ligne, dossier)
+    end
+    en_bloc = suivant
+    lignes[i] = ligne .. (l.brut:sub(-1) == "\n" and "\n" or "")
+  end
+  local sortie = table.concat(lignes)
+  if sortie ~= "" and sortie:sub(-1) ~= "\n" then
+    sortie = sortie .. "\n"
+  end
+  return sortie .. "\\include[src=" .. fragment .. "]\n\\end{document}\n"
+end
+
+-- Chemin de sortie d'un fragment : sous « gravures/ », chemin sans le préfixe
+-- partes/ et sans l'extension .sil.
+function M.chemin_gravure (partie)
+  local chemin = partie:match("^partes/(.*)$") or partie
+  return (chemin:gsub("%.sil$", ""))
+end
+
+-- Nom court d'un fragment (son fichier sans .sil).
+function M.nom_partie (partie)
+  local base = partie:match("([^/]+)$") or partie
+  return (base:gsub("%.sil$", ""))
+end
+
+-- Syntaxe d'un chemin relatif : segments [A-Za-z0-9._-] sans segment
+-- commençant par un point, finit par l'extension donnée (.sil par défaut).
+function M.chemin_relatif_valide (chemin, extension)
+  extension = extension or ".sil"
+  if type(chemin) ~= "string" or chemin == "" or #chemin > 4096 then
+    return false
+  end
+  if chemin:sub(1, 1) == "/" or chemin:find("\\", 1, true)
+    or chemin:find("\0", 1, true)
+    or #chemin <= #extension or chemin:sub(-#extension) ~= extension then
+    return false
+  end
+  if chemin:find("//", 1, true) or chemin:sub(-1) == "/" then
+    return false
+  end
+  for segment in (chemin .. "/"):gmatch("(.-)/") do
+    if segment == "" or segment:sub(1, 1) == "."
+      or not segment:match("^[A-Za-z0-9._-]+$") then
+      return false
+    end
+  end
+  return true
+end
+
+-- Chemin valide : syntaxe ci-dessus et reste dans le dossier racine une fois
+-- les liens résolus. Un fichier absent mais dont le dossier existe dans la
+-- racine est valide (c'est l'appelant qui répond « absent »).
+function M.chemin_valide (racine, chemin, resoudre, extension)
+  if not M.chemin_relatif_valide(chemin, extension) then
+    return false
+  end
+  if resoudre == nil then
+    if not unix or not unix.realpath then
+      return true
+    end
+    resoudre = unix.realpath
+  end
+  local racine_reelle = resoudre(racine)
+  if not racine_reelle then
+    return false
+  end
+  local prefixe = racine_reelle
+  if prefixe:sub(-1) ~= "/" then
+    prefixe = prefixe .. "/"
+  end
+  local function dedans (chemin_reel)
+    return chemin_reel == racine_reelle
+      or chemin_reel:sub(1, #prefixe) == prefixe
+  end
+  local cible = racine .. "/" .. chemin
+  local reel = resoudre(cible)
+  if reel then
+    return dedans(reel)
+  end
+  local parent = cible
+  while true do
+    local suivant = parent:match("^(.*)/[^/]+$")
+    if not suivant or suivant == parent then
+      return false
+    end
+    parent = suivant
+    local reel_parent = resoudre(parent)
+    if reel_parent then
+      return dedans(reel_parent)
+    end
+  end
+end
+
+return M

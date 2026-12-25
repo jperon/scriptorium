@@ -38,8 +38,13 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 .disposition-document.glisse{cursor:col-resize;user-select:none;-webkit-user-select:none}
 .disposition-document button{margin:0;padding:.25rem .6rem}
 .disposition-document .barre-vue button,.disposition-document .barre-apercu button{font-size:.85rem;padding:.1rem .45rem;white-space:nowrap}
-.barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;padding:.2rem .5rem;font-size:.85rem;border-bottom:1px solid #8886;flex:none}
-.barre-vue h1{font-size:.95rem;margin:0;flex:1 1 0;min-width:2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;padding:.2rem .5rem;font-size:.85rem;border-bottom:1px solid #8886;flex:none;min-width:0}
+.barre-vue>h1{font-size:.95rem;margin:0;flex:1 1 0;min-width:2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fil-ariane{display:flex;align-items:center;gap:.25rem;white-space:nowrap;overflow:hidden;font-size:.8rem;min-width:0;flex:1 1 0}
+.fil-ariane a,.fil-ariane h1{color:inherit;font-size:inherit;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+.fil-ariane h1{font-size:.95rem}
+.fil-ariane a{opacity:.75}
+.fil-ariane .separateur-fil{opacity:.6;flex:none}
 .actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
 .onglets-vue{display:none}
 .onglets-vue button[aria-selected=true]{font-weight:bold;border:2px solid currentColor}
@@ -47,10 +52,41 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:nowrap}
 .case-auto input{margin:0;width:.85rem;height:.85rem}
 .masque-visuel{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.panneaux{flex:1;min-height:0;display:flex}
+.panneaux{flex:1;min-height:0;display:flex;min-width:0}
+.panneaux-edition{flex:1 1 0;min-width:0;min-height:0;display:flex}
 .panneau{min-width:0;min-height:0;box-sizing:border-box;display:flex;flex-direction:column}
 .panneau-saisie{flex:0 0 calc(var(--largeur-saisie,50%) - 6px);padding:0 .6rem;overflow:auto}
+.panneau-plan{flex:0 0 calc(var(--largeur-plan,22%) - 6px);padding:0 .4rem;overflow:auto}
 .panneau-apercu{flex:1 1 0;overflow:hidden}
+.disposition-document[data-plan=cache] .panneau-plan,
+.disposition-document[data-plan=cache] #separateur-plan{display:none}
+.plan-entete{padding:.25rem 0}
+.plan-entete input{width:100%;box-sizing:border-box;font:inherit}
+.plan-niveau,.plan-pieces{list-style:none;margin:0;padding:0}
+.plan-niveau .plan-niveau,.plan-niveau .plan-pieces{padding-left:.85rem}
+.plan-ligne{display:flex;align-items:center;gap:.15rem;min-width:0;font-size:.85rem;line-height:1.55;border-radius:3px}
+.plan-ligne:hover{background:#8881}
+.plan-bascule{flex:none;width:1.1rem;border:0;background:none;padding:0;margin:0;font:inherit;line-height:1;cursor:pointer;color:inherit}
+a.plan-titre,.plan-titre{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none}
+a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
+.plan-titre[aria-disabled=true]{opacity:.6;font-style:italic}
+.plan-piece .plan-titre{font-size:.8rem;opacity:.9}
+.plan-crayon{flex:none;color:inherit;text-decoration:none;opacity:.6;padding:0 .1rem;font-size:.85rem}
+.plan-crayon:hover,.plan-crayon:focus-visible{opacity:1}
+[role=treeitem][aria-current=page]>.plan-ligne{background:Highlight;color:HighlightText}
+[role=treeitem][aria-current=page]>.plan-ligne .plan-titre{font-weight:bold}
+.plan-niveau-courant>.plan-ligne .plan-titre{font-weight:bold}
+[role=treeitem]:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+.plan-marque{flex:none;font-size:.75rem;line-height:1;opacity:.7;cursor:help}
+.plan-marque[data-etat=a-jour]{color:#2e7d32}
+.plan-marque[data-etat=en-retard]{color:#b26a00}
+.plan-marque[data-etat=absent]{color:#888}
+[role=treeitem][aria-current=page]>.plan-ligne .plan-marque{color:inherit;opacity:1}
+.plan-autres{margin-top:.6rem;font-size:.85rem}
+.plan-autres summary{cursor:pointer}
+.plan-autres ul{list-style:none;margin:.2rem 0;padding-left:.8rem}
+.plan-chargement,.plan-vide{font-size:.8rem;opacity:.7;padding:.1rem 0 .1rem 1.1rem}
+.cm-chemin-include,.cm-chemin-chant{text-decoration:underline dotted;text-underline-offset:2px}
 .panneau-saisie>.erreur,#message-document{flex:none;margin:.3rem 0}
 #message-document{min-height:1.45em;font-size:.9rem}
 .saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;margin:0;padding:.25rem 0}
@@ -95,21 +131,30 @@ label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:
 .etat-gravure .erreur,.etat-gravure details{flex-basis:100%}
 .etat-gravure pre{max-height:12rem;overflow:auto;margin:.3rem 0}
 [hidden]{display:none!important}
+@media (min-width:81.25rem){
+  .barre-vue,.barre-vue .actions-document,.barre-vue .controles-large{flex-wrap:nowrap}
+  .barre-vue>a,.barre-vue>.quitter,.barre-vue .actions-document,.barre-vue .controles-large{flex:none}
+}
 @media (min-width:60rem){
   .disposition-document[data-disposition=masque] .panneau-apercu,
-  .disposition-document[data-disposition=masque] .separateur{display:none}
+  .disposition-document[data-disposition=masque] #separateur{display:none}
   .disposition-document[data-disposition=masque] .panneau-saisie{flex:1 1 auto}
   .disposition-document[data-disposition=agrandi] .panneau-saisie,
-  .disposition-document[data-disposition=agrandi] .separateur{display:none}
+  .disposition-document[data-disposition=agrandi] #separateur,
+  .disposition-document[data-disposition=agrandi] .panneau-plan,
+  .disposition-document[data-disposition=agrandi] #separateur-plan{display:none}
 }
 @media (max-width:59.99rem){
   .onglets-vue{display:flex;order:2;flex-basis:100%}
   .controles-large{display:none}
-  .panneaux{display:block;overflow:hidden}
+  .panneaux{display:block;overflow:hidden;position:relative}
+  .panneaux-edition{display:block;height:100%;overflow:hidden}
   .panneau{display:none;height:100%}
   .disposition-document[data-vue=saisie] .panneau-saisie,
   .disposition-document[data-vue=apercu] .panneau-apercu{display:flex}
   .separateur{display:none}
+  .panneau-plan{display:none;position:absolute;top:0;bottom:0;left:0;width:min(85vw,22rem);height:auto;z-index:20;background:Canvas;border-right:1px solid #8886;box-shadow:0 0 8px #0004;padding:.3rem .5rem;overflow:auto}
+  .disposition-document[data-plan=visible] .panneau-plan{display:flex;flex-direction:column}
 }
 @media (max-width:39.99rem){
   .actions-document{order:1;flex-basis:100%}
@@ -262,18 +307,46 @@ function M.journal_etat (etat)
   end
 end
 
-local function lien (chemin, nom)
-  return chemin .. "?nom=" .. E(nom)
+local function lien (chemin, nom, partie, fichier)
+  local adresse = chemin .. "?nom=" .. E(nom)
+  if partie and partie ~= "" then
+    adresse = adresse .. "&amp;partie=" .. E(partie)
+  end
+  if fichier and fichier ~= "" then
+    adresse = adresse .. "&amp;fichier=" .. E(fichier)
+  end
+  return adresse
 end
 M.lien = lien
 M.etats = etats
 
--- Bloc d'état, mis à jour par le script à partir de GET /etat.
-function M.bloc_etat (nom, etat, pdf, apercu, graver)
+local function est_gabc (chemin)
+  return type(chemin) == "string" and chemin:match("%.gabc$") ~= nil
+end
+
+-- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
+-- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
+-- page du fragment désigné. Un GABC s'ouvre dans le niveau courant.
+local function cible_erreur (fichier, source, maitre, partie)
+  if not fichier or fichier == "" or fichier == source then
+    return partie
+  end
+  if maitre and fichier == maitre then
+    return nil
+  end
+  return fichier
+end
+
+-- Bloc d'état, mis à jour par le script à partir de GET /etat. partie, source
+-- et maitre désignent le niveau édité et le maître du document.
+function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
   local en_cours = etat.etat == "en-cours"
   local journal = M.journal_etat(etat)
+  source = source or maitre or "livre.sil"
   local blocs = { id = "etat", class = "etat", ["data-etat"] = E(etat.etat),
-    ["data-nom"] = E(nom), ["data-pdf"] = pdf and "1" or "0",
+    ["data-nom"] = E(nom), ["data-partie"] = E(partie or ""),
+    ["data-source"] = E(source), ["data-maitre"] = E(maitre or ""),
+    ["data-pdf"] = pdf and "1" or "0",
     ["data-apercu"] = apercu and "1" or "0" }
   blocs[#blocs + 1] = h.p({ id = "etat-texte", role = "status" }, E(M.texte_etat(etat)))
   local erreur = etat.message and etat.message ~= ""
@@ -284,22 +357,33 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver)
     h.a({ href = "/aide?page=problemes", target = "_blank", rel = "noopener", class = "aide-erreur",
       "Que faire ?" }))
   local ligne = etat.ligne
+  local fichier = etat.fichier or source
+  local href
+  if est_gabc(fichier) then
+    href = lien("/doc", nom, partie, fichier)
+  else
+    href = lien("/doc", nom, cible_erreur(etat.fichier, source, maitre, partie))
+  end
+  if ligne then
+    href = href .. "#ligne-" .. ligne
+  end
   blocs[#blocs + 1] = h.p({ id = "etat-ligne", hidden = not ligne and "hidden" or nil },
-    h.a({ href = lien("/doc", nom) .. (ligne and ("#ligne-" .. ligne) or ""),
-      ["data-ligne"] = ligne and tostring(ligne) or "" },
+    h.a({ href = href,
+      ["data-ligne"] = ligne and tostring(ligne) or "",
+      ["data-fichier"] = E(fichier) },
       ligne and ("Aller à la ligne " .. ligne) or ""))
   blocs[#blocs + 1] = h.form({ id = "etat-arreter", method = "post",
-    action = lien("/arreter", nom), hidden = not en_cours and "hidden" or nil },
+    action = lien("/arreter", nom, partie), hidden = not en_cours and "hidden" or nil },
     h.button { type = "submit", "Arrêter" })
   local actions = { id = "etat-actions", hidden = en_cours and "hidden" or nil }
   if graver then
     actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
-      action = lien("/graver", nom),
+      action = lien("/graver", nom, partie),
       h.button { type = "submit", title = BULLE_GRAVER, "Graver" } }
   end
   actions[#actions + 1] = h.p({ id = "etat-liens", hidden = not pdf and "hidden" or nil },
-    h.a { id = "etat-voir", href = lien("/pdf", nom), "Voir le PDF" }, " · ",
-    h.a { id = "etat-telecharger", href = lien("/pdf", nom) .. "&amp;telecharger=1",
+    h.a { id = "etat-voir", href = lien("/pdf", nom, partie), "Voir le PDF" }, " · ",
+    h.a { id = "etat-telecharger", href = lien("/pdf", nom, partie) .. "&amp;telecharger=1",
       "Télécharger" })
   blocs[#blocs + 1] = h.div(actions)
   blocs[#blocs + 1] = h.details({ id = "etat-journal",
@@ -314,9 +398,30 @@ local script_etat = [[
   var bloc = document.getElementById("etat");
   if (!bloc) return;
   var nom = bloc.dataset.nom;
+  var partie = bloc.dataset.partie || "";
+  var source = bloc.dataset.source || "";
+  var maitre = bloc.dataset.maitre || "";
   var minuterie = null;
+  function suffixePartie(p) {
+    return p ? "&partie=" + encodeURIComponent(p) : "";
+  }
   function montrer(el, visible) {
     if (el) el.hidden = !visible;
+  }
+  function lienDoc(fichier, ligne) {
+    var href;
+    if (fichier && /\.gabc$/.test(fichier)) {
+      href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(partie)
+        + "&fichier=" + encodeURIComponent(fichier);
+    } else {
+      var cible;
+      if (!fichier || fichier === source) cible = partie;
+      else if (maitre && fichier === maitre) cible = "";
+      else cible = fichier;
+      href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(cible);
+    }
+    if (ligne) href += "#ligne-" + ligne;
+    return href;
   }
   function appliquer(e) {
     bloc.dataset.etat = e.etat || "jamais";
@@ -331,8 +436,10 @@ local script_etat = [[
     var ligne = document.getElementById("etat-ligne");
     if (ligne) {
       var a = ligne.firstElementChild;
-      a.href = "/doc?nom=" + encodeURIComponent(nom) + (e.ligne ? "#ligne-" + e.ligne : "");
+      var fichier = e.fichier || source;
+      a.href = lienDoc(fichier, e.ligne);
       a.dataset.ligne = e.ligne || "";
+      a.dataset.fichier = fichier || "";
       a.textContent = e.ligne ? "Aller à la ligne " + e.ligne : "";
       montrer(ligne, Boolean(e.ligne));
     }
@@ -358,7 +465,7 @@ local script_etat = [[
     }
   }
   function rafraichir() {
-    return fetch("/etat?nom=" + encodeURIComponent(nom), {
+    return fetch("/etat?nom=" + encodeURIComponent(nom) + suffixePartie(partie), {
       headers: { Accept: "application/json" },
       credentials: "same-origin",
     })
@@ -381,29 +488,60 @@ local script_etat = [[
 })();
 ]]
 
-function M.suivi (nom, titre, etat, pdf, apercu)
+function M.suivi (nom, titre, etat, pdf, apercu, options)
+  options = options or {}
   return M.page("Gravure de " .. titre, {
-    h.p { h.a { href = lien("/doc", nom), "Contenu et réglages" } },
-    M.bloc_etat(nom, etat, pdf, apercu, true),
+    h.p { h.a { href = lien("/doc", nom, options.partie), "Contenu et réglages" } },
+    M.bloc_etat(nom, etat, pdf, apercu, true, options.partie, options.source, options.maitre),
     h.script(script_etat),
   }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
 end
 
+local function fil_ariane (fil, nom)
+  if not fil or #fil <= 1 then
+    return ""
+  end
+  local elements = { class = "fil-ariane", ["aria-label"] = "Fil d’Ariane" }
+  local dernier = #fil
+  for i, noeud in ipairs(fil) do
+    if i > 1 then
+      elements[#elements + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
+    end
+    if i == dernier then
+      elements[#elements + 1] = h.h1({ title = E(noeud.titre) }, E(noeud.titre))
+    else
+      elements[#elements + 1] = h.a {
+        href = lien("/doc", nom, noeud.partie),
+        title = E(noeud.titre),
+        E(noeud.titre),
+      }
+    end
+  end
+  return h.nav(elements)
+end
+
 -- Barre unique en tête de la page d'un document ; « options » ajoute ce qui
--- suit les boutons d'enregistrement.
-local function barre_vue (titre, options, aide_page)
+-- suit les boutons d'enregistrement, « fil » le fil d'Ariane d'un niveau.
+local function barre_vue (nom, titre, options, aide_page, fil, avec_plan)
   local actions = { class = "actions-document",
     h.button { type = "submit", form = FORMULAIRE, "Enregistrer" },
     h.button { type = "submit", form = FORMULAIRE, name = "graver", value = "1",
       title = BULLE_GRAVER, "Enregistrer et graver" },
   }
+  if avec_plan then
+    actions[#actions + 1] = h.button { type = "button", id = "bascule-plan",
+      ["aria-pressed"] = "true", ["aria-controls"] = "panneau-plan",
+      title = "Afficher ou masquer le plan", "Plan" }
+  end
   if options then
     actions[#actions + 1] = options
   end
+  local fil_html = fil_ariane(fil or {}, nom)
+  local titre_barre = fil_html ~= "" and fil_html or h.h1(E(titre))
   return h.header { class = "barre-vue",
     lien_documents(),
     lien_aide(aide_page),
-    h.h1(E(titre)),
+    titre_barre,
     h.div(actions),
     h.div { class = "onglets-vue", role = "tablist", ["aria-label"] = "Vue",
       h.button { type = "button", role = "tab", id = "onglet-saisie",
@@ -441,7 +579,7 @@ local function barre_apercu ()
   }
 end
 
-local function bloc_apercu (nom, etat, apercu, perime)
+local function bloc_apercu (nom, etat, apercu, perime, partie)
   local elements = { barre_apercu() }
   local mention
   if perime then
@@ -458,20 +596,24 @@ local function bloc_apercu (nom, etat, apercu, perime)
     tabindex = "0", ["aria-label"] = "Aperçu du PDF",
     h.div { class = "apercu-pages", id = "apercu-pages" } }
   return balise("div", { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
+    ["data-partie"] = E(partie or ""),
     ["data-apercu"] = apercu and "1" or "0" }, elements)
 end
 
-local function bloc_etat_gravure (nom, etat, pdf, apercu)
+local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre)
   return h.div { class = "etat-gravure", ["aria-label"] = "Gravure",
-    M.bloc_etat(nom, etat, pdf, apercu),
+    M.bloc_etat(nom, etat, pdf, apercu, false, partie, source, maitre),
   }
 end
 
--- d : { nom, etat, pdf, apercu } ; saisie : blocs du panneau de gauche.
+-- d : { nom, etat, pdf, apercu, partie, source_nom, fil, avec_plan } ;
+-- saisie : blocs du panneau de gauche.
 function M.page_document (titre, saisie, d, tete, options)
+  local maitre = d.editable and d.editable.source
+  local source = d.source_nom or maitre
   local apercu = {
-    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime),
-    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu),
+    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, d.partie),
+    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre),
   }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
     id = "panneau-saisie", ["aria-label"] = "Saisie" }, saisie)
@@ -482,11 +624,40 @@ function M.page_document (titre, saisie, d, tete, options)
     ["aria-label"] = "Ajuster la largeur de la saisie et de l'aperçu" }
   local panneau_apercu = balise("section", { class = "panneau panneau-apercu",
     id = "panneau-apercu", ["aria-label"] = "Aperçu du PDF et gravure" }, apercu)
+  local panneaux = {}
+  if d.avec_plan then
+    panneaux[#panneaux + 1] = balise("section", { class = "panneau panneau-plan",
+      id = "panneau-plan", ["aria-label"] = "Plan", ["data-nom"] = E(d.nom),
+      ["data-maitre"] = E(d.editable and d.editable.source or ""),
+      ["data-fichier"] = E(d.fichier or ""),
+      ["data-partie"] = E(d.partie or "") }, {
+      h.div { class = "plan-entete",
+        h.label({ ["for"] = "plan-filtre", class = "masque-visuel" }, "Filtrer le plan"),
+        h.input { type = "search", id = "plan-filtre", placeholder = "Filtrer…",
+          autocomplete = "off", spellcheck = "false" },
+      },
+      h.div { class = "plan-arbre", id = "plan-arbre", role = "tree",
+        ["aria-label"] = "Plan du document" },
+      h.details { class = "plan-autres", id = "plan-autres",
+        h.summary("Autres fichiers"),
+        h.ul({ id = "plan-autres-liste", class = "plan-niveau" }),
+      },
+    })
+    panneaux[#panneaux + 1] = h.div { class = "separateur", id = "separateur-plan",
+      role = "separator", ["aria-orientation"] = "vertical",
+      ["aria-valuemin"] = "12", ["aria-valuemax"] = "45", ["aria-valuenow"] = "22",
+      tabindex = "0",
+      title = "Glisser pour ajuster la largeur du plan ; double-clic pour rétablir la largeur par défaut",
+      ["aria-label"] = "Ajuster la largeur du plan" }
+  end
+  panneaux[#panneaux + 1] = balise("div", { class = "panneaux-edition" },
+    { panneau_saisie, separateur, panneau_apercu })
   local aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
   local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
-    ["data-vue"] = "saisie", ["data-disposition"] = "normal" }, {
-    barre_vue(titre, options, aide_page),
-    balise("div", { class = "panneaux" }, { panneau_saisie, separateur, panneau_apercu }),
+    ["data-vue"] = "saisie", ["data-disposition"] = "normal",
+    ["data-plan"] = d.avec_plan and "visible" or nil }, {
+    barre_vue(d.nom, titre, options, aide_page, d.fil, d.avec_plan),
+    balise("div", { class = "panneaux" }, panneaux),
   })
   return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
 end
@@ -497,25 +668,36 @@ function M.erreur_document (erreur)
 end
 
 -- Ligne d'état de l'enregistrement, toujours présente pour ne rien déplacer.
-function M.message_document ()
+function M.message_document (texte)
   return h.p({ id = "message-document", class = "note", role = "status",
-    ["aria-live"] = "polite" }, "")
+    ["aria-live"] = "polite" }, E(texte or ""))
 end
 
 function M.libre (d)
   local nom, source, fichiers = d.nom, d.source, d.fichiers
   local polices, etat, erreur = d.polices, d.etat, d.erreur
   local auto = d.reglages.graver_auto == true
-  local source_nom = d.editable.source
+  local partie = d.partie
+  local fichier = d.fichier
+  local source_nom = d.source_nom or d.editable.source
   local liste = {}
-  for _, fichier in ipairs(fichiers) do
+  for _, nom_fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
-      E(fichier), " ",
-      h.form { method = "post", action = lien("/fichier/supprimer", nom),
-        h.input { type = "hidden", name = "fichier", value = E(fichier) },
+      E(nom_fichier), " ",
+      h.form { method = "post", action = lien("/fichier/supprimer", nom, partie),
+        h.input { type = "hidden", name = "fichier", value = E(nom_fichier) },
         h.button { type = "submit", "Supprimer" },
       },
     }
+  end
+  local message_autres = ""
+  if fichier and d.autres_jours and d.autres_jours > 0 then
+    if d.autres_jours == 1 then
+      message_autres = "Ce chant figure aussi dans un autre jour : la correction y vaudra aussi."
+    else
+      message_autres = "Ce chant figure aussi dans " .. d.autres_jours
+        .. " autres jours : la correction y vaudra aussi."
+    end
   end
   local explication = "1,5 s après la dernière frappe, enregistre et lance la gravure."
   -- L'explication : au survol, et lue par les lecteurs d'écran.
@@ -537,20 +719,26 @@ function M.libre (d)
   end
   local saisie = {
     M.erreur_document(erreur),
-    h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
-      h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (" .. E(source_nom) .. ")" },
+    h.form { method = "post", action = lien("/doc", nom, partie, fichier), id = FORMULAIRE, class = "saisie-source",
+      h.label { ["for"] = "source", class = "masque-visuel",
+        fichier and ("Chant GABC (" .. E(d.titre_piece or source_nom) .. ")")
+          or ("Source SILE (" .. E(source_nom) .. ")") },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
         spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
         ["data-polices"] = E(EncodeJson(polices)),
         ["data-source"] = E(source_nom),
+        ["data-nom"] = E(nom),
+        ["data-partie"] = partie and E(partie) or nil,
+        ["data-fichier"] = fichier and E(fichier) or nil,
+        ["data-gabc"] = fichier and "1" or nil,
         ["data-modele"] = d.modele and "1" or nil }, E(source)),
     },
-    M.message_document(),
+    M.message_document(message_autres),
     h.details { class = "complements",
       h.summary("Fichiers joints (" .. #fichiers .. ") et aide"),
       h.h2("Fichiers joints"),
       #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
-      h.form { method = "post", action = lien("/fichier", nom),
+      h.form { method = "post", action = lien("/fichier", nom, partie),
         enctype = "multipart/form-data",
         h.label { ["for"] = "fichier", "Ajouter un fichier" },
         h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
@@ -563,7 +751,12 @@ function M.libre (d)
   local tete = h.script({ src = "/editeur.js", defer = "defer" }, "")
     .. h.script({ src = "/apercu.js", defer = "defer" }, "")
     .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or "")
-  local titre_page = d.modele and ("Modele " .. d.titre) or ("Document libre " .. d.titre)
+  local titre_page
+  if partie or fichier then
+    titre_page = (d.titre_niveau or fichier or partie) .. " — " .. d.titre
+  else
+    titre_page = d.modele and ("Modele " .. d.titre) or ("Document libre " .. d.titre)
+  end
   return M.page_document(titre_page, saisie, d, tete, case_auto)
 end
 

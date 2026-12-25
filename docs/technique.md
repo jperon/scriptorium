@@ -41,6 +41,20 @@ boucle ou menant dans le dossier de sortie arrête la commande avant toute
 écrits, contrôles de fin et `SCRIPTORIUM_TRACE`, sans shell ni awk/grep/sed.
 `sile livre.sil` (dans le dossier) fait **une** seule passe.
 
+Un document découpé en fragments (`livre.sil` et ses `\include`, sans
+`\begin{document}` dans les fragments) se grave aussi niveau par niveau :
+`sh scriptorium.com grave partes/…/Adv1.sil` (éventuellement `--maitre AUTRE`
+pour un autre maître que `livre.sil`). La racine est le premier dossier
+ascendant qui contient `packages/scriptorium` ; une enveloppe temporaire y est
+écrite avec le préambule du maître (jusqu'au dernier `\use` qui précède le
+contenu), `exitus=` ajouté au `\use` de `packages.scriptorium`, l'inclusion du
+fragment et `\end{document}`, puis effacée à la fin, erreur ou interruption
+comprise. Ses sorties, auxiliaires, journal (`livre-sile.log` et
+`gravure.log`), état (`etat.json`, `sil.etat`) et PDF `<nom>.pdf` vont dans
+`gravures/<chemin sous partes/ sans .sil>/` ; `tmp-gabc` reste commun et les
+sorties du maître ne sont jamais touchées. `sil.etat` couvre le document et
+tous les fragments atteints.
+
 Différences avec le script :
 
 - `sil.etat` porte une empreinte SHA-256 : un état écrit par le script fait
@@ -114,7 +128,34 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   (`libre/` et `document.sil`/`document.pdf` pour un document libre, `livre/`
   et `livre.sil`/`livre.pdf` pour un modele créé). Le dossier contient le
   source, les fichiers joints et `fonts/` (copie des polices de `polices/` et
-  des polices jointes `.otf`/`.ttf`), et le PDF. La page donne le source SILE
+  des polices jointes `.otf`/`.ttf`), et le PDF. Un fragment (chemin relatif
+  sous le dossier du document, `partie=` sur `/doc`, `/etat`, `/pdf`,
+  `/graver`, `/arreter`, `/suivi`) s'ouvre dans la même page, avec un fil
+  d'Ariane dont le premier élément porte le titre du document et le dernier,
+  sans lien, est le titre courant (le `h1` de la barre) ; les ancêtres et le
+  titre se réduisent avec points de suspension, titre complet au survol, pour
+  tenir sur une ligne dès 1300 px. Le niveau a ses propres état, journal et
+  aperçu dans `gravures/<chemin sous partes/ sans .sil>/` ;
+  son empreinte couvre le fragment et ses propres fragments atteints ainsi que
+  le préambule du maître (`inclusions.preamble`), sans dépendre du corps du
+  maître : modifier un jour rend périmés les aperçus de ce jour, de ses
+  ancêtres et du livre, pas ceux des jours voisins, et changer le profil ou
+  un paquet du maître périme aussi les parties. Le titre d'un niveau est celui
+  que son fichier déclare (premier `\sectio[…]` ou `\dies[…]` hors
+  commentaires, accolades équilibrées ; un titre vide ou contenant une commande
+  SILE est ignoré), sinon le commentaire de l'`\include` qui l'appelle, sinon
+  le nom court du fichier (`inclusions.titre_niveau`, utilisé par l'arbre, le
+  fil d'Ariane et le titre de page ; l'arbre réutilise le contenu déjà lu).
+  L'empreinte couvre aussi le
+  contenu des GABC cités par les `\cantus` des fichiers atteints, dans
+  `donnees` (état, arbre) comme dans `grave.lua` (état de reprise et
+  `texte_sha256`) : modifier un chant marque le jour, ses ancêtres et le livre
+  en retard, ainsi que les autres jours qui citent le même GABC et leurs
+  ancêtres, pas les jours qui ne le citent pas. Les empreintes enregistrées
+  avant cette prise en compte ne
+  correspondent plus : un aperçu existant est dit « en retard » une fois, ce
+  qui est accepté. Un fragment de document libre
+  se grave en une passe, comme le document libre. La page donne le source SILE
   (prérempli d'un modèle texte, GABC et LilyPond pour un libre), permet
   d'enregistrer (texte de 1 Mo au plus), d'envoyer et de supprimer des
   fichiers joints (noms en lettres, chiffres, `.`, `-`, `_`, sans point
@@ -143,13 +184,37 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   enregistrées avant de quitter. Tab indente ; Échap puis Tab rend le focus au
   navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
   avant.
+- Chants GABC : depuis un jour du modele, `/doc?nom=…&partie=<niveau>&fichier=gabc/<x>.gabc`
+  (partie facultative : l'aperçu est alors celui du maître) ouvre le GABC cité
+  par un `\cantus` du niveau dans la même page (plan, éditeur, aperçu du
+  niveau, Enregistrer, Enregistrer et graver, gravure automatique). Le fichier
+  est refusé (400) s'il n'est pas cité, si son chemin n'est pas relatif en
+  `.gabc` dans le dossier éditable ou s'il sort par un lien symbolique, et 404
+  s'il manque ; mêmes contrôles d'accès que `/doc`. « Enregistrer et graver »
+  grave le niveau, pas le chant. Le dernier élément du fil d'Ariane est le
+  titre du chant (sans lien), le jour redevient un lien. L'éditeur colorie le
+  GABC avec le mode des blocs de chant de `langage.js` et n'affiche pas la
+  barre d'outils SILE ; le chant est enregistré tel quel (UTF-8, fins de ligne
+  normalisées). Dans le plan, chaque pièce garde son lien vers sa ligne et
+  porte à droite un crayon « Modifier ce chant » ; la pièce ouverte est
+  marquée courante. Ctrl+clic (ou Cmd+clic) sur un chemin de `\cantus` dans
+  l'éditeur d'un jour ouvre le chant, avec info-bulle. Une erreur de gravure
+  dont `etat.fichier` désigne un GABC ouvre ce chant à la ligne. Quand le même
+  GABC est cité par d'autres parties du livre, la page affiche sous l'éditeur
+  « Ce chant figure aussi dans N autres jours : la correction y vaudra aussi. »
+  (singulier pour un seul), compté avec le chargeur du livre. Le générateur
+  actuel partage `gabc/<id>.gabc` pour toutes les occurrences d'un même
+  identifiant : le suffixe `-<n>` n'est pas un autre emplacement et aucune
+  ligne sur d'autres fichiers `-<n>` n'est affichée.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
-  d'un document éditable (libre ou modele créé) : moitié-moitié au départ, séparateur
-  déplaçable à la souris et au clavier, double-clic pour rétablir la moitié
-  (position mémorisée par `localStorage`), une seule barre d'actions en tête
-  (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
+  d'un document éditable (libre ou modele créé) : moitié-moitié au départ,
+  séparateur déplaçable à la souris et au clavier, double-clic pour rétablir la
+  moitié (position mémorisée par `localStorage`), une seule barre d'actions en
+  tête (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
   agrandir l'aperçu ; sur écran étroit, panneaux empilés avec sélecteur
-  « Saisie / Aperçu ». L'aperçu PDF.js (`/apercu.js`, `/pdf.worker.js`,
+  « Saisie / Aperçu ». Quand le plan est ouvert, la largeur de la saisie reste
+  un pourcentage de l'espace restant à droite du plan (50 % = saisie et aperçu
+  égaux, plan ouvert ou fermé). L'aperçu PDF.js (`/apercu.js`, `/pdf.worker.js`,
   licence Apache-2.0 embarquée) défile en continu, ne dessine que les pages
   proches de la vue, se règle en pages et en zoom, suit `devicePixelRatio` et
   rend les liens internes cliquables. `GET /pdf` accepte `Range` (206, 416 si
@@ -171,6 +236,38 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   ajoute dans le volet replié le bouton « Nouveau modele avec les mêmes
   choix », qui crée un autre document en préparation avec les choix recopiés
   et un titre suivi de « (copie) ».
+- Plan du document : sur la page d'un document qui a des `\include`, un
+  panneau « Plan » à gauche de l'éditeur (bouton « Plan » dans la barre du
+  haut, état et largeur mémorisés pour l'écran large, séparateur réglable à la
+  souris et au clavier) montre l'arbre des niveaux : titres déclarés par
+  leur fichier (`\sectio` ou `\dies`), sinon commentaires de `\include`, sinon
+  nom court du fichier, ordre du document, fichiers
+  manquants, cycles arrêtés, filtre sans accents ni casse (un niveau dont le
+  titre correspond garde tous ses descendants ; un ancêtre gardé seulement
+  pour un descendant ne montre que les branches retenues), rubrique repliée
+  « Autres fichiers » (mêmes fichiers joints que `donnees.fichiers` : fichiers
+  réguliers à la racine du dossier éditable, nom valide et extension reconnue,
+  hors noms réservés au livre ; ni sous-dossiers ni extensions inconnues) et
+  une marque d'aperçu par niveau (à jour, en retard,
+  jamais gravé) rafraîchie sur `scriptorium-etat`. Déplier un niveau charge
+  ses pièces (`\cantus`) et un clic ouvre le jour à la ligne voulue
+  (`#ligne-N`), y compris par `hashchange` ou un second clic sur la même pièce
+  sans recharger ni quitter la page ; le filtre ne déclenche aucune requête et
+  un jour ne se déplie qu'au clic. Les liens sont de vrais `<a href>` ;
+  Ctrl+clic (ou Cmd+clic) sur le chemin d'un `\include` ou d'un `\cantus` dans
+  l'éditeur ouvre le niveau ou le chant, une info-bulle le signale. Sous 60 rem le plan est fermé à
+  l'ouverture, se superpose, s'ouvre par le bouton « Plan », se ferme par
+  Échap ou après un choix, et son état local ne modifie pas la préférence
+  large ; `aria-pressed` suit l'état réel, y compris au changement de seuil.
+  Le module est `web/src/arbre.js`, importé par `editeur.js` ; le séparateur
+  de la saisie et celui du plan partagent `initialiserSeparateur`. Données JSON :
+  `GET /arbre?nom=…` rend `{ arbre = nœud, autres = [fichiers joints de la racine] }`,
+  chaque nœud `{ partie (absent pour le maître), titre, enfants = [...],
+  apercu = "a-jour" | "en-retard" | "absent" }`, avec `manquant = true` pour
+  un fragment absent ; `GET /arbre?nom=…&partie=<niveau>` rend la liste
+  `[ { id, genre, titre, ligne } ]` des `\cantus` du fichier (`[]` s'il n'y
+  en a pas). Mêmes contrôles d'accès et validation de `partie=` que `/doc`.
+  Un document sans `\include` n'a ni panneau ni bouton.
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
@@ -180,7 +277,8 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   hors de la boucle locale. Le contenu est dans `lua/scriptorium/web/aide.lua` et
   `lua/scriptorium/web/aide/<page>.lua` ; les exemples de source sont dans la
   table unique `lua/scriptorium/web/aide/exemples.lua`, lue par les pages, le test
-  web et `scripts/captures-aide.py`, qui refait captures et exemples gravés.
+  web et `scripts/captures-aide.py`, qui refait captures (dont `plan.webp` et
+  `chant.webp`) et exemples gravés.
 - Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
   les droits de l'utilisateur. Aussi tout ce qui concerne un document éditable
   (document libre, ou modele créé : création, enregistrement, fichiers joints,

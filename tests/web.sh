@@ -156,6 +156,42 @@ attendre_etat () {
   tail -n 20 "$donnees_web/documents/$1/gravure.log"
   echec "$1 : état $(etat_de "$1"), attendu $2"
 }
+etat_partie_de () {
+  local nom=$1 partie=$2
+  local rel=${partie#partes/}
+  rel=${rel%.sil}
+  sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' \
+    "$donnees_web/documents/$nom/libre/gravures/$rel/etat.json"
+}
+attendre_partie () {
+  local nom=$1 partie=$2 attendu=$3 i
+  local rel=${partie#partes/}
+  rel=${rel%.sil}
+  for i in $(seq 1200); do
+    [ "$(etat_partie_de "$nom" "$partie")" = "$attendu" ] && return 0
+    sleep 0.5
+  done
+  tail -n 20 "$donnees_web/documents/$nom/libre/gravures/$rel/gravure.log" 2>/dev/null || true
+  echec "$nom $partie : état $(etat_partie_de "$nom" "$partie"), attendu $attendu"
+}
+# Attend l'état d'un fragment de document libre ou modele (livre/ ou libre/).
+attendre_partie_doc () {
+  local nom=$1 partie=$2 attendu=$3 i base rel
+  rel=${partie#partes/}
+  rel=${rel%.sil}
+  if [ -d "$donnees_web/documents/$nom/livre" ]; then
+    base="$donnees_web/documents/$nom/livre/gravures/$rel"
+  else
+    base="$donnees_web/documents/$nom/libre/gravures/$rel"
+  fi
+  for i in $(seq 1200); do
+    [ "$(sed -n 's/.*"etat":"\([^"]*\)".*/\1/p' "$base/etat.json" 2>/dev/null)" = "$attendu" ] && return 0
+    sleep 0.5
+  done
+  tail -n 20 "$base/gravure.log" 2>/dev/null || true
+  echec "$nom $partie : état attendu $attendu"
+}
+
 # Aucun processus de gravure ne reste (les nôtres portent le dossier de travail).
 aucune_gravure () {
   local i
@@ -351,8 +387,8 @@ grep -q '"cree":true' donnees/documents/essai/reglages.json || echec "modele non
 grep -q '^profil.font.size = 11$' donnees/documents/essai/donnees/profils/manuel-web.lua
 test -f donnees/documents/essai/livre/livre.sil || echec "livre.sil absent après création"
 ! grep -q '\\lua{' donnees/documents/essai/livre/livre.sil || echec "ligne \\lua dans le livre.sil créé"
-grep -q '^\\cantus.*}% [^:]* : ' donnees/documents/essai/livre/livre.sil ||
-  echec "commentaire de chant absent du livre.sil"
+grep -rq '^\\cantus.*}% [^:]* : ' donnees/documents/essai/livre/partes ||
+  echec "commentaire de chant absent des fragments"
 test -f donnees/documents/essai/livre/fonts/LinLibertine_R.otf || echec "police du modele absente"
 test -f donnees/documents/essai/livre/fonts/EBGaramond-Regular.otf || echec "police EB Garamond absente"
 obtenir 200 '/doc?nom=essai'
@@ -414,15 +450,21 @@ poster 303 '/doc?nom=pieces' -d profil=manuel -d mode=jours -d jour=Quad5f_sd -d
 poster 303 '/graver?nom=pieces' -d ''
 attendre pieces fini
 ! grep -q 'renvoi = "Sep15"' donnees/documents/pieces/donnees/ordo/ordo.lua
-test "$(grep -c '^\\cantus.*gabc/681\.gabc' donnees/documents/pieces/livre/livre.sil)" = 1
+test "$(grep -rh '^\\cantus.*gabc/681\.gabc' donnees/documents/pieces/livre/partes | wc -l)" = 1
 grep -q '^resume	renvois-non-resolus		0$' donnees/documents/pieces/livre/livre-rapport.tsv
 grep -q '^resume	pieces-manquantes		0$' donnees/documents/pieces/livre/livre-rapport.tsv
 
 # Empreinte du texte gravé et aperçu antérieur aux modifications.
+cat > empreinte-editable.lua <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local D = require("scriptorium.web.donnees")
+local racine, nom = arg[1], arg[2]
+io.write(D.empreinte_editable(racine, nom, D.reglages(racine, nom)))
+FIN
 src_pieces=donnees/documents/pieces/livre/livre.sil
 empreinte=$(sed -n 's/.*"texte_sha256":"\([0-9a-f]*\)".*/\1/p' donnees/documents/pieces/etat.json)
 [ -n "$empreinte" ] || echec "empreinte absente de etat.json"
-[ "$empreinte" = "$(sha256sum "$src_pieces" | cut -d' ' -f1)" ] ||
+[ "$empreinte" = "$(sh "$exe" -i empreinte-editable.lua donnees pieces)" ] ||
   echec "empreinte différente du texte gravé"
 cat > modifier-pieces.lua <<'FIN'
 local f = assert(io.open(arg[1], "rb"))
@@ -435,8 +477,10 @@ out:close()
 FIN
 sh "$exe" -i modifier-pieces.lua "$src_pieces" pieces-modifie.sil
 poster 303 '/doc?nom=pieces' --data-urlencode 'source@pieces-modifie.sil'
-[ "$(sha256sum pieces-modifie.sil | cut -d' ' -f1)" = "$(sed -n 's/^\([0-9a-f]*\).*/\1/p' donnees/documents/pieces/texte.sha256)" ] ||
+[ "$(sh "$exe" -i empreinte-editable.lua donnees pieces)" = "$(sed -n 's/^\([0-9a-f]*\).*/\1/p' donnees/documents/pieces/texte.sha256)" ] ||
   echec "empreinte du texte enregistré incorrecte"
+[ "$(sed -n 's/^\([0-9a-f]*\).*/\1/p' donnees/documents/pieces/texte.sha256)" != "$empreinte" ] ||
+  echec "empreinte du texte inchangée après modification"
 obtenir 200 '/etat?nom=pieces'
 grep -q '"apercu_perime":true' message || echec "aperçu non signalé périmé"
 obtenir 200 '/doc?nom=pieces'
@@ -456,34 +500,40 @@ cmp pieces-modifie.sil "$src_pieces" || echec "texte modifié réécrit"
 # Arrêt demandé, puis serveur arrêté pendant une gravure : un long texte
 # reproduit le même jour choisi (une seule journée dans l'ordo).
 cat > allonger.lua <<'FIN'
-local f = assert(io.open(arg[1], "rb"))
-local s = f:read("a")
-f:close()
-local lignes = {}
-for l in s:gmatch("[^\n]+") do lignes[#lignes + 1] = l end
+local function lire (chemin)
+  local f = assert(io.open(chemin, "rb"))
+  local s = f:read("a")
+  f:close()
+  return s
+end
+local maitre = lire(arg[1])
+local jour = lire(arg[2])
+local lignes_jour = {}
+for l in jour:gmatch("[^\n]+") do lignes_jour[#lignes_jour + 1] = l end
 local debut, fin
-for i, l in ipairs(lignes) do
+for i, l in ipairs(lignes_jour) do
   if not debut and l:match("^\\dies") then debut = i end
   if l:match("^\\cantus") then fin = i end
 end
 local r = {}
-for i = 1, debut - 1 do r[#r + 1] = lignes[i] end
-for tour = 1, 80 do
-  for i = debut, fin do
-    local l = lignes[i]
-    if i == debut then
-      l = l:gsub("clavis=Sep15", "clavis=Sep15-" .. tour)
+for l in maitre:gmatch("[^\n]+") do
+  if l:match("^\\end{document}") then
+    for tour = 1, 80 do
+      for i = debut, fin do
+        r[#r + 1] = lignes_jour[i]
+      end
+      r[#r + 1] = ""
     end
-    r[#r + 1] = l
   end
-  r[#r + 1] = ""
+  r[#r + 1] = l
 end
-for i = fin + 1, #lignes do r[#r + 1] = lignes[i] end
-local out = assert(io.open(arg[2], "wb"))
+local out = assert(io.open(arg[3], "wb"))
 out:write(table.concat(r, "\n"), "\n")
 out:close()
 FIN
-sh "$exe" -i allonger.lua donnees/documents/essai/livre/livre.sil long.sil
+jour_essai=$(grep -rl '^\\dies' donnees/documents/essai/livre/partes | head -n 1)
+[ -n "$jour_essai" ] || echec "fragment du jour d'essai introuvable"
+sh "$exe" -i allonger.lua donnees/documents/essai/livre/livre.sil "$jour_essai" long.sil
 poster 303 '/doc?nom=essai' --data-urlencode 'source@long.sil' -d graver=1
 poster 409 /graver?nom=pieces -d ''
 contient 'déjà en cours'
@@ -606,6 +656,18 @@ for fichier in apercu confort pdf.worker; do
 done
 grep -q 'pdf.worker.js' apercu-servi.js || echec "worker PDF.js absent de /apercu.js"
 grep -q 'isEvalSupported' apercu-servi.js || echec "isEvalSupported absent de /apercu.js"
+grep -q 'Aucun autre fichier joint' editeur-servi.js || echec "module arbre absent de /editeur.js"
+grep -q 'Ctrl+clic' editeur-servi.js || echec "aide Ctrl+clic absente de /editeur.js"
+grep -qF '"aria-current","page"' editeur-servi.js ||
+  echec "aria-current=page absent de /editeur.js"
+grep -q 'Modifier ce chant' editeur-servi.js ||
+  echec "lien crayon absent de /editeur.js"
+grep -q 'Chant GABC' editeur-servi.js ||
+  echec "mode GABC absent de /editeur.js"
+grep -q 'cm-chemin-chant' editeur-servi.js ||
+  echec "chemin de chant absent de /editeur.js"
+grep -q 'plan-niveau-courant' editeur-servi.js ||
+  echec "marque du jour courant absente de /editeur.js"
 curl -s --max-time 30 -D entetes -o /dev/null "$url/doc?nom=libre"
 grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
@@ -970,6 +1032,9 @@ test -f "$docs/tout/livre/livre.sil" || echec "livre.sil absent (modèle livre e
 # Modifier le texte d'un modele créé : enregistré, gravé, toujours là ;
 # chant joint et police jointe.
 src_mes=donnees/documents/mes-jours/livre/livre.sil
+jour_mes=$(grep -rl '^\\dies' donnees/documents/mes-jours/livre/partes | head -n 1)
+[ -n "$jour_mes" ] || echec "fragment du jour de mes-jours introuvable"
+rel_jour=${jour_mes#"$docs/mes-jours/livre/"}
 printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > monchant.gabc
 cp donnees/polices/EBGaramond-Regular.otf ma-police.otf
 poster 303 '/fichier?nom=mes-jours' -F 'fichier=@monchant.gabc;filename=monchant.gabc'
@@ -983,19 +1048,22 @@ local s = f:read("a")
 f:close()
 s = s:gsub("{Septem Dolorum B%. Mariae V%.}", "{Titre changé}")
 s = s:gsub("(\n\\cantus{gabc/149%.gabc}[^\n]*)", "%1\n\\cantus{monchant.gabc}")
-s = s:gsub("\\end{document}", "%% modification conservée\n\\end{document}")
 local out = assert(io.open(arg[2], "wb"))
 out:write(s)
 out:close()
 FIN
-sh "$exe" -i modifier.lua "$src_mes" modifie.sil
-grep -q 'Titre changé' modifie.sil
-grep -q '\\cantus{monchant.gabc}' modifie.sil
+sh "$exe" -i modifier.lua "$jour_mes" jour-modifie.sil
+grep -q 'Titre changé' jour-modifie.sil
+grep -q '\\cantus{monchant.gabc}' jour-modifie.sil
+poster 303 "/doc?nom=mes-jours&partie=$rel_jour" --data-urlencode 'source@jour-modifie.sil'
+cmp jour-modifie.sil "$jour_mes" || echec "fragment du jour non enregistré"
+sh "$exe" -i modifier-pieces.lua "$src_mes" modifie.sil
 poster 303 '/doc?nom=mes-jours' --data-urlencode 'source@modifie.sil'
 cmp modifie.sil "$src_mes" || echec "source modifiée non enregistrée"
 poster 303 '/graver?nom=mes-jours' -d ''
 attendre mes-jours fini
 cmp modifie.sil "$src_mes" || echec "texte réécrit par la gravure"
+cmp jour-modifie.sil "$jour_mes" || echec "fragment du jour réécrit par la gravure"
 pdftotext "$docs/mes-jours/livre/livre.pdf" - | grep -qF 'Titre changé' ||
   echec "titre changé absent du PDF du modele créé"
 test -f "$docs/mes-jours/livre/fonts/ma-police.otf" || echec "police jointe absente de fonts/"
@@ -1019,6 +1087,7 @@ poster 303 '/dupliquer?nom=mes-jours' -d ''
 copie_grad=$docs/mes-jours-copie
 test -d "$copie_grad/livre" || echec "livre non copié à la duplication"
 cmp modifie.sil "$copie_grad/livre/livre.sil" || echec "texte du modele non copié"
+cmp jour-modifie.sil "$copie_grad/livre/$rel_jour" || echec "fragment du modele non copié"
 cmp monchant.gabc "$copie_grad/livre/monchant.gabc" || echec "chant joint non copié"
 test -f "$copie_grad/livre/gabc/149.gabc" || echec "chants du livre non copiés"
 [ -z "$(find "$copie_grad" -name 'livre.pdf' -o -name 'dernier.pdf' -o -name 'livre-sile.log' -o -name tmp-gabc)" ] ||
@@ -1089,6 +1158,10 @@ cp essai-avant.pdf donnees/documents/ancien-libre/dernier.pdf
 obtenir 200 '/doc?nom=ancien-libre'
 ! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
   echec "mention d'aperçu périmé sur un ancien document"
+! grep -q 'id="panneau-plan"' message ||
+  echec "panneau Plan présent sans \\include"
+! grep -q 'id="bascule-plan"' message ||
+  echec "bouton Plan présent sans \\include"
 obtenir 200 '/etat?nom=ancien-libre'
 grep -q '"apercu_perime":false' message || echec "ancien document signalé périmé"
 
@@ -1135,7 +1208,15 @@ cat > erreur-cantus.lua <<'FIN'
 local f = assert(io.open(arg[1], "rb"))
 local s = f:read("a")
 f:close()
-s = s:gsub("\\cantus{gabc/[^}]+}", "\\cantus{absent.gabc}", 1)
+local remplace = false
+s = s:gsub("\\cantus{gabc/[^}]+}", function ()
+  if remplace then return nil end
+  remplace = true
+  return "\\cantus{absent.gabc}"
+end, 1)
+if not remplace then
+  s = s:gsub("\\end{document}", "\\cantus{absent.gabc}\n\\end{document}")
+end
 local out = assert(io.open(arg[2], "wb"))
 out:write(s)
 out:close()
@@ -1150,6 +1231,532 @@ obtenir 200 '/suivi?nom=mes-jours'
 contient 'Fichier introuvable : « absent.gabc »'
 contient "Aller à la ligne $ligne_cantus"
 poster 303 '/doc?nom=mes-jours' --data-urlencode 'source@modifie.sil'
+
+# Arbre du document : titres (commentaire ou nom court), ordre, fichier
+# manquant, cycle qui s'arrête, fichiers joints, pièces d'un niveau.
+arbre=$docs/arbre/libre
+mkdir -p "$arbre/partes"
+printf '{"type":"libre","titre":"Arbre"}\n' > "$docs/arbre/reglages.json"
+cat > "$arbre/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.color]
+\include[src=partes/section.sil]% Section un
+\include[src=partes/sans-titre.sil]
+\include[src=partes/absent.sil]% Absent
+\include[src=partes/cycle-a.sil]% Cycle A
+\end{document}
+FIN
+cat > "$arbre/partes/section.sil" <<'FIN'
+\include[src=partes/jour.sil]% Jour un
+\include[src=partes/jour-deux.sil]% Jour deux
+FIN
+cat > "$arbre/partes/jour.sil" <<'FIN'
+% Jour un
+\cantus{gabc/149.gabc}% Introitus : Lux fulgebit
+\cantus[hic=true]{gabc/12-2.gabc}% Graduate
+\cantus{monchant.gabc}
+FIN
+printf 'Rien.\n' > "$arbre/partes/jour-deux.sil"
+printf 'Sans titre.\n' > "$arbre/partes/sans-titre.sil"
+printf '\include[src=partes/cycle-b.sil]%% Cycle B\n' > "$arbre/partes/cycle-a.sil"
+printf '\include[src=partes/cycle-a.sil]%% Cycle A encore\n' > "$arbre/partes/cycle-b.sil"
+printf '(c4) Al(g)le(g) (::)\n' > "$arbre/joint.gabc"
+mkdir -p "$arbre/gabc"
+printf 'name: Lux fulgebit;\n(c4) Lux(g) ful(gh)ge(hi)bit.(i) (::)\n' > "$arbre/gabc/149.gabc"
+printf 'name: Graduate;\n(c4) Gra(g)du(gh)a(hi)le.(i) (::)\n' > "$arbre/gabc/12-2.gabc"
+printf 'name: Autre;\n(c4) Au(g)tre.(g) (::)\n' > "$arbre/gabc/autre.gabc"
+printf 'secret\n' > "$travail/dehors-gabc.gabc"
+ln -s "$travail/dehors-gabc.gabc" "$arbre/gabc/sortant.gabc"
+obtenir 200 '/arbre?nom=arbre'
+cat > verifier-arbre.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local d = assert(DecodeJson(s))
+local a = d.arbre
+local function e (x, y, m)
+  if x ~= y then error((m or "") .. " : " .. tostring(x) .. " ~= " .. tostring(y)) end
+end
+e(a.titre, "Arbre", "titre racine")
+e(a.partie, nil, "racine sans partie")
+e(#a.enfants, 4, "nombre d'enfants")
+local s1 = a.enfants[1]
+e(s1.titre, "Section un", "titre 1")
+e(s1.partie, "partes/section.sil", "partie 1")
+e(#s1.enfants, 2, "sous-niveaux")
+e(s1.enfants[1].titre, "Jour un", "jour 1")
+e(s1.enfants[1].partie, "partes/jour.sil", "partie jour 1")
+e(s1.enfants[2].titre, "Jour deux", "jour 2")
+e(a.enfants[2].titre, "sans-titre", "nom court par défaut")
+e(a.enfants[3].titre, "Absent", "titre absent")
+e(a.enfants[3].manquant, true, "absent manquant")
+e(#a.enfants[3].enfants, 0, "absent sans enfants")
+e(a.enfants[4].titre, "Cycle A", "cycle A")
+e(a.enfants[4].enfants[1].titre, "Cycle B", "cycle B")
+e(#a.enfants[4].enfants[1].enfants, 1, "cycle s'arrête")
+e(a.enfants[4].enfants[1].enfants[1].titre, "Cycle A encore", "fin du cycle")
+e(#a.enfants[4].enfants[1].enfants[1].enfants, 0, "extrémité du cycle")
+e(#d.autres, 1, "autres fichiers")
+e(d.autres[1], "joint.gabc", "fichier joint")
+for _, n in ipairs(a.enfants) do
+  e(n.apercu, "absent", "apercu absent")
+end
+FIN
+sh "$exe" -i verifier-arbre.lua message
+obtenir 200 '/arbre?nom=arbre&partie=partes/jour.sil'
+cat > verifier-pieces.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local p = assert(DecodeJson(s))
+local function e (x, y, m)
+  if x ~= y then error((m or "") .. " : " .. tostring(x) .. " ~= " .. tostring(y)) end
+end
+e(#p, 3, "nombre de pièces")
+e(p[1].id, "149", "id 1")
+e(p[1].genre, "Introitus", "genre 1")
+e(p[1].titre, "Lux fulgebit", "titre 1")
+e(p[1].ligne, 2, "ligne 1")
+e(p[1].source, "gabc/149.gabc", "source 1")
+e(p[1].chemin, nil, "pas de champ chemin")
+e(p[2].id, "12", "id 2")
+e(p[2].genre, "Graduate", "genre 2")
+e(p[2].titre, nil, "titre 2")
+e(p[2].ligne, 3, "ligne 2")
+e(p[2].source, "gabc/12-2.gabc", "source 2")
+e(p[3].id, "monchant", "id 3")
+e(p[3].genre, nil, "genre 3")
+e(p[3].ligne, 4, "ligne 3")
+e(p[3].source, "monchant.gabc", "source 3")
+FIN
+sh "$exe" -i verifier-pieces.lua message
+obtenir 200 '/arbre?nom=arbre&partie=partes/jour-deux.sil'
+[ "$(cat message)" = "[]" ] || echec "pièces d'un niveau vide : $(cat message)"
+obtenir 200 '/doc?nom=arbre'
+contient 'id="panneau-plan"'
+contient 'id="bascule-plan"'
+contient 'role="tree"'
+contient 'Autres fichiers'
+contient 'class="panneaux-edition"'
+grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
+  echec "CSS du plan ne cible pas aria-current=page"
+! grep -q 'aria-current=true' message ||
+  echec "CSS du plan cherche encore aria-current=true"
+contient '.plan-niveau-courant>.plan-ligne .plan-titre{font-weight:bold}'
+grep -qF '[role=treeitem][aria-current=page]>.plan-ligne .plan-marque{color:inherit;opacity:1}' message ||
+  echec "marque du plan non lisible sur la ligne courante"
+types
+pas_autofermants
+
+# Édition d'un chant GABC : page, fil d'Ariane, refus de chemins, accès.
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
+contient 'id="panneau-plan"'
+contient 'id="bascule-plan"'
+contient 'data-gabc="1"'
+contient 'data-fichier="gabc/149.gabc"'
+contient 'action="/doc?nom=arbre&amp;partie=partes/jour.sil&amp;fichier=gabc/149.gabc"'
+contient 'Chant GABC'
+! grep -q 'class="barre-insertion"' message ||
+  echec "barre d'insertion sur la page d'un chant"
+contient 'href="/doc?nom=arbre&amp;partie=partes/jour.sil"'
+grep -qF '>Introitus : Lux fulgebit</h1>' message ||
+  echec "titre du chant en h1 absent"
+! grep -qF '>Introitus : Lux fulgebit</a>' message ||
+  echec "chant courant encore en lien"
+types
+pas_autofermants
+for mauvais in '..%2Fx.gabc' '%2Fetc%2Fx.gabc' 'gabc%2F..%2Fsecret.gabc' \
+  'gabc%2Fsortant.gabc' 'gabc%2F149.txt' 'gabc%2Fautre.gabc'; do
+  obtenir 400 "/doc?nom=arbre&partie=partes/jour.sil&fichier=$mauvais"
+  contient 'chant'
+  poster 400 "/doc?nom=arbre&partie=partes/jour.sil&fichier=$mauvais" \
+    --data-urlencode 'source=refusé'
+done
+obtenir 404 '/doc?nom=arbre&partie=partes/jour.sil&fichier=monchant.gabc'
+contient 'existe plus'
+poster 404 '/doc?nom=arbre&partie=partes/jour.sil&fichier=monchant.gabc' \
+  --data-urlencode 'source=absent'
+printf 'name: Lux fulgebit;\r\n(c4) Lux(g) ful(gh)ge(hi)bit.(i) (::)\r\n' > gabc-149-modifie.gabc
+poster 303 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc' -D entetes \
+  --data-urlencode 'source@gabc-149-modifie.gabc'
+grep -qi '^location: /doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc' entetes ||
+  echec "redirection d'enregistrement de chant incorrecte"
+printf 'name: Lux fulgebit;\n(c4) Lux(g) ful(gh)ge(hi)bit.(i) (::)\n' > gabc-149-attendu.gabc
+cmp gabc-149-attendu.gabc "$arbre/gabc/149.gabc" ||
+  echec "chant GABC non enregistré ou fins de ligne non normalisées"
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
+contient 'Lux fulgebit;'
+# Erreur de gravure située dans le chant : le lien ouvre le chant à la ligne.
+mkdir -p "$arbre/gravures/jour"
+printf '{"etat":"echec","ligne":2,"fichier":"gabc/149.gabc","message":"Erreur dans un chant grégorien."}\n' \
+  > "$arbre/gravures/jour/etat.json"
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
+grep -qF 'href="/doc?nom=arbre&amp;partie=partes/jour.sil&amp;fichier=gabc/149.gabc#ligne-2"' message ||
+  echec "lien vers le chant et sa ligne absent"
+contient 'Aller à la ligne 2'
+# Sans partie, le chant du maître s'ouvre avec l'aperçu du maître.
+mkdir -p "$docs/gabc-maitre/libre/gabc"
+printf '{"type":"libre","titre":"Chant maître"}\n' > "$docs/gabc-maitre/reglages.json"
+cat > "$docs/gabc-maitre/libre/document.sil" <<'FIN'
+\begin{document}
+\cantus{gabc/149.gabc}% Introitus : Lux fulgebit
+\end{document}
+FIN
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > "$docs/gabc-maitre/libre/gabc/149.gabc"
+obtenir 200 '/doc?nom=gabc-maitre&fichier=gabc/149.gabc'
+contient 'data-gabc="1"'
+grep -qF '>Introitus : Lux fulgebit</h1>' message ||
+  echec "fil du chant du maître sans titre courant"
+grep -qF '>Chant maître</a>' message ||
+  echec "titre du document absent du fil du maître"
+# Un même chant cité ailleurs : message sur le nombre d'autres jours.
+partage=$docs/gabc-partage/libre
+mkdir -p "$partage/partes" "$partage/gabc"
+printf '{"type":"libre","titre":"Chants partagés"}\n' > "$docs/gabc-partage/reglages.json"
+cat > "$partage/document.sil" <<'FIN'
+\begin{document}
+\include[src=partes/j1.sil]% Jour 1
+\include[src=partes/j2.sil]% Jour 2
+\include[src=partes/j3.sil]% Jour 3
+\include[src=partes/j4.sil]% Jour 4
+\include[src=partes/j5.sil]% Jour 5
+\include[src=partes/j6.sil]% Jour 6
+\end{document}
+FIN
+printf '\cantus{gabc/149.gabc}%% Introitus : Un\n\cantus{gabc/149.gabc}%% Introitus : Un bis\n' > "$partage/partes/j1.sil"
+printf '\cantus{gabc/149.gabc}%% Introitus : Un\n' > "$partage/partes/j2.sil"
+printf '\cantus{gabc/150.gabc}%% Graduate : Deux\n' > "$partage/partes/j3.sil"
+printf '\cantus{gabc/150.gabc}%% Graduate : Deux\n' > "$partage/partes/j4.sil"
+printf '\cantus{gabc/150.gabc}%% Graduate : Deux\n' > "$partage/partes/j5.sil"
+printf '\cantus{gabc/151.gabc}%% Alleluia : Seul\n' > "$partage/partes/j6.sil"
+printf '(c4) Un(g) (::)\n' > "$partage/gabc/149.gabc"
+printf '(c4) De(g)ux (::)\n' > "$partage/gabc/150.gabc"
+printf '(c4) Seul(g) (::)\n' > "$partage/gabc/151.gabc"
+obtenir 200 '/doc?nom=gabc-partage&partie=partes/j1.sil&fichier=gabc/149.gabc'
+contient 'Ce chant figure aussi dans un autre jour : la correction y vaudra aussi.'
+! grep -q 'dans 2 autres jours' message || echec "singulier attendu pour un autre jour"
+obtenir 200 '/doc?nom=gabc-partage&partie=partes/j3.sil&fichier=gabc/150.gabc'
+contient 'Ce chant figure aussi dans 2 autres jours : la correction y vaudra aussi.'
+obtenir 200 '/doc?nom=gabc-partage&partie=partes/j6.sil&fichier=gabc/151.gabc'
+! grep -q 'Ce chant figure aussi' message ||
+  echec "message d'autres jours affiché sans autre jour"
+# Titre d'un niveau : titre déclaré dans son fichier, sinon commentaire.
+titres=$docs/titres/libre
+mkdir -p "$titres/partes" "$titres/gabc"
+printf '{"type":"libre","titre":"Titres"}\n' > "$docs/titres/reglages.json"
+cat > "$titres/document.sil" <<'FIN'
+\begin{document}
+\include[src=partes/periode.sil]% Periode commentaire
+\end{document}
+FIN
+cat > "$titres/partes/periode.sil" <<'FIN'
+% Periode sans titre declare
+\include[src=partes/jour.sil]% Jour commentaire
+FIN
+cat > "$titres/partes/jour.sil" <<'FIN'
+\dies[clavis=titre]{Titre declare}
+\cantus{gabc/149.gabc}% Introitus : Titre
+FIN
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > "$titres/gabc/149.gabc"
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Periode commentaire"'
+contient '"titre":"Titre declare"'
+obtenir 200 '/doc?nom=titres&partie=partes/jour.sil'
+grep -qF '>Titre declare</h1>' message ||
+  echec "fil d'Ariane sans titre déclaré"
+grep -qF '<title>Titre declare — Titres — Scriptorium</title>' message ||
+  echec "titre de page sans titre déclaré"
+obtenir 200 '/doc?nom=titres&partie=partes/periode.sil'
+grep -qF '>Periode commentaire</h1>' message ||
+  echec "période sans titre déclaré ne garde pas le commentaire"
+cat > titre-jour-modifie.sil <<'FIN'
+\dies[clavis=titre]{Nouveau titre}
+\cantus{gabc/149.gabc}% Introitus : Titre
+FIN
+poster 303 '/doc?nom=titres&partie=partes/jour.sil' --data-urlencode 'source@titre-jour-modifie.sil'
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Nouveau titre"'
+! grep -q '"titre":"Titre declare"' message || echec "ancien titre encore dans le plan"
+obtenir 200 '/doc?nom=titres&partie=partes/jour.sil'
+grep -qF '>Nouveau titre</h1>' message ||
+  echec "fil d'Ariane non mis à jour après enregistrement"
+grep -qF '<title>Nouveau titre — Titres — Scriptorium</title>' message ||
+  echec "titre de page non mis à jour après enregistrement"
+cat > periode-titre.sil <<'FIN'
+\sectio[id=periode]{Section declaree}
+\include[src=partes/jour.sil]% Jour commentaire
+FIN
+poster 303 '/doc?nom=titres&partie=partes/periode.sil' --data-urlencode 'source@periode-titre.sil'
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Section declaree"'
+cat > titre-jour-commande.sil <<'FIN'
+\dies[clavis=titre]{Titre \em{modifie}}
+\cantus{gabc/149.gabc}% Introitus : Titre
+FIN
+poster 303 '/doc?nom=titres&partie=partes/jour.sil' --data-urlencode 'source@titre-jour-commande.sil'
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Jour commentaire"'
+! grep -q 'Titre .em' message || echec "titre avec commande SILE accepté"
+obtenir 200 '/doc?nom=titres&partie=partes/jour.sil'
+grep -qF '>Jour commentaire</h1>' message ||
+  echec "titre avec commande SILE ne garde pas le commentaire"
+cat > titre-jour-vide.sil <<'FIN'
+\dies[clavis=titre]{   }
+\cantus{gabc/149.gabc}% Introitus : Titre
+FIN
+poster 303 '/doc?nom=titres&partie=partes/jour.sil' --data-urlencode 'source@titre-jour-vide.sil'
+obtenir 200 '/arbre?nom=titres'
+contient '"titre":"Jour commentaire"'
+obtenir 200 '/doc?nom=titres&partie=partes/jour.sil'
+grep -qF '<title>Jour commentaire — Titres — Scriptorium</title>' message ||
+  echec "titre vide ne garde pas le commentaire"
+
+# Document découpé en fragments : page d'un niveau, fil d'Ariane, chemins
+# refusés (400) et absent (404), enregistrement, gravure séparée, empreinte
+# d'un niveau et aperçu périmé de ses ancêtres seulement.
+split=$docs/niveaux/libre
+mkdir -p "$split/partes/proprium-de-tempore"
+printf '{"type":"libre","titre":"Niveaux"}\n' > "$docs/niveaux/reglages.json"
+cat > "$split/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.color]
+\include[src=partes/proprium-de-tempore.sil]% Proprium de Tempore
+\end{document}
+FIN
+cat > "$split/partes/proprium-de-tempore.sil" <<'FIN'
+Section.
+\include[src=partes/proprium-de-tempore/tempus-adventus.sil]% Tempus Adventus
+FIN
+cat > "$split/partes/proprium-de-tempore/tempus-adventus.sil" <<'FIN'
+Temps.
+\include[src=partes/proprium-de-tempore/Adv1.sil]% Dominica Prima Adventus
+\include[src=partes/proprium-de-tempore/Adv2.sil]% Dominica Secunda Adventus
+FIN
+printf 'Jour un.\n' > "$split/partes/proprium-de-tempore/Adv1.sil"
+printf 'Jour deux.\n' > "$split/partes/proprium-de-tempore/Adv2.sil"
+cp "$split/document.sil" niveau-maitre-avant.sil
+printf '\\begin{document}\nsecret\n\\end{document}\n' > "$travail/dehors-split.sil"
+ln -s "$travail/dehors-split.sil" "$split/sortant.sil"
+obtenir 200 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil'
+contient 'Dominica Prima Adventus — Niveaux'
+contient 'id="panneau-plan"'
+contient 'id="bascule-plan"'
+contient 'class="fil-ariane"'
+contient 'href="/doc?nom=niveaux"'
+contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore.sil"'
+contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/tempus-adventus.sil"'
+contient 'action="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/Adv1.sil"'
+cat > verifier-fil.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local entete = s:match('<header class="barre%-vue">(.-)</header>')
+assert(entete, "barre du haut absente")
+local _, n = entete:gsub(">Dominica Prima Adventus<", "")
+assert(n == 1, "titre courant présent " .. n .. " fois dans la barre")
+assert(entete:find("Dominica Prima Adventus</h1>", 1, true),
+  "le h1 n'est pas le dernier élément du fil")
+assert(entete:find(">Niveaux</a>", 1, true),
+  "titre du document absent du fil")
+assert(not entete:find(">Livre<", 1, true), "Livre encore dans le fil")
+assert(not entete:find(
+  'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/Adv1.sil"', 1, true),
+  "le niveau courant est encore un lien")
+FIN
+sh "$exe" -i verifier-fil.lua message
+contient 'data-source="partes/proprium-de-tempore/Adv1.sil"'
+contient 'data-partie="partes/proprium-de-tempore/Adv1.sil"'
+contient 'id="apercu"'
+contient 'data-nom="niveaux"'
+types
+pas_autofermants
+for mauvais in '..%2Fx.sil' '%2Fetc%2Fx.sil' '.cache%2Fx.sil' 'sortant.sil' \
+  'partes%2Fa.txt'; do
+  obtenir 400 "/doc?nom=niveaux&partie=$mauvais"
+  contient 'invalide'
+  obtenir 400 "/arbre?nom=niveaux&partie=$mauvais"
+  obtenir 400 "/etat?nom=niveaux&partie=$mauvais"
+  obtenir 400 "/pdf?nom=niveaux&partie=$mauvais"
+  obtenir 400 "/suivi?nom=niveaux&partie=$mauvais"
+  poster 400 "/graver?nom=niveaux&partie=$mauvais" -d ''
+  poster 400 "/arreter?nom=niveaux&partie=$mauvais" -d ''
+  poster 400 "/doc?nom=niveaux&partie=$mauvais" --data-urlencode 'source=refusé'
+done
+absent=partes/proprium-de-tempore/absent.sil
+for chemin_doc in /doc /etat /pdf /suivi /arbre; do
+  obtenir 404 "$chemin_doc?nom=niveaux&partie=$absent"
+  contient 'fragment'
+  contient 'Revenez au livre'
+done
+poster 404 "/graver?nom=niveaux&partie=$absent" -d ''
+poster 404 "/arreter?nom=niveaux&partie=$absent" -d ''
+poster 404 "/doc?nom=niveaux&partie=$absent" --data-urlencode 'source=absent'
+test ! -e "$split/$absent" || echec "fragment absent créé par un POST /doc"
+levels=(
+  'partes/proprium-de-tempore/Adv1.sil'
+  'partes/proprium-de-tempore/Adv2.sil'
+  'partes/proprium-de-tempore/tempus-adventus.sil'
+  'partes/proprium-de-tempore.sil'
+)
+poster 303 '/graver?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil' -d ''
+attendre_partie niveaux partes/proprium-de-tempore/Adv1.sil fini
+poster 303 '/graver?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil' -d ''
+attendre_partie niveaux partes/proprium-de-tempore/Adv2.sil fini
+poster 303 '/graver?nom=niveaux&partie=partes/proprium-de-tempore/tempus-adventus.sil' -d ''
+attendre_partie niveaux partes/proprium-de-tempore/tempus-adventus.sil fini
+poster 303 '/graver?nom=niveaux&partie=partes/proprium-de-tempore.sil' -d ''
+attendre_partie niveaux partes/proprium-de-tempore.sil fini
+poster 303 '/graver?nom=niveaux' -d ''
+attendre niveaux fini
+for niveau in "${levels[@]}"; do
+  obtenir 200 "/etat?nom=niveaux&partie=$niveau"
+  grep -q '"etat":"fini"' message || echec "niveau $niveau non fini"
+  grep -q '"apercu_perime":false' message || echec "niveau $niveau signalé périmé"
+done
+obtenir 200 '/etat?nom=niveaux'
+grep -q '"etat":"fini"' message || echec "maître niveaux non fini"
+grep -q '"apercu_perime":false' message || echec "maître niveaux signalé périmé"
+obtenir 200 '/arbre?nom=niveaux'
+contient '"titre":"Niveaux"'
+contient '"titre":"Proprium de Tempore"'
+grep -qF '"partie":"partes\/proprium-de-tempore.sil"' message ||
+  echec "partie du proprium absente de /arbre"
+[ "$(grep -o '"apercu":"a-jour"' message | wc -l)" = 5 ] ||
+  echec "arbre niveaux : états à jour attendus"
+obtenir 200 '/pdf?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil'
+head -c 5 message | grep -q '%PDF-' || echec "PDF du niveau Adv1 absent"
+curl -s --max-time 30 -D entetes -o /dev/null \
+  "$url/pdf?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil&telecharger=1"
+grep -qi 'content-disposition: attachment; filename="Adv1.pdf"' entetes ||
+  echec "nom du PDF de niveau incorrect"
+printf 'Jour un modifié.\n' > modif-adv1.sil
+poster 303 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil' -D entetes \
+  --data-urlencode 'source@modif-adv1.sil'
+grep -qi '^location: /doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil' entetes ||
+  echec "redirection d'enregistrement de fragment sans partie"
+cmp modif-adv1.sil "$split/partes/proprium-de-tempore/Adv1.sil" ||
+  echec "fragment Adv1 non enregistré"
+cmp niveau-maitre-avant.sil "$split/document.sil" ||
+  echec "maître modifié par l'enregistrement d'un fragment"
+for niveau in \
+  'partes/proprium-de-tempore/Adv1.sil' \
+  'partes/proprium-de-tempore/tempus-adventus.sil' \
+  'partes/proprium-de-tempore.sil'; do
+  obtenir 200 "/etat?nom=niveaux&partie=$niveau"
+  grep -q '"apercu_perime":true' message || echec "niveau $niveau non signalé périmé"
+done
+obtenir 200 '/etat?nom=niveaux'
+grep -q '"apercu_perime":true' message || echec "maître non signalé périmé"
+obtenir 200 '/etat?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
+grep -q '"apercu_perime":false' message || echec "Adv2 signalé périmé par Adv1"
+obtenir 200 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil'
+contient 'Aperçu antérieur à vos dernières modifications'
+obtenir 200 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
+! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
+  echec "mention d'aperçu périmé sur Adv2"
+obtenir 200 '/arbre?nom=niveaux'
+[ "$(grep -o '"apercu":"en-retard"' message | wc -l)" = 4 ] ||
+  echec "arbre niveaux : quatre niveaux en retard attendus"
+[ "$(grep -o '"apercu":"a-jour"' message | wc -l)" = 1 ] ||
+  echec "arbre niveaux : Adv2 doit rester à jour"
+# Le corps du maître ne change rien pour une partie ; son préambule, si.
+cp "$split/document.sil" maitre-avant.sil
+sh "$exe" -i modifier-pieces.lua "$split/document.sil" maitre-corps.sil
+cp maitre-corps.sil "$split/document.sil"
+obtenir 200 '/etat?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
+grep -q '"apercu_perime":false' message ||
+  echec "corps du maître : l'aperçu d'une partie ne doit pas vieillir"
+sed -i '1i % préambule modifié' "$split/document.sil"
+obtenir 200 '/etat?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
+grep -q '"apercu_perime":true' message ||
+  echec "préambule du maître non pris en compte pour une partie"
+cp maitre-avant.sil "$split/document.sil"
+
+# Erreur de SILE dans un autre fichier du document : le lien « Aller à la
+# ligne » ouvre ce fichier.
+mkdir -p "$docs/erreur-niveau/libre/partes"
+printf '{"type":"libre","titre":"Erreur de niveau"}\n' > "$docs/erreur-niveau/reglages.json"
+cat > "$docs/erreur-niveau/libre/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\include[src=partes/mauvais.sil]% Mauvais
+\end{document}
+FIN
+printf 'Ligne un.\n\\inconnue\n' > "$docs/erreur-niveau/libre/partes/mauvais.sil"
+poster 303 '/graver?nom=erreur-niveau' -d ''
+attendre_etat erreur-niveau echec
+obtenir 200 '/etat?nom=erreur-niveau'
+grep -q '"ligne":2' message || echec "ligne de l'erreur dans le fragment absente"
+grep -q 'mauvais.sil' message || echec "fichier de l'erreur dans le fragment absent"
+obtenir 200 '/doc?nom=erreur-niveau'
+contient 'href="/doc?nom=erreur-niveau&amp;partie=partes/mauvais.sil#ligne-2"'
+contient 'data-fichier="partes/mauvais.sil"'
+contient 'Aller à la ligne 2'
+contient 'Commande inconnue'
+obtenir 200 '/doc?nom=erreur-niveau&partie=partes/mauvais.sil'
+contient '\\inconnue'
+
+# Chant d'un modele : enregistrer marque le jour, ses ancêtres et le livre en
+# retard ; « Enregistrer et graver » grave le niveau et son PDF change.
+poster 303 /documents -d nom=gabc-essai -d profil=manuel
+poster 303 '/doc?nom=gabc-essai' -d profil=manuel -d mode=jours \
+  --data-urlencode 'jour=Sep15' -d creer=1
+poster 303 '/graver?nom=gabc-essai' -d ''
+attendre gabc-essai fini
+jour_gabc=$(grep -rl '^\\dies' "$docs/gabc-essai/livre/partes" | head -n 1)
+[ -n "$jour_gabc" ] || echec "fragment du jour de gabc-essai introuvable"
+rel_gabc=${jour_gabc#"$docs/gabc-essai/livre/"}
+gabc_rel=$(grep -o '\\cantus[^}]*}' "$jour_gabc" | head -n 1 | sed 's/^[^{]*{//;s/}$//')
+[ -n "$gabc_rel" ] || echec "cantus de gabc-essai introuvable"
+test -f "$docs/gabc-essai/livre/$gabc_rel" || echec "fichier GABC de gabc-essai absent"
+poster 303 "/graver?nom=gabc-essai&partie=$rel_gabc" -d ''
+attendre_partie_doc gabc-essai "$rel_gabc" fini
+rel_grav=${rel_gabc#partes/}
+rel_grav=${rel_grav%.sil}
+nom_jour=${rel_gabc##*/}
+nom_jour=${nom_jour%.sil}
+part_pdf="$docs/gabc-essai/livre/gravures/$rel_grav/$nom_jour.pdf"
+test -f "$part_pdf" || echec "PDF du niveau de gabc-essai absent"
+cp "$part_pdf" gabc-partie-avant.pdf
+printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > gabc-nouveau.gabc
+poster 303 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel" \
+  --data-urlencode 'source@gabc-nouveau.gabc'
+cmp gabc-nouveau.gabc "$docs/gabc-essai/livre/$gabc_rel" ||
+  echec "chant GABC de gabc-essai non enregistré"
+obtenir 200 "/etat?nom=gabc-essai&partie=$rel_gabc"
+grep -q '"apercu_perime":true' message ||
+  echec "jour non signalé en retard après modification du chant"
+obtenir 200 '/etat?nom=gabc-essai'
+grep -q '"apercu_perime":true' message ||
+  echec "livre non signalé en retard après modification du chant"
+parent_gabc=${rel_gabc%/*}
+anc1="$parent_gabc.sil"
+dossier_sec=${parent_gabc%/*}
+anc2="$dossier_sec.sil"
+for anc in "$anc1" "$anc2"; do
+  rel=${anc#partes/}
+  rel=${rel%.sil}
+  mkdir -p "$docs/gabc-essai/livre/gravures/$rel"
+  cp "$part_pdf" "$docs/gabc-essai/livre/gravures/$rel/dernier.pdf"
+  printf '{"etat":"fini","texte_sha256":"ancien"}\n' \
+    > "$docs/gabc-essai/livre/gravures/$rel/etat.json"
+done
+obtenir 200 "/etat?nom=gabc-essai&partie=$anc1"
+grep -q '"apercu_perime":true' message ||
+  echec "ancêtre non signalé en retard après modification du chant"
+obtenir 200 '/arbre?nom=gabc-essai'
+[ "$(grep -o '"apercu":"en-retard"' message | wc -l)" = 4 ] ||
+  echec "arbre : jour, ancêtres et livre non marqués en retard"
+poster 303 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel" -D entetes \
+  --data-urlencode 'source@gabc-nouveau.gabc' -d graver=1
+grep -qi "^location: /suivi?nom=gabc-essai&partie=$rel_gabc" entetes ||
+  echec "Enregistrer et graver d'un chant ne grave pas le niveau"
+! grep -qi 'fichier=' entetes || echec "fichier= dans la redirection de gravure"
+attendre_partie_doc gabc-essai "$rel_gabc" fini
+cmp -s gabc-partie-avant.pdf "$part_pdf" &&
+  echec "PDF du niveau inchangé après modification du chant"
+obtenir 200 "/etat?nom=gabc-essai&partie=$rel_gabc"
+grep -q '"apercu_perime":false' message ||
+  echec "jour encore signalé en retard après gravure du niveau"
 
 # Quitter sans gravure : réponse complète, arrêt sous 10 s même avec une
 # connexion keep-alive inactive, et le groupe du serveur n'est pas signalé.
@@ -1210,6 +1817,8 @@ test -d donnees/documents/libre
 test ! -e donnees/documents/libre-reseau
 obtenir 403 '/doc?nom=libre'
 contient 'boucle locale'
+obtenir 403 '/arbre?nom=libre'
+contient 'boucle locale'
 obtenir 403 '/etat?nom=libre'
 contient 'boucle locale'
 obtenir 403 '/pdf?nom=libre&apercu=1'
@@ -1232,6 +1841,8 @@ obtenir 200 /
 grep -q 'href="/doc?nom=reseau-grad"' message ||
   echec "lien d'un modele en préparation absent hors boucle locale"
 obtenir 403 '/doc?nom=mes-jours'
+contient 'boucle locale'
+obtenir 403 '/arbre?nom=mes-jours'
 contient 'boucle locale'
 obtenir 403 '/etat?nom=mes-jours'
 contient 'boucle locale'

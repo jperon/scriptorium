@@ -5,13 +5,12 @@ import * as pdfjs from "pdfjs-dist/build/pdf.mjs";
 import { creerEtatAuto, prochaineEcheance, reduireAuto } from "./auto.js";
 import {
   LARGEUR_SAISIE,
-  borneLargeur,
   defilementPourPosition,
-  largeurMemorisee,
   pageCourante,
   pagesVisibles,
   positionDepuisDefilement,
 } from "./calcul.js";
+import { initialiserSeparateur } from "./arbre.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.js";
 
@@ -404,7 +403,10 @@ function initialiserAfficheur() {
 
   const chargerDocument = async (conserver) => {
     if (!nom) return;
-    let url = "/pdf?nom=" + encodeURIComponent(nom) + "&apercu=1";
+    const partie = racine.dataset.partie || "";
+    let url = "/pdf?nom=" + encodeURIComponent(nom);
+    if (partie) url += "&partie=" + encodeURIComponent(partie);
+    url += "&apercu=1";
     if (conserver) {
       url += "&v=" + Date.now();
     }
@@ -584,104 +586,20 @@ function initialiserPanneaux() {
   const disposition = document.getElementById("disposition-document");
   if (!disposition) return;
   const panneaux = disposition.querySelector(".panneaux");
+  const zoneEdition =
+    disposition.querySelector(".panneaux-edition") || panneaux;
   const separateur = document.getElementById("separateur");
-  const CLE = "scriptorium.largeur-saisie";
-  const { min: MIN, max: MAX, defaut: MOITIE } = LARGEUR_SAISIE;
-
-  const lireLargeur = () => {
-    try {
-      return largeurMemorisee(localStorage.getItem(CLE));
-    } catch (_ignorer) {
-      // Stockage local indisponible.
-      return MOITIE;
-    }
-  };
-  const enregistrerLargeur = (valeur) => {
-    try {
-      localStorage.setItem(CLE, String(Math.round(valeur)));
-    } catch (_ignorer) {
-      // Position non mémorisable.
-    }
-  };
-
-  let largeur = lireLargeur();
-  const appliquerLargeur = (valeur) => {
-    largeur = borneLargeur(valeur);
-    disposition.style.setProperty("--largeur-saisie", largeur + "%");
-    if (separateur) {
-      separateur.setAttribute("aria-valuenow", String(Math.round(largeur)));
-      separateur.setAttribute("aria-valuetext", Math.round(largeur) + " % pour la saisie");
-    }
-  };
-  appliquerLargeur(largeur);
-
-  if (separateur && panneaux) {
-    let glissement = null;
-    const finGlissement = (evenement) => {
-      if (glissement === null) return;
-      if (evenement && evenement.pointerId !== glissement) return;
-      glissement = null;
-      separateur.classList.remove("actif");
-      disposition.classList.remove("glisse");
-      if (evenement && separateur.releasePointerCapture) {
-        try {
-          separateur.releasePointerCapture(evenement.pointerId);
-        } catch (_ignorer) {
-          // Capture déjà relâchée.
-        }
-      }
-      enregistrerLargeur(largeur);
-    };
-    separateur.addEventListener("pointerdown", (evenement) => {
-      if (evenement.button !== undefined && evenement.button !== 0) return;
-      glissement = evenement.pointerId;
-      try {
-        if (separateur.setPointerCapture) {
-          separateur.setPointerCapture(evenement.pointerId);
-        }
-      } catch (_ignorer) {
-        // Sans capture, pointermove sur le séparateur suffit souvent.
-      }
-      separateur.classList.add("actif");
-      // Pas de sélection de texte pendant le glisser.
-      disposition.classList.add("glisse");
-      evenement.preventDefault();
-    });
-    separateur.addEventListener("pointermove", (evenement) => {
-      if (glissement === null || evenement.pointerId !== glissement) return;
-      const rect = panneaux.getBoundingClientRect();
-      if (!rect.width) return;
-      const pourcentage = ((evenement.clientX - rect.left) / rect.width) * 100;
-      appliquerLargeur(pourcentage);
-    });
-    separateur.addEventListener("pointerup", finGlissement);
-    separateur.addEventListener("pointercancel", finGlissement);
-    separateur.addEventListener("dblclick", () => {
-      appliquerLargeur(MOITIE);
-      enregistrerLargeur(largeur);
-    });
-    separateur.addEventListener("keydown", (evenement) => {
-      let pas = 0;
-      if (evenement.key === "ArrowLeft") pas = -2;
-      else if (evenement.key === "ArrowRight") pas = 2;
-      else if (evenement.key === "Home") {
-        appliquerLargeur(MIN);
-        enregistrerLargeur(largeur);
-        evenement.preventDefault();
-        return;
-      } else if (evenement.key === "End") {
-        appliquerLargeur(MAX);
-        enregistrerLargeur(largeur);
-        evenement.preventDefault();
-        return;
-      }
-      if (pas) {
-        appliquerLargeur(largeur + pas);
-        enregistrerLargeur(largeur);
-        evenement.preventDefault();
-      }
-    });
-  }
+  const panneauSaisie = disposition.querySelector(".panneau-saisie");
+  initialiserSeparateur({
+    separateur,
+    zone: zoneEdition,
+    cible: disposition,
+    panneau: panneauSaisie,
+    variable: "--largeur-saisie",
+    cle: "scriptorium.largeur-saisie",
+    bornes: LARGEUR_SAISIE,
+    texteValeur: (n) => n + " % pour la saisie",
+  });
 
   const onglets = Array.from(disposition.querySelectorAll(".onglets-vue [role=tab]"));
   const choisirVue = (vue) => {

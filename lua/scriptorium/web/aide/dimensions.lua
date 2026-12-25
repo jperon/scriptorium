@@ -1,6 +1,7 @@
 -- Généré par scripts/captures-aide.py : ne pas modifier à la main.
 return {
   ["accueil.webp"] = { 756, 1018 },
+  ["chant.webp"] = { 1200, 800 },
   ["document-libre.webp"] = { 1200, 800 },
   ["ecrire-gras.webp"] = { 538, 51 },
   ["ecrire-image.webp"] = { 481, 331 },
@@ -34,6 +35,7 @@ return {
   ["partition-notes.webp"] = { 633, 109 },
   ["partition-paroles.webp"] = { 741, 140 },
   ["pieces.webp"] = { 756, 453 },
+  ["plan.webp"] = { 1200, 800 },
   ["ranger-police.webp"] = { 451, 50 },
   ["ranger.webp"] = { 756, 361 },
 }

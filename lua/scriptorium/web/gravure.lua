@@ -1,4 +1,5 @@
--- Gravure en arrière-plan d'un document web.
+-- Gravure en arrière-plan d'un document web, du maître ou d'un fragment
+-- (partie).
 --
 -- lancer() (dans un processus du serveur) détache un processus à lui (double
 -- fork, nouvelle session) qui relance l'exécutable ; superviser() (ce
@@ -7,10 +8,14 @@
 --
 -- Verrous fcntl : <données>/documents/.verrou (une gravure à la fois) et
 -- <document>/.verrou (ce document est en cours). Un état « en cours » sans
--- verrou est celui d'une gravure interrompue.
+-- verrou est celui d'une gravure interrompue. Pour un fragment, état, journal
+-- et aperçu sont dans <document>/<livre|libre>/gravures/…/ ; le verrou et le
+-- fichier « arreter » restent ceux du document.
 
 local donnees = require("scriptorium.web.donnees")
 local diagnostiquer = require("scriptorium.web.diagnostic")
+local inclusions = require("scriptorium.inclusions")
+local lfs = require("lfs")
 local processus = require("scriptorium.processus")
 
 local M = {}
@@ -37,16 +42,46 @@ local function noter (dossier, etat)
   donnees.ecrire(dossier .. "/etat.json", assert(EncodeJson(etat)))
 end
 
--- État d'un document : { etat = "jamais" | "en-cours" | "fini" | "echec" |
--- "arrete" | "interrompu", phase, passe, page, message }.
-function M.etat (racine, nom)
-  local dossier = donnees.dossier(racine, nom)
-  -- Le verrou d'abord : un superviseur note son état avant de le lâcher.
-  local actif = verrouille(dossier .. "/.verrou")
+local function normaliser_partie (partie)
+  if partie == nil or partie == "" then
+    return nil
+  end
+  return partie
+end
+
+local function dossier_cible (racine, nom, partie, reglages)
+  return donnees.dossier_etat(racine, nom, partie, reglages)
+end
+
+-- Contenu brut d'etat.json dans un dossier d'état (sans verrou ni journal).
+function M.etat_fichier (dossier)
   local texte = donnees.lire(dossier .. "/etat.json")
-  local etat = texte and DecodeJson(texte) or { etat = "jamais" }
+  return texte and DecodeJson(texte) or { etat = "jamais" }
+end
+
+-- État d'un document (ou d'un fragment) : { etat = "jamais" | "en-cours" |
+-- "fini" | "echec" | "arrete" | "interrompu", phase, passe, page, message }.
+function M.etat (racine, nom, partie)
+  partie = normaliser_partie(partie)
+  local document = donnees.dossier(racine, nom)
+  local reglages
+  if partie then
+    reglages = donnees.reglages(racine, nom)
+  end
+  local dossier = dossier_cible(racine, nom, partie, reglages)
+  -- Le verrou d'abord : un superviseur note son état avant de le lâcher.
+  local actif = verrouille(document .. "/.verrou")
+  local etat = M.etat_fichier(dossier)
   if etat.etat == "en-cours" and not actif then
     etat.etat = "interrompu"
+  elseif etat.etat == "en-cours" and actif then
+    local cible = donnees.lire(document .. "/.cible")
+    if cible ~= nil then
+      cible = cible:gsub("\n$", "")
+      if cible ~= (partie or "") then
+        etat.etat = "interrompu"
+      end
+    end
   end
   local journal = unix.open(dossier .. "/gravure.log", unix.O_RDONLY)
   if journal then
@@ -63,7 +98,14 @@ function M.etat (racine, nom)
   return etat
 end
 
-function M.arreter (racine, nom)
+-- Vrai si une gravure (du maître ou d'un fragment) tient le verrou du
+-- document.
+function M.en_cours (racine, nom)
+  return verrouille(donnees.dossier(racine, nom) .. "/.verrou")
+end
+
+function M.arreter (racine, nom, partie)
+  -- « arrêter » arrête la gravure du document, quelle que soit la partie.
   donnees.ecrire(donnees.dossier(racine, nom) .. "/arreter", "")
 end
 
@@ -166,8 +208,10 @@ function M.creer_document (racine, nom, reglages)
   return true
 end
 
--- Détache la gravure du document. Refus si une gravure est déjà en cours.
-function M.lancer (racine, nom, serveur)
+-- Détache la gravure du document (ou du fragment partie). Refus si une
+-- gravure est déjà en cours.
+function M.lancer (racine, nom, serveur, partie)
+  partie = normaliser_partie(partie)
   local dossier = donnees.dossier(racine, nom)
   local reglages = donnees.reglages(racine, nom)
   local e = donnees.editable(reglages)
@@ -175,8 +219,12 @@ function M.lancer (racine, nom, serveur)
     donnees.refus("Ce modele est encore en préparation : ouvrez-le et cliquez sur "
       .. "« Créer le document ».", 400)
   end
+  if partie then
+    partie = donnees.valider_partie(racine, nom, reglages, partie)
+  end
+  local cible = dossier_cible(racine, nom, partie, reglages)
   local modele_cree = donnees.type(reglages) ~= "libre"
-  local empreinte = donnees.empreinte_editable(racine, nom, reglages)
+  local empreinte = donnees.empreinte_editable(racine, nom, reglages, partie)
   local lecture, ecriture = assert(unix.pipe())
   local relais = assert(unix.fork())
   if relais == 0 then
@@ -198,15 +246,17 @@ function M.lancer (racine, nom, serveur)
         unix.exit(0)
       end
       assert(verrouiller(dossier .. "/.verrou"))
+      assert(unix.makedirs(cible))
+      donnees.ecrire(dossier .. "/.cible", partie or "")
       unix.unlink(dossier .. "/arreter")
       if modele_cree then
-        noter(dossier, { etat = "en-cours", phase = "gravure", passe = 1,
+        noter(cible, { etat = "en-cours", phase = "gravure", passe = 1,
           texte_sha256 = empreinte })
       else
-        noter(dossier, { etat = "en-cours", phase = "génération",
+        noter(cible, { etat = "en-cours", phase = "génération",
           texte_sha256 = empreinte })
       end
-      local journal = assert(unix.open(dossier .. "/gravure.log",
+      local journal = assert(unix.open(cible .. "/gravure.log",
         unix.O_WRONLY | unix.O_CREAT | unix.O_TRUNC, 420))
       local nul = assert(unix.open("/dev/null", unix.O_RDONLY))
       unix.dup(nul, 0)
@@ -220,8 +270,9 @@ function M.lancer (racine, nom, serveur)
       end
       unix.write(ecriture, "ok")
       unix.close(ecriture)
-      unix.execve(SCRIPTORIUM_EXE, { SCRIPTORIUM_EXE, "web-gravure", racine, nom, tostring(serveur) },
-        unix.environ())
+      local arguments = { SCRIPTORIUM_EXE, "web-gravure", racine, nom, tostring(serveur),
+        partie or "" }
+      unix.execve(SCRIPTORIUM_EXE, arguments, unix.environ())
     end)
     unix.write(ecriture, tostring(erreur))
     unix.exit(1)
@@ -253,23 +304,76 @@ local function graver_sile (racine, nom, dossier, reglages, e)
     end) and 0 or 1
 end
 
--- Dans le fils du superviseur : grave un modele créé, sans jamais réécrire
--- son texte : plusieurs passes sur livre/livre.sil.
-local function graver_modele (racine, nom, dossier, reglages, e, empreinte)
+local function nom_enveloppe (base)
+  local debut = ".partie-" .. tostring(unix.getpid())
+  local nom, rang = debut .. ".sil", 1
+  while lfs.attributes(base .. "/" .. nom, "mode") do
+    rang = rang + 1
+    nom = debut .. "-" .. rang .. ".sil"
+  end
+  return nom
+end
+
+-- Dans le fils du superviseur : grave un fragment de document libre en une
+-- seule passe, avec la même enveloppe temporaire que grave.lua.
+local function graver_sile_partie (racine, nom, dossier, reglages, e, partie)
   local ed = dossier .. "/" .. e.dossier
   donnees.preparer_polices(racine, nom, reglages)
-  unix.unlink(ed .. "/" .. e.pdf)
+  processus.intercepter()
+  local pdf = donnees.pdf(racine, nom, reglages, partie)
+  unix.unlink(pdf)
+  local sous = "gravures/" .. inclusions.chemin_gravure(partie)
+  assert(unix.makedirs(ed .. "/" .. sous))
+  local contenu_maitre = donnees.lire(ed .. "/" .. e.source) or ""
+  local enveloppe = nom_enveloppe(ed)
+  local contenu = inclusions.enveloppe(inclusions.preamble(contenu_maitre), partie, sous)
+  local f = assert(io.open(ed .. "/" .. enveloppe, "wb"))
+  assert(f:write(contenu))
+  assert(f:close())
+  local ok, code = pcall(function ()
+    assert(unix.chdir(ed))
+    local reussi = processus.executer(SCRIPTORIUM_EXE,
+      { SCRIPTORIUM_EXE, "sile", "-o", sous .. "/" .. inclusions.nom_partie(partie) .. ".pdf",
+        enveloppe },
+      unix.environ(), true, function (donnees_lues)
+        processus.ecrire(1, donnees_lues)
+      end)
+    local signal = processus.interruption()
+    if signal then
+      return 128 + signal
+    end
+    return reussi and 0 or 1
+  end)
+  os.remove(ed .. "/" .. enveloppe)
+  local prefixe = enveloppe:gsub("%.sil$", "")
+  for _, extension in ipairs({ ".aux", ".toc", ".log", ".pdf" }) do
+    os.remove(ed .. "/" .. prefixe .. extension)
+  end
+  if not ok then
+    error(code, 0)
+  end
+  return code
+end
+
+-- Dans le fils du superviseur : grave un modele créé, sans jamais réécrire
+-- son texte : plusieurs passes sur livre/livre.sil (ou sur un fragment).
+local function graver_modele (racine, nom, dossier, reglages, e, empreinte, partie)
+  local ed = dossier .. "/" .. e.dossier
+  donnees.preparer_polices(racine, nom, reglages)
+  unix.unlink(donnees.pdf(racine, nom, reglages, partie))
+  local cible = dossier_cible(racine, nom, partie, reglages)
   return require("scriptorium.grave")({
     sil = ed .. "/" .. e.source,
+    partie = partie,
     passesMax = 6,
     progression = function (passe)
-      noter(dossier, { etat = "en-cours", phase = "gravure", passe = passe,
+      noter(cible, { etat = "en-cours", phase = "gravure", passe = passe,
         texte_sha256 = empreinte })
     end,
   })
 end
 
-local function graver (racine, nom, dossier, empreinte)
+local function graver (racine, nom, dossier, empreinte, partie)
   local reglages = donnees.reglages(racine, nom)
   local e = donnees.editable(reglages)
   if not e then
@@ -277,9 +381,12 @@ local function graver (racine, nom, dossier, empreinte)
     return 1
   end
   if donnees.type(reglages) == "libre" then
+    if partie then
+      return graver_sile_partie(racine, nom, dossier, reglages, e, partie)
+    end
     return graver_sile(racine, nom, dossier, reglages, e)
   end
-  return graver_modele(racine, nom, dossier, reglages, e, empreinte)
+  return graver_modele(racine, nom, dossier, reglages, e, empreinte, partie)
 end
 
 local function dernier_message (journal)
@@ -325,10 +432,13 @@ local function abreger (message)
   return message
 end
 
-function M.superviser (racine, nom, serveur)
+function M.superviser (racine, nom, serveur, partie)
+  partie = normaliser_partie(partie)
   local dossier = donnees.dossier(racine, nom)
+  local reglages = donnees.reglages(racine, nom)
+  local cible = dossier_cible(racine, nom, partie, reglages)
   local empreinte
-  local etat_initial = donnees.lire(dossier .. "/etat.json")
+  local etat_initial = donnees.lire(cible .. "/etat.json")
   if etat_initial then
     local decode = DecodeJson(etat_initial)
     empreinte = decode and decode.texte_sha256
@@ -340,7 +450,7 @@ function M.superviser (racine, nom, serveur)
   local fils = assert(unix.fork())
   if fils == 0 then
     unix.setpgid(0, 0)
-    local ok, code = pcall(graver, racine, nom, dossier, empreinte)
+    local ok, code = pcall(graver, racine, nom, dossier, empreinte, partie)
     if not ok then
       io.stderr:write("web : ", type(code) == "table" and code.message or tostring(code), "\n")
       code = 1
@@ -377,12 +487,12 @@ function M.superviser (racine, nom, serveur)
   local etat = { etat = arret or (reussi and "fini" or "echec"),
     texte_sha256 = empreinte }
   if etat.etat == "echec" then
-    local message = dernier_message(donnees.lire(dossier .. "/gravure.log"))
-    local reglages = donnees.reglages(racine, nom)
+    local message = dernier_message(donnees.lire(cible .. "/gravure.log"))
     local e = donnees.editable(reglages)
     if message and e then
-      local traduction, ligne, colonne = diagnostiquer(message, e.source)
-      etat.ligne, etat.colonne = ligne, colonne
+      local source = partie or e.source
+      local traduction, ligne, colonne, fichier = diagnostiquer(message, source)
+      etat.ligne, etat.colonne, etat.fichier = ligne, colonne, fichier
       if traduction then
         etat.message, etat.origine = abreger(traduction), abreger(message)
       end
@@ -392,16 +502,17 @@ function M.superviser (racine, nom, serveur)
   elseif etat.etat == "fini" then
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
     -- relu tout de suite, et reste affiché pendant la gravure suivante.
-    local reglages = donnees.reglages(racine, nom)
     local ok, erreur = pcall(donnees.copier_atomique,
-      donnees.pdf(racine, nom, reglages), donnees.apercu_pdf(racine, nom))
+      donnees.pdf(racine, nom, reglages, partie),
+      donnees.apercu_pdf(racine, nom, partie, reglages))
     if not ok then
       etat = { etat = "echec", message = "copie de l'aperçu impossible : " .. tostring(erreur),
         texte_sha256 = empreinte }
     end
   end
-  noter(dossier, etat)
+  noter(cible, etat)
   unix.unlink(dossier .. "/arreter")
+  unix.unlink(dossier .. "/.cible")
 end
 
 return M

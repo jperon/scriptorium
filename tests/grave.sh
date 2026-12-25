@@ -46,6 +46,145 @@ attendre 1 'titre(s) orphelin(s)' "$sil"
 sed -i 's/^\\end{document}/\\inconnue\n&/' "$sil"
 attendre 1 'SILE a échoué à la passe 1' "$sil"
 
+# Inclusions : liste, commentaires, guillemets, options, cycle, manquant,
+# préambule, enveloppe et chemins valides (dont lien symbolique sortant).
+mkdir -p "$travail/incl/partes" "$travail/dehors"
+printf 'x\n' > "$travail/incl/partes/a.sil"
+printf 'secret\n' > "$travail/dehors/x.sil"
+ln -s "$travail/dehors/x.sil" "$travail/incl/sortant.sil"
+ln -s "$travail/incl/partes/a.sil" "$travail/incl/dedans.sil"
+cat > "$travail/test-inclusions.lua" <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local I = require("scriptorium.inclusions")
+local function eq (a, b, message)
+  if a ~= b then
+    error((message or "") .. " : " .. tostring(a) .. " ~= " .. tostring(b))
+  end
+end
+local texte = table.concat({
+  "% \\include[src=comment.sil]% ignoré",
+  "\\include[src=partes/a.sil]% A",
+  '  \\include[format=sil, src="partes/b.sil"] %  B espaces',
+  "\\include[src='partes/c.sil']",
+  "\\includegraphics{x.png}",
+  "Texte % \\include[src=x.sil]",
+  "\\include[src=partes/d.sil, autobreak=true]% D",
+  "%{ commentaire",
+  "\\include[src=bloc.sil]",
+  "%}",
+}, "\n")
+local l = I.lister(texte)
+eq(#l, 4, "nombre d'inclusions")
+eq(l[1].chemin, "partes/a.sil"); eq(l[1].titre, "A"); eq(l[1].ligne, 2)
+eq(l[2].chemin, "partes/b.sil"); eq(l[2].titre, "B espaces"); eq(l[2].ligne, 3)
+eq(l[3].chemin, "partes/c.sil"); eq(l[3].titre, nil); eq(l[3].ligne, 4)
+eq(l[4].chemin, "partes/d.sil"); eq(l[4].titre, "D"); eq(l[4].ligne, 7)
+local fichiers = {
+  ["livre.sil"] = '\\include[src=a.sil]% A\n\\include[src=b.sil]% B\n\\include[src=absent.sil]% Absent\n',
+  ["a.sil"] = '\\include[src=commun.sil]\n\\include[src=livre.sil]% cycle\n',
+  ["b.sil"] = '\\include[src=commun.sil]\n',
+  ["commun.sil"] = 'x\n',
+}
+local r = I.parcourir("livre.sil", function (p) return fichiers[p] end)
+eq(table.concat(r.ordre, ","), "livre.sil,a.sil,commun.sil,b.sil", "ordre du parcours")
+eq(#r.manquants, 1, "nombre de manquants")
+eq(r.manquants[1].chemin, "absent.sil"); eq(r.manquants[1].depuis, "livre.sil")
+eq(r.manquants[1].ligne, 3)
+eq(#r.cycles, 1, "nombre de cycles")
+eq(r.cycles[1].chemin, "livre.sil"); eq(r.cycles[1].depuis, "a.sil")
+eq(r.cycles[1].ligne, 2)
+local maitre = "% commentaire\n\\begin[papersize=a5,class=plain]{document}\n"
+  .. "\\use[module=packages.scriptorium, forma=profils/lutrin.lua]\n"
+  .. "\\use[module=packages.color]\n\\tabula{}\n\\include[src=partes/a.sil]\n\\end{document}\n"
+local pre = I.preamble(maitre)
+eq(pre, "% commentaire\n\\begin[papersize=a5,class=plain]{document}\n"
+  .. "\\use[module=packages.scriptorium, forma=profils/lutrin.lua]\n"
+  .. "\\use[module=packages.color]\n", "préambule")
+local env = I.enveloppe(pre, "partes/a.sil", "gravures/proprium-de-tempore/Adv1")
+eq(env:find("\\use[module=packages.scriptorium, forma=profils/lutrin.lua, "
+  .. "exitus=gravures/proprium-de-tempore/Adv1]", 1, true) ~= nil, true, "exitus ajouté")
+eq(env:find("\\include[src=partes/a.sil]", 1, true) ~= nil, true, "include de l'enveloppe")
+eq(env:match("\\end{document}\n$") ~= nil, true, "fin de l'enveloppe")
+local env2 = I.enveloppe("\\begin{document}\n\\use[module=packages.gabc]\n", "x.sil", "g/x")
+eq(env2:find("exitus", 1, true), nil, "pas d'exitus sans packages.scriptorium")
+eq(I.chemin_valide("incl", "partes/a.sil"), true, "chemin valide")
+eq(I.chemin_valide("incl", "partes/absent.sil"), true, "absent mais dans le dossier")
+eq(I.chemin_valide("incl", "dedans.sil"), true, "lien interne admis")
+eq(I.chemin_valide("incl", "../x.sil"), false, ".. refusé")
+eq(I.chemin_valide("incl", "partes/../x.sil"), false, ".. au milieu refusé")
+eq(I.chemin_valide("incl", "/etc/x.sil"), false, "absolu refusé")
+eq(I.chemin_valide("incl", ".cache/a.sil"), false, "point initial refusé")
+eq(I.chemin_valide("incl", "partes/a.txt"), false, "extension refusée")
+eq(I.chemin_valide("incl", "sortant.sil"), false, "lien sortant refusé")
+local hacher = function (s) return s end
+local h1 = I.empreinte("livre.sil", function (p) return fichiers[p] end, hacher)
+fichiers["commun.sil"] = "y\n"
+local h2 = I.empreinte("livre.sil", function (p) return fichiers[p] end, hacher)
+if h1 == h2 then error("empreinte du maître inchangée après modification du fragment") end
+eq(I.empreinte("commun.sil", function (p) return fichiers[p] end, hacher), "y\n",
+  "empreinte simple")
+fichiers["partes/chant.sil"] = "\\cantus{gabc/x.gabc}% Introitus : X\n"
+fichiers["gabc/x.gabc"] = "(c4) Al(g)le(lu)ia.(g) (::)\n"
+local cantus = I.cantus(fichiers["partes/chant.sil"])
+eq(#cantus, 1, "un cantus")
+eq(cantus[1].source, "gabc/x.gabc", "source du cantus")
+local g1 = I.empreinte("partes/chant.sil", function (p) return fichiers[p] end, hacher)
+fichiers["gabc/x.gabc"] = "(c4) Al(g)le(lu)ia.(g) (::)\n% modifié\n"
+local g2 = I.empreinte("partes/chant.sil", function (p) return fichiers[p] end, hacher)
+if g1 == g2 then error("empreinte inchangée après modification du GABC") end
+io.write("inclusions : réussi\n")
+FIN
+(cd "$travail" && sh "$exe" -i test-inclusions.lua)
+
+# Gravure d'un fragment : enveloppe temporaire à la racine, sorties dans
+# gravures/jour/, état couvrant le fragment, sorties du maître intactes.
+mkdir -p "$travail/partie/packages/scriptorium" "$travail/partie/partes/jour" "$travail/partie/fonts"
+cp -r --no-preserve=mode "$travail/fonts/." "$travail/partie/fonts/"
+cat > "$travail/partie/livre.sil" <<'FIN'
+\begin[papersize=a6,class=plain]{document}
+\use[module=packages.gabc]
+\include[src=partes/jour.sil]% Jour unique
+\end{document}
+FIN
+cat > "$travail/partie/partes/jour.sil" <<'FIN'
+Ad te levávi ánimam meam ℣.
+\lua{ local f = assert(io.open("gravures/jour/livre.aux", "w")) f:write("return {}") f:close() }
+FIN
+printf 'maître aux\n' > "$travail/partie/livre.aux"
+printf 'maître état\n' > "$travail/partie/sil.etat"
+printf 'maître pdf\n' > "$travail/partie/livre.pdf"
+printf 'maître journal\n' > "$travail/partie/livre-sile.log"
+partie_grave () {
+  local code=$1 motif=$2 rc=0
+  shift 2
+  (cd "$travail/partie" && sh "$exe" grave "$@") > "$travail/sortie-partie" 2>&1 || rc=$?
+  if [ "$rc" != "$code" ] || ! grep -q -- "$motif" "$travail/sortie-partie"; then
+    cat "$travail/sortie-partie"
+    echo "grave partie $* : code $rc (attendu $code, « $motif »)"
+    exit 1
+  fi
+}
+partie_grave 0 'point fixe en 2 passe' partes/jour.sil
+test -f "$travail/partie/gravures/jour/jour.pdf"
+head -c 5 "$travail/partie/gravures/jour/jour.pdf" | grep -q '%PDF-'
+grep -q '^sha256 ' "$travail/partie/gravures/jour/sil.etat"
+test -f "$travail/partie/gravures/jour/livre.aux"
+test -f "$travail/partie/gravures/jour/livre-sile.log"
+[ -z "$(find "$travail/partie" -maxdepth 1 -name '.partie-*.sil')" ] ||
+  { echo "grave partie : enveloppe temporaire laissée"; exit 1; }
+grep -qx 'maître aux' "$travail/partie/livre.aux"
+grep -qx 'maître état' "$travail/partie/sil.etat"
+grep -qx 'maître pdf' "$travail/partie/livre.pdf"
+grep -qx 'maître journal' "$travail/partie/livre-sile.log"
+etat_partie=$(cat "$travail/partie/gravures/jour/sil.etat")
+partie_grave 0 'point fixe en 1 passe' partes/jour.sil
+printf '%% modification du fragment\n' >> "$travail/partie/partes/jour.sil"
+partie_grave 0 'point fixe en 2 passe' partes/jour.sil
+[ "$etat_partie" != "$(cat "$travail/partie/gravures/jour/sil.etat")" ] ||
+  { echo "grave partie : sil.etat inchangé après modification du fragment"; exit 1; }
+grep -qx 'maître aux' "$travail/partie/livre.aux"
+grep -qx 'maître pdf' "$travail/partie/livre.pdf"
+
 if [ -n "$sortie" ]; then
   mkdir -p "$sortie"
   cp "$travail/livre.pdf" "$sortie/"

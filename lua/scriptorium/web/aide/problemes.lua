@@ -25,7 +25,7 @@ return function (c)
     {
       id = "lire", titre = "Lire un message d’erreur",
       blocs = {
-        h.p("Quand une gravure échoue, le bloc « Gravure » affiche « La gravure a échoué. », le message en français, et un lien « Que faire ? » qui mène à cette page. Le bouton « Aller à la ligne N » place le curseur sur la ligne à corriger ; le bloc « Journal » montre le message d’origine."),
+        h.p("Quand une gravure échoue, le bloc « Gravure » affiche « La gravure a échoué. », le message en français, et un lien « Que faire ? » qui mène à cette page. Le lien « Aller à la ligne N » place le curseur sur la ligne à corriger ; si l’erreur se trouve dans un chant, il ouvre le chant à cette ligne. Le bloc « Journal » montre le message d’origine."),
         h.p("Après une correction, cliquez de nouveau sur « Enregistrer et graver ». Le PDF réussi précédent reste visible dans l’aperçu avec la mention « Aperçu de la gravure précédente » pendant qu’une nouvelle gravure échoue ou tourne."),
         c.figure("erreur.webp", "Un message d’erreur de gravure, avec « Aller à la ligne » et le lien « Que faire ? »."),
       },
@@ -113,8 +113,8 @@ return function (c)
             "Il manque la fermeture d’un environnement, ou il y a une accolade fermante en trop.",
             "Ajoutez le " .. k("\\end{...}") .. " correspondant ou retirez l’accolade en trop."),
           ligne("Erreur dans un chant grégorien : ….",
-            "Le contenu d’un bloc GABC est mal formé (lettre de note inconnue, parenthèse manquante…).",
-            "Comparez le bloc à la page " .. h.a({ href = c.lien_page("gregorien") }, "Saisir un chant grégorien") .. " et corrigez les notes ou les parenthèses."),
+            "Le texte GABC d’un chant est mal formé (lettre de note inconnue, parenthèse manquante…).",
+            "Ouvrez le chant par le crayon dans le plan, ou par « Aller à la ligne N » ; comparez son texte à la page " .. h.a({ href = c.lien_page("gregorien") }, "Saisir un chant grégorien") .. " et corrigez les notes ou les parenthèses."),
           ligne("La partition LilyPond est refusée : ….",
             "Le code de la partition contient une erreur ou une commande non prise en charge.",
             "Lisez la raison après les deux-points, corrigez la partition, et vérifiez le bloc " .. k("\\begin[type=lilypond]{raw}") .. " … " .. k("\\end{raw}") .. "."),

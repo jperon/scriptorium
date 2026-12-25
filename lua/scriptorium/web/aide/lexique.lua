@@ -23,6 +23,8 @@ return function (c)
           terme("Modèle", "Texte de départ proposé à la création d’un document (Feuille de chants, Partition…). Le titre que vous donnez remplace celui du modèle."),
           terme("Gravure", "Action de transformer votre texte en PDF. Le bouton « Enregistrer et graver » enregistre puis lance la gravure ; une gravure peut prendre du temps pour un modele."),
           terme("Aperçu", "Affichage du PDF à droite de la page, avant ou après la gravure. Il ne modifie pas le fichier ; il montre le résultat."),
+          terme("Aperçu en retard", "L’aperçu affiché ne correspond plus au texte enregistré depuis sa dernière gravure : il faut cliquer sur « Enregistrer et graver » pour le mettre à jour. Dans le plan, la marque ◐ le signale ; ● signale un « Aperçu à jour » et ○ un aperçu « Jamais gravé »."),
+          terme("Plan", "Panneau à gauche de l’éditeur qui montre le livre rangé en sections, périodes et jours. Le bouton « Plan », en haut de la page, l’affiche ou le cache ; la petite flèche à gauche d’un titre déplie ses sous-titres ou ses chants, et un clic sur un titre ouvre cette section, cette période ou ce jour."),
           terme("Police", "Forme des lettres (par exemple Linux Libertine O ou EB Garamond). Une police peut être jointe à un document libre ou à un modele créé avec un fichier .otf ou .ttf."),
           terme("Corps", "Taille des caractères du texte, donnée en points (par exemple 11 points). À la création d’un modele, la taille des titres suit celle du corps."),
           terme("Marge", "Espace laissé vide autour du texte sur la page : marge du haut, du bas, de gauche et de droite, en millimètres."),
