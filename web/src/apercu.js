@@ -950,6 +950,13 @@ function initialiserDocument() {
       if (messageDoc && etatServeur !== "en-cours" && messageDoc.textContent === "Gravure lancée.") {
         afficherMessageDoc("");
       }
+      // Une gravure lancée ou terminée avec succès efface l'erreur précédente.
+      if (
+        (etatServeur === "en-cours" && avant !== "en-cours") ||
+        (etatServeur === "fini" && avant !== "fini")
+      ) {
+        afficherErreur("");
+      }
       if (etatServeur === "fini" && gravureAttendue) {
         gravureAttendue = false;
         if (window.apercuScriptorium) {

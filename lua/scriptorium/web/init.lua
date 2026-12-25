@@ -221,30 +221,31 @@ local function televersement ()
   return nom_fichier, contenu
 end
 
-local function pdf_present (nom, etat)
+local function pdf_present (nom, etat, reglages)
   -- Après un échec ou un arrêt, le PDF d'une passe n'est pas le document.
-  return etat.etat == "fini" and unix.stat(donnees.pdf(racine, nom)) ~= nil
+  local chemin = donnees.pdf(racine, nom, reglages)
+  return etat.etat == "fini" and chemin ~= nil and unix.stat(chemin) ~= nil
 end
 
 -- Dernier PDF réussi : la copie faite à la fin de la gravure, ou à défaut le
 -- PDF courant s'il est le document fini.
-local function chemin_apercu (nom, etat)
+local function chemin_apercu (nom, etat, reglages)
   local copie = donnees.apercu_pdf(racine, nom)
   if unix.stat(copie) then
     return copie
   end
-  if pdf_present(nom, etat) then
-    return donnees.pdf(racine, nom)
+  if pdf_present(nom, etat, reglages) then
+    return donnees.pdf(racine, nom, reglages)
   end
 end
 
 local function accueil (jete)
   local liste = documents.liste(racine)
   for _, d in ipairs(liste) do
+    local reglages = donnees.reglages(racine, d.nom)
     local etat = gravure.etat(racine, d.nom)
     d.etat = etat.etat
-    d.pdf = chemin_apercu(d.nom, etat) ~= nil
-    d.grandeur = d.type == "modele" and donnees.grandeur(racine, d.profil) or nil
+    d.pdf = chemin_apercu(d.nom, etat, reglages) ~= nil
   end
   html(page_accueil.accueil({
     documents = liste,
@@ -255,8 +256,8 @@ local function accueil (jete)
   }))
 end
 
-local MESSAGE_LIBRE = "Les documents libres ne s’ouvrent que sur l’ordinateur où tourne "
-  .. "Scriptorium (boucle locale) : faites-le depuis cet ordinateur."
+local MESSAGE_LIBRE = "Les documents dont le texte se modifie ne s’ouvrent que sur "
+  .. "l’ordinateur où tourne Scriptorium (boucle locale) : faites-le depuis cet ordinateur."
 
 local function exiger_libre ()
   if not sur_boucle_locale() then
@@ -264,10 +265,14 @@ local function exiger_libre ()
   end
 end
 
-local function exiger_document_libre (nom)
-  if donnees.type(donnees.reglages(racine, nom)) ~= "libre" then
-    donnees.refus("Seul un document libre a des fichiers joints : revenez à l’accueil.")
+-- Un document qui a un texte modifiable (document libre ou modele créé) ;
+-- rend ses réglages. Un modele en préparation n'en a pas encore.
+local function exiger_editable (nom)
+  local reglages = donnees.reglages(racine, nom)
+  if not donnees.editable(reglages) then
+    donnees.refus("Ce document n’a pas encore de texte à modifier : créez d’abord le modele.")
   end
+  return reglages
 end
 
 -- Ne retient d'une liste reçue que les valeurs connues, dans l'ordre connu.
@@ -288,6 +293,25 @@ local function choisies (recues, connues)
     donnees.refus("Choix inconnu : " .. inconnue .. ". Rechargez la page, puis recommencez.")
   end
   return r
+end
+
+-- Champs du formulaire de préparation d'un modele (ancien formulaire renvoyé
+-- après la création, ou double clic sur « Créer le document »).
+local champs_preparation = { "creer", "mode", "profil", "section", "annexe",
+  "periode", "jour", "pieces", "format" }
+
+local function est_preparation (p)
+  for _, cle in ipairs(champs_preparation) do
+    if #p[cle] > 0 then
+      return true
+    end
+  end
+  for _, champ in ipairs(donnees.champs) do
+    if #p[champ.nom] > 0 then
+      return true
+    end
+  end
+  return false
 end
 
 local function enregistrer (nom, p)
@@ -325,13 +349,16 @@ end
 local function page_document (nom, erreur, code)
   local reglages = donnees.reglages(racine, nom)
   local etat = gravure.etat(racine, nom)
+  local e = donnees.editable(reglages)
   local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
-    etat = etat, pdf = pdf_present(nom, etat), apercu = chemin_apercu(nom, etat) ~= nil,
-    erreur = erreur }
-  if donnees.type(reglages) == "libre" then
-    d.source = donnees.lire_libre(racine, nom)
-    d.fichiers = donnees.fichiers(racine, nom)
-    d.polices = donnees.polices(racine, nom)
+    etat = etat, pdf = pdf_present(nom, etat, reglages),
+    apercu = chemin_apercu(nom, etat, reglages) ~= nil, erreur = erreur }
+  if e then
+    d.editable = e
+    d.modele = donnees.type(reglages) ~= "libre"
+    d.source = donnees.lire_editable(racine, nom, reglages)
+    d.fichiers = donnees.fichiers(racine, nom, reglages)
+    d.polices = donnees.polices(racine, nom, reglages)
     html(pages.libre(d), code)
   else
     d.ordo = donnees.ordo(racine)
@@ -523,16 +550,17 @@ local routes = {
         pieces = donnees.pieces(racine, jour), exclues = reglages.exclues[jour.key] }))
     end,
     ["/suivi"] = function (nom)
-      local titre = documents.titre(donnees.reglages(racine, nom), nom)
+      local reglages = donnees.reglages(racine, nom)
+      local titre = documents.titre(reglages, nom)
       local etat = gravure.etat(racine, nom)
-      html(pages.suivi(nom, titre, etat, pdf_present(nom, etat),
-        chemin_apercu(nom, etat) ~= nil))
+      html(pages.suivi(nom, titre, etat, pdf_present(nom, etat, reglages),
+        chemin_apercu(nom, etat, reglages) ~= nil))
     end,
     ["/etat"] = function (nom)
-      donnees.reglages(racine, nom)
+      local reglages = donnees.reglages(racine, nom)
       local etat = gravure.etat(racine, nom)
       local copie = unix.stat(donnees.apercu_pdf(racine, nom)) ~= nil
-      local courant = pdf_present(nom, etat)
+      local courant = pdf_present(nom, etat, reglages)
       local apercu = copie or courant
       local precedent = apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" or false
       local corps = EncodeJson({
@@ -556,13 +584,13 @@ local routes = {
       Write(corps)
     end,
     ["/pdf"] = function (nom, p)
-      donnees.reglages(racine, nom)
+      local reglages = donnees.reglages(racine, nom)
       local etat = gravure.etat(racine, nom)
       local chemin
       if p.apercu[1] then
-        chemin = chemin_apercu(nom, etat)
-      elseif pdf_present(nom, etat) then
-        chemin = donnees.pdf(racine, nom)
+        chemin = chemin_apercu(nom, etat, reglages)
+      elseif pdf_present(nom, etat, reglages) then
+        chemin = donnees.pdf(racine, nom, reglages)
       end
       if not chemin then
         donnees.refus(PAS_DE_PDF, 404)
@@ -597,17 +625,65 @@ local routes = {
     end,
     ["/doc"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
-      if donnees.type(reglages) == "libre" then
-        donnees.enregistrer_libre(racine, nom, p.source[1] or "")
+      if donnees.editable(reglages) then
+        local source = p.source[1]
+        if source == nil then
+          if est_preparation(p) then
+            -- Ancien formulaire de préparation renvoyé après la création :
+            -- le document existe déjà, ne rien écrire.
+            succes_ou_redirection("/doc?nom=" .. nom)
+          else
+            donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
+          end
+          return
+        end
+        donnees.enregistrer_editable(racine, nom, source, reglages)
         reglages.graver_auto = p.graver_auto[1] ~= nil
         donnees.enregistrer(racine, nom, reglages)
-      else
-        enregistrer(nom, p)
+        if p.graver[1] then
+          gravure.lancer(racine, nom, serveur)
+          succes_ou_redirection("/suivi?nom=" .. nom)
+        else
+          succes_ou_redirection("/doc?nom=" .. nom)
+        end
+        return
+      end
+      if p.creer[1] then
+        exiger_libre()
+        local ok, resultat, code = pcall(function ()
+          enregistrer(nom, p)
+          local choix = donnees.reglages(racine, nom)
+          -- Un choix vide est refusé avant toute écriture du document.
+          donnees.selection(donnees.ordo(racine), choix)
+          local ok_creation, message = gravure.exclusivement(racine, nom, function ()
+            return gravure.creer_document(racine, nom, choix)
+          end)
+          if not ok_creation then
+            return "Création du document impossible : " .. message, 500
+          end
+          choix.cree = true
+          donnees.enregistrer(racine, nom, choix)
+          return nil
+        end)
+        if not ok then
+          if type(resultat) == "table" then
+            page_document(nom, resultat.message, 400)
+            return
+          end
+          error(resultat, 0)
+        end
+        if resultat then
+          page_document(nom, resultat, code or 400)
+          return
+        end
+        rediriger("/doc?nom=" .. nom)
+        return
       end
       if p.graver[1] then
-        gravure.lancer(racine, nom, serveur)
-        succes_ou_redirection("/suivi?nom=" .. nom)
-      elseif p.pieces[1] then
+        donnees.refus("Ce modele est encore en préparation : cliquez sur « Créer le document ».")
+      end
+      enregistrer(nom, p)
+      if p.pieces[1] then
         -- Le choix des pièces d'un jour, après avoir enregistré.
         local jour = jour_demande({ jour = p.pieces })
         rediriger("/pieces?nom=" .. nom .. "&jour=" .. EscapeParam(jour.key))
@@ -616,15 +692,20 @@ local routes = {
       end
     end,
     ["/fichier"] = function (nom)
-      exiger_document_libre(nom)
+      local reglages = exiger_editable(nom)
       local fichier, contenu = televersement()
-      donnees.ajouter_fichier(racine, nom, fichier, contenu)
+      donnees.ajouter_fichier(racine, nom, fichier, contenu, reglages)
       rediriger("/doc?nom=" .. nom)
     end,
     ["/fichier/supprimer"] = function (nom, p)
-      exiger_document_libre(nom)
-      donnees.supprimer_fichier(racine, nom, p.fichier[1] or "")
+      local reglages = exiger_editable(nom)
+      donnees.supprimer_fichier(racine, nom, p.fichier[1] or "", reglages)
       rediriger("/doc?nom=" .. nom)
+    end,
+    ["/refaire"] = function (nom)
+      exiger_libre()
+      local nouveau = documents.refaire(racine, nom)
+      rediriger("/doc?nom=" .. nouveau)
     end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
@@ -741,7 +822,7 @@ local function traiter ()
   if not SANS_DOCUMENT[chemin] and not est_aide then
     local dossier = donnees.dossier(racine, nom)
     if unix.stat(dossier .. "/reglages.json")
-      and donnees.type(donnees.reglages(racine, nom)) == "libre" then
+      and donnees.editable(donnees.reglages(racine, nom)) then
       exiger_libre()
     end
   end

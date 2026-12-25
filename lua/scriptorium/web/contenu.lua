@@ -148,20 +148,25 @@ local function livre_entier (d)
   return true
 end
 
--- La ligne qui dit, avant de graver, ce qui va l'être.
+local function resume_livre (n, singulier, pluriel, vide)
+  if n == 0 then
+    return vide
+  end
+  return "Le livre contiendra " .. n .. " " .. (n > 1 and pluriel or singulier) .. "."
+end
+
+-- La ligne qui dit, avant de créer, ce que contiendra le livre.
 function M.resume (d)
   local r = d.reglages
-  local texte
   if r.mode == "jours" then
-    texte = M.compte(#r.jours, "jour", "choisi")
+    return resume_livre(#r.jours, "jour", "jours", "Aucun jour choisi pour l’instant.")
   elseif r.mode == "periodes" then
-    texte = M.compte(#r.periodes, "période", "choisi")
+    return resume_livre(#r.periodes, "période", "périodes",
+      "Aucune période choisie pour l’instant.")
   elseif livre_entier(d) then
-    texte = "livre entier : peut durer plusieurs heures la première fois"
-  else
-    texte = M.compte(#r.sections, "partie", "choisi")
+    return "Le livre contiendra tout le modele (première gravure : plusieurs heures)."
   end
-  return "À graver : " .. texte .. "."
+  return resume_livre(#r.sections, "partie", "parties", "Aucune partie choisie pour l’instant.")
 end
 
 local function liste_deroulante (nom, choix, choisi)
@@ -214,26 +219,25 @@ local function formulaire (d)
     h.label { ["for"] = "profil", "Grandeur" },
     liste_deroulante("profil", d.grandeurs, r.profil),
     mise_en_page(d),
+    h.div { class = "actions-formulaire",
+      h.button { type = "submit", class = "principal", name = "creer", value = "1",
+        "Créer le document" },
+      h.button { type = "submit", "Enregistrer les choix" },
+    },
   }
 end
 
--- d : { nom, titre, reglages, ordo, periodes, grandeurs, profil, etat, pdf,
--- apercu, erreur }.
+-- d : { nom, titre, reglages, ordo, periodes, grandeurs, profil, erreur }.
+-- Page de création d'un modele : une seule colonne, sans aperçu ni gravure.
 function M.document (d)
-  local saisie = {
-    pages.erreur_document(d.erreur),
-    -- Les boutons de la barre précèdent le formulaire : la touche Entrée
-    -- enregistre.
-    h.div { class = "reglages-document",
-      h.p { h.a { href = lien("/suivi", d.nom), "Suivi de la gravure et PDF" } },
-      h.p { id = "resume-gravure", class = "resume", E(M.resume(d)) },
-      formulaire(d),
-    },
-    pages.message_document(),
-  }
-  local tete = h.script({ src = "/apercu.js", defer = "defer" }, "")
-    .. h.script({ src = "/confort.js", defer = "defer" }, "")
-  return pages.page_document("Document " .. d.titre, saisie, d, tete)
+  local tete = h.script({ src = "/confort.js", defer = "defer" }, "")
+  return pages.page("Nouveau modele : " .. d.titre, {
+    d.erreur and pages.erreur(d.erreur) or "",
+    h.p { h.a { href = "/aide?page=modele", target = "_blank", rel = "noopener",
+      "Aide : composer un modele" } },
+    h.p { id = "resume-gravure", class = "resume", E(M.resume(d)) },
+    formulaire(d),
+  }, tete)
 end
 
 -- d : { nom, titre, jour, pieces, exclues }.

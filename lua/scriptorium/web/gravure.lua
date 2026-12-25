@@ -75,22 +75,107 @@ function M.exclusivement (racine, nom, action)
     donnees.refus("Ce document est en cours de gravure : attendez qu’elle finisse ou "
       .. "arrêtez-la, puis recommencez.", 409)
   end
-  local ok, resultat = pcall(action)
+  local resultats = table.pack(pcall(action))
   unix.close(fd)
-  if not ok then
-    error(resultat, 0)
+  if not resultats[1] then
+    error(resultats[2], 0)
   end
-  return resultat
+  return table.unpack(resultats, 2, resultats.n)
+end
+
+-- Écrit le dossier de document d'un modele avec la commande « document »,
+-- dans un dossier temporaire voisin, puis le renomme en <document>/livre.
+-- Rend true, ou false et un message clair. À appeler sous exclusivement().
+function M.creer_document (racine, nom, reglages)
+  local dossier = donnees.dossier(racine, nom)
+  local tmp = dossier .. "/livre.tmp-" .. unix.getpid()
+  donnees.supprimer_dossier(tmp)
+  local derive = require("scriptorium.web.derive")(racine, dossier, reglages)
+  local arguments = { SCRIPTORIUM_EXE, "document", "--donnees", derive.racine,
+    "--profil", derive.profil, "-o", tmp }
+  for _, cle in ipairs({ "sections", "jours", "periode" }) do
+    if derive.selection[cle] then
+      arguments[#arguments + 1] = "--" .. cle
+      arguments[#arguments + 1] = derive.selection[cle]
+    end
+  end
+  local morceaux = {}
+  local reussi = require("scriptorium.processus").executer(SCRIPTORIUM_EXE, arguments,
+    unix.environ(), true, function (sortie)
+      if #morceaux < 4000 then
+        morceaux[#morceaux + 1] = sortie
+      end
+    end)
+  if not reussi then
+    donnees.supprimer_dossier(tmp)
+    local texte = table.concat(morceaux)
+    local message
+    for ligne in texte:gmatch("[^\n]+") do
+      local detail = ligne:match("^document : (.*)$")
+      if detail then
+        message = detail
+      end
+    end
+    if not message or message == "" then
+      for ligne in texte:gmatch("[^\n]+") do
+        if ligne:match("%S") then
+          message = ligne
+        end
+      end
+    end
+    return false, message or "la commande document a échoué."
+  end
+  -- Le manifeste du générateur ne vaut plus quand l'utilisateur retire,
+  -- déplace ou ajoute un \cantus : sans lui, le paquet vérifie le compte
+  -- lui-même.
+  unix.unlink(tmp .. "/occurrences.tsv")
+  local cible = dossier .. "/livre"
+  local ancien
+  if unix.stat(cible, unix.AT_SYMLINK_NOFOLLOW) then
+    ancien = dossier .. "/livre.ancien-" .. unix.getpid()
+    donnees.supprimer_dossier(ancien)
+    local renomme, erreur = unix.rename(cible, ancien)
+    if not renomme then
+      donnees.supprimer_dossier(tmp)
+      return false, "remplacement du dossier livre impossible : " .. tostring(erreur)
+    end
+  end
+  local renomme, erreur = unix.rename(tmp, cible)
+  if not renomme then
+    if ancien then
+      unix.rename(ancien, cible)
+    end
+    donnees.supprimer_dossier(tmp)
+    return false, "renommage du document impossible : " .. tostring(erreur)
+  end
+  if ancien then
+    -- Garde le cache de gravure de l'ancien document dans le nouveau.
+    local cache_ancien = ancien .. "/tmp-gabc"
+    if unix.stat(cache_ancien) then
+      local cache_nouveau = cible .. "/tmp-gabc"
+      donnees.supprimer_dossier(cache_nouveau)
+      local ok_cache, erreur_cache = unix.rename(cache_ancien, cache_nouveau)
+      if not ok_cache then
+        donnees.supprimer_dossier(cible)
+        unix.rename(ancien, cible)
+        return false, "déplacement du cache de gravure impossible : " .. tostring(erreur_cache)
+      end
+    end
+    donnees.supprimer_dossier(ancien)
+  end
+  return true
 end
 
 -- Détache la gravure du document. Refus si une gravure est déjà en cours.
 function M.lancer (racine, nom, serveur)
   local dossier = donnees.dossier(racine, nom)
   local reglages = donnees.reglages(racine, nom)
-  -- Un choix vide est refusé tout de suite, pas au fond du journal.
-  if donnees.type(reglages) ~= "libre" then
-    donnees.selection(donnees.ordo(racine), reglages)
+  local e = donnees.editable(reglages)
+  if not e then
+    donnees.refus("Ce modele est encore en préparation : ouvrez-le et cliquez sur "
+      .. "« Créer le document ».", 400)
   end
+  local modele_cree = donnees.type(reglages) ~= "libre"
   local lecture, ecriture = assert(unix.pipe())
   local relais = assert(unix.fork())
   if relais == 0 then
@@ -113,7 +198,11 @@ function M.lancer (racine, nom, serveur)
       end
       assert(verrouiller(dossier .. "/.verrou"))
       unix.unlink(dossier .. "/arreter")
-      noter(dossier, { etat = "en-cours", phase = "génération" })
+      if modele_cree then
+        noter(dossier, { etat = "en-cours", phase = "gravure", passe = 1 })
+      else
+        noter(dossier, { etat = "en-cours", phase = "génération" })
+      end
       local journal = assert(unix.open(dossier .. "/gravure.log",
         unix.O_WRONLY | unix.O_CREAT | unix.O_TRUNC, 420))
       local nul = assert(unix.open("/dev/null", unix.O_RDONLY))
@@ -148,43 +237,27 @@ function M.lancer (racine, nom, serveur)
   end
 end
 
--- Dans le fils du superviseur : grave un document libre avec SILE.
-local function graver_libre (racine, nom, dossier)
-  local libre = dossier .. "/libre"
-  donnees.preparer_polices(racine, nom)
+-- Dans le fils du superviseur : grave un document éditable avec SILE.
+local function graver_sile (racine, nom, dossier, reglages, e)
+  local ed = dossier .. "/" .. e.dossier
+  donnees.preparer_polices(racine, nom, reglages)
   processus.intercepter()
-  unix.unlink(libre .. "/document.pdf")
-  assert(unix.chdir(libre))
-  return processus.executer(SCRIPTORIUM_EXE, { SCRIPTORIUM_EXE, "sile", "document.sil" },
+  unix.unlink(ed .. "/" .. e.pdf)
+  assert(unix.chdir(ed))
+  return processus.executer(SCRIPTORIUM_EXE, { SCRIPTORIUM_EXE, "sile", e.source },
     unix.environ(), true, function (donnees_lues)
       processus.ecrire(1, donnees_lues)
     end) and 0 or 1
 end
 
--- Dans le fils du superviseur : écrit le document puis le grave.
-local function graver (racine, nom, dossier)
-  local reglages = donnees.reglages(racine, nom)
-  if donnees.type(reglages) == "libre" then
-    return graver_libre(racine, nom, dossier)
-  end
-  local derive = require("scriptorium.web.derive")(racine, dossier, reglages)
-  local arguments = { SCRIPTORIUM_EXE, "document", "--donnees", derive.racine,
-    "--profil", derive.profil, "-o", dossier .. "/livre" }
-  for _, cle in ipairs({ "sections", "jours", "periode" }) do
-    if derive.selection[cle] then
-      arguments[#arguments + 1] = "--" .. cle
-      arguments[#arguments + 1] = derive.selection[cle]
-    end
-  end
-  processus.intercepter()
-  unix.unlink(dossier .. "/livre/livre.pdf")
-  if not processus.executer(SCRIPTORIUM_EXE, arguments, unix.environ(), true, function (d)
-    processus.ecrire(1, d)
-  end) then
-    return 1
-  end
+-- Dans le fils du superviseur : grave un modele créé, sans jamais réécrire
+-- son texte : plusieurs passes sur livre/livre.sil.
+local function graver_modele (racine, nom, dossier, reglages, e)
+  local ed = dossier .. "/" .. e.dossier
+  donnees.preparer_polices(racine, nom, reglages)
+  unix.unlink(ed .. "/" .. e.pdf)
   return require("scriptorium.grave")({
-    sil = dossier .. "/livre/livre.sil",
+    sil = ed .. "/" .. e.source,
     passesMax = 6,
     progression = function (passe)
       noter(dossier, { etat = "en-cours", phase = "gravure", passe = passe })
@@ -192,12 +265,25 @@ local function graver (racine, nom, dossier)
   })
 end
 
+local function graver (racine, nom, dossier)
+  local reglages = donnees.reglages(racine, nom)
+  local e = donnees.editable(reglages)
+  if not e then
+    io.stderr:write("web : ce modele est encore en préparation.\n")
+    return 1
+  end
+  if donnees.type(reglages) == "libre" then
+    return graver_sile(racine, nom, dossier, reglages, e)
+  end
+  return graver_modele(racine, nom, dossier, reglages, e)
+end
+
 local function dernier_message (journal)
   local lignes = {}
   for ligne in (journal or ""):gmatch("[^\n]+") do
     lignes[#lignes + 1] = ligne
   end
-  local message
+  local message, message_grave
   for i, ligne in ipairs(lignes) do
     if ligne:match("^! ") or ligne:match("^police introuvable") then
       local bloc = { ligne }
@@ -217,10 +303,15 @@ local function dernier_message (journal)
     elseif ligne:match("^document : ") or ligne:match("^grave : ")
       or ligne:match("^pas de point fixe") or ligne:match("^web : ")
       or ligne:match("^police ") then
-      message = ligne
+      message_grave = ligne
     end
   end
-  return message
+  -- Le lanceur de passes ajoute « grave : SILE a échoué… » après le message
+  -- de SILE : garder le message de SILE, plus utile.
+  if message then
+    return message
+  end
+  return message_grave
 end
 
 local function abreger (message)
@@ -276,8 +367,10 @@ function M.superviser (racine, nom, serveur)
   local etat = { etat = arret or (reussi and "fini" or "echec") }
   if etat.etat == "echec" then
     local message = dernier_message(donnees.lire(dossier .. "/gravure.log"))
-    if message and donnees.type(donnees.reglages(racine, nom)) == "libre" then
-      local traduction, ligne, colonne = diagnostiquer(message)
+    local reglages = donnees.reglages(racine, nom)
+    local e = donnees.editable(reglages)
+    if message and e then
+      local traduction, ligne, colonne = diagnostiquer(message, e.source)
       etat.ligne, etat.colonne = ligne, colonne
       if traduction then
         etat.message, etat.origine = abreger(traduction), abreger(message)
@@ -288,8 +381,9 @@ function M.superviser (racine, nom, serveur)
   elseif etat.etat == "fini" then
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
     -- relu tout de suite, et reste affiché pendant la gravure suivante.
+    local reglages = donnees.reglages(racine, nom)
     local ok, erreur = pcall(donnees.copier_atomique,
-      donnees.pdf(racine, nom), donnees.apercu_pdf(racine, nom))
+      donnees.pdf(racine, nom, reglages), donnees.apercu_pdf(racine, nom))
     if not ok then
       etat = { etat = "echec", message = "copie de l'aperçu impossible : " .. tostring(erreur) }
     end

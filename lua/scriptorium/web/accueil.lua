@@ -13,7 +13,10 @@ local function genre (d)
   if d.type == "libre" then
     return "Document libre"
   end
-  return "Modele, grandeur " .. d.grandeur
+  if d.editable then
+    return "Modele"
+  end
+  return "Modele (à créer)"
 end
 
 local function formulaire (chemin, d, contenu)
@@ -40,13 +43,15 @@ local function menu (d)
   }
 end
 
--- Hors de la boucle locale, un document libre ne s'ouvre pas.
+-- Hors de la boucle locale, un document éditable (libre ou modele créé) ne
+-- s'ouvre pas.
 local function actions (d, local_seul)
-  if d.type == "libre" and not local_seul then
+  if d.editable and not local_seul then
     return h.p { class = "note", "S’ouvre seulement sur l’ordinateur où tourne Scriptorium." }
   end
+  local libelle = d.type == "modele" and not d.editable and "Continuer" or "Ouvrir"
   return h.div { class = "actions-ligne",
-    h.a { class = "bouton", href = lien("/doc", d.nom), "Ouvrir" },
+    h.a { class = "bouton", href = lien("/doc", d.nom), libelle },
     d.pdf and h.a { class = "bouton", href = lien("/pdf", d.nom) .. "&amp;apercu=1", "PDF" } or "",
     menu(d),
   }
@@ -54,7 +59,7 @@ end
 
 local function document (d, local_seul)
   local titre = E(d.titre)
-  if d.type ~= "libre" or local_seul then
+  if not d.editable or local_seul then
     titre = h.a { href = lien("/doc", d.nom), titre }
   end
   return h.li { class = "document",

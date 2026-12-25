@@ -1,4 +1,4 @@
--- Guide : composer un modele.
+-- Guide : créer, modifier et graver un modele.
 
 return function (c)
   local h, E = c.h, c.E
@@ -14,21 +14,22 @@ return function (c)
           " à la fin de cette page."),
         h.ol {
           c.etape("Sur l’accueil, écrivez un titre dans « Titre », choisissez un des modèles de modele, puis cliquez sur « Créer ».",
-            "la page « Document » suivie de votre titre s’ouvre avec le formulaire « Que mettre dans le livre ? » et l’aperçu vide à droite."),
+            "la page « Nouveau modele : » suivie de votre titre s’ouvre. Elle sert à préparer le document : une seule colonne, sans aperçu."),
           c.etape("Choisissez une des trois façons de composer le livre (parties, périodes ou jours) ; les trois modèles de modele ne font que présélectionner l’une d’elles.",
             "le bloc correspondant s’affiche : « Parties du modele », « Périodes de l’année » ou « Jours »."),
-          c.etape("Vérifiez la ligne « À graver : … » au-dessus du formulaire.",
-            "elle résume ce qui sera composé, par exemple « À graver : aucun jour choisi. » ou « À graver : livre entier : peut durer plusieurs heures la première fois »."),
-          c.etape("Cliquez sur « Enregistrer et graver ».",
-            "la gravure démarre et l’aperçu du PDF se remplit à la fin."),
+          c.etape("Vérifiez la ligne « Le livre contiendra … » au-dessus du formulaire.",
+            "elle résume ce que contiendra le livre, par exemple « Aucun jour choisi pour l’instant. » ou « Le livre contiendra tout le modele (première gravure : plusieurs heures). »."),
+          c.etape("Choisissez la « Grandeur » et, si besoin, ouvrez « Mise en page » (voyez plus bas). Cliquez sur « Enregistrer les choix » pour garder ces choix sans créer le document, ou sur « Créer le document ».",
+            "vos choix sont enregistrés, le livre est écrit (environ une seconde pour le livre entier), puis la page du document s’ouvre : à gauche le texte dans l’éditeur, à droite l’aperçu, avec « Graver automatiquement » et « Fichiers joints »."),
         },
-        c.figure("modele.webp", "La page d’un modele : choix entre parties, périodes et jours, puis grandeur et mise en page."),
+        h.p("Si aucune partie, période ou aucun jour n’est choisi, « Créer le document » s’arrête avec « Rien à composer : … » et le document reste en préparation. Après la création, vous modifiez directement le texte (voyez « Modifier le texte du modele »)."),
+        c.figure("modele.webp", "La page de création d’un modele : choix entre parties, périodes et jours, grandeur et mise en page, puis « Enregistrer les choix » ou « Créer le document »."),
       },
     },
     {
       id = "choisir", titre = "Les trois façons de choisir",
       blocs = {
-        h.p("Dans « Que mettre dans le livre ? », cochez l’une des trois cases. Vous pouvez changer de choix plus tard : cliquez ensuite sur « Enregistrer » ou « Enregistrer et graver »."),
+        h.p("Dans « Que mettre dans le livre ? », cochez l’une des trois cases. Avant de créer le document, vous pouvez changer de choix puis cliquer sur « Enregistrer les choix » ou « Créer le document ». Une fois le document créé, le texte s’édite directement."),
       },
       sous = {
         {
@@ -39,8 +40,8 @@ return function (c)
                 "la liste « Parties du modele » apparaît, avec les parties du Proprium de Tempore, du Commune Sanctorum, du Proprium Sanctorum, des Missae Votivae, le Kyriale, les tons du Gloria Patri, les tons communs et les messes pour certains lieux."),
               c.etape("Cochez les parties à mettre dans le livre et décochez les autres.",
                 "chaque ligne indique en gris ce qu’elle contient, par exemple « dimanches et fêtes du temps liturgique (Avent, Noël, Carême, Pâques…) »."),
-              c.etape("Cliquez sur « Enregistrer et graver ».",
-                "le résumé « À graver : … partie(s) choisie(s). » se met à jour avant la gravure."),
+              c.etape("Cliquez sur « Créer le document ».",
+                "le résumé « Le livre contiendra … » se met à jour avant la création."),
             },
           },
         },
@@ -55,7 +56,7 @@ return function (c)
               c.etape("Cochez éventuellement dans « Ajouter aussi, en entier » les parties à joindre en entier, comme le Kyriale et les tons du Gloria Patri.",
                 "ces parties sont ajoutées à la fin du livre."),
             },
-            h.p({ class = "note", "Les périodes ne comprennent pas les fêtes des saints : pour un saint, choisissez « Des jours choisis » et cochez son jour. Si aucune période n’est cochée, la gravure s’arrête avec « Rien à composer : aucune période choisie. Cochez au moins une période. »" }),
+            h.p({ class = "note", "Les périodes ne comprennent pas les fêtes des saints : pour un saint, choisissez « Des jours choisis » et cochez son jour. Si aucune période n’est cochée, la création s’arrête avec « Rien à composer : aucune période choisie. Cochez au moins une période. »" }),
           },
         },
         {
@@ -67,7 +68,7 @@ return function (c)
               c.etape("Dans le champ « Chercher un jour », tapez quelques lettres d’un titre latin ou d’un identifiant, par exemple Nativitate, Paschæ ou Adv.",
                 "seuls les jours qui correspondent restent affichés ; s’il n’y en a aucun, le message « Aucun jour ne correspond. » s’affiche."),
               c.etape("Cochez la case des jours voulus.",
-                "le compteur « … jour(s) choisi(s) » et la ligne « À graver : … » changent."),
+                "le compteur « … jour(s) choisi(s) » et la ligne « Le livre contiendra … » changent."),
             },
           },
         },
@@ -81,7 +82,7 @@ return function (c)
           c.etape("À côté d’un jour coché, cliquez sur le bouton « pièces ».",
             "la page du jour s’ouvre ; elle montre la liste « Pièces à intégrer » avec une case par pièce, du type « introitus — … » ou « scriptorium — … »."),
           c.etape("Décochez les pièces à retirer, puis cliquez sur « Enregistrer ».",
-            "vous revenez au document et le bouton du jour affiche « pièces (1 retirée(s)) » ou le nombre de pièces retirées."),
+            "vous revenez à la page de création et le bouton du jour affiche « pièces (1 retirée(s)) » ou le nombre de pièces retirées."),
         },
         h.p("Le choix vaut pour ce jour ; il s’applique aussi quand ce jour est pris dans une partie ou une période. Gardez au moins une pièce : si vous décochez tout, la page refuse avec « Gardez au moins une pièce ; pour retirer tout le jour, décochez-le dans la liste des jours. » Pour retirer le jour entier, décochez sa case dans « Jours »."),
         c.figure("pieces.webp", "La page des pièces d’un jour : chaque pièce a sa case ; décocher retire la pièce de ce jour."),
@@ -90,14 +91,14 @@ return function (c)
     {
       id = "grandeur", titre = "La grandeur",
       blocs = {
-        h.p("La grandeur est le profil de départ du livre : elle fixe le format, les marges, la taille du texte et celle de la notation. À la création, elle se choisit dans « Grandeur du modele » ; sur la page du document, elle se change dans la liste « Grandeur »."),
-        h.p("Chaque choix montre son format, par exemple « lutrin — A3, 297 × 420 mm » ou « manuel — B6, 125 × 176 mm ». Choisissez la grandeur, puis cliquez sur « Enregistrer » ou « Enregistrer et graver »."),
+        h.p("La grandeur est le profil de départ du livre : elle fixe le format, les marges, la taille du texte et celle de la notation. Elle se choisit dans la liste « Grandeur » de la page de création, avant de cliquer sur « Créer le document ». La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite : pour un autre livre de même contenu avec une autre présentation, créez un « Nouveau modele avec les mêmes choix » (voyez plus bas)."),
+        h.p("Chaque choix montre son format, par exemple « lutrin — A3, 297 × 420 mm » ou « manuel — B6, 125 × 176 mm ». Choisissez la grandeur, puis cliquez sur « Enregistrer les choix » ou « Créer le document »."),
       },
     },
     {
       id = "mise-en-page", titre = "La mise en page",
       blocs = {
-        h.p("Le bloc « Mise en page » est replié tant qu’aucun réglage ne diffère de la grandeur. Cliquez sur « Mise en page » pour l’ouvrir. Un champ vide garde la valeur habituelle, affichée en gris."),
+        h.p("La mise en page se règle dans le bloc « Mise en page », replié tant qu’aucun réglage ne diffère de la grandeur. Cliquez sur « Mise en page » pour l’ouvrir. Un champ vide garde la valeur habituelle, affichée en gris."),
         h.ul {
           h.li { "« Format de page » : « Celui de la grandeur », A3, A4, B5, A5, B6, ou « Autre (à préciser) » pour saisir une largeur et une hauteur en millimètres." },
           h.li { "« Largeur de la page (mm, format « autre ») » et « Hauteur de la page (mm, format « autre ») » : de 90 à 420 mm de large et de 120 à 600 mm de haut." },
@@ -109,19 +110,42 @@ return function (c)
       },
     },
     {
+      id = "modifier", titre = "Modifier le texte du modele",
+      blocs = {
+        h.p("Une fois le document créé, sa page est la même que celle d’un document libre : l’éditeur à gauche contient le texte, l’aperçu est à droite, et les boutons sont « Enregistrer », « Enregistrer et graver » et « Graver automatiquement ». Le texte que vous enregistrez est gravé tel quel."),
+        h.p("Dans le texte, chaque chant est suivi d’un commentaire qui donne son genre et son titre, collé à la commande : par exemple " .. k("\\cantus{gabc/917.gabc}% Introitus : Lux fulgebit") .. ". C’est ainsi qu’on repère un chant."),
+        h.ol {
+          c.etape("Pour changer un titre, modifiez le texte entre les accolades d’une ligne " .. k("\\sectio[id=…]{…}") .. " ou " .. k("\\dies[clavis=…]{…}") .. ". Par exemple, dans " .. k("\\dies[clavis=Sep15, gradus=16]{Septem Dolorum B. Mariae V.}") .. ", remplacez le titre par le vôtre.",
+            "le nouveau titre apparaît après « Enregistrer et graver »."),
+          c.etape("Pour retirer un chant d’un jour, supprimez sa ligne " .. k("\\cantus{gabc/…}") .. " (commentaire compris). Pour le déplacer, coupez la ligne avec son commentaire et collez-la sous un autre " .. k("\\dies") .. ".",
+            "le chant n’est plus gravé à cet endroit, ou il l’est sous le nouveau jour."),
+          c.etape("Pour ajouter un chant à vous : ouvrez « Fichiers joints (N) et aide » sous le texte, cliquez sur « Ajouter un fichier », choisissez votre fichier " .. k("nom.gabc") .. " puis cliquez sur « Envoyer ». Ajoutez ensuite la ligne " .. k("\\cantus{nom.gabc}") .. " sous le " .. k("\\dies") .. " voulu.",
+            "le nom du fichier apparaît dans « Fichiers joints » ; après « Enregistrer et graver », le chant est gravé avec les autres. Dans l’éditeur, taper " .. k("\\") .. " propose les commandes du modele " .. k("\\sectio") .. ", " .. k("\\dies") .. ", " .. k("\\cantus") .. " et " .. k("\\versus") .. ", et " .. k("\\cantus{") .. " propose les fichiers GABC joints."),
+        },
+        h.p("Les autres commandes d’écriture (gras, italique, rouge, image, etc.) sont celles de la page " .. h.a({ href = c.lien_page("ecrire") }, "Écrire et mettre en forme") .. ". Pour qu’une modification du texte soit gardée, cliquez sur « Enregistrer » ou sur « Enregistrer et graver »."),
+      },
+    },
+    {
       id = "graver", titre = "Graver et attendre",
       blocs = {
         h.ol {
           c.etape("Cliquez sur « Enregistrer et graver ».",
-            "l’état affiche « Gravure en cours : écriture du document… », puis « Gravure en cours : passe 1, page N… » pendant la gravure."),
+            "l’état affiche « Gravure en cours : passe 1, page N… » pendant la gravure."),
           c.etape("Attendez la fin ; vous pouvez suivre l’avancement dans l’aperçu et dans le bloc « Gravure ».",
             "à la fin, l’état affiche « Gravure terminée. » et le PDF apparaît dans l’aperçu ; les liens « Voir le PDF » et « Télécharger » sont disponibles."),
           c.etape("Pour interrompre, cliquez sur « Arrêter ».",
             "l’état devient « Gravure arrêtée à votre demande. » ; vous pouvez relancer plus tard."),
         },
+        h.p("La case « Graver automatiquement » enregistre et grave 1,5 seconde après la dernière frappe : vous pouvez corriger le texte et voir le résultat sans cliquer. Elle est décochée par défaut et son choix est mémorisé pour chaque document."),
         h.p("Une seule gravure tourne à la fois : si vous demandez une autre gravure pendant ce temps, le message « Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, puis recommencez. » s’affiche."),
-        h.p("La durée dépend beaucoup du nombre de jours et de la grandeur. Un ou quelques jours se gravent bien plus vite qu’un livre entier ; pour un livre entier, le résumé prévient qu’il « peut durer plusieurs heures la première fois »."),
-        h.p("La page « Suivi de la gravure et PDF », accessible depuis le document, donne aussi l’état, le journal et les liens vers le PDF."),
+        h.p("La durée dépend beaucoup du nombre de jours et de la grandeur. Une seule messe demande une à deux minutes la première fois, davantage si l’ordinateur est occupé, puis quelques secondes après une petite modification du texte ; pour un livre entier, la ligne « Le livre contiendra tout le modele (première gravure : plusieurs heures). » prévient au moment de la création."),
+      },
+    },
+    {
+      id = "refaire", titre = "Refaire avec les mêmes choix",
+      blocs = {
+        h.p("Sur la page d’un modele créé, ouvrez « Fichiers joints (N) et aide », puis cliquez sur le bouton « Nouveau modele avec les mêmes choix ». Un autre document, en préparation, est créé avec les mêmes choix (parties, périodes, jours, pièces, grandeur et mise en page) ; son titre se termine par « (copie) ». Vous pouvez alors changer les choix et cliquer sur « Créer le document »."),
+        h.p("Ce bouton ne modifie ni n’écrase le document en cours ; sur l’accueil, « Dupliquer » copie en plus le texte modifié et les chants."),
       },
     },
     {

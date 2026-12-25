@@ -7,9 +7,10 @@ l'interface, à `/aide` (voir `README.md`).
 
 > **Avertissement de sécurité.** Un document SILE peut exécuter du Lua
 > (`\script`, `\use`) avec les droits de l'utilisateur. Aussi tout ce qui
-> concerne un document libre (création, enregistrement, fichiers joints,
-> gravure, page et PDF) est refusé (403) si le serveur n'écoute pas uniquement
-> sur la boucle locale. Le serveur doit rester sur la boucle locale ; ne
+> concerne un document éditable (document libre, ou modele créé : création,
+> enregistrement, fichiers joints, gravure, page et PDF) est refusé (403) si le
+> serveur n'écoute pas uniquement sur la boucle locale ; la préparation d'un
+> modele reste permise. Le serveur doit rester sur la boucle locale ; ne
 > l'ouvrez au réseau avec `--adresse` qu'en connaissance de cause.
 
 Scriptorium est le fichier unique `scriptorium.com` : un exécutable
@@ -75,10 +76,16 @@ sur `http://127.0.0.1:<port>/` (`--sans-navigateur` ne l'ouvre pas). Sans
 `--port`, le premier port libre de 8080 à 8099 est pris ; avec `--port`, le
 port demandé. On y crée un document en lui donnant un titre libre et en
 choisissant un modèle (page blanche, feuille de chants, partition, feuille de
-messe, ou modele : jours, période, livre entier), on le grave en arrière-plan
-et l'on récupère le PDF. L'identifiant du dossier est déduit du titre
+messe, ou modele : jours, période, livre entier). Un modèle de modele ouvre
+une page de préparation en une colonne (parties, périodes ou jours, pièces,
+grandeur, mise en page) ; « Créer le document » écrit le dossier `livre/` dans
+la requête même avec la commande `document`, puis la page commune du document
+s'ouvre sur `livre/livre.sil`. On le grave en arrière-plan et l'on récupère le
+PDF. L'identifiant du dossier est déduit du titre
 (`messe-de-noel`, puis `-2`…). L'accueil liste les documents et permet de les
-renommer, dupliquer (sans le PDF) ou mettre à la corbeille. Sur la boucle locale, un bouton
+renommer, dupliquer (sans le PDF) ou mettre à la corbeille ; un modele en
+préparation porte « Modele (à créer) » et « Continuer », un modele créé
+« Modele » et « Ouvrir ». Sur la boucle locale, un bouton
 « Quitter » dans le bandeau arrête proprement le serveur (avec confirmation
 si une gravure est en cours) ; il n'est pas proposé quand le serveur écoute
 au réseau.
@@ -97,24 +104,36 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   erreur. Elles sont seulement lues ; les documents vont dans
   `documents/<nom>/` (`reglages.json`, `etat.json`, `gravure.log`, `donnees/`
   dérivées, `livre/` avec le PDF). Le type est dans `reglages.json` ; un
-  document sans type est un modele. Un document libre se crée même sans
-  `ordo/` ni `cache/`. La corbeille de l'interface déplace le dossier vers
+  document sans type est un modele ; un modele sans `cree` est en
+  préparation et garde son ancien `dernier.pdf` accessible depuis l'accueil.
+  Un document libre se crée même sans `ordo/` ni `cache/`. La corbeille
+  de l'interface déplace le dossier vers
   `corbeille/<identifiant>-<date>-<heure>/` : rien n'est effacé ; pour
   restaurer, remettre le dossier dans `documents/` sous son identifiant.
-- Document libre : `documents/<nom>/libre/` contient `document.sil`, les
-  fichiers joints et `fonts/` (copie des polices de `polices/` et des polices
-  jointes `.otf`/`.ttf`), et le PDF `document.pdf`. La page donne le source
-  SILE (prérempli d'un modèle texte, GABC et LilyPond), permet d'enregistrer,
-  d'envoyer et de supprimer des fichiers joints (noms en lettres, chiffres,
-  `.`, `-`, `_`, sans point initial ni `..`, extensions connues de SILE, 16 Mo
-  au plus, `document.sil` réservé), puis grave avec `sile` dans ce dossier.
-  En cas d'échec, les erreurs les plus fréquentes sont dites en français, avec
-  « Aller à la ligne N » quand SILE donne la ligne (marquée dans l'éditeur
-  jusqu'à la gravure suivante) ; le message d'origine reste dans le journal.
-  Au-dessus de l'éditeur, une barre d'une ligne insère titre, gras, italique,
-  rouge, chant grégorien, musique, image jointe et saut de page. La saisie de
-  « \ » (ou Ctrl+Espace) propose commandes, environnements, polices et
-  fichiers joints.
+- Documents éditables : `donnees.editable(reglages)` dit où est le texte
+  (`libre/` et `document.sil`/`document.pdf` pour un document libre, `livre/`
+  et `livre.sil`/`livre.pdf` pour un modele créé). Le dossier contient le
+  source, les fichiers joints et `fonts/` (copie des polices de `polices/` et
+  des polices jointes `.otf`/`.ttf`), et le PDF. La page donne le source SILE
+  (prérempli d'un modèle texte, GABC et LilyPond pour un libre), permet
+  d'enregistrer (texte de 1 Mo au plus), d'envoyer et de supprimer des
+  fichiers joints (noms en lettres, chiffres, `.`, `-`, `_`, sans point
+  initial ni `..`, extensions connues de SILE, 16 Mo au plus ; noms réservés :
+  `document.sil`, `document.pdf`, `livre.sil`, `livre.pdf` et tout fichier de
+  la racine de `livre/` écrit par le générateur ou le lanceur), puis grave
+  avec `sile` dans ce dossier pour un libre, et par `scriptorium.grave` sur
+  `livre/livre.sil` pour un modele créé (le texte n'est jamais réécrit par le
+  générateur ; le livre créé n'a plus `occurrences.tsv`, et le remplacement
+  d'un ancien `livre/` à la création transmet son cache `tmp-gabc` au
+  nouveau). En cas d'échec, les erreurs les plus fréquentes sont dites en
+  français, avec « Aller à la ligne N » quand SILE donne la ligne dans le
+  source (marquée dans l'éditeur jusqu'à la gravure suivante) ; le message
+  d'origine reste dans le journal. Au-dessus de l'éditeur, une barre d'une
+  ligne insère titre, gras, italique, rouge, chant grégorien, musique, image
+  jointe et saut de page. La saisie de « \ » (ou Ctrl+Espace) propose
+  commandes, environnements, polices et fichiers joints ; pour un modele, elle
+  propose aussi `\sectio`, `\dies`, `\cantus` et `\versus` avec leurs options
+  vues dans un `livre.sil`, et `\cantus{` propose les fichiers GABC joints.
   Le source s'édite dans CodeMirror 6 embarqué (`/editeur.js`, servi par
   l'exécutable, aucun accès réseau) : numéros de lignes, historique, recherche
   et remplacement en français, appariement et fermeture des accolades, retrait
@@ -125,7 +144,7 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
   avant.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
-  d'un document libre ou modele : moitié-moitié au départ, séparateur
+  d'un document éditable (libre ou modele créé) : moitié-moitié au départ, séparateur
   déplaçable à la souris et au clavier, double-clic pour rétablir la moitié
   (position mémorisée par `localStorage`), une seule barre d'actions en tête
   (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
@@ -139,11 +158,14 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   la mention « Aperçu de la gravure précédente ». À la fin d'une gravure,
   l'aperçu se recharge en gardant page, position et zoom. « Enregistrer »,
   « Enregistrer et graver » et Ctrl+Entrée agissent par `fetch` sans quitter
-  la page ; l'état suit par `GET /etat?nom=…` (JSON). Pour un document libre,
-  la case « Graver automatiquement » (éteinte par défaut, mémorisée par
-  document) enregistre et grave 1,5 s après la dernière frappe, en attendant
-  la fin d'une gravure en cours sans jamais lancer deux gravures pour le même
-  texte. Sans script, redirections et `/suivi` restent comme avant.
+  la page ; l'état suit par `GET /etat?nom=…` (JSON). Pour un document
+  éditable, la case « Graver automatiquement » (éteinte par défaut, mémorisée
+  par document) enregistre et grave 1,5 s après la dernière frappe, en
+  attendant la fin d'une gravure en cours sans jamais lancer deux gravures
+  pour le même texte. Sans script, redirections et `/suivi` restent comme
+  avant. La page d'un modele créé ajoute dans le volet replié le bouton
+  « Nouveau modele avec les mêmes choix », qui crée un autre document en
+  préparation avec les choix recopiés et un titre suivi de « (copie) ».
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
@@ -155,18 +177,24 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   table unique `lua/scriptorium/web/aide/exemples.lua`, lue par les pages, le test
   web et `scripts/captures-aide.py`, qui refait captures et exemples gravés.
 - Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
-  les droits de l'utilisateur. Aussi tout ce qui concerne un document libre
-  (création, enregistrement, fichiers joints, gravure, page et PDF) est refusé
-  (403) si le serveur n'écoute pas uniquement sur la boucle locale.
+  les droits de l'utilisateur. Aussi tout ce qui concerne un document éditable
+  (document libre, ou modele créé : création, enregistrement, fichiers joints,
+  gravure, page et PDF) est refusé (403) si le serveur n'écoute pas uniquement
+  sur la boucle locale ; l'accueil l'indique comme pour un document libre et la
+  préparation reste permise.
 - Contenu : des sections entières, des périodes du temporal (avec des sections
   jointes, par défaut Kyriale et tons du Gloria Patri) ou des jours choisis ;
   les pièces d'un jour se décochent (au moins une reste). Un renvoi vers une
-  pièce écartée disparaît : la pièce est gravée là où on la demande.
+  pièce écartée disparaît : la pièce est gravée là où on la demande. Ces choix
+  servent à la création du document ; ensuite le texte de `livre/livre.sil`
+  s'édite directement. Dupliquer un modele créé copie `livre/` (texte modifié
+  et chants compris) sans PDF, journal ni `tmp-gabc`.
 - Mise en page : profil de départ, format, marges, corps du texte (titres et
   index en proportion), taille de la notation. Ce qui change va dans un profil
   dérivé ; titre courant et folio suivent le format et les marges. Les valeurs
   sont bornées, mais toute combinaison n'a pas été essayée : une gravure peut
-  échouer aux contrôles de scriptorium (le message est affiché).
+  échouer aux contrôles de scriptorium (le message est affiché). La grandeur et
+  la mise en page se fixent à la création.
 - Une gravure à la fois. Elle s'arrête sur demande ou avec le serveur ; elle est
   alors dite arrêtée ou interrompue, et se relance.
 - Accès : boucle locale seulement par défaut, en-têtes `Host` et `Origin`

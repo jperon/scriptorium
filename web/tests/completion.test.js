@@ -39,3 +39,21 @@ test("bloc LilyPond littéral : modèle depuis « \\begin », fermeture", () => 
   assert.deepEqual(labels(ouvert + "\\end{"), ["raw"]);
   assert.ok(labels(ouvert + "\\end{raw}\n\\").length > 5);
 });
+
+
+test("commandes du modele : seulement pour un modele", () => {
+  const grad = { ...donnees, fichiers: ["a.png", "b.gabc"], modele: true };
+  for (const commande of ["\\sectio", "\\dies", "\\cantus", "\\versus"]) {
+    assert.ok(analyser("\\", grad)?.options.some((o) => o.label === commande));
+    assert.ok(!analyser("\\", donnees)?.options.some((o) => o.label === commande));
+  }
+  assert.ok(analyser("\\dies[", grad)?.options.some((o) => o.label === "clavis"));
+  assert.ok(analyser("\\dies[", grad)?.options.some((o) => o.label === "gradus"));
+  assert.ok(analyser("\\dies[", grad)?.options.some((o) => o.label === "date"));
+  assert.ok(analyser("\\cantus[", grad)?.options.some((o) => o.label === "hic"));
+  assert.ok(analyser("\\cantus[", grad)?.options.some((o) => o.label === "nota"));
+  assert.ok(analyser("\\cantus[", grad)?.options.some((o) => o.label === "suite"));
+  assert.ok(analyser("\\sectio[", grad)?.options.some((o) => o.label === "id"));
+  assert.deepEqual(analyser("\\cantus{", grad)?.options.map((o) => o.label), ["b.gabc"]);
+  assert.equal(analyser("\\cantus{", donnees)?.options, undefined);
+});

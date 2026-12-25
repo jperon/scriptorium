@@ -42,6 +42,7 @@ local traductions = {
   { "^! Could not find file '([^\n]+)'", absent },
   { "^! Could not open %a+ file: ([^\n]+)", absent },
   { "^! gabcfile: cannot find '([^\n]+)'", absent },
+  { "^! scriptorium: GABC illisible : ([^\n]+)", absent },
   { "^! GABC invalide : ([^\n]+)", function (raison)
     return "Erreur dans un chant grégorien : " .. raison .. "."
   end },
@@ -51,23 +52,27 @@ local traductions = {
   end },
 }
 
--- Ligne et colonne dans document.sil ; « near » : erreur d'un fichier inclus.
-local function position (bloc)
-  local ligne, colonne = bloc:match("\n%s*at document%.sil:(%d+):(%d+)")
+-- Ligne et colonne dans le source (document.sil ou livre.sil) ; « near » :
+-- erreur d'un fichier inclus.
+local function position (bloc, source)
+  local motif = source:gsub("%.", "%%.")
+  local ligne, colonne = bloc:match("\n%s*at " .. motif .. ":(%d+):(%d+)")
   if not ligne then
-    ligne, colonne = bloc:match(" near document%.sil:(%d+):(%d+)")
+    ligne, colonne = bloc:match(" near " .. motif .. ":(%d+):(%d+)")
   end
-  if not ligne and bloc:find("at document.sil: in <snippet>", 1, true)
+  if not ligne and bloc:find("at " .. source .. ": in <snippet>", 1, true)
     and not bloc:find(" near ", 1, true) then
     ligne = bloc:match("%]:(%d+): parse error")
   end
   return tonumber(ligne), tonumber(colonne)
 end
 
--- « bloc » : le message complet de SILE. Rend la traduction (ou rien), la
--- ligne et la colonne.
-return function (bloc)
-  local ligne, colonne = position(bloc)
+-- « bloc » : le message complet de SILE. « source » : nom du fichier éditable
+-- (document.sil par défaut, livre.sil pour un modele créé). Rend la
+-- traduction (ou rien), la ligne et la colonne.
+return function (bloc, source)
+  source = source or "document.sil"
+  local ligne, colonne = position(bloc, source)
   for _, t in ipairs(traductions) do
     local capture = bloc:match(t[1])
     if capture then
@@ -76,7 +81,7 @@ return function (bloc)
   end
   -- Déjà en français : sans l'endroit, que la ligne donne.
   if bloc:match("^police introuvable") then
-    return (bloc:gsub("\n%s*at document%.sil:.*$", "")), ligne, colonne
+    return (bloc:gsub("\n%s*at " .. source:gsub("%.", "%%.") .. ":.*$", "")), ligne, colonne
   end
   return nil, ligne, colonne
 end

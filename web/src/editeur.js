@@ -274,6 +274,8 @@ function initialiser() {
   const form = textarea.form;
   const fichiers = liste(textarea, "fichiers");
   const polices = liste(textarea, "polices");
+  const modele = textarea.dataset.modele === "1";
+  const sourceNom = textarea.dataset.source || "document.sil";
 
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
@@ -376,7 +378,7 @@ function initialiser() {
           history(),
           bracketMatching(),
           closeBrackets(),
-          autocompletion({ override: [sourceCompletion({ polices, fichiers })] }),
+          autocompletion({ override: [sourceCompletion({ polices, fichiers, modele })] }),
           search({ top: true }),
           highlightSelectionMatches(),
           EditorView.lineWrapping,
@@ -392,7 +394,7 @@ function initialiser() {
             }
           }),
           EditorView.contentAttributes.of({
-            "aria-label": "Source SILE (document.sil)",
+            "aria-label": `Source SILE (${sourceNom})`,
             spellcheck: "false",
             autocapitalize: "off",
             autocorrect: "off",

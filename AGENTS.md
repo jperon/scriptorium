@@ -35,13 +35,19 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
 - `lua/web-init.lua` (devient `/.init.lua`) et `lua/scriptorium/web/` : serveur
   (`init`), pages (`pages`, `html.moon` copié de custos), lecture des données et
   des documents (`donnees`), profil et ordo dérivés (`derive`), gravure en
-  arrière-plan (`gravure`, relancée par `scriptorium.com web-gravure`). Deux types
-  de documents : modele et document libre (`libre/document.sil`, fichiers
-  joints, `fonts/`, `document.pdf`). `/doc` montre saisie et aperçu côte à côte
-  (séparateur mémorisé, panneaux masquables, sélecteur sur écran étroit) ;
-  `/etat?nom=…` rend l'état en JSON, `/pdf` accepte Range et `apercu=1` sert
-  la copie `dernier.pdf` du dernier PDF réussi, faite à la fin d'une gravure
-  réussie. « Graver automatiquement » est mémorisé dans `reglages.json`.
+  arrière-plan (`gravure`, relancée par `scriptorium.com web-gravure`). Deux
+  types : document libre (`libre/document.sil`) et modele, d'abord en
+  préparation (formulaire, sans aperçu), puis créé (`cree` dans
+  `reglages.json`, `livre/livre.sil` éditable comme un libre ; `editable(reglages)`
+  dit dossier, source et PDF ; « Créer le document » écrit `livre/` avec la
+  commande `document` puis le renomme, la gravure ne fait que lancer
+  `scriptorium.grave` sans réécrire le texte). `/doc` d'un document éditable montre
+  saisie et aperçu côte à côte (séparateur mémorisé, panneaux masquables,
+  sélecteur sur écran étroit) ; `/etat?nom=…` rend l'état en JSON, `/pdf`
+  accepte Range et `apercu=1` sert la copie `dernier.pdf` du dernier PDF réussi,
+  faite à la fin d'une gravure réussie. « Graver automatiquement » est mémorisé
+  dans `reglages.json` ; un modele créé propose « Nouveau modele avec les
+  mêmes choix ».
 - `tests/natif.lua`, `tests/document.sh`,
   `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
   `tests/scoretk.sh`, `tests/web.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
@@ -98,13 +104,19 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   `scoretk-cli/src/main.rs`.
 - Ne jamais commiter de binaire ni de source tierce ; ne pas toucher à
   `/opt/cosmo`.
-- Web : `html.moon` n'échappe rien (`EscapeHtml` partout, attributs compris),
+- Web : un `livre.sil` créé n'a plus `occurrences.tsv`, pour que le contrôle des
+  pièces suive le texte modifié ; quand un ancien `livre/` est remplacé à la
+  création, son cache `tmp-gabc` est renommé dans le nouveau. `html.moon`
+  n'échappe rien (`EscapeHtml` partout, attributs compris),
   n'autoferme que les éléments vides de HTML et l'ordre de ses attributs varie
   (ne pas le tester). Les fichiers d'origine ne
   sont jamais écrits ; aucun texte reçu n'entre dans du Lua. Un document SILE
-  libre peut exécuter du Lua avec les droits de l'utilisateur : tout ce qui le
-  concerne est refusé (403) hors de la boucle locale ; noms des fichiers joints
-  en liste blanche stricte, `document.sil` réservé, taille bornée.
+  éditable (libre ou modele créé) peut exécuter du Lua avec les droits de
+  l'utilisateur : tout ce qui le concerne, création comprise, est refusé (403)
+  hors de la boucle locale (la préparation reste permise) ; noms des fichiers
+  joints en liste blanche stricte, `document.sil`, `livre.sil`, `livre.pdf` et
+  les fichiers du générateur dans `livre/` réservés, taille du texte bornée à
+  1 Mo.
 - `/pdf` : la copie `dernier.pdf` n'est mise à jour qu'à la fin d'une gravure
   réussie ; `/pdf` sans `apercu=1` exige l'état « fini ».
 - redbean signale son groupe de processus à l'arrêt (`SIGTERM`, `SIGHUP`), et
