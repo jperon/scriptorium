@@ -641,7 +641,9 @@ function initialiserPanneaux() {
     const actuel = disposition.dataset.disposition || "normal";
     const masque = actuel === "masque";
     if (bascule) {
-      bascule.textContent = "Masquer l'aperçu";
+      bascule.textContent = "✕";
+      bascule.setAttribute("aria-label", "Masquer l'aperçu");
+      bascule.setAttribute("title", "Masquer l'aperçu");
       bascule.setAttribute("aria-pressed", "false");
     }
     if (afficher) {
@@ -650,7 +652,10 @@ function initialiserPanneaux() {
     }
     if (agrandir) {
       const agrandi = actuel === "agrandi";
-      agrandir.textContent = agrandi ? "Réduire l'aperçu" : "Agrandir l'aperçu";
+      const libelle = agrandi ? "Réduire l'aperçu" : "Agrandir l'aperçu";
+      agrandir.textContent = agrandi ? "⤡" : "⤢";
+      agrandir.setAttribute("aria-label", libelle);
+      agrandir.setAttribute("title", libelle);
       agrandir.setAttribute("aria-pressed", agrandi ? "true" : "false");
     }
   };
