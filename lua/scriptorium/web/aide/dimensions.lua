@@ -1,6 +1,6 @@
 -- Généré par scripts/captures-aide.py : ne pas modifier à la main.
 return {
-  ["accueil.webp"] = { 756, 1018 },
+  ["accueil.webp"] = { 1200, 1159 },
   ["chant.webp"] = { 1200, 800 },
   ["document-libre.webp"] = { 1200, 800 },
   ["ecrire-gras.webp"] = { 538, 51 },
@@ -13,7 +13,7 @@ return {
   ["ecrire-taille-11.webp"] = { 183, 45 },
   ["ecrire-taille-14.webp"] = { 226, 50 },
   ["ecrire-titre.webp"] = { 193, 52 },
-  ["erreur.webp"] = { 612, 193 },
+  ["erreur.webp"] = { 612, 213 },
   ["gabc-barres.webp"] = { 611, 126 },
   ["gabc-bemol.webp"] = { 285, 126 },
   ["gabc-cle.webp"] = { 229, 126 },
@@ -29,13 +29,13 @@ return {
   ["gabc-scandicus.webp"] = { 215, 126 },
   ["gabc-texte.webp"] = { 314, 126 },
   ["gabc-torculus.webp"] = { 215, 126 },
-  ["modele.webp"] = { 1200, 981 },
+  ["modele.webp"] = { 1200, 1089 },
   ["partition-alterations.webp"] = { 582, 120 },
   ["partition-mesure.webp"] = { 501, 109 },
   ["partition-notes.webp"] = { 633, 109 },
   ["partition-paroles.webp"] = { 741, 140 },
-  ["pieces.webp"] = { 756, 453 },
+  ["pieces.webp"] = { 1200, 453 },
   ["plan.webp"] = { 1200, 800 },
   ["ranger-police.webp"] = { 451, 50 },
-  ["ranger.webp"] = { 756, 361 },
+  ["ranger.webp"] = { 756, 369 },
 }
