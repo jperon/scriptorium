@@ -685,6 +685,11 @@ grep -q 'cm-chemin-chant' editeur-servi.js ||
   echec "chemin de chant absent de /editeur.js"
 grep -q 'plan-niveau-courant' editeur-servi.js ||
   echec "marque du jour courant absente de /editeur.js"
+for morceau in 'plan-menu-bouton' 'plan-confirmation' 'plan-annuler' \
+  'Retirer du livre' 'Retirer du jour' 'Actions pour'; do
+  grep -qF "$morceau" editeur-servi.js ||
+    echec "menu du plan incomplet dans /editeur.js ($morceau)"
+done
 curl -s --max-time 30 -D entetes -o /dev/null "$url/doc?nom=libre"
 grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
@@ -1572,9 +1577,13 @@ obtenir 200 '/arbre?nom=arbre&partie=partes/jour-deux.sil'
 obtenir 200 '/doc?nom=arbre'
 contient 'id="panneau-plan"'
 contient 'id="bascule-plan"'
+contient 'id="plan-message"'
 contient 'role="tree"'
 contient 'Autres fichiers'
 contient 'class="panneaux-edition"'
+contient '.plan-ligne:focus-within .plan-menu-bouton'
+contient '@media (hover:none),(pointer:coarse){.plan-menu-bouton{opacity:1}}'
+contient 'dialog.plan-confirmation'
 grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
   echec "CSS du plan ne cible pas aria-current=page"
 ! grep -q 'aria-current=true' message ||

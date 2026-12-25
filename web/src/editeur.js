@@ -428,6 +428,7 @@ function initialiser() {
   ];
 
   let vue;
+  let remplacementExterne = false;
   try {
     vue = new EditorView({
       parent: zone,
@@ -459,12 +460,14 @@ function initialiser() {
           EditorView.updateListener.of((maj) => {
             if (maj.docChanged) {
               synchroniser();
-              form.dispatchEvent(
-                new CustomEvent("scriptorium-modification", {
-                  bubbles: true,
-                  detail: { contenu: contenu() },
-                }),
-              );
+              if (!remplacementExterne) {
+                form.dispatchEvent(
+                  new CustomEvent("scriptorium-modification", {
+                    bubbles: true,
+                    detail: { contenu: contenu() },
+                  }),
+                );
+              }
             }
           }),
           EditorView.contentAttributes.of({
@@ -511,18 +514,39 @@ function initialiser() {
     zone.insertBefore(barre, zone.firstChild);
   }
 
+  const remplacerSource = (texte) => {
+    sourceEnregistree = texte;
+    remplacementExterne = true;
+    try {
+      vue.dispatch({
+        changes: { from: 0, to: vue.state.doc.length, insert: texte },
+      });
+    } finally {
+      remplacementExterne = false;
+    }
+    synchroniser();
+  };
+
   suivreErreur(vue, sourceNom);
-  initialiserArbre();
 
   textarea.hidden = true;
   window.editeurScriptorium = {
     contenu: () => contenu(),
     synchroniser,
     estModifie,
+    remplacer: remplacerSource,
     marquerEnregistre: (texte) => {
       sourceEnregistree = typeof texte === "string" ? texte : contenu();
     },
   };
+
+  initialiserArbre({
+    editeur: {
+      fichier: sourceNom,
+      estModifie,
+      remplacer: remplacerSource,
+    },
+  });
 
   if (media) {
     const majTheme = () => {

@@ -1040,8 +1040,6 @@ local routes = {
         donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
       end
       local base = donnees.dossier_editable(racine, nom, reglages)
-      local e = donnees.editable(reglages)
-      local rel = partie or e.source
       local nouveau, element, message, avant
       if operation == "annuler" then
         local precedent = p.source[1]
@@ -1088,7 +1086,6 @@ local routes = {
         message = message,
         empreinte = donnees.empreinte(nouveau),
         texte = nouveau,
-        chemin = rel,
       }
       if avant then
         corps.avant = avant

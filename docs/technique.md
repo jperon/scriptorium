@@ -295,12 +295,37 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   Le module est `web/src/arbre.js`, importé par `editeur.js` ; le séparateur
   de la saisie et celui du plan partagent `initialiserSeparateur`. Données JSON :
   `GET /arbre?nom=…` rend `{ arbre = nœud, autres = [fichiers joints de la racine] }`,
-  chaque nœud `{ partie (absent pour le maître), titre, enfants = [...],
-  apercu = "a-jour" | "en-retard" | "absent" }`, avec `manquant = true` pour
-  un fragment absent ; `GET /arbre?nom=…&partie=<niveau>` rend la liste
-  `[ { id, genre, titre, ligne } ]` des `\cantus` du fichier (`[]` s'il n'y
-  en a pas). Mêmes contrôles d'accès et validation de `partie=` que `/doc`.
-  Un document sans `\include` n'a ni panneau ni bouton.
+  chaque nœud `{ partie (absent pour le maître), titre, ligne, empreinte,
+  enfants = [...], apercu = "a-jour" | "en-retard" | "absent" }`, avec
+  `manquant = true` pour un fragment absent ; `ligne` est la ligne de
+  l'`\include` dans le fichier parent et `empreinte` le SHA-256 du fichier du
+  nœud (celui du maître pour la racine). `GET /arbre?nom=…&partie=<niveau>`
+  rend la liste `[ { id, genre, titre, ligne, source } ]` des `\cantus` du
+  fichier (`[]` s'il n'y en a pas). Mêmes contrôles d'accès et validation de
+  `partie=` que `/doc`. Un document sans `\include` n'a ni panneau ni bouton.
+  Chaque ligne du plan (niveaux et chants) porte un bouton « ⋯ » (visible au
+  survol et au focus, toujours visible sur écran tactile, avec `aria-label`)
+  qui ouvre un menu clavier (Entrée, flèches, Échap) : « Monter »,
+  « Descendre » et, pour un niveau, « Retirer du livre… », pour un chant,
+  « Retirer du jour… ». Monter et descendre échangent la ligne entière
+  (commentaire compris) avec la ligne voisine de même nature dans le même
+  fichier parent, les autres lignes restant intactes octet pour octet y
+  compris leurs fins de ligne ; retirer enlève la seule ligne du parent et
+  laisse le fichier sur le disque. La confirmation est une boîte de dialogue
+  dans la page qui nomme l'élément ; après le retrait, le message « … a été
+  retiré. » porte un bouton « Annuler » qui remet le texte précédent. Toutes
+  ces écritures passent par la route unique `POST /plan` (champs `operation`
+  = `monter` | `descendre` | `retirer` | `annuler`, `genre` = `include` |
+  `cantus`, `ligne`, `partie` du parent, `empreinte` de ce parent telle que
+  la page la connaît, `source` pour annuler), puis par
+  `donnees.enregistrer_editable` avec conservation forcée de la version
+  précédente et sans normaliser les fins de ligne ; une empreinte différente
+  répond 409 « Le texte a changé entre-temps : rechargez la page. ». Les
+  lignes d'un commentaire ou d'un bloc de commentaire ne sont jamais
+  touchées (liste issue de `inclusions.lua`). Si le fichier touché est ouvert
+  dans l'éditeur avec des modifications non enregistrées, l'action demande de
+  l'enregistrer d'abord ; sinon l'éditeur affiche le nouveau texte. Pendant
+  une gravure, l'écriture se comporte comme un enregistrement ordinaire.
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
