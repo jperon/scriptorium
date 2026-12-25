@@ -34,6 +34,11 @@ M.NIVEAUX = {
   { commande = "dies", option = "clavis" },
 }
 
+-- Commandes de clôture : au premier plan d'un document maître complet,
+-- elles ferment toutes les divisions ouvertes et restent dans le fichier
+-- réparti, avec ce qui les suit jusqu'à la prochaine division.
+M.CLOTURES = { index = true, tabula = true, tableofcontents = true }
+
 -- Normalisation des noms de fichiers ---------------------------------------
 --
 -- La table des accents est partagée avec la recherche de documents
@@ -129,7 +134,7 @@ end
 
 local function nom_commande (texte, i)
   local j = i + 1
-  while j <= #texte and texte:sub(j, j):match("%a") do
+  while j <= #texte and texte:sub(j, j):match("[%w:_%-]") do
     j = j + 1
   end
   if j == i + 1 then
@@ -222,14 +227,17 @@ end
 
 -- Divisions de premier plan d'un texte : { debut, commande, rang, titre,
 -- clef } dans l'ordre du texte ; « debut » est l'octet de la barre
--- oblique inverse. Balayage en sautant aux prochains caractères spéciaux.
-function M.divisions (texte, niveaux)
+-- oblique inverse. Rend aussi les positions des commandes de clôture
+-- (index, tabula…) vues au premier plan. Balayage en sautant aux
+-- prochains caractères spéciaux.
+function M.divisions (texte, niveaux, clotures)
   niveaux = niveaux or M.NIVEAUX
   local par_commande = {}
   for rang, niveau in ipairs(niveaux) do
     par_commande[niveau.commande] = { rang = rang, option = niveau.option }
   end
   local r = {}
+  local fermetures = {}
   local profondeur = 0
   local pile = {}
   local en_commentaire = false
@@ -291,6 +299,19 @@ function M.divisions (texte, niveaux)
             }
           end
           i = suivant
+        elseif profondeur == 0 and #pile == 0 and clotures and clotures[nom] then
+          fermetures[#fermetures + 1] = i
+          local _, apres_opts = lire_options(texte, suivant)
+          if apres_opts == nil then
+            apres_opts = suivant
+          end
+          apres_opts = sauter_espaces(texte, apres_opts)
+          local _, fin_arg = inclusions.argument_accolades(texte, apres_opts)
+          if fin_arg then
+            i = fin_arg + 1
+          else
+            i = apres_opts
+          end
         elseif profondeur == 0 and nom == "begin" then
           local environnement = lire_environnement(texte, suivant)
           if environnement == "raw" then
@@ -328,7 +349,7 @@ function M.divisions (texte, niveaux)
       end
     end
   end
-  return r
+  return r, fermetures
 end
 
 local function prefixe_vide_de_code (texte)
@@ -381,13 +402,13 @@ local function titre_propre (divisions, texte)
   return true
 end
 
-local function divisions_utiles (texte, niveaux)
-  local divisions = M.divisions(texte, niveaux)
+local function divisions_utiles (texte, niveaux, clotures)
+  local divisions, fermetures = M.divisions(texte, niveaux, clotures)
   local debut = 1
   if titre_propre(divisions, texte) then
     debut = 2
   end
-  return divisions, debut
+  return divisions, debut, fermetures
 end
 
 -- Nombre de divisions du premier niveau qui en compte au moins deux, ou
@@ -462,7 +483,7 @@ local function noeud_info (noeud)
   }
 end
 
-local function construire_arbre (texte, divisions, debut_index, proprietaire, regroupement)
+local function construire_arbre (texte, divisions, debut_index, proprietaire, regroupement, fermetures)
   local root = {
     debut = 1, fin = #texte, rang = 0, enfants = {},
     commande = proprietaire and proprietaire.commande or nil,
@@ -476,6 +497,15 @@ local function construire_arbre (texte, divisions, debut_index, proprietaire, re
     root.rang = divisions[1].rang
   end
 
+  local function borne_fermeture (debut, fin)
+    for _, pos in ipairs(fermetures or {}) do
+      if pos > debut and pos <= fin then
+        return pos - 1
+      end
+    end
+    return fin
+  end
+
   -- Liste plate avec bornes absolues.
   local plats = {}
   for i = debut_index, #divisions do
@@ -487,6 +517,7 @@ local function construire_arbre (texte, divisions, debut_index, proprietaire, re
         break
       end
     end
+    fin = borne_fermeture(d.debut, fin)
     plats[#plats + 1] = {
       debut = d.debut, fin = fin, rang = d.rang, commande = d.commande,
       titre = d.titre, clef = d.clef, enfants = {},
@@ -628,13 +659,17 @@ function M.repartir (texte, chemin_source, options)
       suffixe = texte:sub(debut_fin)
     end
   end
-  local divisions, debut_index = divisions_utiles(corps, niveaux)
+  local clotures = nil
+  if inclusions.est_document(texte) then
+    clotures = M.CLOTURES
+  end
+  local divisions, debut_index, fermetures = divisions_utiles(corps, niveaux, clotures)
   local proprietaire = nil
   if debut_index > 1 then
     local d1 = divisions[1]
     proprietaire = { commande = d1.commande, rang = d1.rang, titre = d1.titre, clef = d1.clef }
   end
-  local root = construire_arbre(corps, divisions, debut_index, proprietaire, options.regroupement)
+  local root = construire_arbre(corps, divisions, debut_index, proprietaire, options.regroupement, fermetures)
   local etat = { fichiers = {}, ajouts = {}, pris = {}, existe = options.existe }
   local maitre = generer(root, corps, chemin_source, etat) .. suffixe
   return {

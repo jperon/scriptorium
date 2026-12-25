@@ -5,6 +5,8 @@
 #
 #   web.sh scriptorium.com DEPOT_SCRIPTORIUM LIBERTINE EB_GARAMOND
 set -euo pipefail
+set -E
+trap 'echo "web : ligne $LINENO : $BASH_COMMAND" >&2' ERR
 
 exe=$(realpath "$1") depot=$(realpath "$2") polices=$3 garamond=$4
 
@@ -3129,7 +3131,6 @@ cat > donnees/documents/monolivre/libre/document.sil <<'SIL'
 \neverindent
 \language[main=fr]
 \font[family=Libertinus Serif,size=11pt]
-\begin{document}
 
 Avant le premier chapitre.
 
@@ -3151,7 +3152,7 @@ contient 'id="panneau-plan"'
 contient 'Autres fichiers'
 contient 'Répartir en parties'
 contient 'Ce fichier contient 2 divisions.'
-empreinte_mono=$(grep -o 'name="empreinte" value="[^"]*"' message | head -1 | sed 's/.*value="//;s/"//')
+empreinte_mono=$(python3 -c "import re,sys; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
 [ -n "$empreinte_mono" ] || echec "empreinte de répartition absente"
 
 # Cas d'échec : empreinte périmée, document intact.
@@ -3247,7 +3248,7 @@ SIL2
 printf '{"type":"libre","titre":"Livre 2"}\n' > donnees/documents/livre2/reglages.json
 obtenir 200 '/doc?nom=livre2'
 contient 'Répartir en parties'
-empreinte2=$(grep -o 'name="empreinte" value="[^"]*"' message | head -1 | sed 's/.*value="//;s/"//')
+empreinte2=$(python3 -c "import re,sys; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
 poster 200 '/repartir?nom=livre2' -d "empreinte=$empreinte2" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":2'
 test -f donnees/documents/livre2/libre/partes/un.sil || echec "chapitre Un absent"
@@ -3270,7 +3271,7 @@ SIL3
 printf '{"type":"libre","titre":"Trois"}\n' > donnees/documents/trois/reglages.json
 obtenir 200 '/doc?nom=trois'
 contient 'Répartir en parties'
-empreinte3=$(grep -o 'name="empreinte" value="[^"]*"' message | head -1 | sed 's/.*value="//;s/"//')
+empreinte3=$(python3 -c "import re,sys; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
 poster 200 '/repartir?nom=trois' -d "empreinte=$empreinte3" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":3'
 test -f donnees/documents/trois/libre/partes/a.sil || echec "section A non répartie"
@@ -3290,11 +3291,44 @@ SIL4
 printf '{"type":"libre","titre":"Deux"}\n' > donnees/documents/deux/reglages.json
 obtenir 200 '/doc?nom=deux'
 contient 'Répartir en parties'
-empreinte4=$(grep -o 'name="empreinte" value="[^"]*"' message | head -1 | sed 's/.*value="//;s/"//')
+empreinte4=$(python3 -c "import re,sys; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
 poster 200 '/repartir?nom=deux' -d "empreinte=$empreinte4" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
 contient '"parties":2'
 test -f donnees/documents/deux/libre/partes/a.sil || echec "section A absente (deux)"
 test -f donnees/documents/deux/libre/partes/b.sil || echec "section B absente (deux)"
+
+# Clôture : \index reste dans le maître, pas dans la dernière partie.
+mkdir -p donnees/documents/cloture/libre
+cat > donnees/documents/cloture/libre/document.sil <<'SILC'
+\begin[papersize=a5,class=book]{document}
+\chapter{Un}
+Texte un.
+\chapter{Deux}
+Texte deux.
+\index[genus=generalis]{Index}
+\end{document}
+SILC
+printf '{"type":"libre","titre":"Cloture"}\n' > donnees/documents/cloture/reglages.json
+obtenir 200 '/doc?nom=cloture'
+empreintec=$(python3 -c "import re; s=open('message').read(); m=re.search(r'name=\"empreinte\"[^>]*value=\"([^\"]*)\"',s) or re.search(r'value=\"([^\"]*)\"[^>]*name=\"empreinte\"',s); print(m.group(1) if m else '')")
+poster 200 '/repartir?nom=cloture' -d "empreinte=$empreintec" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+grep -q '\\index' donnees/documents/cloture/libre/document.sil || echec "index perdu du maître"
+! grep -q '\\index' donnees/documents/cloture/libre/partes/deux.sil || echec "index parti dans la dernière section"
+
+# Commande de titre avec suffixe (\section-x) : pas reconnue comme division.
+mkdir -p donnees/documents/suffixe/libre
+cat > donnees/documents/suffixe/libre/document.sil <<'SILX'
+\begin[papersize=a5,class=book]{document}
+\section-x{A}
+A
+\section-x{B}
+B
+\end{document}
+SILX
+printf '{"type":"libre","titre":"Suffixe"}\n' > donnees/documents/suffixe/reglages.json
+obtenir 200 '/doc?nom=suffixe'
+! grep -q 'Répartir en parties' message || echec "bouton Répartir affiché pour section-x"
 
 arreter_serveur
 
