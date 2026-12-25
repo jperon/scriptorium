@@ -5,6 +5,7 @@
 
 local inclusions = require("scriptorium.inclusions")
 local modeles = require("scriptorium.web.modeles")
+local repartir_module = require("scriptorium.repartir")
 local versions = require("scriptorium.web.versions")
 
 local M = {}
@@ -972,6 +973,243 @@ function M.enregistrer_editable (racine, nom, source, reglages, partie, options)
   M.ecrire(chemin, source)
   -- L'empreinte enregistrée est celle du maître (avec ses fragments atteints).
   M.maj_empreinte(racine, nom, reglages)
+end
+
+-- Répartition en parties -----------------------------------------------------
+--
+-- Regroupement facultatif des jours du temporel sous leur période : les
+-- périodes (ordo/periodes.lua) n'ont aucune commande dans le texte, elles
+-- sont fournies à l'algorithme générique comme une fonction de la clé du
+-- jour à son titre. Même construction que le générateur : périodes de
+-- découpage hors essais, bornes dans une même section, sans recouvrement ;
+-- clé absente : le jour reste directement sous sa section.
+local function regroupement_periodes (racine, reglages)
+  if M.type(reglages) == "libre" then
+    return nil
+  end
+  local ok, fabrique = pcall(function ()
+    local ordo = M.ordo(racine)
+    local periodes = M.periodes(racine)
+    local par_cle = {}
+    for _, section in ipairs(ordo.sections or {}) do
+      for rang, jour in ipairs(section.days or {}) do
+        par_cle[jour.key] = { section = section, rang = rang }
+      end
+    end
+    local noms = {}
+    for nom in pairs(periodes) do
+      noms[#noms + 1] = nom
+    end
+    table.sort(noms)
+    local par_jour, section_periodes = {}, nil
+    for _, nom in ipairs(noms) do
+      local periode = periodes[nom]
+      if type(periode) ~= "table" or not periode.debut or not periode.fin
+        or not periode.titre then
+        error("période " .. nom .. " : debut, fin et titre obligatoires")
+      end
+      local debut, fin = par_cle[periode.debut], par_cle[periode.fin]
+      if not debut or not fin or debut.section ~= fin.section then
+        error("période " .. nom .. " : bornes inconnues ou dans deux sections")
+      end
+      if section_periodes and section_periodes ~= debut.section then
+        error("périodes dans des sections différentes")
+      end
+      section_periodes = debut.section
+      if not periode.essai then
+        for rang = debut.rang, fin.rang do
+          local cle = debut.section.days[rang].key
+          if par_jour[cle] then
+            error("périodes de découpage recouvrantes : " .. cle)
+          end
+          par_jour[cle] = periode.titre
+        end
+      end
+    end
+    return function (division, parent)
+      if division.commande == "dies" and parent
+        and parent.commande == "sectio" and division.clef then
+        local titre = par_jour[division.clef]
+        if titre then
+          return { titre = titre }
+        end
+      end
+      return nil
+    end
+  end)
+  if ok then
+    return fabrique
+  end
+  return nil
+end
+
+-- Met à jour les copies du programme dans le dossier d'un modele généré
+-- (packages/, grave, vendor/) depuis l'exécutable, avec le code de mise à
+-- jour du générateur. La gravure par Scriptorium lit le Lua de
+-- l'exécutable, qui prime sur le dossier du document ; ces copies servent
+-- au lanceur « grave » autonome du dossier, qui doit rester capable de
+-- graver les parties nouvellement découpées.
+local function maj_programme (base)
+  local function est_dossier (chemin)
+    local etat = unix.stat(chemin)
+    return etat ~= nil and unix.S_ISDIR(etat:mode())
+  end
+  if not est_dossier(base .. "/packages/scriptorium")
+    and not unix.stat(base .. "/grave") then
+    return
+  end
+  local ok, depot = pcall(require, "scriptorium.depot")
+  if not ok then
+    return
+  end
+  local d = depot("")
+  for _, dossier in ipairs({ base .. "/packages/scriptorium",
+    base .. "/packages/gabc", base .. "/vendor/gabc" }) do
+    if not unix.stat(dossier) then
+      unix.makedirs(dossier)
+    end
+  end
+  local copie_ok, erreur = pcall(d.copier_programme, base)
+  if not copie_ok then
+    M.refus("Mise à jour des copies du programme impossible ("
+      .. tostring(erreur)
+      .. ") : répartition abandonnée, le texte n’a pas été modifié.", 500)
+  end
+end
+
+-- Répartit le fichier ouvert (maître, ou fragment « partie ») en parties :
+-- découpe du texte existant, contrôle par recomposition avant toute
+-- écriture, fichiers préparés à part puis mis en place, fichier d'origine
+-- remplacé en dernier et atomiquement (sa version précédente est gardée
+-- par l'enregistrement). Un échec laisse le document tel qu'il était et ne
+-- supprime aucun fichier de l'utilisateur. Rend le nombre de parties
+-- créées. À appeler sous le verrou de gravure du document.
+function M.repartir (racine, nom, reglages, partie)
+  local e = M.editable(reglages)
+  if not e then
+    M.refus("Ce modele est encore en préparation : créez-le d’abord.")
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  local rel = partie or e.source
+  local texte = M.lire(base .. "/" .. rel)
+  if texte == nil then
+    M.refus("Ce fichier n’existe plus : « " .. rel .. " ». Rechargez la page.", 404)
+  end
+  local resultat, erreur = repartir_module.repartir(texte, rel, {
+    niveaux = repartir_module.NIVEAUX,
+    regroupement = regroupement_periodes(racine, reglages),
+    existe = function (chemin)
+      return unix.stat(base .. "/" .. chemin, unix.AT_SYMLINK_NOFOLLOW) ~= nil
+    end,
+  })
+  if not resultat then
+    M.refus(erreur, 400)
+  end
+  local conforme, ecart = repartir_module.verifier(texte, resultat.maitre,
+    resultat.fichiers, resultat.ajouts)
+  if not conforme then
+    M.refus("Répartition abandonnée, le document n’a pas été modifié : le "
+      .. "texte recomposé ne correspond pas à l’original (" .. tostring(ecart)
+      .. ").", 400)
+  end
+  if M.type(reglages) ~= "libre" then
+    maj_programme(base)
+  end
+  local tmp = base .. "/.repartir-" .. unix.getpid()
+  if unix.stat(tmp, unix.AT_SYMLINK_NOFOLLOW) then
+    M.supprimer_dossier(tmp)
+  end
+  local dossiers_crees = {}
+  local function dossiers_absents (chemin)
+    local manquants = {}
+    local courant = chemin
+    while #courant > #base and not unix.stat(courant) do
+      manquants[#manquants + 1] = courant
+      local parent = courant:match("^(.*)/[^/]+$")
+      if not parent or parent == courant then
+        break
+      end
+      courant = parent
+    end
+    return manquants
+  end
+  local function creer_dossiers (chemin)
+    local manquants = dossiers_absents(chemin)
+    for rang = #manquants, 1, -1 do
+      dossiers_crees[#dossiers_crees + 1] = manquants[rang]
+    end
+    if #manquants > 0 then
+      assert(unix.makedirs(chemin))
+    end
+  end
+  local deplaces = {}
+  local function tout_annuler ()
+    for rang = #deplaces, 1, -1 do
+      pcall(unix.unlink, base .. "/" .. deplaces[rang])
+    end
+    M.supprimer_dossier(tmp)
+    table.sort(dossiers_crees, function (a, b)
+      return #a > #b
+    end)
+    for _, dossier in ipairs(dossiers_crees) do
+      pcall(unix.rmdir, dossier)
+    end
+  end
+  local function abandon (message, code)
+    tout_annuler()
+    M.refus(message, code)
+  end
+  local ok_atomique, erreur_atomique = pcall(function ()
+    for _, fichier in ipairs(resultat.fichiers) do
+      local cible = tmp .. "/" .. fichier.chemin
+      creer_dossiers(cible:match("^(.*)/[^/]+$") or tmp)
+      M.ecrire(cible, fichier.contenu)
+      if M.lire(cible) ~= fichier.contenu then
+        error("fichier préparé illisible : " .. fichier.chemin, 0)
+      end
+    end
+  end)
+  if not ok_atomique then
+    abandon("Préparation des parties impossible (" .. tostring(erreur_atomique)
+      .. ") : répartition abandonnée, le document n’a pas été modifié.", 500)
+  end
+  for _, fichier in ipairs(resultat.fichiers) do
+    local destination = base .. "/" .. fichier.chemin
+    if unix.stat(destination, unix.AT_SYMLINK_NOFOLLOW) then
+      abandon("Répartition abandonnée, le document n’a pas été modifié : un "
+        .. "fichier existe déjà à l’emplacement prévu (« " .. fichier.chemin
+        .. " »).", 409)
+    end
+    creer_dossiers(destination:match("^(.*)/[^/]+$") or base)
+    if not unix.rename(tmp .. "/" .. fichier.chemin, destination) then
+      abandon("Mise en place des parties impossible (« " .. fichier.chemin
+        .. " ») : répartition abandonnée, le document n’a pas été modifié.", 500)
+    end
+    deplaces[#deplaces + 1] = fichier.chemin
+  end
+  local ok_maitre, erreur_maitre = pcall(function ()
+    M.enregistrer_editable(racine, nom, resultat.maitre, reglages, partie,
+      { forcer = true, brut = true })
+  end)
+  M.supprimer_dossier(tmp)
+  if not ok_maitre then
+    for rang = #deplaces, 1, -1 do
+      pcall(unix.unlink, base .. "/" .. deplaces[rang])
+    end
+    table.sort(dossiers_crees, function (a, b)
+      return #a > #b
+    end)
+    for _, dossier in ipairs(dossiers_crees) do
+      pcall(unix.rmdir, dossier)
+    end
+    if type(erreur_maitre) == "table" then
+      M.refus(erreur_maitre.message, erreur_maitre.code)
+    end
+    M.refus("Écriture du fichier réparti impossible ("
+      .. tostring(erreur_maitre)
+      .. ") : répartition abandonnée, le document n’a pas été modifié.", 500)
+  end
+  return #resultat.fichiers
 end
 
 M.TAILLE_TEXTE_MAX = 1024 * 1024
