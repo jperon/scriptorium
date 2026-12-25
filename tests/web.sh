@@ -409,7 +409,7 @@ grep -rq '^\\cantus.*}% [^:]* : ' donnees/documents/essai/livre/partes ||
 test -f donnees/documents/essai/livre/fonts/LinLibertine_R.otf || echec "police du modele absente"
 test -f donnees/documents/essai/livre/fonts/EBGaramond-Regular.otf || echec "police EB Garamond absente"
 obtenir 200 '/doc?nom=essai'
-contient 'Modele essai'
+contient '<h1>essai</h1>'
 contient_quitter
 contient 'href="/aide?page=modele"'
 contient 'data-source="livre.sil"'
@@ -602,7 +602,7 @@ poster 303 /documents -d nom=libre -d type=libre
 test -f donnees/documents/libre/libre/document.sil
 grep -q '"type":"libre"' donnees/documents/libre/reglages.json
 obtenir 200 '/doc?nom=libre'
-contient 'Document libre'
+contient '<h1>libre</h1>'
 contient 'href="/aide?page=ecrire"'
 contient 'target="_blank"'
 contient 'rel="noopener"'
@@ -1892,7 +1892,7 @@ poster 400 /documents -d nom=modele-sans -d profil=manuel
 contient 'données absentes'
 test ! -e donnees-sans/documents/modele-sans
 obtenir 200 '/doc?nom=sans'
-contient 'Document libre'
+contient '<h1>sans</h1>'
 poster 303 '/doc?nom=sans' --data-urlencode 'source@donnees-sans/documents/sans/libre/document.sil' -d graver=1
 attendre sans fini
 obtenir 200 '/pdf?nom=sans'

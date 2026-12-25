@@ -87,7 +87,7 @@ h1{font-size:1.65rem;margin:1.2rem 0 .8rem}
 h2{font-size:1.3rem;margin-top:var(--espace-6)}
 body:not(.page-document) h1,body:not(.page-document) h2,body:not(.page-document) h3{font-family:var(--police-titres)}
 .entete,.barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-1) var(--espace-2);background:var(--fond-carte);border-bottom:1px solid var(--bordure);color:var(--texte);min-width:0}
-.entete{margin:0 -1rem var(--espace-5);padding:.2rem 1rem;font-size:.9rem;line-height:1.35}
+.entete{margin:0 -1rem var(--espace-5);padding:.2rem 1rem;font-size:.9rem;line-height:1.35;border-image:linear-gradient(var(--fond-carte) calc(100% - 1px),var(--bordure) 0) fill 0/0/0 100vmax}
 .entete .quitter button{font-size:.85rem;padding:.1rem .35rem}
 .marque{font-family:var(--police-titres);font-weight:700;font-size:1.05rem;line-height:1.2;color:var(--texte);text-decoration:none;white-space:nowrap;flex:none}
 .marque:hover{color:var(--accent);text-decoration:none}
@@ -215,8 +215,9 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .apercu{position:relative;display:flex;flex-direction:column;flex:1;min-height:0}
 .barre-apercu{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.25rem .5rem;border-bottom:1px solid var(--bordure);flex:none}
 .groupe-apercu{display:flex;flex-wrap:wrap;align-items:center;gap:var(--espace-1)}
+.barre-apercu{font-size:.85rem;line-height:1.35}
 .barre-apercu label{display:inline;padding:0}
-.barre-apercu input[type=number]{width:4.5rem;padding:.1rem .3rem}
+.barre-apercu input[type=number]{width:3.6rem;padding:.05rem .3rem}
 .apercu-defilement{flex:1;min-height:0;overflow:auto;background:var(--fond-doux);padding:var(--espace-2);box-sizing:border-box}
 .apercu-defilement:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .apercu-pages{display:flex;flex-direction:column;align-items:center}
@@ -877,7 +878,7 @@ function M.libre (d)
   if partie or fichier then
     titre_page = (d.titre_niveau or fichier or partie) .. " — " .. d.titre
   else
-    titre_page = d.modele and ("Modele " .. d.titre) or ("Document libre " .. d.titre)
+    titre_page = d.titre
   end
   return M.page_document(titre_page, saisie, d, tete, case_auto)
 end
