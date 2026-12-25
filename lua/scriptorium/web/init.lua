@@ -26,11 +26,12 @@ Interface web de scriptorium.com.
 Sans argument, scriptorium.com lance l'interface et ouvre le navigateur.
 --donnees (défaut : dossier « donnees » du dossier courant s'il existe, sinon
 à côté de l'exécutable, créé au besoin)
-contient cache/, ordo/, profils/, ressources/, polices/ ; les documents
-composés vont dans documents/. Sans --port, le premier port libre de 8080 à
-8099 est pris. --adresse : 127.0.0.1 par défaut ; toute autre adresse ouvre
-l'interface, sans mot de passe, à qui peut la joindre. --sans-navigateur :
-ne pas ouvrir le navigateur.
+contient cache/, ordo/, profils/ et ressources/ ; polices/ est facultatif (un
+fichier du même nom y remplace celui de l'exécutable). Les documents composés
+vont dans documents/. Sans --port, le premier port libre de 8080 à 8099 est
+pris. --adresse : 127.0.0.1 par défaut ; toute autre adresse ouvre l'interface,
+sans mot de passe, à qui peut la joindre. --sans-navigateur : ne pas ouvrir le
+navigateur.
 ]]
 
 local racine, port, adresse, serveur

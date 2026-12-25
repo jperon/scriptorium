@@ -29,8 +29,14 @@ attendre () {
 
 essai=(--profil lutrin --donnees donnees)
 attendre 2 'requis' --profil lutrin
-attendre 1 'polices absentes' "${essai[@]}" -o doc
-test ! -e doc
+# Sans <données>/polices : les polices livrées par l'exécutable suffisent.
+attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
+test ! -e donnees/polices
+for f in LinLibertine_R.otf LinLibertine_RI.otf LinLibertine_RB.otf \
+  LinLibertine_RBI.otf EBGaramond-Regular.otf; do
+  test -f "doc/fonts/$f" || { echo "police embarquée absente : $f"; exit 1; }
+done
+rm -r doc
 
 mkdir donnees/polices
 for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do

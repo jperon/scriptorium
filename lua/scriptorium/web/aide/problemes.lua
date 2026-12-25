@@ -38,7 +38,7 @@ return function (c)
             "Vous avez double-cliqué sur scriptorium.com sous Linux : le format portable n’est pas toujours reconnu pour un lancement direct.",
             "Lancez-le avec " .. k("sh scriptorium.com") .. ". Pour n’avoir plus qu’à double-cliquer, faites une copie locale puis " .. k("sh scriptorium.com --assimilate") .. " : la copie devient un programme Linux (elle ne fonctionne alors plus qu’avec Linux) ; placez-la à côté de " .. k("donnees/") .. "."),
           ligne("Les données du modele n'ont pas été trouvées : le modele n’est pas proposé.",
-            "Les dossiers cache/, ordo/, profils/, ressources/ ou polices/ manquent dans le dossier de données.",
+            "Les dossiers cache/, ordo/, profils/ ou ressources/ manquent dans le dossier de données.",
             "Placez ces dossiers dans le dossier de données indiqué sous « Détail », ou lancez avec " .. k("--donnees DOSSIER") .. " ; voyez " ..
               h.a({ href = c.lien_page("modele") .. "#donnees" }, "Composer un modele") .. "."),
           ligne("Les données du modele sont abîmées (…) : recopiez le dossier de données d’origine, puis rechargez la page.",

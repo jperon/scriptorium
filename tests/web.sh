@@ -42,6 +42,23 @@ empreintes () {
 }
 empreintes > avant
 
+# Message de police introuvable : sans aucune police, pas de liste vide.
+mkdir polices-vides
+cat > police-vide.lua <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local fontes = require("scriptorium.fontes")
+fontes.dossier("polices-vides")
+local fontconfig = require("justenoughfontconfig")
+local ok, message = pcall(function ()
+  return fontconfig._face({ family = "Absente" })
+end)
+assert(not ok, "police absente acceptée")
+message = tostring(message)
+assert(message:find("^police introuvable"), message)
+assert(not message:find("Polices disponibles", 1, true), message)
+FIN
+sh "$exe" -i police-vide.lua
+
 echec () {
   echo "web : $*"
   cat serveur.log message 2>/dev/null | tail -n 40
@@ -1880,6 +1897,48 @@ poster 303 '/doc?nom=sans' --data-urlencode 'source@donnees-sans/documents/sans/
 attendre sans fini
 obtenir 200 '/pdf?nom=sans'
 head -c 5 message | grep -q '%PDF-' || echec "pas de PDF libre sans ordo"
+arreter_serveur
+donnees_web=donnees
+
+# Données vides (premier lancement) : « Feuille de chants » se crée et se grave
+# avec les polices livrées par l'exécutable.
+mkdir donnees-vide
+donnees_web=donnees-vide
+demarrer
+creer_modele 'Feuille de chants' chants
+test ! -e donnees-vide/polices || echec "dossier polices/ créé dans les données"
+poster 303 "/graver?nom=$cree" -d ''
+attendre "$cree" fini
+pdf_vide="donnees-vide/documents/$cree/libre/document.pdf"
+[ -s "$pdf_vide" ] || echec "PDF du modèle chants sans polices dans les données"
+pdffonts "$pdf_vide" | grep -q LinLibertine ||
+  echec "police Linux Libertine de l'exécutable absente du PDF"
+for f in LinLibertine_R.otf LinLibertine_RI.otf LinLibertine_RB.otf \
+  LinLibertine_RBI.otf EBGaramond-Regular.otf; do
+  test -f "donnees-vide/documents/$cree/libre/fonts/$f" ||
+    echec "police embarquée absente de fonts/ : $f"
+done
+! grep -qiE 'warning|overfull|underfull|^!' \
+  "donnees-vide/documents/$cree/gravure.log" ||
+  { cat "donnees-vide/documents/$cree/gravure.log";
+    echec "modèle chants sans polices dans les données : avertissements"; }
+arreter_serveur
+
+# Police des données prioritaire : un fichier de même nom dans <données>/polices/
+# remplace celui de l'exécutable.
+mkdir -p donnees-priorite/polices
+cp donnees/polices/LinLibertine_RI.otf donnees-priorite/polices/EBGaramond-Regular.otf
+donnees_web=donnees-priorite
+demarrer
+creer_modele 'Priorité des polices' chants
+poster 303 "/graver?nom=$cree" -d ''
+attendre "$cree" fini
+cmp donnees-priorite/polices/EBGaramond-Regular.otf \
+  "donnees-priorite/documents/$cree/libre/fonts/EBGaramond-Regular.otf" ||
+  echec "police de <données>/polices/ non prioritaire"
+obtenir 200 "/doc?nom=$cree"
+! grep -q 'EB Garamond' message ||
+  echec "famille EB Garamond de l'exécutable encore proposée"
 arreter_serveur
 donnees_web=donnees
 
