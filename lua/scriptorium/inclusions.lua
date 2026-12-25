@@ -584,6 +584,36 @@ function M.cantus (texte)
   return r
 end
 
+-- Argument entre accolades équilibrées ouvertes en « debut » (position du
+-- « { ») dans un code déjà privé de ses commentaires : rend le texte brut
+-- entre les accolades et la position du « } » fermant, ou nil si le « { »
+-- est absent ou jamais fermé. Les accolades échappées ne comptent pas.
+local function argument_accolades (code, debut)
+  if code:sub(debut, debut) ~= "{" then
+    return nil
+  end
+  local profondeur = 1
+  local j = debut + 1
+  while j <= #code do
+    local c = code:sub(j, j)
+    if c == "\\" then
+      j = j + 2
+    elseif c == "{" then
+      profondeur = profondeur + 1
+      j = j + 1
+    elseif c == "}" then
+      profondeur = profondeur - 1
+      if profondeur == 0 then
+        return code:sub(debut + 1, j - 1), j
+      end
+      j = j + 1
+    else
+      j = j + 1
+    end
+  end
+  return nil
+end
+
 -- Titre déclaré par un fichier de niveau : premier \sectio[…] ou \dies[…]
 -- du code hors commentaires, accolades équilibrées. Un titre vide ou qui
 -- contient une commande SILE (barre oblique inverse) est ignoré.
@@ -628,30 +658,15 @@ local function titre_et_commande (texte)
         if code:sub(i, i) ~= "{" then
           return nil, nom, nil, code
         end
-        local profondeur = 1
-        local j = i + 1
-        while j <= #code do
-          local c = code:sub(j, j)
-          if c == "\\" then
-            j = j + 2
-          elseif c == "{" then
-            profondeur = profondeur + 1
-            j = j + 1
-          elseif c == "}" then
-            profondeur = profondeur - 1
-            if profondeur == 0 then
-              local titre = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
-              if titre == "" or titre:find("\\", 1, true) then
-                return nil, nom, j, code
-              end
-              return titre, nom, j, code
-            end
-            j = j + 1
-          else
-            j = j + 1
-          end
+        local contenu, j = argument_accolades(code, i)
+        if not j then
+          return nil, nom, nil, code
         end
-        return nil, nom, nil, code
+        local titre = contenu:match("^%s*(.-)%s*$")
+        if titre == "" or titre:find("\\", 1, true) then
+          return nil, nom, j, code
+        end
+        return titre, nom, j, code
       end
     end
     pos = s + 1
@@ -1333,5 +1348,13 @@ function M.chemin_valide (racine, chemin, resoudre, extension)
     end
   end
 end
+
+-- Helpers partagés avec la répartition en parties (scriptorium.repartir) :
+-- découpage d'une ligne en code et commentaire, fermeture des options
+-- d'une commande, valeur d'une option, argument entre accolades équilibrées.
+M.decouper_ligne = decouper_ligne
+M.fermer_options = fermer_options
+M.option = option
+M.argument_accolades = argument_accolades
 
 return M
