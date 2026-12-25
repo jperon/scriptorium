@@ -364,6 +364,12 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   enregistrées, l'action demande de l'enregistrer d'abord ; sinon l'éditeur
   affiche le nouveau texte. Pendant une gravure, l'écriture se comporte comme
   un enregistrement ordinaire.
+  Un jour sans contenu (`inclusions.jour_sans_contenu`, `\dies` sans `\cantus`,
+  `\include`, `\versus` ni autre contenu sous son titre) n'est pas gravé :
+  `gravure.lancer` et la commande `grave` répondent un message clair, en
+  nommant les jours vides pour le document entier. Après l'ajout d'un jour,
+  l'adresse du nouveau jour porte `ajouter-chant=1`, retiré par
+  `history.replaceState`, et la fenêtre « Ajouter un chant » s'ouvre.
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
