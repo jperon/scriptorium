@@ -587,7 +587,7 @@ end
 -- Titre déclaré par un fichier de niveau : premier \sectio[…] ou \dies[…]
 -- du code hors commentaires, accolades équilibrées. Un titre vide ou qui
 -- contient une commande SILE (barre oblique inverse) est ignoré.
-local function titre_declare (texte)
+local function titre_et_commande (texte)
   if not texte or texte == "" then
     return nil
   end
@@ -618,7 +618,7 @@ local function titre_declare (texte)
         if code:sub(i, i) == "[" then
           local j = fermer_options(code, i + 1)
           if not j then
-            return nil
+            return nil, nom
           end
           i = j + 1
           while code:sub(i, i):match("%s") do
@@ -626,7 +626,7 @@ local function titre_declare (texte)
           end
         end
         if code:sub(i, i) ~= "{" then
-          return nil
+          return nil, nom
         end
         local profondeur = 1
         local j = i + 1
@@ -642,20 +642,31 @@ local function titre_declare (texte)
             if profondeur == 0 then
               local titre = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
               if titre == "" or titre:find("\\", 1, true) then
-                return nil
+                return nil, nom
               end
-              return titre
+              return titre, nom
             end
             j = j + 1
           else
             j = j + 1
           end
         end
-        return nil
+        return nil, nom
       end
     end
     pos = s + 1
   end
+end
+
+local function titre_declare (texte)
+  local titre = titre_et_commande(texte)
+  return titre
+end
+
+-- Vrai si le fichier est un jour (son premier titre déclaré est un \dies).
+function M.est_jour (texte)
+  local _, nom = titre_et_commande(texte)
+  return nom == "dies"
 end
 
 -- Titre d'un niveau : titre déclaré par son fichier, sinon commentaire de
@@ -1107,6 +1118,99 @@ function M.retirer_ligne (texte, genre, ligne)
   end
   local nouveau = retirer_intervalle(lignes, bloc.debut, bloc.fin)
   return reconstruire_lignes(nouveau), element
+end
+
+-- Claviers des \dies d'un texte, hors commentaires, sous forme d'ensemble.
+function M.clavis_jours (texte)
+  local r = {}
+  for _, l in ipairs(lignes_decodees_avec_fin(texte or "")) do
+    local depart = 1
+    while true do
+      local s, e = l.code:find("\\dies", depart, true)
+      if not s then
+        break
+      end
+      local avant = s > 1 and l.code:sub(s - 1, s - 1) == "\\"
+      local apres = l.code:sub(e + 1, e + 1)
+      local traite = false
+      if not avant and not apres:match("%a") then
+        local i = e + 1
+        while l.code:sub(i, i):match("%s") do
+          i = i + 1
+        end
+        if l.code:sub(i, i) == "[" then
+          local j = fermer_options(l.code, i + 1)
+          if j then
+            local clavis = option(l.code:sub(i + 1, j - 1), "clavis")
+            if clavis and clavis ~= "" then
+              r[clavis] = true
+            end
+            depart = j + 1
+            traite = true
+          end
+        end
+      end
+      if not traite then
+        depart = e + 1
+      end
+    end
+  end
+  return r
+end
+
+-- Ligne d'un \include après laquelle insérer un nouveau jour : celle du jour
+-- désigné par « ligne », ou la dernière inclusion du fichier si « ligne » est
+-- absente ou nulle. Rend la ligne et le chemin du jour voisin, ou nil et un
+-- message de refus.
+function M.point_insertion_include (texte, ligne)
+  local elements = M.lister(texte or "")
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local element
+  if not ligne or ligne == 0 then
+    if #elements == 0 then
+      return nil, "Ce niveau ne contient encore aucun jour."
+    end
+    element = elements[#elements]
+  else
+    local _, trouve = element_a_ligne(elements, ligne)
+    if not trouve then
+      return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+    end
+    element = trouve
+  end
+  local ok, message = verifier_ligne_element(lignes, element.ligne, "include")
+  if not ok then
+    return nil, message
+  end
+  return element.ligne, element.chemin
+end
+
+-- Insère une ligne \include[src=…]% Titre après la ligne ligne_apres, en
+-- gardant les fins de ligne et la dernière ligne sans saut de ligne.
+function M.inserer_include (texte, ligne_apres, src, titre)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local cible = lignes[ligne_apres]
+  if not cible then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local contenu = "\\include[src=" .. src .. "]% " .. titre
+  local terminaison
+  for _, l in ipairs(lignes) do
+    if l.fin ~= "" then
+      terminaison = l.fin
+      break
+    end
+  end
+  terminaison = terminaison or "\n"
+  local nouvelle
+  if cible.fin == "" then
+    cible.fin = terminaison
+    nouvelle = { texte = contenu, fin = "" }
+  else
+    nouvelle = { texte = contenu, fin = cible.fin }
+  end
+  table.insert(lignes, ligne_apres + 1, nouvelle)
+  return reconstruire_lignes(lignes), ligne_apres + 1
 end
 
 -- Chemin valide : syntaxe ci-dessus et reste dans le dossier racine une fois

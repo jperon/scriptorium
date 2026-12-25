@@ -674,6 +674,127 @@ local function titre_element_plan (base, genre, element)
   return inclusions.titre_niveau(enfant, element.titre, element.chemin)
 end
 
+-- Crée un fichier sans jamais écraser l'existant (création exclusive).
+local function ecrire_nouveau_fichier (chemin, contenu)
+  local fd = unix.open(chemin, unix.O_WRONLY | unix.O_CREAT | unix.O_EXCL, 420)
+  if not fd then
+    return false
+  end
+  local ok = true
+  local pos = 1
+  while pos <= #contenu do
+    local n = unix.write(fd, contenu:sub(pos))
+    if not n or n <= 0 then
+      ok = false
+      break
+    end
+    pos = pos + n
+  end
+  local ferme = unix.close(fd)
+  if not ferme then
+    ok = false
+  end
+  if not ok then
+    pcall(unix.unlink, chemin)
+  end
+  return ok
+end
+
+-- Claviers des \dies déjà présents dans le document atteint depuis le maître.
+local function clavis_du_document (base, depart)
+  local utilises = {}
+  inclusions.parcourir_inspecte(depart, function (rel)
+    if not inclusions.chemin_valide(base, rel) then
+      return nil
+    end
+    local contenu = donnees.lire(base .. "/" .. rel)
+    if contenu == nil then
+      return nil
+    end
+    for cle in pairs(inclusions.clavis_jours(contenu)) do
+      utilises[cle] = true
+    end
+    return inclusions.lister(contenu)
+  end)
+  return utilises
+end
+
+-- Ajoute un jour : crée son fichier dans le dossier du jour voisin, puis
+-- l'inclut dans le parent. Si l'écriture du parent échoue, le fichier qui
+-- vient d'être créé est retiré. Rend le corps de réponse de /plan.
+local function ajouter_jour_plan (racine, nom, reglages, p, partie, contenu, base)
+  local titre = p.titre[1]
+  if titre == nil or titre:match("^%s*$") then
+    donnees.refus("Indiquez le titre du jour.", 400)
+  end
+  titre = titre:match("^%s*(.-)%s*$")
+  if titre:find("\\", 1, true) or titre:find("{", 1, true)
+    or titre:find("}", 1, true) or titre:find("%", 1, true)
+    or titre:find("\n", 1, true) or titre:find("\r", 1, true)
+    or titre:find("\0", 1, true) then
+    donnees.refus("Le titre ne peut pas contenir \\, {, } ni % : modifiez-le.", 400)
+  end
+  local ligne_cible
+  local ligne_texte = p.ligne[1]
+  if ligne_texte and ligne_texte ~= "" then
+    if not ligne_texte:match("^%d+$") then
+      donnees.refus("Numéro de ligne invalide.", 400)
+    end
+    ligne_cible = tonumber(ligne_texte)
+  end
+  local ligne_apres, voisin = inclusions.point_insertion_include(contenu, ligne_cible)
+  if not ligne_apres then
+    donnees.refus(voisin, 400)
+  end
+  if not inclusions.chemin_relatif_valide(voisin, ".sil") then
+    donnees.refus("Chemin du jour voisin invalide.", 400)
+  end
+  local dossier = voisin:match("^(.*)/[^/]*$") or ""
+  local base_dossier = base .. (dossier ~= "" and ("/" .. dossier) or "")
+  local etat_dossier = unix.stat(base_dossier)
+  if not etat_dossier or not unix.S_ISDIR(etat_dossier:mode()) then
+    donnees.refus("Le dossier du jour voisin est introuvable : " .. dossier, 400)
+  end
+  local e = donnees.editable(reglages)
+  local utilises = clavis_du_document(base, e.source)
+  local chemin_nouveau, rel_nouveau
+  for i = 1, 1000 do
+    local candidat = i == 1 and "jour" or ("jour-" .. i)
+    local rel = (dossier ~= "" and (dossier .. "/") or "") .. candidat .. ".sil"
+    if not utilises[candidat] and inclusions.chemin_valide(base, rel) then
+      local chemin = base .. "/" .. rel
+      local contenu_jour = "\\dies[clavis=" .. candidat .. "]{" .. titre .. "}\n"
+      if ecrire_nouveau_fichier(chemin, contenu_jour) then
+        chemin_nouveau = chemin
+        rel_nouveau = rel
+        break
+      end
+    end
+  end
+  if not chemin_nouveau then
+    donnees.refus("Impossible de créer le jour : aucun nom libre dans ce dossier.", 500)
+  end
+  local nouveau_parent, ligne_inseree = inclusions.inserer_include(
+    contenu, ligne_apres, rel_nouveau, titre)
+  if not nouveau_parent then
+    pcall(unix.unlink, chemin_nouveau)
+    donnees.refus(ligne_inseree, 400)
+  end
+  local ok, erreur = pcall(donnees.enregistrer_editable, racine, nom,
+    nouveau_parent, reglages, partie, { forcer = true, brut = true })
+  if not ok then
+    pcall(unix.unlink, chemin_nouveau)
+    error(erreur, 0)
+  end
+  return {
+    message = "Jour « " .. titre .. " » ajouté.",
+    empreinte = donnees.empreinte(nouveau_parent),
+    texte = nouveau_parent,
+    partie = rel_nouveau,
+    ligne = ligne_inseree,
+  }
+end
+
 local routes = {
   GET = {
     ["/"] = function (_, p) accueil(p.corbeille[1]) end,
@@ -1032,7 +1153,8 @@ local routes = {
       local partie = valider_partie(nom, reglages, p)
       local operation = p.operation[1] or ""
       if operation ~= "monter" and operation ~= "descendre"
-        and operation ~= "retirer" and operation ~= "annuler" then
+        and operation ~= "retirer" and operation ~= "annuler"
+        and operation ~= "ajouter-jour" then
         donnees.refus("Action du plan inconnue : rechargez la page.", 400)
       end
       local empreinte = p.empreinte[1]
@@ -1044,6 +1166,12 @@ local routes = {
         donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
       end
       local base = donnees.dossier_editable(racine, nom, reglages)
+      if operation == "ajouter-jour" then
+        local corps = ajouter_jour_plan(racine, nom, reglages, p, partie,
+          contenu, base)
+        reponse_json(EncodeJson(corps))
+        return
+      end
       local nouveau, element, message, avant
       if operation == "annuler" then
         local precedent = p.source[1]

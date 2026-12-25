@@ -786,6 +786,7 @@ function M.arbre_document (racine, nom, reglages, titre_racine)
       partie = rel,
       ligne = inc.ligne,
       empreinte = info and info.sha or nil,
+      jour = (info and inclusions.est_jour(info.contenu)) and true or nil,
       titre = inclusions.titre_niveau(info and info.contenu, inc.titre, rel),
       enfants = { [0] = false },
     }

@@ -296,10 +296,11 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   de la saisie et celui du plan partagent `initialiserSeparateur`. Données JSON :
   `GET /arbre?nom=…` rend `{ arbre = nœud, autres = [fichiers joints de la racine] }`,
   chaque nœud `{ partie (absent pour le maître), titre, ligne, empreinte,
-  enfants = [...], apercu = "a-jour" | "en-retard" | "absent" }`, avec
+  jour, enfants = [...], apercu = "a-jour" | "en-retard" | "absent" }`, avec
   `manquant = true` pour un fragment absent ; `ligne` est la ligne de
-  l'`\include` dans le fichier parent et `empreinte` le SHA-256 du fichier du
-  nœud (celui du maître pour la racine). `GET /arbre?nom=…&partie=<niveau>`
+  l'`\include` dans le fichier parent, `empreinte` le SHA-256 du fichier du
+  nœud (celui du maître pour la racine) et `jour = true` pour un fichier de
+  jour (`\dies`). `GET /arbre?nom=…&partie=<niveau>`
   rend la liste `[ { id, genre, titre, ligne, lignes, source } ]` des
   `\cantus` du fichier (`[]` s'il n'y en a pas) ; `lignes` est le nombre de
   lignes du bloc du chant. Mêmes contrôles d'accès et validation de
@@ -307,8 +308,16 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   Chaque ligne du plan (niveaux et chants) porte un bouton « ⋯ » (visible au
   survol et au focus, toujours visible sur écran tactile, avec `aria-label`)
   qui ouvre un menu clavier (Entrée, flèches, Échap) : « Monter »,
-  « Descendre » et, pour un niveau, « Retirer du livre… », pour un chant,
-  « Retirer du jour… ». Le menu s'ouvre vers le haut quand la place manque
+  « Descendre », « Ajouter un jour après… » sur un jour,
+  « Ajouter un jour… » à la fin d'un niveau qui contient des jours, et, pour
+  un niveau, « Retirer du livre… », pour un chant, « Retirer du jour… ».
+  « Ajouter un jour » demande le titre dans une boîte de dialogue de la page,
+  crée un fichier libre (nom `jour`, puis `jour-2`…) dans le dossier du jour
+  voisin, sans jamais écraser un fichier existant, contenant
+  `\dies[clavis=<nom libre>]{Titre}` (titre refusé s'il contient `\`, `{`,
+  `}`, `%` ou un saut de ligne), l'inclut après le jour choisi ou après la
+  dernière inclusion du niveau, puis ouvre le nouveau jour. Si l'écriture du
+  parent échoue, le fichier de jour qui vient d'être créé est retiré. Le menu s'ouvre vers le haut quand la place manque
   dessous et reste dans la largeur du plan. Monter et descendre échangent la
   ligne entière d'un `\include` (commentaire compris) ou le bloc entier d'un
   `\cantus` avec le voisin de même nature dans le même fichier parent, les
@@ -326,9 +335,10 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   précédent. Le focus revient au bouton « ⋯ » de l'élément déplacé ou rétabli,
   et au bouton « Annuler » après un retrait. Toutes ces écritures passent par
   la route unique `POST /plan` (champs `operation` = `monter` | `descendre` |
-  `retirer` | `annuler`, `genre` = `include` | `cantus`, `ligne`, `partie`
-  du parent, `empreinte` de ce parent telle que la page la connaît, `source`
-  pour annuler), puis par `donnees.enregistrer_editable` avec conservation
+  `retirer` | `annuler` | `ajouter-jour`, `genre` = `include` | `cantus`,
+  `ligne`, `partie` du parent, `empreinte` de ce parent telle que la page la
+  connaît, `source` pour annuler, `titre` et `ligne` facultative pour
+  `ajouter-jour`), puis par `donnees.enregistrer_editable` avec conservation
   forcée de la version précédente et sans normaliser les fins de ligne ; une
   empreinte différente répond 409 « Le texte a changé entre-temps :
   rechargez la page. ». Les lignes d'un commentaire ou d'un bloc de

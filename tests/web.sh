@@ -686,8 +686,9 @@ grep -q 'cm-chemin-chant' editeur-servi.js ||
 grep -q 'plan-niveau-courant' editeur-servi.js ||
   echec "marque du jour courant absente de /editeur.js"
 for morceau in 'plan-menu-bouton' 'plan-menu-haut' 'plan-confirmation' \
-  'plan-annuler' 'Retirer du livre' 'Retirer du jour' 'Actions pour' \
-  'avec les versets qui le suivent'; do
+  'plan-annuler' 'plan-ajout-jour' 'Retirer du livre' 'Retirer du jour' \
+  'Actions pour' 'avec les versets qui le suivent' 'Ajouter un jour apr' \
+  'ajouter-jour'; do
   grep -qF "$morceau" editeur-servi.js ||
     echec "menu du plan incomplet dans /editeur.js ($morceau)"
 done
@@ -705,7 +706,18 @@ poster 200 /quitter -d confirme=1
 contient 'Scriptorium est arrêté'
 attendre_fin_serveur 10000 "$debut"
 [ "$code_serveur" = 0 ] || echec "quitter pendant gravure : code $code_serveur"
-attendre libre arrete
+# Sur une machine rapide, la gravure peut être finie avant /quitter : l'état
+# est alors « fini » ; sinon l'arrêt demandé donne « arrete ».
+for i in $(seq 60); do
+  case "$(etat_de libre)" in
+    arrete|fini) break ;;
+  esac
+  sleep 0.5
+done
+case "$(etat_de libre)" in
+  arrete|fini) ;;
+  *) echec "libre : état $(etat_de libre), attendu arrete ou fini" ;;
+esac
 aucune_gravure
 demarrer
 poster 303 '/doc?nom=libre' --data-urlencode 'source@donnees/documents/libre/libre/document.sil' -d graver=1
@@ -1585,6 +1597,7 @@ contient 'class="panneaux-edition"'
 contient '.plan-ligne:focus-within .plan-menu-bouton'
 contient '@media (hover:none),(pointer:coarse){.plan-menu-bouton{opacity:1}}'
 contient 'dialog.plan-confirmation'
+contient '.plan-ajout-jour input'
 contient '.plan-menu.plan-menu-haut{top:auto;bottom:100%}'
 grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
   echec "CSS du plan ne cible pas aria-current=page"
@@ -2121,6 +2134,135 @@ for cas in 'cantus:2' 'cantus:4' 'cantus:5' 'include:6' 'include:7'; do
 done
 cmp refus-jour-orig.sil "$refus/partes/jour.sil" ||
   echec "un refus de ligne modifiée a touché le fichier"
+
+# Ajouter un jour : dialogue de titre, fichier libre dans le dossier du jour
+# voisin, inclusion dans le parent, refus et nettoyage en cas d'échec.
+cat > verifier-partie-jour.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local d = assert(DecodeJson(s))
+assert(d.partie == arg[2], "partie du jour ajoutée : " .. tostring(d.partie))
+FIN
+jours=$docs/plan-jours/libre
+mkdir -p "$jours/partes/periode"
+printf '{"type":"libre","titre":"Plan jours"}\n' > "$docs/plan-jours/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/periode.sil]%% Periode\n\\end{document}\n' \
+  > "$jours/document.sil"
+cat > "$jours/partes/periode.sil" <<'FIN'
+% Periode
+\include[src=partes/periode/a.sil]% Jour A
+\include[src=partes/periode/b.sil]% Jour B
+FIN
+printf '\\dies[clavis=a]{Jour A}\n' > "$jours/partes/periode/a.sil"
+printf '\\dies[clavis=jour]{Jour B}\n' > "$jours/partes/periode/b.sil"
+cp "$jours/partes/periode.sil" periode-orig.sil
+sha_periode=$(empreinte_locale "$jours/partes/periode.sil")
+obtenir 200 '/arbre?nom=plan-jours'
+[ "$(grep -o '"jour":true' message | wc -l)" = 2 ] ||
+  echec "deux jours attendus dans l'arbre"
+grep -q '"partie":"partes\\/periode.sil"' message ||
+  echec "periode absente de l'arbre"
+# Refus de titre et d'empreinte, sans fichier créé ni parent modifié.
+for mauvais in '' '   '; do
+  poster 400 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+    -d operation=ajouter-jour -d genre=include -d ligne=2 \
+    -d "empreinte=$sha_periode" --data-urlencode "titre=$mauvais"
+  contient 'titre'
+done
+for mauvais in 'a\b' 'a{b' 'a}b' 'a%b' $'a\nb'; do
+  poster 400 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+    -d operation=ajouter-jour -d genre=include -d ligne=2 \
+    -d "empreinte=$sha_periode" --data-urlencode "titre=$mauvais"
+  contient 'Le titre ne peut pas contenir'
+done
+poster 409 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=0000" --data-urlencode 'titre=Refus'
+contient 'Le texte a changé entre-temps : rechargez la page.'
+poster 400 '/plan?nom=plan-jours&partie=..%2Fx.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=$sha_periode" --data-urlencode 'titre=Refus'
+cmp periode-orig.sil "$jours/partes/periode.sil" ||
+  echec "refus d'ajout de jour ayant modifié le parent"
+test ! -e "$jours/partes/periode/jour.sil" ||
+  echec "fichier de jour créé après un refus"
+# Ajout après le jour A : clavis jour déjà pris par B, nom jour-2 libre.
+poster 200 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=$sha_periode" --data-urlencode 'titre=Fête des anges'
+message_plan 'Fête des anges' 'ajouté'
+sh "$exe" -i verifier-partie-jour.lua message partes/periode/jour-2.sil
+printf '\\dies[clavis=jour-2]{Fête des anges}\n' > jour-attendu.sil
+cmp jour-attendu.sil "$jours/partes/periode/jour-2.sil" ||
+  echec "contenu du nouveau jour incorrect"
+cat > periode-attendu.sil <<'FIN'
+% Periode
+\include[src=partes/periode/a.sil]% Jour A
+\include[src=partes/periode/jour-2.sil]% Fête des anges
+\include[src=partes/periode/b.sil]% Jour B
+FIN
+cmp periode-attendu.sil "$jours/partes/periode.sil" ||
+  echec "inclusion du nouveau jour mal placée"
+vper=$jours/versions/partes/periode.sil
+[ "$(find "$vper" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "version précédente du parent absente après ajout"
+cmp periode-orig.sil "$(find "$vper" -maxdepth 1 -name '*.txt' | head -n 1)" ||
+  echec "version précédente du parent différente"
+# Ajout à la fin de la période (sans ligne) : après la dernière inclusion.
+sha_periode2=$(empreinte_locale "$jours/partes/periode.sil")
+poster 200 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include \
+  -d "empreinte=$sha_periode2" --data-urlencode 'titre=Dernier jour'
+message_plan 'Dernier jour' 'ajouté'
+sh "$exe" -i verifier-partie-jour.lua message partes/periode/jour-3.sil
+printf '\\dies[clavis=jour-3]{Dernier jour}\n' > jour-attendu.sil
+cmp jour-attendu.sil "$jours/partes/periode/jour-3.sil" ||
+  echec "contenu du jour ajouté à la fin incorrect"
+cat > periode-attendu.sil <<'FIN'
+% Periode
+\include[src=partes/periode/a.sil]% Jour A
+\include[src=partes/periode/jour-2.sil]% Fête des anges
+\include[src=partes/periode/b.sil]% Jour B
+\include[src=partes/periode/jour-3.sil]% Dernier jour
+FIN
+cmp periode-attendu.sil "$jours/partes/periode.sil" ||
+  echec "jour de fin mal inclus"
+# Un fichier existant n'est jamais écrasé : jour-4.sil présent, jour-5 créé.
+printf 'sentinel\n' > "$jours/partes/periode/jour-4.sil"
+sha_periode3=$(empreinte_locale "$jours/partes/periode.sil")
+poster 200 '/plan?nom=plan-jours&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=$sha_periode3" --data-urlencode 'titre=Encadre'
+sh "$exe" -i verifier-partie-jour.lua message partes/periode/jour-5.sil
+printf 'sentinel\n' > jour-attendu.sil
+cmp jour-attendu.sil "$jours/partes/periode/jour-4.sil" ||
+  echec "fichier existant écrasé par l'ajout d'un jour"
+printf '\\dies[clavis=jour-5]{Encadre}\n' > jour-attendu.sil
+cmp jour-attendu.sil "$jours/partes/periode/jour-5.sil" ||
+  echec "nom libre non choisi après un fichier existant"
+# Seconde écriture en échec : aucun fichier orphelin ne reste.
+echec_jour=$docs/plan-echec/libre
+mkdir -p "$echec_jour/partes/periode"
+printf '{"type":"libre","titre":"Plan echec"}\n' > "$docs/plan-echec/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/periode.sil]%% Periode\n\\end{document}\n' \
+  > "$echec_jour/document.sil"
+{
+  printf '%% Periode\n\\include[src=partes/periode/a.sil]%% A\n'
+  head -c 1048576 /dev/zero | tr '\0' 'a'
+  printf '\n'
+} > "$echec_jour/partes/periode.sil"
+printf '\\dies[clavis=a]{A}\n' > "$echec_jour/partes/periode/a.sil"
+sha_echec=$(empreinte_locale "$echec_jour/partes/periode.sil")
+cp "$echec_jour/partes/periode.sil" periode-echec-orig.sil
+poster 400 '/plan?nom=plan-echec&partie=partes/periode.sil' \
+  -d operation=ajouter-jour -d genre=include -d ligne=2 \
+  -d "empreinte=$sha_echec" --data-urlencode 'titre=Trop long'
+contient '1 Mo'
+test ! -e "$echec_jour/partes/periode/jour.sil" ||
+  echec "fichier orphelin laissé après l'échec du parent"
+cmp periode-echec-orig.sil "$echec_jour/partes/periode.sil" ||
+  echec "parent modifié malgré l'échec de l'ajout"
 
 # Sans partie, le chant du maître s'ouvre avec l'aperçu du maître.
 mkdir -p "$docs/gabc-maitre/libre/gabc"

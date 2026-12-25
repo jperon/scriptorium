@@ -192,6 +192,7 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .plan-message-erreur{color:var(--accent);font-weight:600}
 dialog.plan-confirmation{border:1px solid var(--bordure);border-radius:var(--rayon);background:var(--fond-carte);color:var(--texte);box-shadow:var(--ombre);padding:var(--espace-4);max-width:min(90vw,22rem)}
 dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
+.plan-ajout-jour input[type=text]{width:100%;box-sizing:border-box;margin-top:.2rem}
 .plan-confirmation-actions{display:flex;justify-content:flex-end;gap:.3rem;margin-top:.6rem}
 [role=treeitem][aria-current=page]>.plan-ligne{background:var(--accent-fond);color:var(--accent)}
 [role=treeitem][aria-current=page]>.plan-ligne .plan-titre{font-weight:bold}

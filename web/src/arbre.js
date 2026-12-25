@@ -414,6 +414,8 @@ export function initialiserArbre(options = {}) {
   let envoiPlan = false;
   let dialogueConfirmation = null;
   let declencheurConfirmation = null;
+  let dialogueAjoutJour = null;
+  let declencheurAjoutJour = null;
   let compteurMenu = 0;
   let focusPlan = null;
 
@@ -512,6 +514,7 @@ export function initialiserArbre(options = {}) {
     rel,
     empreinte,
     source,
+    titre,
     focus,
   }) {
     if (envoiPlan) return;
@@ -531,6 +534,12 @@ export function initialiserArbre(options = {}) {
       };
       if (operation === "annuler") {
         donnees.source = source;
+      } else if (operation === "ajouter-jour") {
+        donnees.genre = "include";
+        if (ligne !== undefined && ligne !== null) {
+          donnees.ligne = ligne;
+        }
+        donnees.titre = titre;
       } else {
         donnees.genre = genre;
         donnees.ligne = ligne;
@@ -538,6 +547,19 @@ export function initialiserArbre(options = {}) {
       const resultat = await envoyerPlan(donnees);
       if (resultat && typeof resultat.texte === "string") {
         appliquerTexteEditeur(rel, resultat.texte);
+      }
+      if (operation === "ajouter-jour") {
+        if (resultat && resultat.partie) {
+          window.location.href = adresseNiveau(resultat.partie);
+          return;
+        }
+        afficherMessagePlan(
+          (resultat && resultat.message) || "Jour ajouté.",
+          false,
+          false,
+        );
+        await chargerArbre({ initial: false });
+        return;
       }
       if (operation === "retirer") {
         annulation = {
@@ -646,6 +668,92 @@ export function initialiserArbre(options = {}) {
     dialogueConfirmation.append(texte, actions);
     dialogueConfirmation.showModal();
     boutonAnnuler.focus();
+  }
+
+  function demanderTitreJour({ parentRel, empreinte, ligne, apresTitre, niveauTitre }) {
+    if (!dialogueAjoutJour) {
+      dialogueAjoutJour = document.createElement("dialog");
+      dialogueAjoutJour.className = "plan-confirmation plan-ajout-jour";
+      document.body.appendChild(dialogueAjoutJour);
+      dialogueAjoutJour.addEventListener("cancel", (evenement) => {
+        evenement.preventDefault();
+        dialogueAjoutJour.close();
+        if (declencheurAjoutJour && declencheurAjoutJour.isConnected) {
+          declencheurAjoutJour.focus();
+        }
+        declencheurAjoutJour = null;
+      });
+    }
+    const actif = document.activeElement;
+    const actionsActives =
+      actif && actif.closest ? actif.closest(".plan-actions") : null;
+    declencheurAjoutJour = actionsActives
+      ? actionsActives.querySelector(".plan-menu-bouton")
+      : actif && actif.isConnected
+        ? actif
+        : null;
+    dialogueAjoutJour.replaceChildren();
+    const texte = document.createElement("p");
+    if (apresTitre) {
+      texte.textContent = "Ajouter un jour après « " + apresTitre + " »";
+    } else if (niveauTitre) {
+      texte.textContent =
+        "Ajouter un jour à la fin de « " + niveauTitre + " »";
+    } else {
+      texte.textContent = "Ajouter un jour";
+    }
+    const etiquette = document.createElement("label");
+    etiquette.setAttribute("for", "plan-titre-jour");
+    etiquette.textContent = "Titre du jour";
+    const champ = document.createElement("input");
+    champ.type = "text";
+    champ.id = "plan-titre-jour";
+    champ.name = "titre";
+    champ.autocomplete = "off";
+    champ.required = true;
+    const actions = document.createElement("div");
+    actions.className = "plan-confirmation-actions";
+    const boutonAjouter = document.createElement("button");
+    boutonAjouter.type = "button";
+    boutonAjouter.className = "principal";
+    boutonAjouter.textContent = "Ajouter";
+    const boutonAnnuler = document.createElement("button");
+    boutonAnnuler.type = "button";
+    boutonAnnuler.textContent = "Annuler";
+    boutonAnnuler.addEventListener("click", () => {
+      dialogueAjoutJour.close();
+      if (declencheurAjoutJour && declencheurAjoutJour.isConnected) {
+        declencheurAjoutJour.focus();
+      }
+      declencheurAjoutJour = null;
+    });
+    boutonAjouter.addEventListener("click", () => {
+      const titre = champ.value.trim();
+      if (!titre) {
+        champ.focus();
+        return;
+      }
+      dialogueAjoutJour.close();
+      declencheurAjoutJour = null;
+      envoyerOperation({
+        operation: "ajouter-jour",
+        genre: "include",
+        ligne,
+        rel: parentRel,
+        empreinte,
+        titre,
+      });
+    });
+    champ.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        boutonAjouter.click();
+      }
+    });
+    actions.append(boutonAjouter, boutonAnnuler);
+    dialogueAjoutJour.append(texte, etiquette, champ, actions);
+    dialogueAjoutJour.showModal();
+    champ.focus();
   }
 
   function creerMenu(titre, actions) {
@@ -1004,20 +1112,47 @@ export function initialiserArbre(options = {}) {
                 },
               }),
           },
-          {
-            libelle: "Retirer du livre…",
-            executer: () =>
-              confirmerRetrait({
-                titre: titreMenu,
-                portee: "livre",
-                genre: "include",
-                ligne: noeud.ligne,
-                rel: parentRel,
-                empreinte: empreinteParent,
-                focus: { genre: "include", rel: parentRel, rang },
-              }),
-          },
         ];
+        const estJour = noeud.jour === true;
+        const contientJours = (noeud.enfants || []).some(
+          (enfant) => enfant.jour === true,
+        );
+        if (estJour) {
+          actionsNiveau.push({
+            libelle: "Ajouter un jour après…",
+            executer: () =>
+              demanderTitreJour({
+                parentRel,
+                empreinte: empreinteParent,
+                ligne: noeud.ligne,
+                apresTitre: titreMenu,
+              }),
+          });
+        } else if (contientJours) {
+          actionsNiveau.push({
+            libelle: "Ajouter un jour…",
+            executer: () =>
+              demanderTitreJour({
+                parentRel: noeud.partie,
+                empreinte: noeud.empreinte,
+                ligne: null,
+                niveauTitre: titreMenu,
+              }),
+          });
+        }
+        actionsNiveau.push({
+          libelle: "Retirer du livre…",
+          executer: () =>
+            confirmerRetrait({
+              titre: titreMenu,
+              portee: "livre",
+              genre: "include",
+              ligne: noeud.ligne,
+              rel: parentRel,
+              empreinte: empreinteParent,
+              focus: { genre: "include", rel: parentRel, rang },
+            }),
+        });
         ligne.appendChild(creerMenu(titreMenu, actionsNiveau));
       }
       li.appendChild(ligne);
