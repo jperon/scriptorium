@@ -214,11 +214,12 @@ function depot.preparer (sortie, gabc)
   -- Remplace le tampon de make : « make livre » réécrira alors le dossier.
   ecrire(sortie .. "/.document", "scriptorium.com\n")
   for _, chemin in ipairs({ gabc, sortie .. "/profils", sortie .. "/packages",
-    sortie .. "/vendor", sortie .. "/fonts", sortie .. "/ressources" }) do
+    sortie .. "/vendor", sortie .. "/fonts", sortie .. "/ressources",
+    sortie .. "/partes" }) do
     effacer(chemin)
   end
   for _, chemin in ipairs({ gabc, sortie .. "/profils", sortie .. "/packages/scriptorium",
-    sortie .. "/packages/gabc", sortie .. "/fonts" }) do
+    sortie .. "/packages/gabc", sortie .. "/fonts", sortie .. "/partes" }) do
     creer_dossier(chemin)
   end
 end

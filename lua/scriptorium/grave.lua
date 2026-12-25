@@ -61,8 +61,8 @@ end
 -- (cksum) : un état écrit par lui fait repartir de zéro. Rend true si la
 -- gravure reprend celle du même document.
 local function preparerEtat (ctx)
-  local somme = "sha256 " .. inclusions.empreinte(ctx.depart, lire) .. " "
-    .. ctx.depart .. "\n"
+  local somme = "sha256 " .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule)
+    .. " " .. ctx.depart .. "\n"
   local fichier_etat = chemin(ctx, ETAT)
   local ancien = lire(fichier_etat)
   local aux = chemin(ctx, AUX)
@@ -288,14 +288,15 @@ return function (options)
       assert(unix.makedirs("gravures/" .. sous))
       local nom = inclusions.nom_partie(partie)
       local pdf = sortie .. nom .. ".pdf"
+      local preambule = inclusions.preamble(contenu_maitre)
       enveloppe = nom_enveloppe()
-      ecrire(enveloppe, inclusions.enveloppe(inclusions.preamble(contenu_maitre), partie,
-        "gravures/" .. sous))
+      ecrire(enveloppe, inclusions.enveloppe(preambule, partie, "gravures/" .. sous))
       ctx.sil = enveloppe
       ctx.depart = partie
       ctx.sortie = sortie
       ctx.pdf = pdf
       ctx.options_sile = { "-o", pdf }
+      ctx.preambule = preambule
     end
     ctx.env = environnement(racine)
     local reprise = preparerEtat(ctx)

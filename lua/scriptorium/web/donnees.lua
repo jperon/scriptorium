@@ -469,56 +469,218 @@ function M.lire_editable (racine, nom, reglages, partie)
   return M.lire(M.dossier_editable(racine, nom, reglages) .. "/" .. rel) or ""
 end
 
--- Cache des empreintes par fichier, validé par (taille, date de modification) :
--- l'état est sondé toutes les 1,5 s et un livre peut compter des centaines de
--- fragments.
-local cache_empreintes = {}
+-- Redbean traite chaque connexion dans un processus fils : un cache Lua
+-- n'est pas partagé d'une requête à l'autre. On lit donc chaque fichier une
+-- seule fois par requête et l'on calcule empreintes et inclusions ensemble.
+local function resolveur_memoire ()
+  local reels = {}
+  return function (chemin)
+    local r = reels[chemin]
+    if r == nil then
+      r = unix.realpath(chemin) or false
+      reels[chemin] = r
+    end
+    return r or nil
+  end
+end
 
-local function info_fichier (chemin)
-  local etat = unix.stat(chemin)
-  if not etat or not unix.S_ISREG(etat:mode()) then
-    cache_empreintes[chemin] = nil
-    return nil
+-- Charge les informations d'un fichier du dossier éditable, une seule fois
+-- par appelant ; infos[rel] vaut false quand le fichier est absent ou hors du
+-- dossier. Les dossiers parents sont résolus une fois (réels mis en cache) et
+-- seuls les fichiers qui sont des liens symboliques sont résolus à leur tour.
+local function chargeur (base)
+  local infos = {}
+  local reels = {}
+  local function resoudre (chemin)
+    local r = reels[chemin]
+    if r == nil then
+      r = unix.realpath(chemin) or false
+      reels[chemin] = r
+    end
+    return r or nil
   end
-  local seconde, nano = etat:mtim()
-  local taille = etat:size()
-  local connu = cache_empreintes[chemin]
-  if connu and connu.taille == taille and connu.seconde == seconde
-    and connu.nano == (nano or 0) then
-    return connu
+  local racine_reelle = resoudre(base)
+  local prefixe
+  if racine_reelle then
+    prefixe = racine_reelle:sub(-1) == "/" and racine_reelle or (racine_reelle .. "/")
   end
-  local contenu = M.lire(chemin)
-  if contenu == nil then
-    cache_empreintes[chemin] = nil
-    return nil
+  local function dedans (chemin_reel)
+    return racine_reelle ~= nil
+      and (chemin_reel == racine_reelle or chemin_reel:sub(1, #prefixe) == prefixe)
   end
-  connu = {
-    taille = taille,
-    seconde = seconde,
-    nano = nano or 0,
-    sha = M.empreinte(contenu),
-    inclusions = inclusions.lister(contenu),
-  }
-  cache_empreintes[chemin] = connu
-  return connu
+  local function lire_info (rel)
+    local connu = infos[rel]
+    if connu ~= nil then
+      return connu or nil
+    end
+    if not racine_reelle or not inclusions.chemin_relatif_valide(rel) then
+      infos[rel] = false
+      return nil
+    end
+    local parent = rel:match("^(.*)/[^/]+$") or ""
+    local chemin_parent = parent == "" and base or (base .. "/" .. parent)
+    local reel_parent = resoudre(chemin_parent)
+    if reel_parent and not dedans(reel_parent) then
+      infos[rel] = false
+      return nil
+    end
+    local chemin = base .. "/" .. rel
+    local etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
+    if not etat then
+      infos[rel] = false
+      return nil
+    end
+    local mode = etat:mode()
+    if unix.S_ISLNK(mode) then
+      local reel = resoudre(chemin)
+      if not reel or not dedans(reel) then
+        infos[rel] = false
+        return nil
+      end
+      etat = unix.stat(chemin)
+      if not etat or not unix.S_ISREG(etat:mode()) then
+        infos[rel] = false
+        return nil
+      end
+    elseif not unix.S_ISREG(mode) then
+      infos[rel] = false
+      return nil
+    end
+    local contenu = M.lire(chemin)
+    if contenu == nil then
+      infos[rel] = false
+      return nil
+    end
+    local info = {
+      contenu = contenu,
+      sha = M.empreinte(contenu),
+      inclusions = inclusions.lister(contenu),
+    }
+    infos[rel] = info
+    return info
+  end
+  return infos, lire_info
+end
+
+local function est_perime_empreinte (empreinte, etat)
+  return etat ~= nil and etat.texte_sha256 ~= nil
+    and empreinte ~= etat.texte_sha256
+end
+
+-- L'aperçu est en retard quand l'empreinte actuelle diffère de celle que la
+-- gravure a retenue (texte_sha256 dans etat.json).
+function M.est_perime (empreinte, etat)
+  return est_perime_empreinte(empreinte, etat)
 end
 
 -- Empreinte d'un niveau : le fichier lui-même et tous les fragments qu'il
--- atteint. Sans inclusion, c'est le SHA-256 du fichier seul.
+-- atteint ; pour une partie, le préambule du maître compte aussi. Sans
+-- inclusion, c'est le SHA-256 du fichier seul.
 function M.empreinte_editable (racine, nom, reglages, partie)
   local e = M.editable(reglages)
   local base = M.dossier_editable(racine, nom, reglages)
   local depart = partie or e.source
+  local _, lire_info = chargeur(base)
   local hashs = {}
+  local preambule
+  if depart ~= e.source then
+    local maitre = lire_info(e.source)
+    if maitre then
+      preambule = inclusions.preamble(maitre.contenu)
+    end
+  end
   local analyse = inclusions.parcourir_inspecte(depart, function (rel)
-    local info = info_fichier(base .. "/" .. rel)
+    local info = lire_info(rel)
     if not info then
       return nil
     end
     hashs[rel] = info.sha
     return info.inclusions
   end)
-  return inclusions.combiner(analyse, hashs, M.empreinte)
+  return inclusions.combiner(analyse, hashs, M.empreinte, preambule)
+end
+
+-- Arbre des \include depuis le maître, dans leur ordre : nœud { partie, titre,
+-- enfants, _empreinte }, sans partie pour le maître ; manquant = true pour un
+-- fragment absent ; un cycle s'arrête. Chaque fichier n'est lu qu'une fois
+-- par requête et l'empreinte d'un nœud réutilise ces lectures.
+function M.arbre_document (racine, nom, reglages, titre_racine)
+  local e = M.editable(reglages)
+  if not e then
+    M.refus("Ce document n’a pas de texte à modifier : créez d’abord le modele.")
+  end
+  local base = M.dossier_editable(racine, nom, reglages)
+  local infos, lire_info = chargeur(base)
+  local hashs = {}
+  local function charger (rel)
+    local info = lire_info(rel)
+    if info then
+      hashs[rel] = info.sha
+    end
+    return info
+  end
+  local maitre = charger(e.source)
+  local preambule = maitre and inclusions.preamble(maitre.contenu) or ""
+  local empreintes = {}
+  local function empreinte_de (rel, avec_preambule)
+    local cle = (avec_preambule and "p\0" or "m\0") .. rel
+    local valeur = empreintes[cle]
+    if valeur == nil then
+      local info = charger(rel)
+      if not info then
+        return nil
+      end
+      if #info.inclusions == 0 then
+        valeur = inclusions.combiner_fichier(rel, info.sha, M.empreinte,
+          avec_preambule and preambule or nil)
+      else
+        local analyse = inclusions.parcourir_inspecte(rel, function (r)
+          local courant = charger(r)
+          if not courant then
+            return nil
+          end
+          return courant.inclusions
+        end)
+        valeur = inclusions.combiner(analyse, hashs, M.empreinte,
+          avec_preambule and preambule or nil)
+      end
+      empreintes[cle] = valeur
+    end
+    return valeur
+  end
+  local racine_noeud = { titre = titre_racine or "Livre", enfants = { [0] = false } }
+  if not maitre then
+    return racine_noeud
+  end
+  racine_noeud._empreinte = empreinte_de(e.source, false)
+  local pile = { [e.source] = true }
+  local function ajouter (parent, inc)
+    local rel = inc.chemin
+    local info = charger(rel)
+    local noeud = {
+      partie = rel,
+      titre = inc.titre or inclusions.nom_partie(rel),
+      enfants = { [0] = false },
+    }
+    if not info then
+      noeud.manquant = true
+    elseif pile[rel] then
+      -- Cycle : le nœud s'arrête là, sans enfants.
+      noeud._empreinte = empreinte_de(rel, rel ~= e.source)
+    else
+      noeud._empreinte = empreinte_de(rel, rel ~= e.source)
+      pile[rel] = true
+      for _, suivante in ipairs(info.inclusions) do
+        ajouter(noeud, suivante)
+      end
+      pile[rel] = nil
+    end
+    parent.enfants[#parent.enfants + 1] = noeud
+  end
+  for _, inc in ipairs(maitre.inclusions) do
+    ajouter(racine_noeud, inc)
+  end
+  return racine_noeud
 end
 
 function M.enregistrer_editable (racine, nom, source, reglages, partie)
@@ -531,7 +693,6 @@ function M.enregistrer_editable (racine, nom, source, reglages, partie)
   local base = M.dossier_editable(racine, nom, reglages)
   local chemin = base .. "/" .. rel
   M.ecrire(chemin, source)
-  cache_empreintes[chemin] = nil
   -- L'empreinte enregistrée est celle du maître (avec ses fragments atteints).
   M.maj_empreinte(racine, nom, reglages)
 end

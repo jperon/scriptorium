@@ -1,0 +1,765 @@
+// Panneau « Plan » de la page d'un document : arbre repliable des niveaux,
+// filtre, pièces d'un jour, état d'aperçu, et séparateur redimensionnable
+// commun aux panneaux (saisie, plan).
+import { LARGEUR_PLAN, borneLargeur, largeurMemorisee } from "./calcul.js";
+import { correspond } from "./recherche.js";
+
+const TITRES_ETAT = {
+  "a-jour": "Aperçu à jour",
+  "en-retard": "Aperçu en retard",
+  absent: "Jamais gravé",
+};
+const SYMBOLES_ETAT = { "a-jour": "●", "en-retard": "◐", absent: "○" };
+const CLE_VISIBLE = "scriptorium.plan-visible";
+const CLE_LARGEUR = "scriptorium.largeur-plan";
+
+// Séparateur vertical entre deux panneaux : largeur en pourcentage de la zone
+// (.panneaux), mémorisée par clé, réglable à la souris et au clavier.
+export function initialiserSeparateur({
+  separateur,
+  zone,
+  cible,
+  panneau,
+  variable,
+  cle,
+  bornes,
+  texteValeur,
+  pas = 2,
+}) {
+  if (!separateur || !zone || !cible || !panneau) return null;
+  const lire = () => {
+    try {
+      return largeurMemorisee(localStorage.getItem(cle), bornes);
+    } catch (_ignorer) {
+      return bornes.defaut;
+    }
+  };
+  const enregistrer = (valeur) => {
+    try {
+      localStorage.setItem(cle, String(Math.round(valeur)));
+    } catch (_ignorer) {
+      // Stockage local indisponible.
+    }
+  };
+  let largeur = lire();
+  const appliquer = (valeur) => {
+    largeur = borneLargeur(valeur, bornes);
+    cible.style.setProperty(variable, largeur + "%");
+    separateur.setAttribute("aria-valuemin", String(bornes.min));
+    separateur.setAttribute("aria-valuemax", String(bornes.max));
+    separateur.setAttribute("aria-valuenow", String(Math.round(largeur)));
+    if (texteValeur) {
+      separateur.setAttribute("aria-valuetext", texteValeur(Math.round(largeur)));
+    }
+  };
+  appliquer(largeur);
+
+  let glissement = null;
+  const finGlissement = (evenement) => {
+    if (glissement === null) return;
+    if (evenement && evenement.pointerId !== glissement) return;
+    glissement = null;
+    separateur.classList.remove("actif");
+    cible.classList.remove("glisse");
+    if (evenement && separateur.releasePointerCapture) {
+      try {
+        separateur.releasePointerCapture(evenement.pointerId);
+      } catch (_ignorer) {
+        // Capture déjà relâchée.
+      }
+    }
+    enregistrer(largeur);
+  };
+  separateur.addEventListener("pointerdown", (evenement) => {
+    if (evenement.button !== undefined && evenement.button !== 0) return;
+    glissement = evenement.pointerId;
+    try {
+      if (separateur.setPointerCapture) {
+        separateur.setPointerCapture(evenement.pointerId);
+      }
+    } catch (_ignorer) {
+      // Sans capture, pointermove sur le séparateur suffit souvent.
+    }
+    separateur.classList.add("actif");
+    cible.classList.add("glisse");
+    evenement.preventDefault();
+  });
+  separateur.addEventListener("pointermove", (evenement) => {
+    if (glissement === null || evenement.pointerId !== glissement) return;
+    const rectZone = zone.getBoundingClientRect();
+    if (!rectZone.width) return;
+    const rectPanneau = panneau.getBoundingClientRect();
+    const pourcentage =
+      ((evenement.clientX - rectPanneau.left) / rectZone.width) * 100;
+    appliquer(pourcentage);
+  });
+  separateur.addEventListener("pointerup", finGlissement);
+  separateur.addEventListener("pointercancel", finGlissement);
+  separateur.addEventListener("dblclick", () => {
+    appliquer(bornes.defaut);
+    enregistrer(largeur);
+  });
+  separateur.addEventListener("keydown", (evenement) => {
+    let delta = 0;
+    if (evenement.key === "ArrowLeft") delta = -pas;
+    else if (evenement.key === "ArrowRight") delta = pas;
+    else if (evenement.key === "Home") {
+      appliquer(bornes.min);
+      enregistrer(largeur);
+      evenement.preventDefault();
+      return;
+    } else if (evenement.key === "End") {
+      appliquer(bornes.max);
+      enregistrer(largeur);
+      evenement.preventDefault();
+      return;
+    }
+    if (delta) {
+      appliquer(largeur + delta);
+      enregistrer(largeur);
+      evenement.preventDefault();
+    }
+  });
+  return {
+    largeur: () => largeur,
+    appliquer,
+  };
+}
+
+// Remplace les commentaires SILE (ligne et bloc) par des espaces de même
+// longueur : les indices du texte restent ceux du source.
+function masquerCommentaires(texte) {
+  const sortie = texte.split("");
+  let enBloc = false;
+  let i = 0;
+  while (i < texte.length) {
+    if (enBloc) {
+      if (texte[i] === "%" && texte[i + 1] === "}") {
+        sortie[i] = " ";
+        sortie[i + 1] = " ";
+        enBloc = false;
+        i += 2;
+      } else {
+        if (texte[i] !== "\n") sortie[i] = " ";
+        i += 1;
+      }
+    } else if (texte[i] === "%") {
+      let n = 0;
+      let j = i - 1;
+      while (j >= 0 && texte[j] === "\\") {
+        n += 1;
+        j -= 1;
+      }
+      if (n % 2 === 1) {
+        i += 1;
+      } else if (texte[i + 1] === "{") {
+        sortie[i] = " ";
+        sortie[i + 1] = " ";
+        enBloc = true;
+        i += 2;
+      } else {
+        while (i < texte.length && texte[i] !== "\n") {
+          sortie[i] = " ";
+          i += 1;
+        }
+      }
+    } else {
+      i += 1;
+    }
+  }
+  return sortie.join("");
+}
+
+function fermerOptions(texte, debut) {
+  let quote = null;
+  for (let i = debut; i < texte.length; i++) {
+    const c = texte[i];
+    if (quote) {
+      if (c === "\\") i += 1;
+      else if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === "]") {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function extraireSrc(options, base) {
+  let i = 0;
+  while (i < options.length) {
+    while (i < options.length && /[\s,;]/.test(options[i])) i += 1;
+    const debutCle = i;
+    while (i < options.length && /[A-Za-z0-9_-]/.test(options[i])) i += 1;
+    const cle = options.slice(debutCle, i);
+    while (i < options.length && /\s/.test(options[i])) i += 1;
+    if (options[i] !== "=") {
+      while (i < options.length && options[i] !== "," && options[i] !== ";") i += 1;
+      continue;
+    }
+    i += 1;
+    while (i < options.length && /\s/.test(options[i])) i += 1;
+    let debutVal;
+    let finVal;
+    const q = options[i];
+    if (q === '"' || q === "'") {
+      i += 1;
+      debutVal = i;
+      while (i < options.length && options[i] !== q) {
+        if (options[i] === "\\") i += 1;
+        i += 1;
+      }
+      finVal = i;
+      if (i < options.length && options[i] === q) i += 1;
+    } else {
+      debutVal = i;
+      while (
+        i < options.length &&
+        options[i] !== "," &&
+        options[i] !== ";" &&
+        !/\s/.test(options[i])
+      ) {
+        i += 1;
+      }
+      finVal = i;
+    }
+    if (cle === "src" && debutVal !== undefined && finVal > debutVal) {
+      return {
+        debut: base + debutVal,
+        fin: base + finVal,
+        chemin: options.slice(debutVal, finVal),
+      };
+    }
+    while (i < options.length && options[i] !== "," && options[i] !== ";") i += 1;
+  }
+  return null;
+}
+
+// Chemins des \include du source, avec leur position dans le texte.
+export function cheminsInclude(texte) {
+  const code = masquerCommentaires(texte || "");
+  const resultats = [];
+  let depart = 0;
+  while (true) {
+    const pos = code.indexOf("\\include", depart);
+    if (pos < 0) break;
+    const avant = pos > 0 ? code[pos - 1] : "";
+    const apres = code[pos + 8] || "";
+    if (avant === "\\" || /[A-Za-z]/.test(apres)) {
+      depart = pos + 8;
+      continue;
+    }
+    let i = pos + 8;
+    while (i < code.length && /\s/.test(code[i])) i += 1;
+    if (code[i] !== "[") {
+      depart = pos + 8;
+      continue;
+    }
+    const fin = fermerOptions(code, i + 1);
+    if (fin < 0) break;
+    const trouve = extraireSrc(code.slice(i + 1, fin), i + 1);
+    if (trouve) resultats.push(trouve);
+    depart = fin + 1;
+  }
+  return resultats;
+}
+
+function creerElement(nom, classe, texte) {
+  const element = document.createElement(nom);
+  if (classe) element.className = classe;
+  if (texte !== undefined) element.textContent = texte;
+  return element;
+}
+
+export function initialiserArbre() {
+  const panneau = document.getElementById("panneau-plan");
+  const disposition = document.getElementById("disposition-document");
+  if (!panneau || !disposition) return null;
+  const nom = panneau.dataset.nom || "";
+  const partieCourante = panneau.dataset.partie || "";
+  const champ = document.getElementById("plan-filtre");
+  const arbreEl = document.getElementById("plan-arbre");
+  const autresListe = document.getElementById("plan-autres-liste");
+  const bouton = document.getElementById("bascule-plan");
+  const separateur = document.getElementById("separateur-plan");
+  if (!arbreEl) return null;
+
+  initialiserSeparateur({
+    separateur,
+    zone: disposition.querySelector(".panneaux"),
+    cible: disposition,
+    panneau,
+    variable: "--largeur-plan",
+    cle: CLE_LARGEUR,
+    bornes: LARGEUR_PLAN,
+    texteValeur: (n) => n + " % pour le plan",
+  });
+
+  let visible = true;
+  try {
+    const memorise = localStorage.getItem(CLE_VISIBLE);
+    if (memorise !== null) visible = memorise !== "0";
+  } catch (_ignorer) {
+    // Stockage local indisponible : plan affiché.
+  }
+  const appliquerVisible = (valeur, enregistrer) => {
+    visible = valeur;
+    disposition.dataset.plan = valeur ? "visible" : "cache";
+    if (bouton) bouton.setAttribute("aria-pressed", valeur ? "true" : "false");
+    if (enregistrer) {
+      try {
+        localStorage.setItem(CLE_VISIBLE, valeur ? "1" : "0");
+      } catch (_ignorer) {
+        // Position non mémorisable.
+      }
+    }
+  };
+  appliquerVisible(visible, false);
+  if (bouton) {
+    bouton.addEventListener("click", () => appliquerVisible(!visible, true));
+  }
+  const etroit = () =>
+    Boolean(
+      window.matchMedia &&
+        window.matchMedia("(max-width: 59.99rem)").matches,
+    );
+  panneau.addEventListener("click", (evenement) => {
+    const lien =
+      evenement.target && evenement.target.closest
+        ? evenement.target.closest("a")
+        : null;
+    if (lien && etroit()) appliquerVisible(false, true);
+  });
+
+  let arbre = null;
+  let autres = [];
+  let ouverts = new Set();
+  let pieces = new Map();
+  let filtre = "";
+  let focusDemande = false;
+
+  const cleNoeud = (noeud) => noeud.partie || "";
+
+  function trouverChemin(noeud, cible, chemin = []) {
+    if (!noeud) return null;
+    const ici = chemin.concat([noeud]);
+    if (cleNoeud(noeud) === cible) return ici;
+    for (const enfant of noeud.enfants || []) {
+      const trouve = trouverChemin(enfant, cible, ici);
+      if (trouve) return trouve;
+    }
+    return null;
+  }
+
+  function filtreContient(noeud, requete) {
+    if (!requete) return true;
+    if (correspond(noeud.titre || "", requete)) return true;
+    return (noeud.enfants || []).some((enfant) =>
+      filtreContient(enfant, requete),
+    );
+  }
+
+  function adresseNiveau(partie) {
+    let url = "/doc?nom=" + encodeURIComponent(nom);
+    if (partie) url += "&partie=" + encodeURIComponent(partie);
+    return url;
+  }
+
+  function titrePiece(piece) {
+    if (piece.genre && piece.titre) return piece.genre + " : " + piece.titre;
+    if (piece.titre) return piece.titre;
+    if (piece.genre) return piece.genre;
+    return piece.id || "Chant";
+  }
+
+  function demanderPieces(noeud) {
+    if (!noeud || !noeud.partie) return;
+    const cle = cleNoeud(noeud);
+    let etat = pieces.get(cle);
+    if (etat && (etat.charge || etat.chargement)) return;
+    etat = etat || { charge: false, chargement: false, liste: [], erreur: false };
+    etat.chargement = true;
+    etat.erreur = false;
+    pieces.set(cle, etat);
+    const url =
+      "/arbre?nom=" +
+      encodeURIComponent(nom) +
+      "&partie=" +
+      encodeURIComponent(noeud.partie);
+    fetch(url, {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    })
+      .then((reponse) => {
+        if (!reponse.ok) throw new Error("HTTP " + reponse.status);
+        return reponse.json();
+      })
+      .then((liste) => {
+        etat.liste = Array.isArray(liste) ? liste : [];
+        etat.charge = true;
+        etat.chargement = false;
+        render();
+      })
+      .catch(() => {
+        etat.chargement = false;
+        etat.erreur = true;
+        render();
+      });
+  }
+
+  function basculer(noeud) {
+    const cle = cleNoeud(noeud);
+    if (ouverts.has(cle)) {
+      ouverts.delete(cle);
+    } else {
+      ouverts.add(cle);
+      demanderPieces(noeud);
+    }
+    focusDemande = true;
+    render();
+  }
+
+  function render() {
+    const actif =
+      document.activeElement &&
+      document.activeElement.closest &&
+      document.activeElement.closest('#plan-arbre [role="treeitem"]');
+    const cleFocus = actif ? actif.dataset.cle : null;
+    arbreEl.replaceChildren();
+    if (!arbre) return;
+    const requete = (champ ? champ.value : "").trim();
+    const ul = creerElement("ul", "plan-niveau");
+    ul.setAttribute("role", "group");
+    arbreEl.appendChild(ul);
+    const courant = partieCourante;
+
+    const rendreNoeud = (noeud, parent, niveau) => {
+      if (requete && !filtreContient(noeud, requete)) return;
+      const cle = cleNoeud(noeud);
+      const estCourant = cle === courant;
+      const enfants = (noeud.enfants || []).filter(
+        (enfant) => !requete || filtreContient(enfant, requete),
+      );
+      const ouvertReel = ouverts.has(cle);
+      const ouvert = requete ? enfants.length > 0 : ouvertReel;
+      const depliable =
+        !noeud.manquant && (enfants.length > 0 || Boolean(noeud.partie));
+
+      const li = creerElement("li");
+      li.setAttribute("role", "treeitem");
+      li.dataset.cle = cle;
+      li.tabIndex = -1;
+      li.setAttribute("aria-level", String(niveau));
+      if (depliable) li.setAttribute("aria-expanded", ouvert ? "true" : "false");
+      if (estCourant) li.setAttribute("aria-current", "page");
+      li._noeud = noeud;
+
+      const ligne = creerElement("div", "plan-ligne");
+      if (depliable) {
+        const bascule = creerElement(
+          "button",
+          "plan-bascule",
+          ouvert ? "▾" : "▸",
+        );
+        bascule.type = "button";
+        bascule.tabIndex = -1;
+        bascule.setAttribute("aria-hidden", "true");
+        bascule.addEventListener("click", (evenement) => {
+          evenement.preventDefault();
+          evenement.stopPropagation();
+          basculer(noeud);
+        });
+        ligne.appendChild(bascule);
+      } else {
+        const espace = creerElement("span", "plan-bascule", "");
+        espace.setAttribute("aria-hidden", "true");
+        ligne.appendChild(espace);
+      }
+
+      const titre = noeud.titre || noeud.partie || "";
+      if (noeud.manquant) {
+        const span = creerElement("span", "plan-titre", titre);
+        span.setAttribute("aria-disabled", "true");
+        span.title = titre + " — " + noeud.partie + " (fichier introuvable)";
+        ligne.appendChild(span);
+      } else {
+        const lien = document.createElement("a");
+        lien.className = "plan-titre";
+        lien.href = adresseNiveau(noeud.partie);
+        lien.textContent = titre;
+        lien.title = noeud.partie ? titre + " — " + noeud.partie : titre;
+        ligne.appendChild(lien);
+      }
+
+      const statut = noeud.manquant ? "absent" : noeud.apercu || "absent";
+      const marque = creerElement("span", "plan-marque", SYMBOLES_ETAT[statut] || "○");
+      marque.dataset.etat = statut;
+      marque.setAttribute("role", "img");
+      const libelle = noeud.manquant
+        ? "Fichier introuvable"
+        : TITRES_ETAT[statut] || TITRES_ETAT.absent;
+      marque.title = libelle;
+      marque.setAttribute("aria-label", libelle);
+      ligne.appendChild(marque);
+      li.appendChild(ligne);
+
+      if (depliable && ouvert) {
+        if (enfants.length > 0) {
+          const sous = creerElement("ul", "plan-niveau");
+          sous.setAttribute("role", "group");
+          li.appendChild(sous);
+          for (const enfant of enfants) {
+            rendreNoeud(enfant, sous, niveau + 1);
+          }
+        }
+        if (noeud.partie && ouvertReel) {
+          const etatPieces = pieces.get(cle);
+          if (etatPieces) {
+            const ulPieces = creerElement("ul", "plan-niveau plan-pieces");
+            ulPieces.setAttribute("role", "group");
+            let contenu = false;
+            if (etatPieces.chargement && etatPieces.liste.length === 0) {
+              const attente = creerElement("li", "plan-chargement", "Chargement…");
+              attente.setAttribute("role", "none");
+              ulPieces.appendChild(attente);
+              contenu = true;
+            } else if (etatPieces.erreur) {
+              const erreur = creerElement(
+                "li",
+                "plan-chargement",
+                "Chargement impossible.",
+              );
+              erreur.setAttribute("role", "none");
+              ulPieces.appendChild(erreur);
+              contenu = true;
+            } else {
+              etatPieces.liste.forEach((piece, rang) => {
+                const pieceLi = creerElement("li", "plan-piece");
+                pieceLi.setAttribute("role", "treeitem");
+                pieceLi.tabIndex = -1;
+                pieceLi.setAttribute("aria-level", String(niveau + 1));
+                pieceLi.dataset.cle = "piece:" + cle + ":" + rang;
+                const pieceLigne = creerElement("div", "plan-ligne");
+                const espace = creerElement("span", "plan-bascule", "");
+                espace.setAttribute("aria-hidden", "true");
+                pieceLigne.appendChild(espace);
+                const lienPiece = document.createElement("a");
+                lienPiece.className = "plan-titre";
+                lienPiece.href =
+                  adresseNiveau(noeud.partie) + "#ligne-" + piece.ligne;
+                lienPiece.textContent = titrePiece(piece);
+                lienPiece.title = titrePiece(piece) + " — ligne " + piece.ligne;
+                pieceLigne.appendChild(lienPiece);
+                pieceLi.appendChild(pieceLigne);
+                ulPieces.appendChild(pieceLi);
+                contenu = true;
+              });
+            }
+            if (contenu) li.appendChild(ulPieces);
+          }
+        }
+      }
+      parent.appendChild(li);
+    };
+
+    rendreNoeud(arbre, ul, 1);
+    if (!arbreEl.querySelector('[role="treeitem"]')) {
+      const vide = creerElement("p", "plan-vide", "Aucun résultat.");
+      arbreEl.appendChild(vide);
+    }
+
+    const items = Array.from(arbreEl.querySelectorAll('[role="treeitem"]'));
+    let tabStop = items.find((item) => item.dataset.cle === cleFocus);
+    if (!tabStop) tabStop = items.find((item) => item.dataset.cle === courant);
+    if (!tabStop) tabStop = items[0];
+    if (tabStop) tabStop.tabIndex = 0;
+    if (focusDemande && items.length > 0) {
+      const cible =
+        items.find((item) => item.dataset.cle === cleFocus) ||
+        items.find((item) => item.dataset.cle === courant) ||
+        items[0];
+      if (cible) cible.focus();
+      focusDemande = false;
+    }
+  }
+
+  function renderAutres() {
+    if (!autresListe) return;
+    autresListe.replaceChildren();
+    if (!autres.length) {
+      const li = creerElement("li", "plan-vide", "Aucun autre fichier joint.");
+      autresListe.appendChild(li);
+      return;
+    }
+    for (const fichier of autres) {
+      autresListe.appendChild(creerElement("li", "", fichier));
+    }
+  }
+
+  function chargerArbre({ initial }) {
+    const url = "/arbre?nom=" + encodeURIComponent(nom);
+    return fetch(url, {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    })
+      .then((reponse) => {
+        if (!reponse.ok) throw new Error("HTTP " + reponse.status);
+        return reponse.json();
+      })
+      .then((donnees) => {
+        arbre = donnees && donnees.arbre ? donnees.arbre : null;
+        autres = Array.isArray(donnees && donnees.autres) ? donnees.autres : [];
+        if (initial && arbre) {
+          ouverts = new Set();
+          const chemin = trouverChemin(arbre, partieCourante);
+          const noeuds = chemin || [arbre];
+          for (const noeud of noeuds) ouverts.add(cleNoeud(noeud));
+          for (const noeud of noeuds) {
+            if (
+              noeud.partie &&
+              (chemin && cleNoeud(noeud) === partieCourante
+                ? true
+                : (noeud.enfants || []).length === 0)
+            ) {
+              demanderPieces(noeud);
+            }
+          }
+        }
+        render();
+        renderAutres();
+        if (initial) {
+          const courant = arbreEl.querySelector('[aria-current="page"]');
+          if (courant && courant.scrollIntoView) {
+            courant.scrollIntoView({ block: "nearest" });
+          }
+        }
+      })
+      .catch(() => {
+        if (initial) {
+          arbre = null;
+          render();
+          renderAutres();
+        }
+      });
+  }
+
+  if (champ) {
+    champ.addEventListener("input", () => {
+      filtre = champ.value;
+      render();
+    });
+  }
+
+  arbreEl.addEventListener("keydown", (evenement) => {
+    const item =
+      evenement.target && evenement.target.closest
+        ? evenement.target.closest('[role="treeitem"]')
+        : null;
+    if (!item) return;
+    if (
+      evenement.target.classList &&
+      evenement.target.classList.contains("plan-bascule")
+    ) {
+      return;
+    }
+    const items = Array.from(arbreEl.querySelectorAll('[role="treeitem"]'));
+    const index = items.indexOf(item);
+    const cle = item.dataset.cle;
+    const noeud = item._noeud;
+    const deplier = () => {
+      if (!noeud) return;
+      if (!ouverts.has(cle)) {
+        ouverts.add(cle);
+        demanderPieces(noeud);
+      } else {
+        return;
+      }
+      focusDemande = true;
+      render();
+    };
+    const replier = () => {
+      if (noeud && ouverts.has(cle)) {
+        ouverts.delete(cle);
+        focusDemande = true;
+        render();
+      }
+    };
+    const focaliser = (cible) => {
+      if (!cible) return;
+      for (const autre of items) autre.tabIndex = -1;
+      cible.tabIndex = 0;
+      cible.focus();
+    };
+    if (evenement.key === "ArrowDown") {
+      evenement.preventDefault();
+      focaliser(items[Math.min(items.length - 1, index + 1)]);
+    } else if (evenement.key === "ArrowUp") {
+      evenement.preventDefault();
+      focaliser(items[Math.max(0, index - 1)]);
+    } else if (evenement.key === "Home") {
+      evenement.preventDefault();
+      focaliser(items[0]);
+    } else if (evenement.key === "End") {
+      evenement.preventDefault();
+      focaliser(items[items.length - 1]);
+    } else if (evenement.key === "ArrowRight") {
+      evenement.preventDefault();
+      if (item.getAttribute("aria-expanded") === "false") {
+        deplier();
+      } else if (item.getAttribute("aria-expanded") === "true") {
+        const premier = item.querySelector(
+          ':scope > ul[role="group"] > [role="treeitem"]',
+        );
+        if (premier) focaliser(premier);
+      }
+    } else if (evenement.key === "ArrowLeft") {
+      evenement.preventDefault();
+      if (item.getAttribute("aria-expanded") === "true") {
+        replier();
+      } else {
+        const parent = item.parentElement
+          ? item.parentElement.closest('[role="treeitem"]')
+          : null;
+        if (parent && parent !== item) focaliser(parent);
+      }
+    } else if (evenement.key === "Enter") {
+      const ligne = Array.from(item.children).find((enfant) =>
+        enfant.classList && enfant.classList.contains("plan-ligne"),
+      );
+      const lien = ligne ? ligne.querySelector("a.plan-titre") : null;
+      if (lien) {
+        evenement.preventDefault();
+        lien.click();
+      } else if (noeud && item.getAttribute("aria-expanded") === "false") {
+        evenement.preventDefault();
+        deplier();
+      }
+    }
+  });
+
+  let dernierEtat = null;
+  let minuterieRafraichir = null;
+  document.addEventListener("scriptorium-etat", (evenement) => {
+    const etat = evenement.detail || {};
+    const signature = [
+      etat.etat || "",
+      etat.apercu_perime ? "1" : "0",
+      etat.message || "",
+      etat.ligne || "",
+      etat.fichier || "",
+    ].join("|");
+    if (signature === dernierEtat) return;
+    dernierEtat = signature;
+    if (minuterieRafraichir) clearTimeout(minuterieRafraichir);
+    minuterieRafraichir = setTimeout(() => {
+      minuterieRafraichir = null;
+      chargerArbre({ initial: false });
+    }, 100);
+  });
+
+  if (nom) chargerArbre({ initial: true });
+  return {
+    rafraichir: () => chargerArbre({ initial: false }),
+  };
+}
