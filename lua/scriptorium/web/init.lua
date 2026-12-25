@@ -12,6 +12,7 @@ local modeles = require("scriptorium.web.modeles")
 local page_accueil = require("scriptorium.web.accueil")
 local gravure = require("scriptorium.web.gravure")
 local inclusions = require("scriptorium.inclusions")
+local repartir_module = require("scriptorium.repartir")
 local pages = require("scriptorium.web.pages")
 local pages_aide = require("scriptorium.web.aide")
 local versions = require("scriptorium.web.versions")
@@ -473,9 +474,16 @@ local function page_document (nom, erreur, code, partie, fichier, message)
     end
     d.fichiers = donnees.fichiers(racine, nom, reglages)
     d.polices = donnees.polices(racine, nom, reglages)
-    local source_maitre = (partie or fichier)
-      and donnees.lire_editable(racine, nom, reglages) or d.source
-    d.avec_plan = #inclusions.lister(source_maitre) > 0
+    -- Le panneau de gauche est disponible pour tout document éditable,
+    -- avec ou sans \include : le maître y figure, puis les fichiers.
+    d.avec_plan = true
+    if not fichier then
+      local nombre = repartir_module.compter(d.source or "")
+      if nombre then
+        d.repartir_nombre = nombre
+        d.repartir_empreinte = donnees.empreinte(d.source or "")
+      end
+    end
     if fichier then
       d.autres_jours = donnees.autres_jours_gabc(racine, nom, reglages, partie, fichier)
     end
@@ -1019,6 +1027,10 @@ local routes = {
         end
         message = "Version du " .. versions.date_complete(temps) .. " rétablie."
       end
+      local reparti = p.reparti[1]
+      if not message and reparti and reparti:match("^%d+$") then
+        message = "Livre réparti en " .. reparti .. " parties."
+      end
       page_document(nom, nil, nil, partie, fichier, message)
     end,
     ["/versions"] = function (nom, p)
@@ -1449,6 +1461,31 @@ local routes = {
         corps.avant = avant
       end
       reponse_json(EncodeJson(corps))
+    end,
+    ["/repartir"] = function (nom, p)
+      local reglages = exiger_editable(nom)
+      exiger_libre()
+      local partie = valider_partie(nom, reglages, p)
+      local empreinte = p.empreinte[1]
+      if not empreinte or empreinte == "" then
+        donnees.refus("L’empreinte du texte est absente : rechargez la page.", 400)
+      end
+      local nombre
+      gravure.exclusivement(racine, nom, function ()
+        local contenu = donnees.lire_editable(racine, nom, reglages, partie)
+        if empreinte ~= donnees.empreinte(contenu) then
+          donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
+        end
+        nombre = donnees.repartir(racine, nom, reglages, partie)
+      end)
+      if GetHeader("X-Scriptorium") == "1" then
+        reponse_json(EncodeJson({
+          message = "Livre réparti en " .. nombre .. " parties.",
+          parties = nombre,
+        }))
+      else
+        rediriger(adresse("/doc", nom, partie) .. "&reparti=" .. nombre)
+      end
     end,
     ["/graver"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
