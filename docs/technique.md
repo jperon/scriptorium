@@ -1,0 +1,341 @@
+# Partie technique
+
+Ce document rassemble les informations pour les développeurs et les
+administrateurs de Scriptorium : commandes, interface web, LilyPond, contenu,
+construction, tests et différences avec SILE. Le guide d'utilisation est dans
+l'interface, à `/aide` (voir `README.md`).
+
+> **Avertissement de sécurité.** Un document SILE peut exécuter du Lua
+> (`\script`, `\use`) avec les droits de l'utilisateur. Aussi tout ce qui
+> concerne un document libre (création, enregistrement, fichiers joints,
+> gravure, page et PDF) est refusé (403) si le serveur n'écoute pas uniquement
+> sur la boucle locale. Le serveur doit rester sur la boucle locale ; ne
+> l'ouvrez au réseau avec `--adresse` qu'en connaissance de cause.
+
+Scriptorium est le fichier unique `scriptorium.com` : un exécutable
+[redbean](https://redbean.dev) destiné à contenir SILE 0.15.13, sile-gabc,
+gabc-engine et le paquet scriptorium.
+
+```sh
+sh scriptorium.com document --profil lutrin --periode avent -o avent   # écrire
+sh scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
+```
+
+`document` fait le travail de `make document` de scriptorium, avec le même
+générateur (`src/livre.moon`), sans shell ni outil externe. Options :
+`--profil`, `--sections`, `--jours`, `--periode`, `--donnees <dossier>` (défaut :
+le dossier courant), `-o <dossier>`. Les données sont `cache/`, `ordo/`,
+`profils/`, `ressources/` et `polices/` :
+`LinLibertine_R.otf`, `LinLibertine_RI.otf`, `LinLibertine_RB.otf`,
+`LinLibertine_RBI.otf`, `EBGaramond-Regular.otf`, non embarquées. Le programme
+(paquet scriptorium, sile-gabc, moteur) vient de l'exécutable. Un dossier de
+sortie non vide qui n'est pas un document est refusé sans rien y toucher.
+Les liens symboliques de `ressources/` (le dossier lui-même ou dedans) sont
+suivis : le document reçoit leur contenu, jamais un lien. Un lien cassé, en
+boucle ou menant dans le dossier de sortie arrête la commande avant toute
+écriture.
+
+`grave` remplace le script `grave` du dossier de document : mêmes options
+(`--passes-max N`, `--async`, `--help`), messages, codes de sortie, fichiers
+écrits, contrôles de fin et `SCRIPTORIUM_TRACE`, sans shell ni awk/grep/sed.
+`sile livre.sil` (dans le dossier) fait **une** seule passe.
+
+Différences avec le script :
+
+- `sil.etat` porte une empreinte SHA-256 : un état écrit par le script fait
+  repartir de zéro.
+- Une interruption (SIGINT, SIGTERM, SIGHUP) arrête la passe et ses ouvriers,
+  code 128 + signal.
+- `--async` demande `/bin/sh` (bassin d'ouvriers de sile-gabc).
+
+- Options de `sile` : `-o sortie.pdf`, `-u module`, `-d drapeau`, `-q`, `-t`,
+  `--fonts=DOSSIER`, `-h`.
+- Polices : uniquement celles du dossier `fonts/` à côté du document (ou
+  `--fonts`) ; aucune police de l'hôte. Sans `\font`, si « Gentium Plus » (le
+  défaut de SILE) n'y est pas : Linux Libertine O, sinon la première.
+- Le Lua vient de l'exécutable et prime sur celui du dossier de document.
+- Outils externes de sile-gabc : le rendu `renderer=direct` dessine lui-même
+  notes, paroles et lettrines, sans outil ; c'est le défaut sous Scriptorium
+  (réglage `gabc.renderer`). Un autre rendu demandé par le document, et
+  `direct` quand il se rabat sur un autre avec un avertissement (NABC, par
+  exemple), demandent `rsvg-convert` et `gs` dans le `PATH`. `pdftotext`, s'il est là, sert au contrôle des « ?? ».
+- Langues : latin, français, anglais. Une fonction ou une écriture non prise en
+  charge arrête la gravure avec son nom.
+- Hors lancement sans argument et commandes ci-dessus, les autres invocations
+  sont celles de redbean (serveur, `-i script.lua`).
+
+## Interface web
+
+```sh
+sh scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE] [--sans-navigateur]
+```
+
+ou simplement `sh scriptorium.com` : l'interface démarre et le navigateur s'ouvre
+sur `http://127.0.0.1:<port>/` (`--sans-navigateur` ne l'ouvre pas). Sans
+`--port`, le premier port libre de 8080 à 8099 est pris ; avec `--port`, le
+port demandé. On y crée un document en lui donnant un titre libre et en
+choisissant un modèle (page blanche, feuille de chants, partition, feuille de
+messe, ou modele : jours, période, livre entier), on le grave en arrière-plan
+et l'on récupère le PDF. L'identifiant du dossier est déduit du titre
+(`messe-de-noel`, puis `-2`…). L'accueil liste les documents et permet de les
+renommer, dupliquer (sans le PDF) ou mettre à la corbeille. Sur la boucle locale, un bouton
+« Quitter » dans le bandeau arrête proprement le serveur (avec confirmation
+si une gravure est en cours) ; il n'est pas proposé quand le serveur écoute
+au réseau.
+
+Double-clic sous Linux : le format portable (APE) n'est exécutable directement
+que si le système l'enregistre (binfmt) ; sinon, « Exec format error ». Convertir
+une copie locale en ELF, à placer à côté de `donnees/` (elle ne tourne alors
+plus que sous Linux) : `sh scriptorium.com --assimilate`.
+
+- Données : `cache/`, `ordo/`, `profils/`, `ressources/`, `polices/` (comme pour
+  `document`) dans `--donnees` ; par défaut le dossier `donnees/` du dossier
+  courant s'il existe (jamais créé là), sinon `donnees/` à côté de
+  l'exécutable, créé s'il n'existe pas. Si ce dossier n'est pas inscriptible
+  (exécutable dans `/nix/store`), créer `donnees/` dans le dossier courant ou
+  passer `--donnees DOSSIER` ; un dossier `--donnees` explicite absent est une
+  erreur. Elles sont seulement lues ; les documents vont dans
+  `documents/<nom>/` (`reglages.json`, `etat.json`, `gravure.log`, `donnees/`
+  dérivées, `livre/` avec le PDF). Le type est dans `reglages.json` ; un
+  document sans type est un modele. Un document libre se crée même sans
+  `ordo/` ni `cache/`. La corbeille de l'interface déplace le dossier vers
+  `corbeille/<identifiant>-<date>-<heure>/` : rien n'est effacé ; pour
+  restaurer, remettre le dossier dans `documents/` sous son identifiant.
+- Document libre : `documents/<nom>/libre/` contient `document.sil`, les
+  fichiers joints et `fonts/` (copie des polices de `polices/` et des polices
+  jointes `.otf`/`.ttf`), et le PDF `document.pdf`. La page donne le source
+  SILE (prérempli d'un modèle texte, GABC et LilyPond), permet d'enregistrer,
+  d'envoyer et de supprimer des fichiers joints (noms en lettres, chiffres,
+  `.`, `-`, `_`, sans point initial ni `..`, extensions connues de SILE, 16 Mo
+  au plus, `document.sil` réservé), puis grave avec `sile` dans ce dossier.
+  En cas d'échec, les erreurs les plus fréquentes sont dites en français, avec
+  « Aller à la ligne N » quand SILE donne la ligne (marquée dans l'éditeur
+  jusqu'à la gravure suivante) ; le message d'origine reste dans le journal.
+  Au-dessus de l'éditeur, une barre d'une ligne insère titre, gras, italique,
+  rouge, chant grégorien, musique, image jointe et saut de page. La saisie de
+  « \ » (ou Ctrl+Espace) propose commandes, environnements, polices et
+  fichiers joints.
+  Le source s'édite dans CodeMirror 6 embarqué (`/editeur.js`, servi par
+  l'exécutable, aucun accès réseau) : numéros de lignes, historique, recherche
+  et remplacement en français, appariement et fermeture des accolades, retrait
+  visuel, sélections multiples, coloration SILE avec GABC, LilyPond et Lua,
+  thème clair ou sombre. Ctrl+S enregistre sans quitter la page, Ctrl+Entrée
+  enregistre et grave, un avertissement signale les modifications non
+  enregistrées avant de quitter. Tab indente ; Échap puis Tab rend le focus au
+  navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
+  avant.
+- Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
+  d'un document libre ou modele : moitié-moitié au départ, séparateur
+  déplaçable à la souris et au clavier, double-clic pour rétablir la moitié
+  (position mémorisée par `localStorage`), une seule barre d'actions en tête
+  (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
+  agrandir l'aperçu ; sur écran étroit, panneaux empilés avec sélecteur
+  « Saisie / Aperçu ». L'aperçu PDF.js (`/apercu.js`, `/pdf.worker.js`,
+  licence Apache-2.0 embarquée) défile en continu, ne dessine que les pages
+  proches de la vue, se règle en pages et en zoom, suit `devicePixelRatio` et
+  rend les liens internes cliquables. `GET /pdf` accepte `Range` (206, 416 si
+  plage invalide) ; `GET /pdf?nom=…&apercu=1` sert la copie `dernier.pdf` du
+  dernier PDF réussi, conservée pendant et après une gravure ou un échec, avec
+  la mention « Aperçu de la gravure précédente ». À la fin d'une gravure,
+  l'aperçu se recharge en gardant page, position et zoom. « Enregistrer »,
+  « Enregistrer et graver » et Ctrl+Entrée agissent par `fetch` sans quitter
+  la page ; l'état suit par `GET /etat?nom=…` (JSON). Pour un document libre,
+  la case « Graver automatiquement » (éteinte par défaut, mémorisée par
+  document) enregistre et grave 1,5 s après la dernière frappe, en attendant
+  la fin d'une gravure en cours sans jamais lancer deux gravures pour le même
+  texte. Sans script, redirections et `/suivi` restent comme avant.
+- Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
+  `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
+  `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
+  `GET /aide/<nom>` pour les images de `web/aide/` contre une liste blanche
+  dans `lua/scriptorium/web/aide.lua` (aucun chemin libre). Le guide est en
+  lecture seule, sans script, sans donnée de l'utilisateur, et reste accessible
+  hors de la boucle locale. Le contenu est dans `lua/scriptorium/web/aide.lua` et
+  `lua/scriptorium/web/aide/<page>.lua` ; les exemples de source sont dans la
+  table unique `lua/scriptorium/web/aide/exemples.lua`, lue par les pages, le test
+  web et `scripts/captures-aide.py`, qui refait captures et exemples gravés.
+- Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
+  les droits de l'utilisateur. Aussi tout ce qui concerne un document libre
+  (création, enregistrement, fichiers joints, gravure, page et PDF) est refusé
+  (403) si le serveur n'écoute pas uniquement sur la boucle locale.
+- Contenu : des sections entières, des périodes du temporal (avec des sections
+  jointes, par défaut Kyriale et tons du Gloria Patri) ou des jours choisis ;
+  les pièces d'un jour se décochent (au moins une reste). Un renvoi vers une
+  pièce écartée disparaît : la pièce est gravée là où on la demande.
+- Mise en page : profil de départ, format, marges, corps du texte (titres et
+  index en proportion), taille de la notation. Ce qui change va dans un profil
+  dérivé ; titre courant et folio suivent le format et les marges. Les valeurs
+  sont bornées, mais toute combinaison n'a pas été essayée : une gravure peut
+  échouer aux contrôles de scriptorium (le message est affiché).
+- Une gravure à la fois. Elle s'arrête sur demande ou avec le serveur ; elle est
+  alors dite arrêtée ou interrompue, et se relance.
+- Accès : boucle locale seulement par défaut, en-têtes `Host` et `Origin`
+  vérifiés. Pas de mot de passe : `--adresse` ouvre l'interface au réseau.
+- À l'arrêt par `SIGTERM` ou `SIGHUP`, redbean signale tout son groupe de
+  processus : un script qui lance le serveur doit lui donner le sien
+  (`setsid`, ou `set -m` en bash).
+
+## LilyPond
+
+Le paquet [sile-lilypond](https://github.com/jperon/sile-lilypond) est embarqué :
+`\use[module=packages.lilypond]`, puis `sile document.sil`. Écrire un bloc
+`\begin[type=lilypond]{raw}` … `\end{raw}` : dans `\begin{lilypond}`, SILE lit
+les accolades et `\relative` se perd sans message. LilyPond reste un
+programme externe facultatif, cherché dans le `PATH`. La conversion des autres
+formats (ABC, MEI, MusicXML, MXL, MIDI, MuseScore) et la gravure de secours
+sont faites par l'exécutable lui-même : [scoretk](https://github.com/jperon/scoretk)
+y est lié, aucun programme `scoretk` n'est nécessaire.
+
+- Un `converter` nommé autrement que `scoretk` (chemin, autre nom, ou
+  `lilypond` pour `abc2ly`, `musicxml2ly`, `midi2ly`) reste un programme
+  externe. `converter=scoretk` désigne la bibliothèque, même si un `scoretk`
+  est dans le `PATH`.
+- La bibliothèque fait ce que fait « `scoretk` SOURCE `--from` F `--to ly -o`
+  SORTIE », seul appel de conversion du paquet : mêmes sorties, messages et
+  codes ; tout autre appel est refusé en le citant. Elle sait aussi graver
+  (`scoretk.graver`). Une entrée à l'imbrication démesurée arrête le processus
+  (débordement de pile, comme dans le programme).
+- Quand `lilypond` est introuvable dans le `PATH`, la gravure est faite par
+  scoretk : un avertissement unique le dit (`scriptorium.com : LilyPond
+  introuvable, les partitions sont gravées par scoretk VERSION`), puis chaque
+  partition est gravée en SVG vectoriels (textes en contours) convertis en PDF
+  par le lecteur SVG de SILE. Un programme `lilypond` présent n'est pas
+  concerné. Les PDF produits par scoretk ne sont jamais mis en cache (`PREFIXE.files`
+  n'est pas écrit) ; les PDF de LilyPond déjà en cache restent réutilisés.
+- Le repli lit la taille de portée `#(set-global-staff-size N)` ; scoretk lit
+  lui-même `line-width`, `indent`, `ragged-right` et `ragged-last` dans
+  `\paper` et `\layout`. En `fullpage`, il suit aussi `paper-width`,
+  `paper-height`, les marges (`*-margin`) et `#(set-paper-size …)`, avec un PDF
+  par page. Les systèmes sont justifiés comme ceux de LilyPond ; `ragged-right`
+  laisse tous les systèmes à leur largeur naturelle, et un système unique la
+  garde par défaut. Le cadre de titre, aux tailles de LilyPond, est un SVG de
+  la largeur de la ligne (titre centré, compositeur au bord droit) dont la
+  hauteur est serrée sur l'encre. Ce que scoretk ne suit pas quand le paquet le demande
+  est signalé sur stderr (`system-count`, `noclef`, `notimesig`,
+  `nostaffsymbol`, `notiming`, `fixbrackets`, polices de texte `pass-fonts` et
+  familles `rmfamily`/`sffamily`/`ttfamily`, numéros de page), ainsi que les
+  éléments lus mais non gravés.
+- Partition refusée par scoretk : la commande échoue, avec le message de
+  scoretk suivi de « installer LilyPond pour la graver » ; le paquet s'arrête,
+  ou avertit et omet la partition avec `showfailed=true`. Aucun PDF tronqué
+  n'est laissé.
+- Programme externe absent (`lilypond` mis à part, ou convertisseur) alors
+  qu'il faudrait le lancer : arrêt, message qui le nomme, code 1, pas de PDF
+  tronqué. `lilypond --version` absent échoue silencieusement. Des partitions
+  déjà dans `tmp-ly/` ne demandent rien (sauf avec `pass-fonts`). Code LilyPond
+  fautif : arrêt du paquet, sauf `showfailed=true`, qui avertit et omet la
+  partition.
+- LilyPond prend ses polices de texte dans la configuration fontconfig de
+  l'hôte, à laquelle la cale ajoute `fonts/` (ou `--fonts`) du document. Sans
+  police nommée, le texte des partitions **dépend donc de l'hôte** ; une police
+  nommée doit être dans `fonts/`, et une police de même famille installée sur
+  l'hôte peut lui être préférée. Le repli scoretk, lui, dessine les textes avec
+  sa police embarquée.
+- `grave` est fait pour les documents scriptorium : sans ce paquet, il n'y a pas de
+  `livre.aux` et il finit par « pas de point fixe » (code 1). Utiliser `sile`.
+
+## Contenu
+
+- Natif (`cosmo/`) : `lpeg`, `lfs`, `lua-utf8`, `lxp`, `zlib`,
+  `justenoughharfbuzz`, `justenoughlibtexpdf`, `fontmetrics`, `svg`, `scoretk`
+  (`scoretk.convertir(octets, de, vers [, nom])`, bibliothèque Rust de
+  `cosmo/scoretk/`).
+- Lua (dérivation `contenu`, ajoutée au zip à dates fixes) : SILE 0.15.13 et sa
+  fermeture Lua, sile-gabc et gabc-engine, sile-lilypond, le paquet scriptorium, les licences
+  (`/zip/LICENCES`) ; aucune police ni donnée.
+- `lua/` : ce qui remplace le binaire Rust et les modules absents
+  (`justenoughicu`, `justenoughfontconfig`, `rusile`, `bit`, cales Lua 5.4).
+
+Les révisions de sile-gabc, sile-lilypond, scoretk et scriptorium sont fixées dans `flake.nix` ; pour en
+essayer d'autres : `--override-input scriptorium-source git+file:///…`.
+
+## Construire
+
+```sh
+nix build --cores 2 -j1      # produit result/bin/scriptorium.com
+```
+
+Toutes les sources viennent de `flake.lock` ou d'un téléchargement à somme
+fixe. La première construction compile redbean (dérivation `arbre`) ; ensuite,
+modifier `cosmo/` ou `scripts/bibliotheques.sh` ne la recompile pas.
+Architecture : x86_64-linux seulement.
+
+## Tester
+
+```sh
+nix develop --command result/bin/scriptorium.com -i tests/natif.lua
+```
+
+Le test charge les dix modules, convertit avec scoretk, mesure « Glória » avec une police OpenType CFF
+(Libertinus Serif) et une TrueType (DejaVu Serif), puis écrit
+`build/natif.pdf`. Hors de `nix develop` :
+`scriptorium.com -i tests/natif.lua police.otf police.ttf [sortie.pdf]`.
+
+Les documents minuscules de `tests/document` (une passe complète) et
+`tests/grave` (boucle, contrôles, erreurs, `--async`) :
+
+```sh
+nix build .#checks.x86_64-linux.document .#checks.x86_64-linux.grave --cores 2 -j1
+```
+
+L'écriture d'un document (données de l'entrée `scriptorium-source`), ses erreurs et
+une passe sur le résultat :
+
+```sh
+nix build .#checks.x86_64-linux.document-ecrire --cores 2 -j1
+```
+
+Le module scoretk contre le programme des mêmes sources (construit pour les
+seules vérifications), sur le corpus de scoretk, et sile-lilypond :
+
+```sh
+nix build .#checks.x86_64-linux.scoretk .#checks.x86_64-linux.lilypond --cores 2 -j1
+```
+
+La même chose, pour le test natif, dans le bac à sable de Nix, avec contrôle du PDF :
+
+```sh
+nix build .#checks.x86_64-linux.natif --cores 2 -j1
+```
+
+Le test de l'interface web (`tests/web.sh`) : pages du guide d'aide, liens et
+images, refus, gravures, exemples de source du guide (`aide/exemples.lua`)
+gravés sans avertissement :
+
+```sh
+nix build .#checks.x86_64-linux.web --cores 2 -j1
+```
+
+## Itérer
+
+```sh
+nix develop --command scripts/construire.sh   # produit build/scriptorium.com
+```
+
+Le script compile dans `externe/cosmopolitan` (ignoré par git, copié de l'arbre
+compilé par Nix s'il manque). `JOBS` règle le nombre de compilations (2 par
+défaut).
+
+## Différences avec le SILE de nixpkgs
+
+Sur le document de référence (Avent 1, 9 pages, profil lutrin) : mêmes
+positions (`pages.tsv`, `tournes.tsv`, `pieces-pages.tsv`, `livre.aux`,
+`retournements.tsv`), mêmes images à 100 ppp, même texte extrait.
+
+- Comparé à un SILE sous LuaJIT sur l'Avent (37 pages) : seules différences,
+  trois lignes de `livre.aux` où `references[…].page` est un nombre et non une
+  chaîne (`page = 30` / `page = "30"`), car scriptorium l'écrit par `%q` sans
+  `tostring` (`sile/packages/scriptorium/sorties.lua:75`).
+- Le `Producer` du PDF dit « (Lua 5.4) [scriptorium] ».
+- Les noms du cache `tmp-gabc` diffèrent (les SVG sont identiques) : Lua 5.4
+  écrit un flottant entier `1.0` et LuaJIT `1`, dans la clé de cache
+  (`packages/gabc/gabc_util.lua:86`). Les deux ne partagent donc pas leur cache.
+- zlib : celui de l'arbre cosmopolitan ; la taille du PDF diffère de quelques
+  dizaines d'octets (elle varie aussi d'une passe à l'autre).
+- freetype n'est pas compilé : aucun des modules fournis ne l'appelle.
+
+## Licence
+
+scoretk est sous GPL-3.0-only : l'exécutable distribué, qui le contient, est
+donc sous **GPL v3**. Les licences de tout ce qui est embarqué sont dans
+`/zip/LICENCES` (`scoretk/`, `crates/` pour Rust et ses bibliothèques).
