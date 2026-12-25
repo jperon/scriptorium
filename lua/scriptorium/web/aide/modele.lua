@@ -7,23 +7,14 @@ return function (c)
   end
   return {
     {
-      id = "donnees", titre = "Si le modèle Modele n’est pas proposé",
-      blocs = {
-        h.p("Si la page d’accueil affiche « Les données du modele n’ont pas été trouvées : le modele n’est pas proposé. », les dossiers de données du modele manquent. Le formulaire ne propose alors que les documents libres."),
-        h.p("Ouvrez « Détail » sous ce message : il indique le dossier où Scriptorium cherche ses données. Placez-y les cinq dossiers ",
-          k("cache/") .. ", " .. k("ordo/") .. ", " .. k("profils/") .. ", " .. k("ressources/") .. " et ",
-          k("polices/") .. ". Vous pouvez aussi lancer Scriptorium avec l’option " .. k("--donnees DOSSIER") ..
-          " pour désigner un autre dossier de données."),
-        h.p("Après avoir placé les dossiers, rechargez la page d’accueil : les modèles « Modele : quelques jours », « Modele : une période » et « Modele : livre entier » apparaissent."),
-        h.p("Si le message dit « Les données du modele sont abîmées (…) » ou « Les chants du modele sont illisibles », recopiez le dossier de données d’origine, puis rechargez la page."),
-      },
-    },
-    {
       id = "creer", titre = "Créer un modele",
       blocs = {
+        h.p("Si le modèle Modele n’est pas proposé à l’accueil, voyez " ..
+          h.a({ href = "#donnees" }, "la section « Si le modèle Modele n’est pas proposé »") ..
+          " à la fin de cette page."),
         h.ol {
           c.etape("Sur l’accueil, écrivez un titre dans « Titre », choisissez un des modèles de modele, puis cliquez sur « Créer ».",
-            "la page « Document <votre titre> » s’ouvre avec le formulaire « Que mettre dans le livre ? » et l’aperçu vide à droite."),
+            "la page « Document » suivie de votre titre s’ouvre avec le formulaire « Que mettre dans le livre ? » et l’aperçu vide à droite."),
           c.etape("Choisissez une des trois façons de composer le livre (parties, périodes ou jours) ; les trois modèles de modele ne font que présélectionner l’une d’elles.",
             "le bloc correspondant s’affiche : « Parties du modele », « Périodes de l’année » ou « Jours »."),
           c.etape("Vérifiez la ligne « À graver : … » au-dessus du formulaire.",
@@ -131,6 +122,18 @@ return function (c)
         h.p("Une seule gravure tourne à la fois : si vous demandez une autre gravure pendant ce temps, le message « Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, puis recommencez. » s’affiche."),
         h.p("La durée dépend beaucoup du nombre de jours et de la grandeur. Un ou quelques jours se gravent bien plus vite qu’un livre entier ; pour un livre entier, le résumé prévient qu’il « peut durer plusieurs heures la première fois »."),
         h.p("La page « Suivi de la gravure et PDF », accessible depuis le document, donne aussi l’état, le journal et les liens vers le PDF."),
+      },
+    },
+    {
+      id = "donnees", titre = "Si le modèle Modele n’est pas proposé",
+      blocs = {
+        h.p("Si la page d’accueil affiche « Les données du modele n’ont pas été trouvées : le modele n’est pas proposé. », les dossiers de données du modele manquent. Le formulaire ne propose alors que les documents libres."),
+        h.p("Ouvrez « Détail » sous ce message : il indique le dossier où Scriptorium cherche ses données. Placez-y les cinq dossiers ",
+          k("cache/") .. ", " .. k("ordo/") .. ", " .. k("profils/") .. ", " .. k("ressources/") .. " et ",
+          k("polices/") .. ". Vous pouvez aussi lancer Scriptorium avec l’option " .. k("--donnees DOSSIER") ..
+          " pour désigner un autre dossier de données."),
+        h.p("Après avoir placé les dossiers, rechargez la page d’accueil : les modèles « Modele : quelques jours », « Modele : une période » et « Modele : livre entier » apparaissent."),
+        h.p("Si le message dit « Les données du modele sont abîmées (…) » ou « Les chants du modele sont illisibles », recopiez le dossier de données d’origine, puis rechargez la page."),
       },
     },
   }

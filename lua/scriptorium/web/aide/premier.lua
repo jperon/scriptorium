@@ -8,13 +8,15 @@ return function (c)
       blocs = {
         h.p("Scriptorium est un programme qui transforme votre texte en un fichier PDF prêt à imprimer."),
         h.ol {
-          c.etape("Lancez Scriptorium : tapez " .. h.code(E("sh scriptorium.com")) ..
-            " dans un terminal, ou double-cliquez sur le fichier " .. h.code(E("scriptorium.com")) .. ".",
+          c.etape("Dans un terminal, tapez " .. h.code(E("sh scriptorium.com")) .. " et validez.",
             "la page « Documents » s’ouvre dans votre navigateur. Le navigateur peut mettre quelques secondes à l’afficher."),
-          c.etape("Regardez en haut de la page.", "le lien « Documents », le lien « Aide » et, sur l’ordinateur où tourne Scriptorium, le bouton « Quitter »."),
+          c.etape("Vous pouvez aussi double-cliquer sur le fichier " .. h.code(E("scriptorium.com")) ..
+            ", mais cela ne fonctionne pas sur tous les Linux."),
+          c.etape("Regardez en haut de la page.",
+            "le lien « Documents », le lien « Aide » et, sur l’ordinateur où tourne Scriptorium, le bouton « Quitter » (à gauche, près de « Documents » ; sur la page d’un document, il est à droite)."),
         },
-        h.p({ class = "note", "Si un message ressemblant à « Exec format error » apparaît, ouvrez la page ",
-          h.a({ href = c.lien_page("problemes") }, "Quand quelque chose ne va pas"), "." }),
+        h.p({ class = "note" }, "Si un message ressemblant à « Exec format error » apparaît après un double-clic, ouvrez la page " ..
+          h.a({ href = c.lien_page("problemes") }, "Quand quelque chose ne va pas") .. "."),
         c.figure("accueil.webp", "La page d’accueil de Scriptorium, avec la liste des documents et le formulaire « Nouveau document »."),
       },
     },
@@ -23,7 +25,7 @@ return function (c)
       blocs = {
         h.ol {
           c.etape("Dans « Nouveau document », écrivez un titre dans le champ « Titre », par exemple « Vêpres de Noël ».",
-            "le titre servi à nommer le document ; les accents et les espaces sont acceptés."),
+            "il servira à nommer le document ; les accents et les espaces sont acceptés."),
           c.etape("Sous « Modèle », cliquez sur une carte, par exemple « Feuille de chants ».",
             "la carte choisie est entourée d’un cadre."),
           c.etape("Cliquez sur le bouton « Créer ».",
@@ -38,12 +40,11 @@ return function (c)
         h.ol {
           c.etape("Cliquez dans la grande zone de texte à gauche, puis remplacez les mots du modèle par les vôtres.",
             "le curseur clignote dans le texte. Les numéros de ligne sont à gauche ; au-dessus, la barre « Titre », « G », « I », « Rouge », « Chant », « Musique », « Image », « Saut » insère des commandes à votre place."),
-          c.etape("Pour corriger une faute, sélectionnez le mot et tapez le bon.",
-            "le texte se modifie sans quitter la page."),
+          c.etape("Pour corriger une faute, sélectionnez le mot et tapez le bon."),
           c.etape("Pour enregistrer sans graver tout de suite, cliquez sur « Enregistrer » (ou appuyez sur Ctrl+S).",
             "le message « Enregistré. » s’affiche quelques instants sous le texte."),
         },
-        h.p("La page « ", h.a({ href = c.lien_page("ecrire") }, "Écrire et mettre en forme"),
+        h.p("La page « " .. h.a({ href = c.lien_page("ecrire") }, "Écrire et mettre en forme") ..
           " » explique les commandes du texte, les images et les tailles."),
       },
     },
@@ -60,7 +61,7 @@ return function (c)
           c.etape("Pour interrompre une gravure trop longue, cliquez sur « Arrêter ».",
             "l’état devient « Gravure arrêtée à votre demande. » ; vous pouvez cliquer de nouveau sur « Enregistrer et graver »."),
         },
-        h.p({ class = "note", "Le bouton « Graver automatiquement » (sous la barre, à côté de « Enregistrer et graver ») enregistre et grave tout seul 1,5 seconde après la dernière frappe. Il est décoché par défaut et son choix est mémorisé pour chaque document." }),
+        h.p({ class = "note", "La case à cocher « Graver automatiquement » (dans la barre du haut, à côté de « Enregistrer et graver ») enregistre et grave tout seul 1,5 seconde après la dernière frappe. Elle est décochée par défaut et son choix est mémorisé pour chaque document." }),
         c.figure("document-libre.webp", "Après la gravure : le texte à gauche, le PDF dans l’aperçu à droite, et l’état « Gravure terminée. » sous l’aperçu."),
       },
     },
@@ -84,7 +85,7 @@ return function (c)
       id = "fermer", titre = "Fermer Scriptorium",
       blocs = {
         h.ol {
-          c.etape("Cliquez sur le bouton « Quitter » en haut à droite de la page.",
+          c.etape("Cliquez sur le bouton « Quitter » en haut de la page (à droite sur la page d’un document, à gauche près de « Documents » sur les autres pages).",
             "si aucune gravure n’est en cours, la page « Scriptorium est arrêté » s’affiche avec le texte « Vous pouvez fermer cet onglet. »."),
           c.etape("Fermez l’onglet du navigateur et, si vous l’avez lancé dans un terminal, fermez aussi le terminal.",
             "Scriptorium ne tourne plus ; vos documents restent enregistrés."),

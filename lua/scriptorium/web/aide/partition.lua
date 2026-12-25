@@ -14,7 +14,7 @@ return function (c)
         h.p(k("\\begin[type=lilypond]{raw}") .. " … " .. k("\\end{raw}") .. "."),
         h.p("La musique à l’intérieur est écrite en LilyPond, un langage de partition. Gardez le mot ",
           k("type=lilypond") .. " et le nom " .. k("raw") .. " : dans un bloc " .. k("\\begin{lilypond}") ..
-          " ordinaire, les accolades et " .. k("\\relative") .. " se perdent sans message."),
+          " ordinaire, les accolades et " .. k("\\relative") .. " ne sont pas lus correctement."),
         h.p("Le bloc se ferme par " .. k("\\end{raw}") .. ". Après modification, cliquez sur « Enregistrer et graver »."),
       },
     },

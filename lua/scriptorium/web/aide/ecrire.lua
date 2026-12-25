@@ -11,14 +11,14 @@ return function (c)
       blocs = {
         h.p("Un paragraphe se termine par une ligne vide. Pour commencer un nouveau paragraphe, appuyez deux fois sur Entrée et continuez à écrire."),
         c.exemple("ecrire-paragraphes"),
-        h.p("Dans l’exemple, la ligne vide entre les deux phrases sépare deux paragraphes : le second commence avec un alinéa."),
+        h.p("Dans l’exemple, la ligne vide entre les deux phrases sépare deux paragraphes : chacun des deux commence par un alinéa."),
       },
     },
     {
       id = "titre", titre = "Un titre centré",
       blocs = {
-        h.p("Le bouton « Titre » de la barre au-dessus du texte insère la commande d’un titre centré, plus grand et en gras : ",
-          k("\\center{\\font[size=16pt,weight=700]{Mon titre}}"), "."),
+        h.p("Le bouton « Titre » de la barre au-dessus du texte insère la commande d’un titre centré, plus grand et en gras : " ..
+          k("\\center{\\font[size=16pt,weight=700]{Mon titre}}") .. "."),
         h.p("Remplacez « Mon titre » par vos mots. " .. k("\\center{...}") ..
           " centre son contenu, et " .. k("\\font[size=16pt,weight=700]{...}") ..
           " choisit la taille (16 points) et la graisse (700, gras)."),
@@ -28,8 +28,8 @@ return function (c)
     {
       id = "gras", titre = "Le gras",
       blocs = {
-        h.p("Sélectionnez le passage à mettre en gras, puis cliquez sur le bouton « G » de la barre :",
-          k("\\strong{un passage en gras}"), ". Sans sélection, le bouton insère " .. k("\\strong{}") ..
+        h.p("Sélectionnez le passage à mettre en gras, puis cliquez sur le bouton « G » de la barre : " ..
+          k("\\strong{un passage en gras}") .. ". Sans sélection, le bouton insère " .. k("\\strong{}") ..
           " et place le curseur entre les accolades."),
         c.exemple("ecrire-gras"),
       },
@@ -37,8 +37,8 @@ return function (c)
     {
       id = "italique", titre = "L’italique",
       blocs = {
-        h.p("Sélectionnez le passage à mettre en italique, puis cliquez sur le bouton « I » de la barre :",
-          k("\\em{un passage en italique}"), "."),
+        h.p("Sélectionnez le passage à mettre en italique, puis cliquez sur le bouton « I » de la barre : " ..
+          k("\\em{un passage en italique}") .. "."),
         c.exemple("ecrire-italique"),
       },
     },
@@ -73,10 +73,11 @@ return function (c)
           c.etape("Cliquez sur « Enregistrer et graver ».",
             "l’image apparaît dans l’aperçu et dans le PDF."),
         },
-        h.p("Le bouton « Image » insère " .. k("\\use[module=packages.image]") .. " en tête si besoin, puis ",
+        h.p("Le bouton « Image » ajoute en tête du document la ligne " ..
+          k("\\use[module=packages.image]") .. " si elle manque, puis écrit " ..
           k("\\img[src=mon-image.png,width=80%fw]") .. ". Remplacez " .. k("80%fw") ..
-          " pour changer la largeur : c’est un pourcentage de la largeur du texte (50%fw, 100%fw…). Pour une image SVG, le bouton insère ",
-          k("\\svg[src=mon-image.svg,width=80%fw]") .. " et la ligne " .. k("\\use[module=packages.svg]") .. "."),
+          " pour changer la largeur : c’est un pourcentage de la largeur du texte (50%fw, 100%fw…). Pour une image SVG, le bouton ajoute en tête du document " ..
+          k("\\use[module=packages.svg]") .. " et écrit " .. k("\\svg[src=mon-image.svg,width=80%fw]") .. "."),
         h.p({ class = "note", "Les noms de fichiers joints ne peuvent contenir que des lettres, des chiffres, un point, un tiret ou un souligné, sans point initial ni « .. ». Les extensions connues sont acceptées (png, jpg, jpeg, gif, webp, pdf, svg, eps, gabc, ly, otf, ttf…). La taille est limitée à 16 Mo par fichier." }),
         c.exemple("ecrire-image"),
       },
@@ -108,9 +109,12 @@ return function (c)
             " par la taille voulue, par exemple " .. k("14pt") .. ". La partie " .. k("language=fr") ..
             " indique le français pour la coupure des mots." },
         },
-        h.p("Les titres ont leur propre taille (" .. k("size=16pt") .. " dans " .. k("\\font[size=16pt,weight=700]{...}") ..
+        h.p("Les titres ont leur propre taille (" .. k("size=16pt") .. " dans " ..
+          k("\\font[size=16pt,weight=700]{...}") ..
           ") : si vous agrandissez le texte, agrandissez aussi les titres si vous le souhaitez."),
-        c.exemple("ecrire-taille"),
+        h.p("Ci-dessous, la même phrase à 11 points, puis la même phrase à 14 points : seule la taille change."),
+        c.exemple("ecrire-taille-11"),
+        c.exemple("ecrire-taille-14"),
       },
     },
     {

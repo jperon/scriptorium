@@ -266,6 +266,21 @@ end
     return liste, sources
 
 
+def ecrire_dimensions(dims):
+    """Écrit la table lue par lua/scriptorium/web/aide.lua."""
+    fichier = RACINE / "lua" / "scriptorium" / "web" / "aide" / "dimensions.lua"
+    lignes = [
+        "-- Généré par scripts/captures-aide.py : ne pas modifier à la main.",
+        "return {",
+    ]
+    for nom in sorted(dims):
+        largeur, hauteur = dims[nom]
+        lignes.append('  ["%s"] = { %d, %d },' % (nom, largeur, hauteur))
+    lignes.append("}")
+    lignes.append("")
+    fichier.write_text("\n".join(lignes))
+
+
 def dimensions_images():
     sortie = {}
     for image in sorted(DEST.glob("*.webp")):
@@ -387,6 +402,8 @@ def principal():
     if not donnees_source.is_dir():
         sys.exit("dossier de données introuvable : %s" % donnees_source)
     DEST.mkdir(parents=True, exist_ok=True)
+    for ancienne in DEST.glob("*.webp"):
+        ancienne.unlink()
     temporaire = pathlib.Path(tempfile.mkdtemp(prefix="captures-aide-"))
     serveur = None
     try:
@@ -416,6 +433,7 @@ def principal():
         capturer(serveur.base, serveur, temporaire)
 
         dims = dimensions_images()
+        ecrire_dimensions(dims)
         total = sum(p.stat().st_size for p in DEST.glob("*.webp"))
         for nom in sorted(dims):
             print("%s\t%d\t%d" % (nom, dims[nom][0], dims[nom][1]))

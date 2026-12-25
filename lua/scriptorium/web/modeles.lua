@@ -35,7 +35,7 @@ local CHANTS = document([=[
 \medskip
 
 % Un refrain ou un texte à lire ensemble.
-\strong{℟.} Louez le Seigneur, tous les peuples.
+\strong{R.} Louez le Seigneur, tous les peuples.
 \medskip
 
 % Une traduction, en italique.

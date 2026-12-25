@@ -23,15 +23,16 @@ local function source_document (corps, modules, options)
 end
 
 local function exemple (id, corps, affiche, modules, image, alt, extras)
+  local source = source_document(corps, modules, extras and extras.options or nil)
   local e = {
     id = id,
-    source = source_document(corps, modules, extras and extras.options or nil),
-    affiche = affiche or corps,
+    source = source,
+    affiche = affiche or ((extras and extras.affiche_source) and source or corps),
     image = image,
     alt = alt,
   }
   for cle, valeur in pairs(extras or {}) do
-    if cle ~= "options" then
+    if cle ~= "options" and cle ~= "affiche_source" then
       e[cle] = valeur
     end
   end
@@ -39,7 +40,7 @@ local function exemple (id, corps, affiche, modules, image, alt, extras)
 end
 
 local function gabc (id, code, image, alt, largeur)
-  local options = ",width=" .. (largeur or "6cm")
+  local options = ",width=" .. (largeur or "3cm")
   local corps = "\\begin[initial=none" .. options .. "]{gabc}\n" .. code .. "\n\\end{gabc}"
   return exemple(id, corps, code, { "gabc" }, image, alt)
 end
@@ -50,18 +51,8 @@ local liste = {
 Premier paragraphe.
 
 Second paragraphe : la ligne vide entre les deux commence un nouveau paragraphe.
-]], [[
-\begin[papersize=a5,class=plain]{document}
-\use[module=packages.gabc]
-\nofolios
-\font[family=Linux Libertine O,size=11pt,language=fr]
-
-Premier paragraphe.
-
-Second paragraphe : la ligne vide entre les deux commence un nouveau paragraphe.
-\end{document}
-]], { "gabc" }, "ecrire-paragraphes.webp",
-    "Deux paragraphes séparés par une ligne vide, gravés l'un sous l'autre"),
+]], nil, { "gabc" }, "ecrire-paragraphes.webp",
+    "Deux paragraphes séparés par une ligne vide, chacun avec un alinéa"),
 
   exemple("ecrire-titre", [[
 \center{\font[size=16pt,weight=700]{Mon titre}}
@@ -80,11 +71,7 @@ Voici un texte normal et \em{un passage en italique}.
 
   exemple("ecrire-rouge", [[
 Voici un texte normal et \color[color=red]{un passage en rouge}.
-]], [[
-\use[module=packages.color]
-
-\color[color=red]{Ce passage est en rouge.}
-]], { "gabc", "color" }, "ecrire-rouge.webp",
+]], nil, { "gabc", "color" }, "ecrire-rouge.webp",
     "Une phrase dont quelques mots sont imprimés en rouge"),
 
   exemple("ecrire-saut", [[
@@ -100,11 +87,7 @@ Image jointe :
 
 \bigskip
 \img[src=mon-image.png,width=50%fw]
-]], [[
-\use[module=packages.image]
-
-\img[src=mon-image.png,width=50%fw]
-]], { "gabc", "image" }, "ecrire-image.webp",
+]], nil, { "gabc", "image" }, "ecrire-image.webp",
     "Une image jointe insérée au milieu du texte", { fichier = "mon-image.png" }),
 
   exemple("ecrire-signes", [[
@@ -113,22 +96,21 @@ Signes : \\ \{ \} \%
 ]], nil, { "gabc" }, "ecrire-signes.webp",
     "La ligne « Signes : \\ { } % » s'affiche telle quelle ; le commentaire est ignoré"),
 
-  exemple("ecrire-taille", [[
-Ce texte est écrit sur une page A4 avec des caractères de 14 points.
-]], [[
-\begin[papersize=a4,class=plain]{document}
-\use[module=packages.gabc]
-\nofolios
-\font[family=Linux Libertine O,size=14pt,language=fr]
+  exemple("ecrire-taille-11", [[
+Voici une phrase pour comparer la taille des caractères.
+]], nil, {}, "ecrire-taille-11.webp",
+    "La même phrase en 11 points",
+    { options = { taille = "11pt" }, affiche_source = true }),
 
-Ce texte est écrit sur une page A4 avec des caractères de 14 points.
-\end{document}
-]], { "gabc" }, "ecrire-taille.webp",
-    "Page A4 avec un texte en 14 points", { options = { papersize = "a4", taille = "14pt" }, pleine_page = true }),
+  exemple("ecrire-taille-14", [[
+Voici une phrase pour comparer la taille des caractères.
+]], nil, {}, "ecrire-taille-14.webp",
+    "La même phrase en 14 points",
+    { options = { taille = "14pt" }, affiche_source = true }),
 
   -- Chant grégorien.
   gabc("gabc-cle", "(c4) Dó(g)mi(h)ne.(g) (::)", "gabc-cle.webp",
-    "Portée commençant par la clé de do sur la quatrième ligne, notée (c4)"),
+    "Portée commençant par la clé de do sur la quatrième ligne, notée (c4)", "3.2cm"),
 
   gabc("gabc-hauteurs", "(c4) a(a) b(b) c(c) d(d) e(e) f(f) g(g) h(h) i(i) j(j) k(k) l(l) m(m) (::)",
     "gabc-hauteurs.webp",
@@ -155,24 +137,24 @@ Ce texte est écrit sur une page A4 avec des caractères de 14 points.
   gabc("gabc-quilisma", "(c4) Quilisma(gwh) (::)", "gabc-quilisma.webp",
     "Un quilisma : la note ondulée suivie de la note plus haute"),
 
-  gabc("gabc-liquescent", "(c4) Liquescens(h~g~) (::)", "gabc-liquescent.webp",
-    "Une clivis liquescente : deux notes plus petites terminées en pointe"),
+  gabc("gabc-liquescent", "(c4) Liquescens(hg~) (::)", "gabc-liquescent.webp",
+    "Une note liquescente : clivis dont seule la dernière note est réduite", "2.8cm"),
 
-  gabc("gabc-barres", "(c4) Dó(g)mi(h)ne,(i) ex(h)áu(g)di;(f) o(f)ra(g)ti:(h) ó(i)nem.(j) (::)",
+  gabc("gabc-barres", "(c4) Dó(g)mi(h)ne(g) (,) ex(h)áu(g)di(f) (;) o(f)ra(g)ti(h)ó(g)nem(f) (:) me(g)am.(g) (::)",
     "gabc-barres.webp",
-    "Une ligne de chant avec une barre , une demi-barre ; une barre pleine : et une double barre ::", "12cm"),
+    "Une ligne de chant avec un quart de barre, une demi-barre, une grande barre et une double barre", "10cm"),
 
   gabc("gabc-point-episeme", "(c4) Dó(g.)mi(h_)ne.(g) (::)", "gabc-point-episeme.webp",
-    "Un point après la note g, puis un trait horizontal (épisème) au-dessus de la note h"),
+    "Un point après la hauteur g, puis un trait horizontal (épisème) au-dessus de la hauteur h", "3.4cm"),
 
-  gabc("gabc-bemol", "(c4) Al(fxf)le(g)lú(h)ia.(g) (::)", "gabc-bemol.webp",
-    "Un bémol placé devant la note fa, puis la suite du chant"),
+  gabc("gabc-bemol", "(c4) Al(g)le(ixi)lú(h)ia.(g) (::)", "gabc-bemol.webp",
+    "Un bémol placé devant la note si (hauteur i), puis la note si", "4cm"),
 
-  gabc("gabc-texte", "(c4) Lau(dá)te(hg) Dó(g)mi(h)num.(g) (::)", "gabc-texte.webp",
-    "Les syllabes du texte sont placées sous les notes, avec les traits d'union entre syllabes d'un même mot", "9cm"),
+  gabc("gabc-texte", "(c4) Lau(g)dá(h)te(hg) Dó(g)mi(h)num.(g) (::)", "gabc-texte.webp",
+    "Le texte est placé sous les notes ; les traits d'union n'apparaissent que si l'espace entre syllabes le demande", "4.4cm"),
 
   gabc("gabc-complet", "(c4) Al(gh)le(hg)lú(h)ia.(g.) (::)", "gabc-complet.webp",
-    "Exemple complet : clé, syllabes, podatus, clivis, punctum, point et double barre", "7cm"),
+    "Exemple complet : clé, syllabes, podatus, clivis, punctum, point et double barre", "3.8cm"),
 
   -- Partition moderne.
   exemple("partition-notes", [[
@@ -180,24 +162,21 @@ Ce texte est écrit sur une page A4 avec des caractères de 14 points.
 \relative c' { c4 d e f | g2 g | a4 a f a | g1 \bar "|." }
 \end{raw}
 ]], nil, { "gabc", "lilypond" }, "partition-notes.webp",
-    "Portée moderne avec des notes de différentes durées, de la noire à la ronde",
-    { affiche_complete = true }),
+    "Portée moderne avec des notes de différentes durées, de la noire à la ronde"),
 
   exemple("partition-alterations", [[
 \begin[type=lilypond]{raw}
 \relative c' { c4 cis d dis | e f fis gis | a bes b c }
 \end{raw}
 ]], nil, { "gabc", "lilypond" }, "partition-alterations.webp",
-    "Portée moderne avec des dièses et un bémol",
-    { affiche_complete = true }),
+    "Portée moderne avec des dièses et un bémol"),
 
   exemple("partition-mesure", [[
 \begin[type=lilypond]{raw}
 \relative c' { \time 3/4 c4 d e | f2. | \time 4/4 g4 a b c }
 \end{raw}
 ]], nil, { "gabc", "lilypond" }, "partition-mesure.webp",
-    "Portée moderne passant d'une mesure à trois temps à une mesure à quatre temps",
-    { affiche_complete = true }),
+    "Portée moderne passant d'une mesure à trois temps à une mesure à quatre temps"),
 
   exemple("partition-paroles", [[
 \begin[type=lilypond]{raw}
@@ -207,7 +186,7 @@ Ce texte est écrit sur une page A4 avec des caractères de 14 points.
 >>
 \end{raw}
 ]], nil, { "gabc", "lilypond" }, "partition-paroles.webp",
-    "Portée moderne avec des paroles placées sous les notes", { affiche_complete = true }),
+    "Portée moderne avec des paroles placées sous les notes"),
 
   -- Police d'un document libre.
   exemple("ranger-police", [[
@@ -217,14 +196,6 @@ Ce texte est écrit sur une page A4 avec des caractères de 14 points.
 ]], { "gabc" }, "ranger-police.webp",
     "Un texte composé avec une taille de 14 points"),
 }
-
--- Pour les exemples de partition, le bloc LilyPond complet est montré.
-for _, e in ipairs(liste) do
-  if e.affiche_complete then
-    e.affiche = e.source
-    e.affiche_complete = nil
-  end
-end
 
 M.liste = liste
 

@@ -4,6 +4,7 @@
 local h = require("scriptorium.web.html")
 local pages = require("scriptorium.web.pages")
 local exemples = require("scriptorium.web.aide.exemples")
+local dimensions = require("scriptorium.web.aide.dimensions")
 
 local E = pages.E
 
@@ -31,71 +32,32 @@ local PAGES = {
 
 M.liste = PAGES
 
--- Images du guide : nom, dimension (pour width et height) et description.
+-- Images du guide : description. Les dimensions (largeur, hauteur) sont
+-- écrites par scripts/captures-aide.py dans aide/dimensions.lua.
 local images = {
   ["accueil.webp"] = {
     alt = "Page d’accueil de Scriptorium avec deux documents et le formulaire Nouveau document",
-    largeur = 756, hauteur = 1018,
   },
   ["document-libre.webp"] = {
     alt = "Page d’un document libre : barre d’outils, texte à gauche et aperçu du PDF à droite",
-    largeur = 1200, hauteur = 800,
   },
   ["modele.webp"] = {
     alt = "Page d’un modele : choix des parties, périodes ou jours, grandeur et mise en page",
-    largeur = 1200, hauteur = 800,
   },
   ["pieces.webp"] = {
     alt = "Page des pièces d’un jour avec des cases à cocher",
-    largeur = 756, hauteur = 453,
   },
   ["ranger.webp"] = {
     alt = "Menu Autres actions d’un document : Nouveau titre, Renommer, Dupliquer et Mettre à la corbeille",
-    largeur = 756, hauteur = 361,
   },
   ["erreur.webp"] = {
     alt = "Encadré d’erreur de gravure avec le lien Que faire ? et le lien Aller à la ligne",
-    largeur = 612, hauteur = 193,
   },
-}
-
--- Dimensions des images des exemples (largeur, hauteur en pixels).
-local dimensions_exemples = {
-  ["ecrire-gras.webp"] = { 538, 51 },
-  ["ecrire-image.webp"] = { 481, 331 },
-  ["ecrire-italique.webp"] = { 548, 51 },
-  ["ecrire-paragraphes.webp"] = { 967, 117 },
-  ["ecrire-rouge.webp"] = { 535, 51 },
-  ["ecrire-saut.webp"] = { 899, 39 },
-  ["ecrire-signes.webp"] = { 177, 51 },
-  ["ecrire-taille.webp"] = { 562, 794 },
-  ["ecrire-titre.webp"] = { 193, 52 },
-  ["gabc-barres.webp"] = { 852, 129 },
-  ["gabc-bemol.webp"] = { 427, 126 },
-  ["gabc-cle.webp"] = { 427, 126 },
-  ["gabc-clivis.webp"] = { 427, 126 },
-  ["gabc-complet.webp"] = { 498, 126 },
-  ["gabc-hauteurs.webp"] = { 994, 178 },
-  ["gabc-liquescent.webp"] = { 427, 131 },
-  ["gabc-podatus.webp"] = { 427, 126 },
-  ["gabc-point-episeme.webp"] = { 427, 126 },
-  ["gabc-porrectus.webp"] = { 427, 126 },
-  ["gabc-punctum.webp"] = { 427, 126 },
-  ["gabc-quilisma.webp"] = { 427, 131 },
-  ["gabc-scandicus.webp"] = { 427, 126 },
-  ["gabc-texte.webp"] = { 640, 128 },
-  ["gabc-torculus.webp"] = { 427, 126 },
-  ["partition-alterations.webp"] = { 582, 120 },
-  ["partition-mesure.webp"] = { 501, 109 },
-  ["partition-notes.webp"] = { 633, 109 },
-  ["partition-paroles.webp"] = { 741, 140 },
-  ["ranger-police.webp"] = { 451, 50 },
 }
 
 for _, e in ipairs(exemples.liste) do
   if e.image then
-    local d = dimensions_exemples[e.image] or { 100, 100 }
-    images[e.image] = { alt = e.alt, largeur = d[1], hauteur = d[2] }
+    images[e.image] = { alt = e.alt }
   end
 end
 
@@ -112,8 +74,9 @@ body:has(.aide-page){max-width:58rem}
 .aide-sommaire ul{margin:.1rem 0;padding-left:1.2rem}
 .aide-sommaire ul ul{font-size:.95rem}
 .aide-figure{margin:1rem 0}
-.aide-figure img,.exemple-resultat img{max-width:100%;height:auto;border:1px solid #8883;border-radius:4px;background:#fff}
-.aide-figure figcaption,.exemple-resultat figcaption{font-size:.85rem;opacity:.8;margin-top:.25rem}
+.aide-figure img,.exemple-resultat img,.aide-page table img{max-width:100%;height:auto;border:1px solid #8883;border-radius:4px;background:#fff}
+.aide-figure figcaption{font-size:.85rem;opacity:.8;margin-top:.25rem}
+.aide-page table.aide-neumes td{vertical-align:middle}
 .exemple{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start;margin:1rem 0}
 .exemple-source pre.source{margin:0;overflow:auto}
 .exemple-resultat{margin:0}
@@ -144,11 +107,15 @@ local function img (nom, alt)
   if not meta then
     return ""
   end
+  local d = dimensions[nom]
+  if not d then
+    error("dimensions absentes pour l’image du guide : " .. tostring(nom))
+  end
   return h.img {
     src = "/aide/" .. E(nom),
     alt = E(alt or meta.alt),
-    width = tostring(meta.largeur),
-    height = tostring(meta.hauteur),
+    width = tostring(d[1]),
+    height = tostring(d[2]),
     loading = "lazy",
   }
 end
@@ -172,7 +139,7 @@ local function exemple (id)
   end
   return h.div({ class = "exemple", id = "ex-" .. id },
     h.div({ class = "exemple-source" }, code(e.affiche)),
-    h.figure({ class = "exemple-resultat" }, img(e.image, e.alt), h.figcaption(E(e.alt))))
+    h.figure({ class = "exemple-resultat" }, img(e.image, e.alt)))
 end
 
 local function etape (...)
@@ -208,16 +175,15 @@ end
 local function sommaire_page (titre)
   local elements = {}
   for _, p in ipairs(PAGES) do
-    elements[#elements + 1] = h.li {
-      h.a({ href = lien_page(p.id) }, E(p.titre)),
-      " — ",
-      h.span({ class = "note", E(p.resume) }),
-    }
+    elements[#elements + 1] = h.li(
+      h.a({ href = lien_page(p.id) }, E(p.titre)) .. " — " ..
+      h.span({ class = "note", E(p.resume) }))
   end
   return { h.p("Ce guide explique comment se servir de Scriptorium, sans connaissance de la programmation."),
-    h.p { "Si vous débutez, commencez par ", h.a({ href = lien_page("premier") }, "Votre premier document"),
-      " ; en cas de message d’erreur, ouvrez ", h.a({ href = lien_page("problemes") },
-        "Quand quelque chose ne va pas"), "." },
+    h.p("Si vous débutez, commencez par " ..
+      h.a({ href = lien_page("premier") }, "Votre premier document") ..
+      " ; en cas de message d’erreur, ouvrez " ..
+      h.a({ href = lien_page("problemes") }, "Quand quelque chose ne va pas") .. "."),
     h.h2("Les pages du guide"),
     h.ul({ class = "aide-liste" }, elements) }
 end

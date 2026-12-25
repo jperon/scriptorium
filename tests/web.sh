@@ -217,6 +217,10 @@ pages_aide=$(grep -o 'href="/aide?page=[a-z]*"' page-aide.html |
 for page_aide in $pages_aide; do
   obtenir 200 "/aide?page=$page_aide"
   grep -q '@media print' message || echec "impression absente de /aide?page=$page_aide"
+  ! grep -q '&lt;code' message ||
+    echec "balise code échappée dans /aide?page=$page_aide"
+  ! grep -q '&lt;a ' message ||
+    echec "lien échappé dans /aide?page=$page_aide"
   cp message page-aide.html
   grep -oE '(href|src)="[^"]*"' page-aide.html |
     sed 's/^[a-z]*="//;s/"$//' | sort -u > liens-aide
