@@ -111,3 +111,96 @@ test("gravure manuelle : annule l'échéance du même texte et le retient", () =
   let r = evenement(etat, "echeance", { maintenant: 1500 });
   assert.deepEqual(r.actions, []);
 });
+
+test("demande manuelle pendant une gravure : relance à la fin", () => {
+  let etat = creerEtatAuto();
+  etat = {
+    ...etat,
+    gravureEnCours: true,
+    gravureTexte: "T1",
+    dernierLance: "T1",
+  };
+  let r = evenement(etat, "gravure-manuelle", {
+    texte: "T2",
+    enAttente: true,
+  });
+  assert.deepEqual(r.actions, []);
+  assert.equal(r.etat.attenteTexte, "T2");
+  assert.equal(r.etat.attenteManuelle, true);
+  assert.equal(r.etat.gravureEnCours, true);
+
+  r = evenement(r.etat, "fin-gravure", {});
+  assert.deepEqual(r.actions, [{ type: "graver", texte: "T2" }]);
+  assert.equal(r.etat.gravureEnCours, true);
+  assert.equal(r.etat.gravureTexte, "T2");
+  assert.equal(r.etat.dernierLance, "T2");
+  assert.equal(r.etat.attenteTexte, null);
+  assert.equal(r.etat.attenteManuelle, false);
+});
+
+test("plusieurs demandes manuelles : une seule relance, dernier texte", () => {
+  let etat = creerEtatAuto();
+  etat = {
+    ...etat,
+    gravureEnCours: true,
+    gravureTexte: "T1",
+    dernierLance: "T1",
+  };
+  for (const texte of ["T2", "T3", "T4"]) {
+    etat = evenement(etat, "gravure-manuelle", {
+      texte,
+      enAttente: true,
+    }).etat;
+  }
+  assert.equal(etat.attenteTexte, "T4");
+  const r = evenement(etat, "fin-gravure", {});
+  assert.deepEqual(r.actions, [{ type: "graver", texte: "T4" }]);
+});
+
+test("arrêt : annule la demande manuelle, pas l'attente automatique", () => {
+  let etat = creerEtatAuto();
+  etat = {
+    ...etat,
+    gravureEnCours: true,
+    gravureTexte: "T1",
+    dernierLance: "T1",
+  };
+  etat = evenement(etat, "gravure-manuelle", {
+    texte: "T2",
+    enAttente: true,
+  }).etat;
+  assert.equal(etat.attenteManuelle, true);
+  etat = evenement(etat, "arreter", {}).etat;
+  assert.equal(etat.attenteTexte, null);
+  assert.equal(etat.attenteManuelle, false);
+  let r = evenement(etat, "fin-gravure", {});
+  assert.deepEqual(r.actions, []);
+
+  // Attente venue de « Graver automatiquement » : ses règles la gardent.
+  etat = evenement(etat, "debut-gravure", {}).etat;
+  etat = evenement(etat, "frappe", { actif: true, texte: "T3", maintenant: 0 }).etat;
+  etat = evenement(etat, "echeance", { maintenant: 1500 }).etat;
+  assert.equal(etat.attenteTexte, "T3");
+  assert.equal(etat.attenteManuelle, false);
+  etat = evenement(etat, "arreter", {}).etat;
+  assert.equal(etat.attenteTexte, "T3");
+  r = evenement(etat, "fin-gravure", {});
+  assert.deepEqual(r.actions, [{ type: "graver", texte: "T3" }]);
+});
+
+test("la demande manuelle en attente est relancée après un échec", () => {
+  let etat = creerEtatAuto();
+  etat = {
+    ...etat,
+    gravureEnCours: true,
+    gravureTexte: "T1",
+    dernierLance: "T1",
+  };
+  etat = evenement(etat, "gravure-manuelle", {
+    texte: "T2",
+    enAttente: true,
+  }).etat;
+  const r = evenement(etat, "fin-gravure", { echec: true });
+  assert.deepEqual(r.actions, [{ type: "graver", texte: "T2" }]);
+  assert.equal(r.etat.gravureEnCours, true);
+});

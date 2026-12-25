@@ -761,6 +761,8 @@ function initialiserDocument() {
   const messageDoc = document.getElementById("message-document");
   const champAuto = document.getElementById("graver_auto");
   const textareaSource = document.getElementById("source");
+  const MESSAGE_ATTENTE =
+    "Texte enregistré. Il sera gravé dès la fin de la gravure en cours.";
 
   const afficherErreur = (texte) => {
     if (!erreurDoc) return;
@@ -788,10 +790,15 @@ function initialiserDocument() {
   let minuterieAuto = null;
   let chaineEnvoi = Promise.resolve(true);
 
-  const majMention = (precedent) => {
+  const majMention = (perime, precedent) => {
     if (!apercuRacine) return;
     let mention = document.getElementById("apercu-mention");
-    if (!precedent) {
+    const texte = perime
+      ? "Aperçu antérieur à vos dernières modifications"
+      : precedent
+        ? "Aperçu de la gravure précédente"
+        : "";
+    if (!texte) {
       if (mention) mention.remove();
       return;
     }
@@ -799,13 +806,15 @@ function initialiserDocument() {
       mention = document.createElement("p");
       mention.id = "apercu-mention";
       mention.className = "note apercu-mention";
-      mention.textContent = "Aperçu de la gravure précédente";
       const barre = apercuRacine.querySelector(".barre-apercu");
       if (barre && barre.parentNode === apercuRacine) {
         apercuRacine.insertBefore(mention, barre.nextSibling);
       } else {
         apercuRacine.insertBefore(mention, apercuRacine.firstChild);
       }
+    }
+    if (mention.textContent !== texte) {
+      mention.textContent = texte;
     }
   };
 
@@ -883,6 +892,32 @@ function initialiserDocument() {
         credentials: "same-origin",
       });
       if (!reponse.ok) {
+        // Le texte vient d'être enregistré alors qu'une gravure de ce document
+        // tourne : la relance est confiée à l'automate, pas affichée en erreur.
+        if (reponse.status === 409 && graver) {
+          await demanderRafraichissement();
+          if (etatServeur === "en-cours") {
+            if (window.editeurScriptorium) {
+              window.editeurScriptorium.marquerEnregistre(instantane);
+            }
+            const resultat = reduireAuto(etatAuto, {
+              type: "gravure-manuelle",
+              texte: instantane,
+              enAttente: true,
+              auto: Boolean(options && options.auto),
+            });
+            etatAuto = resultat.etat;
+            programmerAuto();
+            gravureAttendue = true;
+            afficherErreur("");
+            if (options && options.auto) {
+              afficherMessageDoc("Texte enregistré.");
+            } else {
+              afficherMessageDoc(MESSAGE_ATTENTE);
+            }
+            return true;
+          }
+        }
         let message =
           "Échec de l'enregistrement (code " + reponse.status + ").";
         try {
@@ -945,7 +980,7 @@ function initialiserDocument() {
       const etat = evenement.detail || {};
       const avant = etatServeur;
       etatServeur = etat.etat || "jamais";
-      majMention(Boolean(etat.apercu_precedent));
+      majMention(Boolean(etat.apercu_perime), Boolean(etat.apercu_precedent));
       // La ligne d'état de la gravure prend le relais.
       if (messageDoc && etatServeur !== "en-cours" && messageDoc.textContent === "Gravure lancée.") {
         afficherMessageDoc("");
@@ -1035,6 +1070,11 @@ function initialiserDocument() {
         if (typeof valeur === "string") params.append(cle, valeur);
       }
       afficherErreur("");
+      if (messageDoc && messageDoc.textContent === MESSAGE_ATTENTE) {
+        afficherMessageDoc("");
+      }
+      etatAuto = reduireAuto(etatAuto, { type: "arreter" }).etat;
+      programmerAuto();
       fetch(formulaire.action, {
         method: "POST",
         headers: {

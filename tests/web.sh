@@ -418,6 +418,41 @@ test "$(grep -c '^\\cantus.*gabc/681\.gabc' donnees/documents/pieces/livre/livre
 grep -q '^resume	renvois-non-resolus		0$' donnees/documents/pieces/livre/livre-rapport.tsv
 grep -q '^resume	pieces-manquantes		0$' donnees/documents/pieces/livre/livre-rapport.tsv
 
+# Empreinte du texte gravé et aperçu antérieur aux modifications.
+src_pieces=donnees/documents/pieces/livre/livre.sil
+empreinte=$(sed -n 's/.*"texte_sha256":"\([0-9a-f]*\)".*/\1/p' donnees/documents/pieces/etat.json)
+[ -n "$empreinte" ] || echec "empreinte absente de etat.json"
+[ "$empreinte" = "$(sha256sum "$src_pieces" | cut -d' ' -f1)" ] ||
+  echec "empreinte différente du texte gravé"
+cat > modifier-pieces.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+s = s:gsub("\\end{document}", "%% modification de l'aperçu\n\\end{document}")
+local out = assert(io.open(arg[2], "wb"))
+out:write(s)
+out:close()
+FIN
+sh "$exe" -i modifier-pieces.lua "$src_pieces" pieces-modifie.sil
+poster 303 '/doc?nom=pieces' --data-urlencode 'source@pieces-modifie.sil'
+[ "$(sha256sum pieces-modifie.sil | cut -d' ' -f1)" = "$(sed -n 's/^\([0-9a-f]*\).*/\1/p' donnees/documents/pieces/texte.sha256)" ] ||
+  echec "empreinte du texte enregistré incorrecte"
+obtenir 200 '/etat?nom=pieces'
+grep -q '"apercu_perime":true' message || echec "aperçu non signalé périmé"
+obtenir 200 '/doc?nom=pieces'
+contient 'id="apercu-mention"'
+contient 'Aperçu antérieur à vos dernières modifications'
+obtenir 200 '/doc?nom=pieces'
+contient 'Aperçu antérieur à vos dernières modifications'
+poster 303 '/graver?nom=pieces' -d ''
+attendre pieces fini
+obtenir 200 '/etat?nom=pieces'
+grep -q '"apercu_perime":false' message || echec "aperçu encore signalé périmé"
+obtenir 200 '/doc?nom=pieces'
+! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
+  echec "mention d'aperçu périmé encore présente"
+cmp pieces-modifie.sil "$src_pieces" || echec "texte modifié réécrit"
+
 # Arrêt demandé, puis serveur arrêté pendant une gravure : un long texte
 # reproduit le même jour choisi (une seule journée dans l'ordo).
 cat > allonger.lua <<'FIN'
@@ -452,6 +487,13 @@ sh "$exe" -i allonger.lua donnees/documents/essai/livre/livre.sil long.sil
 poster 303 '/doc?nom=essai' --data-urlencode 'source@long.sil' -d graver=1
 poster 409 /graver?nom=pieces -d ''
 contient 'déjà en cours'
+# Un POST /doc avec gravure pendant ce temps dit que le texte est enregistré.
+cp donnees/documents/pieces/livre/livre.sil pieces-pendant.sil
+poster 409 '/doc?nom=pieces' --data-urlencode 'source@pieces-pendant.sil' -d graver=1
+contient 'Texte enregistré'
+contient 'déjà en cours'
+cmp pieces-pendant.sil donnees/documents/pieces/livre/livre.sil ||
+  echec "texte modifié pendant une autre gravure"
 # Pendant la gravure : l'ancien PDF reste servi par l'aperçu, pas par /pdf.
 obtenir 200 '/etat?nom=essai'
 grep -q '"etat":"en-cours"' message || echec "/etat ne dit pas en-cours"
@@ -1037,6 +1079,18 @@ contient 'href="/pdf?nom=ancien&amp;apercu=1"'
 get_code=$(curl -s --max-time 30 -o morceau -w '%{http_code}' "$url/pdf?nom=ancien&apercu=1")
 [ "$get_code" = 200 ] || echec "ancien PDF du modele : code $get_code"
 cmp morceau essai-avant.pdf || echec "ancien PDF du modele différent"
+
+# Ancien document sans empreinte : aucune mention d'aperçu périmé.
+mkdir -p donnees/documents/ancien-libre/libre
+printf '\\begin{document}\nAncien texte.\n\\end{document}\n' > donnees/documents/ancien-libre/libre/document.sil
+printf '{"type":"libre","titre":"Ancien libre"}\n' > donnees/documents/ancien-libre/reglages.json
+printf '{"etat":"fini"}\n' > donnees/documents/ancien-libre/etat.json
+cp essai-avant.pdf donnees/documents/ancien-libre/dernier.pdf
+obtenir 200 '/doc?nom=ancien-libre'
+! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
+  echec "mention d'aperçu périmé sur un ancien document"
+obtenir 200 '/etat?nom=ancien-libre'
+grep -q '"apercu_perime":false' message || echec "ancien document signalé périmé"
 
 # Remplacer un ancien livre/ conserve son cache tmp-gabc.
 creer_modele 'Reprise' modele-jours -d profil=manuel

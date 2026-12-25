@@ -137,7 +137,7 @@ return function (c)
             "l’état devient « Gravure arrêtée à votre demande. » ; vous pouvez relancer plus tard."),
         },
         h.p("La case « Graver automatiquement » enregistre et grave 1,5 seconde après la dernière frappe : vous pouvez corriger le texte et voir le résultat sans cliquer. Elle est décochée par défaut et son choix est mémorisé pour chaque document."),
-        h.p("Une seule gravure tourne à la fois : si vous demandez une autre gravure pendant ce temps, le message « Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, puis recommencez. » s’affiche."),
+        h.p("Une seule gravure tourne à la fois : si vous modifiez le texte et cliquez sur « Enregistrer et graver » pendant une gravure, le texte est enregistré et gravé dès que la gravure en cours finit. « Arrêter » annule cette demande."),
         h.p("La durée dépend beaucoup du nombre de jours et de la grandeur. Une seule messe demande une à deux minutes la première fois, davantage si l’ordinateur est occupé, puis quelques secondes après une petite modification du texte ; pour un livre entier, la ligne « Le livre contiendra tout le modele (première gravure : plusieurs heures). » prévient au moment de la création."),
       },
     },

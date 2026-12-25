@@ -239,6 +239,15 @@ local function chemin_apercu (nom, etat, reglages)
   end
 end
 
+local function apercu_est_perime (nom, etat, apercu)
+  if not apercu then
+    return false
+  end
+  local empreinte = donnees.lire_empreinte(racine, nom)
+  return empreinte ~= nil and etat.texte_sha256 ~= nil
+    and empreinte ~= etat.texte_sha256
+end
+
 local function accueil (jete)
   local liste = documents.liste(racine)
   for _, d in ipairs(liste) do
@@ -350,9 +359,10 @@ local function page_document (nom, erreur, code)
   local reglages = donnees.reglages(racine, nom)
   local etat = gravure.etat(racine, nom)
   local e = donnees.editable(reglages)
+  local apercu = chemin_apercu(nom, etat, reglages) ~= nil
   local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
     etat = etat, pdf = pdf_present(nom, etat, reglages),
-    apercu = chemin_apercu(nom, etat, reglages) ~= nil, erreur = erreur }
+    apercu = apercu, apercu_perime = apercu_est_perime(nom, etat, apercu), erreur = erreur }
   if e then
     d.editable = e
     d.modele = donnees.type(reglages) ~= "libre"
@@ -563,6 +573,7 @@ local routes = {
       local courant = pdf_present(nom, etat, reglages)
       local apercu = copie or courant
       local precedent = apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" or false
+      local perime = apercu_est_perime(nom, etat, apercu)
       local corps = EncodeJson({
         etat = etat.etat,
         phase = etat.phase,
@@ -576,6 +587,7 @@ local routes = {
         pdf = courant,
         apercu = apercu,
         apercu_precedent = precedent,
+        apercu_perime = perime,
       })
       SetStatus(200)
       SetHeader("Content-Type", "application/json; charset=utf-8")
@@ -641,7 +653,14 @@ local routes = {
         reglages.graver_auto = p.graver_auto[1] ~= nil
         donnees.enregistrer(racine, nom, reglages)
         if p.graver[1] then
-          gravure.lancer(racine, nom, serveur)
+          local ok_lancer, erreur_lancer = pcall(gravure.lancer, racine, nom, serveur)
+          if not ok_lancer then
+            if type(erreur_lancer) == "table" and erreur_lancer.code == 409 then
+              donnees.refus("Texte enregistré. Une gravure est déjà en cours : attendez qu’elle "
+                .. "finisse ou arrêtez-la, puis recommencez.", 409)
+            end
+            error(erreur_lancer, 0)
+          end
           succes_ou_redirection("/suivi?nom=" .. nom)
         else
           succes_ou_redirection("/doc?nom=" .. nom)
@@ -663,6 +682,7 @@ local routes = {
           end
           choix.cree = true
           donnees.enregistrer(racine, nom, choix)
+          donnees.enregistrer_empreinte(racine, nom, donnees.lire_editable(racine, nom, choix))
           return nil
         end)
         if not ok then
