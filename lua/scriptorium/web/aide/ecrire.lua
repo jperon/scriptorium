@@ -11,7 +11,7 @@ return function (c)
       blocs = {
         h.p("Un paragraphe se termine par une ligne vide. Pour commencer un nouveau paragraphe, appuyez deux fois sur Entrée et continuez à écrire."),
         c.exemple("ecrire-paragraphes"),
-        h.p("Dans l’exemple, la ligne vide entre les deux phrases sépare deux paragraphes : chacun des deux commence par un alinéa."),
+        h.p("Dans l’exemple, la ligne vide entre les deux phrases sépare deux paragraphes : sans elle, elles se suivraient sur la même ligne."),
       },
     },
     {

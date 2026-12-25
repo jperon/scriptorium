@@ -52,7 +52,7 @@ Premier paragraphe.
 
 Deuxième paragraphe.
 ]], nil, { "gabc" }, "ecrire-paragraphes.webp",
-    "Deux paragraphes séparés par une ligne vide, chacun avec un alinéa"),
+    "Deux paragraphes séparés par une ligne vide"),
 
   exemple("ecrire-titre", [[
 \center{\font[size=16pt,weight=700]{Mon titre}}
