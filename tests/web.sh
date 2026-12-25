@@ -1610,6 +1610,39 @@ grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
 contient '.plan-niveau-courant>.plan-ligne .plan-titre{font-weight:bold}'
 grep -qF '[role=treeitem][aria-current=page]>.plan-ligne .plan-marque{color:inherit;opacity:1}' message ||
   echec "marque du plan non lisible sur la ligne courante"
+
+# Chaîne sans choix : un seul enfant à chaque niveau jusqu'au jour.
+chaine=$docs/chaine/libre
+mkdir -p "$chaine/partes"
+printf '{"type":"libre","titre":"Chaîne"}\n' > "$docs/chaine/reglages.json"
+cat > "$chaine/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\include[src=partes/unique.sil]% Unique
+\end{document}
+FIN
+cat > "$chaine/partes/unique.sil" <<'FIN'
+\include[src=partes/jour.sil]% Jour unique
+FIN
+cat > "$chaine/partes/jour.sil" <<'FIN'
+\dies[feria=II]{Jour unique}
+\cantus{gabc/1.gabc}% Introit
+FIN
+obtenir 200 '/arbre?nom=chaine'
+cat > verifier-chaine.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local d = assert(DecodeJson(f:read("a")))
+f:close()
+local a = d.arbre
+if #a.enfants ~= 1 then error("racine : 1 enfant attendu") end
+local u = a.enfants[1]
+if u.titre ~= "Unique" then error("titre unique : " .. tostring(u.titre)) end
+if #u.enfants ~= 1 then error("unique : 1 enfant attendu") end
+local j = u.enfants[1]
+if j.titre ~= "Jour unique" then error("titre jour : " .. tostring(j.titre)) end
+if j.jour ~= true then error("jour attendu") end
+if #(j.enfants or {}) ~= 0 then error("jour sans enfant") end
+FIN
+sh "$exe" -i verifier-chaine.lua message
 types
 pas_autofermants
 
