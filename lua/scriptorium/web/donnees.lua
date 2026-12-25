@@ -5,6 +5,7 @@
 
 local inclusions = require("scriptorium.inclusions")
 local modeles = require("scriptorium.web.modeles")
+local versions = require("scriptorium.web.versions")
 
 local M = {}
 
@@ -545,13 +546,19 @@ function M.lire_gabc (racine, nom, reglages, fichier)
   return M.lire(base .. "/" .. fichier) or ""
 end
 
-function M.enregistrer_gabc (racine, nom, source, reglages, fichier)
+function M.enregistrer_gabc (racine, nom, source, reglages, fichier, options)
   if #source > M.TAILLE_TEXTE_MAX then
     M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
   source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
   local base = M.dossier_editable(racine, nom, reglages)
-  M.ecrire(base .. "/" .. fichier, source)
+  local chemin = base .. "/" .. fichier
+  local ancien = M.lire(chemin)
+  if ancien ~= nil and ancien ~= source then
+    pcall(versions.garder, base, fichier, ancien,
+      type(options) == "table" and options.forcer == true)
+  end
+  M.ecrire(chemin, source)
   M.maj_empreinte(racine, nom, reglages)
 end
 
@@ -800,7 +807,7 @@ function M.arbre_document (racine, nom, reglages, titre_racine)
   return racine_noeud
 end
 
-function M.enregistrer_editable (racine, nom, source, reglages, partie)
+function M.enregistrer_editable (racine, nom, source, reglages, partie, options)
   if #source > M.TAILLE_TEXTE_MAX then
     M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
@@ -809,6 +816,11 @@ function M.enregistrer_editable (racine, nom, source, reglages, partie)
   local rel = partie or e.source
   local base = M.dossier_editable(racine, nom, reglages)
   local chemin = base .. "/" .. rel
+  local ancien = M.lire(chemin)
+  if ancien ~= nil and ancien ~= source then
+    pcall(versions.garder, base, rel, ancien,
+      type(options) == "table" and options.forcer == true)
+  end
   M.ecrire(chemin, source)
   -- L'empreinte enregistrée est celle du maître (avec ses fragments atteints).
   M.maj_empreinte(racine, nom, reglages)

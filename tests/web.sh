@@ -853,6 +853,145 @@ contient 'reçu'
 cmp libre-avant-perte.sil donnees/documents/libre/libre/document.sil ||
   echec "document libre modifié sans champ source (refus)"
 
+# Versions précédentes : conservation côté serveur, texte identique, tranche de
+# 5 minutes (horodatage manipulé), liste, diff par lignes, rétablissement,
+# chemin invalide, absence de l'arbre et de la copie, ni gravé ni compté.
+vdoc=donnees/documents/document-versions
+vbase=$vdoc/libre
+vsrc=$vbase/document.sil
+vdir=$vbase/versions/document.sil
+mkdir -p "$vbase"
+printf '{"type":"libre","titre":"Document versions"}\n' > "$vdoc/reglages.json"
+printf '\\begin[papersize=a6,class=plain]{document}\nAncien texte gardé.\n\\end{document}\n' > v0.sil
+cp v0.sil "$vsrc"
+printf '\\begin[papersize=a6,class=plain]{document}\nPremière modification.\n\\end{document}\n' > v1.sil
+poster 303 '/doc?nom=document-versions' --data-urlencode 'source@v1.sil'
+test -d "$vdir" || echec "dossier versions absent après enregistrement différent"
+[ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "une version attendue après le premier enregistrement"
+vid1=$(find "$vdir" -maxdepth 1 -name '*.txt' -printf '%f\n' | sed 's/\.txt$//')
+printf '%s\n' "$vid1" | grep -Eq '^[0-9]{8}T[0-9]{6}Z$' ||
+  echec "identifiant de version non horodaté : $vid1"
+cmp v0.sil "$vdir/$vid1.txt" || echec "ancien texte non conservé dans la version"
+[ "$(sha256sum "$vsrc" | cut -d' ' -f1)" = \
+  "$(sed -n 's/^\([0-9a-f]*\).*/\1/p' "$vdoc/texte.sha256")" ] ||
+  echec "versions comptées dans l'empreinte du texte"
+# Texte identique : aucune nouvelle version.
+poster 303 '/doc?nom=document-versions' --data-urlencode 'source@v1.sil'
+[ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "texte identique a créé une version"
+# Moins de 5 minutes depuis la dernière : pas de nouvelle version.
+printf '\\begin[papersize=a6,class=plain]{document}\nDeuxième modification.\n\\end{document}\n' > v2.sil
+poster 303 '/doc?nom=document-versions' --data-urlencode 'source@v2.sil'
+[ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "tranche de 5 minutes non respectée"
+# Horodatage manipulé : la dernière version date de plus de 5 minutes.
+touch -d '10 minutes ago' "$vdir/$vid1.txt"
+printf '\\begin[papersize=a6,class=plain]{document}\nTroisième modification.\n\\end{document}\n' > v3.sil
+poster 303 '/doc?nom=document-versions' --data-urlencode 'source@v3.sil'
+[ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 2 ] ||
+  echec "version attendue après 5 minutes"
+grep -l 'Deuxième modification' "$vdir"/*.txt >/dev/null ||
+  echec "texte de la version précédée par la tranche de 5 minutes absent"
+vid2=$(basename "$(grep -l 'Deuxième modification' "$vdir"/*.txt | head -n 1)" .txt)
+# Liste : la plus récente d'abord, dates en français, lien vers chaque version.
+obtenir 200 '/versions?nom=document-versions'
+contient 'Versions précédentes'
+contient 'aujourd’hui à '
+[ "$(grep -o 'version=[0-9]*T[0-9]*Z' message | head -n 2)" = \
+  "version=$vid2
+version=$vid1" ] || echec "versions non listées de la plus récente à la plus ancienne"
+# Choisir une version : lecture seule et lignes changées mises en évidence.
+obtenir 200 "/versions?nom=document-versions&version=$vid1"
+contient 'Ancien texte gardé.'
+contient '<mark class="ligne-changee">'
+contient 'Revenir à cette version'
+contient 'method="post"'
+! grep -q 'name="source"' message || echec "éditeur présent sur la page des versions"
+! grep -q 'Troisième modification' message || echec "texte actuel montré à la place de la version"
+# Ni gravé : la version ancienne n'apparaît pas dans le PDF et le dossier ne
+# change pas.
+(cd "$vdir" && sha256sum *.txt) > versions-avant-gravure
+poster 303 '/graver?nom=document-versions' -d ''
+attendre document-versions fini
+pdftotext "$vdoc/libre/document.pdf" - > texte-pdf-versions
+grep -q 'Troisième' texte-pdf-versions ||
+  echec "texte courant absent du PDF"
+! grep -q 'Ancien texte gardé' texte-pdf-versions ||
+  echec "version ancienne gravée dans le PDF"
+(cd "$vdir" && sha256sum *.txt) > versions-apres-gravure
+diff versions-avant-gravure versions-apres-gravure ||
+  echec "dossier versions modifié par la gravure"
+# Rétablissement : le texte actuel devient une version même sous 5 minutes.
+poster 303 '/versions?nom=document-versions' -D entetes -d "version=$vid1"
+grep -qi "^location: /doc?nom=document-versions&retablie=$vid1" entetes ||
+  echec "redirection de rétablissement incorrecte"
+cmp v0.sil "$vsrc" || echec "version non rétablie dans le document"
+[ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 3 ] ||
+  echec "texte actuel non gardé comme version au rétablissement"
+grep -l 'Troisième modification' "$vdir"/*.txt >/dev/null ||
+  echec "texte actuel absent des versions après rétablissement"
+obtenir 200 "/doc?nom=document-versions&retablie=$vid1"
+contient 'Version du '
+contient 'rétablie.'
+contient 'Ancien texte gardé.'
+# Chemin ou identifiant invalide : 400, jamais un chemin.
+obtenir 400 '/versions?nom=document-versions&partie=..%2Fx.sil'
+contient 'invalide'
+obtenir 400 '/versions?nom=document-versions&fichier=..%2Fx.gabc'
+contient 'chant'
+obtenir 400 '/versions?nom=document-versions&version=..%2F..%2Fx'
+contient 'version'
+poster 400 '/versions?nom=document-versions' -d 'version=../../x'
+contient 'version'
+obtenir 404 '/versions?nom=document-versions&version=20200101T000000Z'
+contient 'plus'
+# Lien dans le bloc sous l'éditeur, pas dans la barre du haut.
+obtenir 200 '/doc?nom=document-versions'
+contient '>Versions précédentes<'
+contient 'href="/versions?nom=document-versions"'
+cat > verifier-lien-versions.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local entete = s:match('<header class="barre%-vue">(.-)</header>')
+assert(entete, "barre du haut absente")
+assert(not entete:find("Versions précédentes", 1, true),
+  "lien Versions précédentes dans la barre du haut")
+local complements = s:match('<details class="complements">(.-)</details>')
+assert(complements, "bloc Fichiers joints et aide absent")
+assert(complements:find('href="/versions?nom=document-versions"', 1, true),
+  "lien Versions précédentes absent du bloc Fichiers joints et aide")
+FIN
+sh "$exe" -i verifier-lien-versions.lua message
+# Ni listé dans « Autres fichiers ».
+obtenir 200 '/arbre?nom=document-versions'
+! grep -qF '"versions"' message || echec "dossier versions listé dans l'arbre"
+# Ni copié par « Dupliquer ».
+poster 303 '/dupliquer?nom=document-versions' -d ''
+copie_versions=donnees/documents/document-versions-copie
+test -d "$copie_versions/libre" || echec "copie du document versions absente"
+test ! -e "$copie_versions/libre/versions" ||
+  echec "dossier versions copié par Dupliquer"
+cmp v0.sil "$copie_versions/libre/document.sil" || echec "source copiée différente"
+# Borne de 30 versions par fichier : les plus anciennes sont effacées.
+for i in $(seq -w 0 29); do
+  printf 'ancienne version %s\n' "$i" > "$vdir/20000101T0000${i}Z.txt"
+done
+find "$vdir" -maxdepth 1 -name '*.txt' -exec touch -d '10 minutes ago' {} +
+printf '\\begin[papersize=a6,class=plain]{document}\nQuatrième modification.\n\\end{document}\n' > v4.sil
+poster 303 '/doc?nom=document-versions' --data-urlencode 'source@v4.sil'
+[ "$(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)" = 30 ] ||
+  echec "borne de 30 versions non respectée : $(find "$vdir" -maxdepth 1 -name '*.txt' | wc -l)"
+for i in 00 01 02 03; do
+  test ! -e "$vdir/20000101T0000${i}Z.txt" ||
+    echec "version ancienne 20000101T0000${i}Z non effacée"
+done
+test -f "$vdir/20000101T000004Z.txt" ||
+  echec "version 20000101T000004Z effacée à tort"
+grep -l 'Ancien texte gardé' "$vdir"/*.txt >/dev/null ||
+  echec "version du texte précédant la borne absente"
+
 # Accueil : titre libre, identifiant de dossier, collision, refus.
 docs=donnees/documents
 creer_modele () {
@@ -1109,6 +1248,8 @@ cmp monchant.gabc "$copie_grad/livre/monchant.gabc" || echec "chant joint non co
 test -f "$copie_grad/livre/gabc/149.gabc" || echec "chants du livre non copiés"
 [ -z "$(find "$copie_grad" -name 'livre.pdf' -o -name 'dernier.pdf' -o -name 'livre-sile.log' -o -name tmp-gabc)" ] ||
   echec "PDF, journal ou tmp-gabc copiés"
+test ! -e "$copie_grad/livre/versions" ||
+  echec "dossier versions copié par la duplication d'un modele"
 grep -q '"cree":true' "$copie_grad/reglages.json" || echec "copie du modele sans cree"
 
 # Refaire avec les mêmes choix : autre document en préparation, titre (copie).
@@ -1403,6 +1544,20 @@ cmp gabc-149-attendu.gabc "$arbre/gabc/149.gabc" ||
   echec "chant GABC non enregistré ou fins de ligne non normalisées"
 obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
 contient 'Lux fulgebit;'
+# Version d'un chant GABC : l'ancien texte est conservé et consultable.
+printf 'name: Lux fulgebit;\n(c4) Lux(g) ful(gh)ge(hi)bit.(i) (::)\nAl(g)le(lu)ia.(g) (::)\n' \
+  > gabc-149-deux.gabc
+poster 303 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc' \
+  --data-urlencode 'source@gabc-149-deux.gabc'
+vgabc_dir=$arbre/versions/gabc/149.gabc
+[ "$(find "$vgabc_dir" -maxdepth 1 -name '*.txt' | wc -l)" = 1 ] ||
+  echec "version absente après modification d'un chant GABC"
+vgabc=$(find "$vgabc_dir" -maxdepth 1 -name '*.txt' -printf '%f\n' | sed 's/\.txt$//')
+cmp gabc-149-attendu.gabc "$vgabc_dir/$vgabc.txt" ||
+  echec "ancien texte du chant GABC non conservé"
+obtenir 200 "/versions?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc&version=$vgabc"
+contient 'Lux(g) ful(gh)ge(hi)bit.(i)'
+contient 'Revenir à cette version'
 # Erreur de gravure située dans le chant : le lien ouvre le chant à la ligne.
 mkdir -p "$arbre/gravures/jour"
 printf '{"etat":"echec","ligne":2,"fichier":"gabc/149.gabc","message":"Erreur dans un chant grégorien."}\n' \
@@ -1840,6 +1995,9 @@ obtenir 403 '/etat?nom=libre'
 contient 'boucle locale'
 obtenir 403 '/pdf?nom=libre&apercu=1'
 contient 'boucle locale'
+obtenir 403 '/versions?nom=libre'
+contient 'boucle locale'
+poster 403 '/versions?nom=libre&version=20260101T000000Z' -d ''
 poster 403 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/graver?nom=libre' -d ''
@@ -1865,6 +2023,9 @@ obtenir 403 '/etat?nom=mes-jours'
 contient 'boucle locale'
 obtenir 403 '/pdf?nom=mes-jours&apercu=1'
 contient 'boucle locale'
+obtenir 403 '/versions?nom=mes-jours'
+contient 'boucle locale'
+poster 403 '/versions?nom=mes-jours&version=20260101T000000Z' -d ''
 poster 403 '/doc?nom=mes-jours' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=mes-jours' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/fichier/supprimer?nom=mes-jours' -d fichier=monchant.gabc
