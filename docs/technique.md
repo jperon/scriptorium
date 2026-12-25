@@ -130,9 +130,12 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   source, les fichiers joints et `fonts/` (copie des polices de `polices/` et
   des polices jointes `.otf`/`.ttf`), et le PDF. Un fragment (chemin relatif
   sous le dossier du document, `partie=` sur `/doc`, `/etat`, `/pdf`,
-  `/graver`, `/arreter`, `/suivi`) s'ouvre dans la même page, avec le titre du
-  niveau suivi du nom du document, un fil d'Ariane cliquable et ses propres
-  état, journal et aperçu dans `gravures/<chemin sous partes/ sans .sil>/` ;
+  `/graver`, `/arreter`, `/suivi`) s'ouvre dans la même page, avec un fil
+  d'Ariane dont le premier élément porte le titre du document et le dernier,
+  sans lien, est le titre courant (le `h1` de la barre) ; les ancêtres et le
+  titre se réduisent avec points de suspension, titre complet au survol, pour
+  tenir sur une ligne dès 1300 px. Le niveau a ses propres état, journal et
+  aperçu dans `gravures/<chemin sous partes/ sans .sil>/` ;
   son empreinte couvre le fragment et ses propres fragments atteints ainsi que
   le préambule du maître (`inclusions.preamble`), sans dépendre du corps du
   maître : modifier un jour rend périmés les aperçus de ce jour, de ses
@@ -168,12 +171,14 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   navigateur. Sans script, le formulaire et son `<textarea>` fonctionnent comme
   avant.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
-  d'un document éditable (libre ou modele créé) : moitié-moitié au départ, séparateur
-  déplaçable à la souris et au clavier, double-clic pour rétablir la moitié
-  (position mémorisée par `localStorage`), une seule barre d'actions en tête
-  (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
+  d'un document éditable (libre ou modele créé) : moitié-moitié au départ,
+  séparateur déplaçable à la souris et au clavier, double-clic pour rétablir la
+  moitié (position mémorisée par `localStorage`), une seule barre d'actions en
+  tête (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
   agrandir l'aperçu ; sur écran étroit, panneaux empilés avec sélecteur
-  « Saisie / Aperçu ». L'aperçu PDF.js (`/apercu.js`, `/pdf.worker.js`,
+  « Saisie / Aperçu ». Quand le plan est ouvert, la largeur de la saisie reste
+  un pourcentage de l'espace restant à droite du plan (50 % = saisie et aperçu
+  égaux, plan ouvert ou fermé). L'aperçu PDF.js (`/apercu.js`, `/pdf.worker.js`,
   licence Apache-2.0 embarquée) défile en continu, ne dessine que les pages
   proches de la vue, se règle en pages et en zoom, suit `devicePixelRatio` et
   rend les liens internes cliquables. `GET /pdf` accepte `Range` (206, 416 si
@@ -197,18 +202,24 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   et un titre suivi de « (copie) ».
 - Plan du document : sur la page d'un document qui a des `\include`, un
   panneau « Plan » à gauche de l'éditeur (bouton « Plan » dans la barre du
-  haut, état et largeur mémorisés, séparateur réglable à la souris et au
-  clavier ; sous 60 rem il se superpose et se ferme après un choix) montre
-  l'arbre des niveaux : titres des commentaires de `\include` (nom court du
-  fichier à défaut), ordre du document, fichiers manquants, cycles arrêtés,
-  filtre sans accents ni casse, rubrique repliée « Autres fichiers » et une
-  marque d'aperçu par niveau (à jour, en retard, jamais gravé) rafraîchie sur
-  `scriptorium-etat`. Déplier un niveau charge ses pièces (`\cantus`) et un
-  clic ouvre le jour à la ligne voulue (`#ligne-N`). Les liens sont de vrais
-  `<a href>` ; Ctrl+clic (ou Cmd+clic) sur le chemin d'un `\include` dans
-  l'éditeur ouvre aussi ce niveau, une info-bulle le signale. Le module est
-  `web/src/arbre.js`, importé par `editeur.js` ; le séparateur de la saisie
-  et celui du plan partagent `initialiserSeparateur`. Données JSON :
+  haut, état et largeur mémorisés pour l'écran large, séparateur réglable à la
+  souris et au clavier) montre l'arbre des niveaux : titres des commentaires
+  de `\include` (nom court du fichier à défaut), ordre du document, fichiers
+  manquants, cycles arrêtés, filtre sans accents ni casse (un niveau dont le
+  titre correspond garde tous ses descendants ; un ancêtre gardé seulement
+  pour un descendant ne montre que les branches retenues), rubrique repliée
+  « Autres fichiers » et une marque d'aperçu par niveau (à jour, en retard,
+  jamais gravé) rafraîchie sur `scriptorium-etat`. Déplier un niveau charge
+  ses pièces (`\cantus`) et un clic ouvre le jour à la ligne voulue
+  (`#ligne-N`), y compris par `hashchange` ou un second clic sur la même pièce
+  sans recharger ni quitter la page. Les liens sont de vrais `<a href>` ;
+  Ctrl+clic (ou Cmd+clic) sur le chemin d'un `\include` dans l'éditeur ouvre
+  aussi ce niveau, une info-bulle le signale. Sous 60 rem le plan est fermé à
+  l'ouverture, se superpose, s'ouvre par le bouton « Plan », se ferme par
+  Échap ou après un choix, et son état local ne modifie pas la préférence
+  large ; `aria-pressed` suit l'état réel, y compris au changement de seuil.
+  Le module est `web/src/arbre.js`, importé par `editeur.js` ; le séparateur
+  de la saisie et celui du plan partagent `initialiserSeparateur`. Données JSON :
   `GET /arbre?nom=…` rend `{ arbre = nœud, autres = [fichiers joints] }`,
   chaque nœud `{ partie (absent pour le maître), titre, enfants = [...],
   apercu = "a-jour" | "en-retard" | "absent" }`, avec `manquant = true` pour

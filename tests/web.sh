@@ -369,8 +369,8 @@ grep -q '"cree":true' donnees/documents/essai/reglages.json || echec "modele non
 grep -q '^profil.font.size = 11$' donnees/documents/essai/donnees/profils/manuel-web.lua
 test -f donnees/documents/essai/livre/livre.sil || echec "livre.sil absent après création"
 ! grep -q '\\lua{' donnees/documents/essai/livre/livre.sil || echec "ligne \\lua dans le livre.sil créé"
-grep -q '^\\cantus.*}% [^:]* : ' donnees/documents/essai/livre/livre.sil ||
-  echec "commentaire de chant absent du livre.sil"
+grep -rq '^\\cantus.*}% [^:]* : ' donnees/documents/essai/livre/partes ||
+  echec "commentaire de chant absent des fragments"
 test -f donnees/documents/essai/livre/fonts/LinLibertine_R.otf || echec "police du modele absente"
 test -f donnees/documents/essai/livre/fonts/EBGaramond-Regular.otf || echec "police EB Garamond absente"
 obtenir 200 '/doc?nom=essai'
@@ -432,15 +432,21 @@ poster 303 '/doc?nom=pieces' -d profil=manuel -d mode=jours -d jour=Quad5f_sd -d
 poster 303 '/graver?nom=pieces' -d ''
 attendre pieces fini
 ! grep -q 'renvoi = "Sep15"' donnees/documents/pieces/donnees/ordo/ordo.lua
-test "$(grep -c '^\\cantus.*gabc/681\.gabc' donnees/documents/pieces/livre/livre.sil)" = 1
+test "$(grep -rh '^\\cantus.*gabc/681\.gabc' donnees/documents/pieces/livre/partes | wc -l)" = 1
 grep -q '^resume	renvois-non-resolus		0$' donnees/documents/pieces/livre/livre-rapport.tsv
 grep -q '^resume	pieces-manquantes		0$' donnees/documents/pieces/livre/livre-rapport.tsv
 
 # Empreinte du texte gravé et aperçu antérieur aux modifications.
+cat > empreinte-editable.lua <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local D = require("scriptorium.web.donnees")
+local racine, nom = arg[1], arg[2]
+io.write(D.empreinte_editable(racine, nom, D.reglages(racine, nom)))
+FIN
 src_pieces=donnees/documents/pieces/livre/livre.sil
 empreinte=$(sed -n 's/.*"texte_sha256":"\([0-9a-f]*\)".*/\1/p' donnees/documents/pieces/etat.json)
 [ -n "$empreinte" ] || echec "empreinte absente de etat.json"
-[ "$empreinte" = "$(sha256sum "$src_pieces" | cut -d' ' -f1)" ] ||
+[ "$empreinte" = "$(sh "$exe" -i empreinte-editable.lua donnees pieces)" ] ||
   echec "empreinte différente du texte gravé"
 cat > modifier-pieces.lua <<'FIN'
 local f = assert(io.open(arg[1], "rb"))
@@ -453,8 +459,10 @@ out:close()
 FIN
 sh "$exe" -i modifier-pieces.lua "$src_pieces" pieces-modifie.sil
 poster 303 '/doc?nom=pieces' --data-urlencode 'source@pieces-modifie.sil'
-[ "$(sha256sum pieces-modifie.sil | cut -d' ' -f1)" = "$(sed -n 's/^\([0-9a-f]*\).*/\1/p' donnees/documents/pieces/texte.sha256)" ] ||
+[ "$(sh "$exe" -i empreinte-editable.lua donnees pieces)" = "$(sed -n 's/^\([0-9a-f]*\).*/\1/p' donnees/documents/pieces/texte.sha256)" ] ||
   echec "empreinte du texte enregistré incorrecte"
+[ "$(sed -n 's/^\([0-9a-f]*\).*/\1/p' donnees/documents/pieces/texte.sha256)" != "$empreinte" ] ||
+  echec "empreinte du texte inchangée après modification"
 obtenir 200 '/etat?nom=pieces'
 grep -q '"apercu_perime":true' message || echec "aperçu non signalé périmé"
 obtenir 200 '/doc?nom=pieces'
@@ -474,34 +482,40 @@ cmp pieces-modifie.sil "$src_pieces" || echec "texte modifié réécrit"
 # Arrêt demandé, puis serveur arrêté pendant une gravure : un long texte
 # reproduit le même jour choisi (une seule journée dans l'ordo).
 cat > allonger.lua <<'FIN'
-local f = assert(io.open(arg[1], "rb"))
-local s = f:read("a")
-f:close()
-local lignes = {}
-for l in s:gmatch("[^\n]+") do lignes[#lignes + 1] = l end
+local function lire (chemin)
+  local f = assert(io.open(chemin, "rb"))
+  local s = f:read("a")
+  f:close()
+  return s
+end
+local maitre = lire(arg[1])
+local jour = lire(arg[2])
+local lignes_jour = {}
+for l in jour:gmatch("[^\n]+") do lignes_jour[#lignes_jour + 1] = l end
 local debut, fin
-for i, l in ipairs(lignes) do
+for i, l in ipairs(lignes_jour) do
   if not debut and l:match("^\\dies") then debut = i end
   if l:match("^\\cantus") then fin = i end
 end
 local r = {}
-for i = 1, debut - 1 do r[#r + 1] = lignes[i] end
-for tour = 1, 80 do
-  for i = debut, fin do
-    local l = lignes[i]
-    if i == debut then
-      l = l:gsub("clavis=Sep15", "clavis=Sep15-" .. tour)
+for l in maitre:gmatch("[^\n]+") do
+  if l:match("^\\end{document}") then
+    for tour = 1, 80 do
+      for i = debut, fin do
+        r[#r + 1] = lignes_jour[i]
+      end
+      r[#r + 1] = ""
     end
-    r[#r + 1] = l
   end
-  r[#r + 1] = ""
+  r[#r + 1] = l
 end
-for i = fin + 1, #lignes do r[#r + 1] = lignes[i] end
-local out = assert(io.open(arg[2], "wb"))
+local out = assert(io.open(arg[3], "wb"))
 out:write(table.concat(r, "\n"), "\n")
 out:close()
 FIN
-sh "$exe" -i allonger.lua donnees/documents/essai/livre/livre.sil long.sil
+jour_essai=$(grep -rl '^\\dies' donnees/documents/essai/livre/partes | head -n 1)
+[ -n "$jour_essai" ] || echec "fragment du jour d'essai introuvable"
+sh "$exe" -i allonger.lua donnees/documents/essai/livre/livre.sil "$jour_essai" long.sil
 poster 303 '/doc?nom=essai' --data-urlencode 'source@long.sil' -d graver=1
 poster 409 /graver?nom=pieces -d ''
 contient 'déjà en cours'
@@ -626,6 +640,8 @@ grep -q 'pdf.worker.js' apercu-servi.js || echec "worker PDF.js absent de /aperc
 grep -q 'isEvalSupported' apercu-servi.js || echec "isEvalSupported absent de /apercu.js"
 grep -q 'Aucun autre fichier joint' editeur-servi.js || echec "module arbre absent de /editeur.js"
 grep -q 'Ctrl+clic' editeur-servi.js || echec "aide Ctrl+clic absente de /editeur.js"
+grep -qF '"aria-current","page"' editeur-servi.js ||
+  echec "aria-current=page absent de /editeur.js"
 curl -s --max-time 30 -D entetes -o /dev/null "$url/doc?nom=libre"
 grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
@@ -990,6 +1006,9 @@ test -f "$docs/tout/livre/livre.sil" || echec "livre.sil absent (modèle livre e
 # Modifier le texte d'un modele créé : enregistré, gravé, toujours là ;
 # chant joint et police jointe.
 src_mes=donnees/documents/mes-jours/livre/livre.sil
+jour_mes=$(grep -rl '^\\dies' donnees/documents/mes-jours/livre/partes | head -n 1)
+[ -n "$jour_mes" ] || echec "fragment du jour de mes-jours introuvable"
+rel_jour=${jour_mes#"$docs/mes-jours/livre/"}
 printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > monchant.gabc
 cp donnees/polices/EBGaramond-Regular.otf ma-police.otf
 poster 303 '/fichier?nom=mes-jours' -F 'fichier=@monchant.gabc;filename=monchant.gabc'
@@ -1003,19 +1022,22 @@ local s = f:read("a")
 f:close()
 s = s:gsub("{Septem Dolorum B%. Mariae V%.}", "{Titre changé}")
 s = s:gsub("(\n\\cantus{gabc/149%.gabc}[^\n]*)", "%1\n\\cantus{monchant.gabc}")
-s = s:gsub("\\end{document}", "%% modification conservée\n\\end{document}")
 local out = assert(io.open(arg[2], "wb"))
 out:write(s)
 out:close()
 FIN
-sh "$exe" -i modifier.lua "$src_mes" modifie.sil
-grep -q 'Titre changé' modifie.sil
-grep -q '\\cantus{monchant.gabc}' modifie.sil
+sh "$exe" -i modifier.lua "$jour_mes" jour-modifie.sil
+grep -q 'Titre changé' jour-modifie.sil
+grep -q '\\cantus{monchant.gabc}' jour-modifie.sil
+poster 303 "/doc?nom=mes-jours&partie=$rel_jour" --data-urlencode 'source@jour-modifie.sil'
+cmp jour-modifie.sil "$jour_mes" || echec "fragment du jour non enregistré"
+sh "$exe" -i modifier-pieces.lua "$src_mes" modifie.sil
 poster 303 '/doc?nom=mes-jours' --data-urlencode 'source@modifie.sil'
 cmp modifie.sil "$src_mes" || echec "source modifiée non enregistrée"
 poster 303 '/graver?nom=mes-jours' -d ''
 attendre mes-jours fini
 cmp modifie.sil "$src_mes" || echec "texte réécrit par la gravure"
+cmp jour-modifie.sil "$jour_mes" || echec "fragment du jour réécrit par la gravure"
 pdftotext "$docs/mes-jours/livre/livre.pdf" - | grep -qF 'Titre changé' ||
   echec "titre changé absent du PDF du modele créé"
 test -f "$docs/mes-jours/livre/fonts/ma-police.otf" || echec "police jointe absente de fonts/"
@@ -1039,6 +1061,7 @@ poster 303 '/dupliquer?nom=mes-jours' -d ''
 copie_grad=$docs/mes-jours-copie
 test -d "$copie_grad/livre" || echec "livre non copié à la duplication"
 cmp modifie.sil "$copie_grad/livre/livre.sil" || echec "texte du modele non copié"
+cmp jour-modifie.sil "$copie_grad/livre/$rel_jour" || echec "fragment du modele non copié"
 cmp monchant.gabc "$copie_grad/livre/monchant.gabc" || echec "chant joint non copié"
 test -f "$copie_grad/livre/gabc/149.gabc" || echec "chants du livre non copiés"
 [ -z "$(find "$copie_grad" -name 'livre.pdf' -o -name 'dernier.pdf' -o -name 'livre-sile.log' -o -name tmp-gabc)" ] ||
@@ -1159,7 +1182,15 @@ cat > erreur-cantus.lua <<'FIN'
 local f = assert(io.open(arg[1], "rb"))
 local s = f:read("a")
 f:close()
-s = s:gsub("\\cantus{gabc/[^}]+}", "\\cantus{absent.gabc}", 1)
+local remplace = false
+s = s:gsub("\\cantus{gabc/[^}]+}", function ()
+  if remplace then return nil end
+  remplace = true
+  return "\\cantus{absent.gabc}"
+end, 1)
+if not remplace then
+  s = s:gsub("\\end{document}", "\\cantus{absent.gabc}\n\\end{document}")
+end
 local out = assert(io.open(arg[2], "wb"))
 out:write(s)
 out:close()
@@ -1270,6 +1301,11 @@ contient 'id="panneau-plan"'
 contient 'id="bascule-plan"'
 contient 'role="tree"'
 contient 'Autres fichiers'
+contient 'class="panneaux-edition"'
+grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
+  echec "CSS du plan ne cible pas aria-current=page"
+! grep -q 'aria-current=true' message ||
+  echec "CSS du plan cherche encore aria-current=true"
 types
 pas_autofermants
 
@@ -1305,8 +1341,25 @@ contient 'class="fil-ariane"'
 contient 'href="/doc?nom=niveaux"'
 contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore.sil"'
 contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/tempus-adventus.sil"'
-contient 'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/Adv1.sil"'
 contient 'action="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/Adv1.sil"'
+cat > verifier-fil.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local entete = s:match('<header class="barre%-vue">(.-)</header>')
+assert(entete, "barre du haut absente")
+local _, n = entete:gsub(">Dominica Prima Adventus<", "")
+assert(n == 1, "titre courant présent " .. n .. " fois dans la barre")
+assert(entete:find("Dominica Prima Adventus</h1>", 1, true),
+  "le h1 n'est pas le dernier élément du fil")
+assert(entete:find(">Niveaux</a>", 1, true),
+  "titre du document absent du fil")
+assert(not entete:find(">Livre<", 1, true), "Livre encore dans le fil")
+assert(not entete:find(
+  'href="/doc?nom=niveaux&amp;partie=partes/proprium-de-tempore/Adv1.sil"', 1, true),
+  "le niveau courant est encore un lien")
+FIN
+sh "$exe" -i verifier-fil.lua message
 contient 'data-source="partes/proprium-de-tempore/Adv1.sil"'
 contient 'data-partie="partes/proprium-de-tempore/Adv1.sil"'
 contient 'id="apercu"'
