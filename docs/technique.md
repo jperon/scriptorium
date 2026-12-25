@@ -133,10 +133,12 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `/graver`, `/arreter`, `/suivi`) s'ouvre dans la même page, avec le titre du
   niveau suivi du nom du document, un fil d'Ariane cliquable et ses propres
   état, journal et aperçu dans `gravures/<chemin sous partes/ sans .sil>/` ;
-  son empreinte couvre le fragment et ses propres fragments atteints, et
-  modifier un jour rend périmés les aperçus de ce jour, de ses ancêtres et du
-  livre, pas ceux des jours voisins. Un fragment de document libre se grave en
-  une passe, comme le document libre. La page donne le source SILE
+  son empreinte couvre le fragment et ses propres fragments atteints ainsi que
+  le préambule du maître (`inclusions.preamble`), sans dépendre du corps du
+  maître : modifier un jour rend périmés les aperçus de ce jour, de ses
+  ancêtres et du livre, pas ceux des jours voisins, et changer le profil ou
+  un paquet du maître périme aussi les parties. Un fragment de document libre
+  se grave en une passe, comme le document libre. La page donne le source SILE
   (prérempli d'un modèle texte, GABC et LilyPond pour un libre), permet
   d'enregistrer (texte de 1 Mo au plus), d'envoyer et de supprimer des
   fichiers joints (noms en lettres, chiffres, `.`, `-`, `_`, sans point
@@ -193,6 +195,27 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   ajoute dans le volet replié le bouton « Nouveau modele avec les mêmes
   choix », qui crée un autre document en préparation avec les choix recopiés
   et un titre suivi de « (copie) ».
+- Plan du document : sur la page d'un document qui a des `\include`, un
+  panneau « Plan » à gauche de l'éditeur (bouton « Plan » dans la barre du
+  haut, état et largeur mémorisés, séparateur réglable à la souris et au
+  clavier ; sous 60 rem il se superpose et se ferme après un choix) montre
+  l'arbre des niveaux : titres des commentaires de `\include` (nom court du
+  fichier à défaut), ordre du document, fichiers manquants, cycles arrêtés,
+  filtre sans accents ni casse, rubrique repliée « Autres fichiers » et une
+  marque d'aperçu par niveau (à jour, en retard, jamais gravé) rafraîchie sur
+  `scriptorium-etat`. Déplier un niveau charge ses pièces (`\cantus`) et un
+  clic ouvre le jour à la ligne voulue (`#ligne-N`). Les liens sont de vrais
+  `<a href>` ; Ctrl+clic (ou Cmd+clic) sur le chemin d'un `\include` dans
+  l'éditeur ouvre aussi ce niveau, une info-bulle le signale. Le module est
+  `web/src/arbre.js`, importé par `editeur.js` ; le séparateur de la saisie
+  et celui du plan partagent `initialiserSeparateur`. Données JSON :
+  `GET /arbre?nom=…` rend `{ arbre = nœud, autres = [fichiers joints] }`,
+  chaque nœud `{ partie (absent pour le maître), titre, enfants = [...],
+  apercu = "a-jour" | "en-retard" | "absent" }`, avec `manquant = true` pour
+  un fragment absent ; `GET /arbre?nom=…&partie=<niveau>` rend la liste
+  `[ { id, genre, titre, ligne } ]` des `\cantus` du fichier (`[]` s'il n'y
+  en a pas). Mêmes contrôles d'accès et validation de `partie=` que `/doc`.
+  Un document sans `\include` n'a ni panneau ni bouton.
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et

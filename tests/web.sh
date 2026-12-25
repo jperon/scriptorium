@@ -624,6 +624,8 @@ for fichier in apercu confort pdf.worker; do
 done
 grep -q 'pdf.worker.js' apercu-servi.js || echec "worker PDF.js absent de /apercu.js"
 grep -q 'isEvalSupported' apercu-servi.js || echec "isEvalSupported absent de /apercu.js"
+grep -q 'Aucun autre fichier joint' editeur-servi.js || echec "module arbre absent de /editeur.js"
+grep -q 'Ctrl+clic' editeur-servi.js || echec "aide Ctrl+clic absente de /editeur.js"
 curl -s --max-time 30 -D entetes -o /dev/null "$url/doc?nom=libre"
 grep -qi "^content-security-policy:.*worker-src 'self'" entetes ||
   echec "worker-src 'self' absent de la politique de sécurité"
@@ -1107,6 +1109,10 @@ cp essai-avant.pdf donnees/documents/ancien-libre/dernier.pdf
 obtenir 200 '/doc?nom=ancien-libre'
 ! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
   echec "mention d'aperçu périmé sur un ancien document"
+! grep -q 'id="panneau-plan"' message ||
+  echec "panneau Plan présent sans \\include"
+! grep -q 'id="bascule-plan"' message ||
+  echec "bouton Plan présent sans \\include"
 obtenir 200 '/etat?nom=ancien-libre'
 grep -q '"apercu_perime":false' message || echec "ancien document signalé périmé"
 
@@ -1169,6 +1175,104 @@ contient 'Fichier introuvable : « absent.gabc »'
 contient "Aller à la ligne $ligne_cantus"
 poster 303 '/doc?nom=mes-jours' --data-urlencode 'source@modifie.sil'
 
+# Arbre du document : titres (commentaire ou nom court), ordre, fichier
+# manquant, cycle qui s'arrête, fichiers joints, pièces d'un niveau.
+arbre=$docs/arbre/libre
+mkdir -p "$arbre/partes"
+printf '{"type":"libre","titre":"Arbre"}\n' > "$docs/arbre/reglages.json"
+cat > "$arbre/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.color]
+\include[src=partes/section.sil]% Section un
+\include[src=partes/sans-titre.sil]
+\include[src=partes/absent.sil]% Absent
+\include[src=partes/cycle-a.sil]% Cycle A
+\end{document}
+FIN
+cat > "$arbre/partes/section.sil" <<'FIN'
+\include[src=partes/jour.sil]% Jour un
+\include[src=partes/jour-deux.sil]% Jour deux
+FIN
+cat > "$arbre/partes/jour.sil" <<'FIN'
+% Jour un
+\cantus{gabc/149.gabc}% Introitus : Lux fulgebit
+\cantus[hic=true]{gabc/12-2.gabc}% Graduate
+\cantus{monchant.gabc}
+FIN
+printf 'Rien.\n' > "$arbre/partes/jour-deux.sil"
+printf 'Sans titre.\n' > "$arbre/partes/sans-titre.sil"
+printf '\include[src=partes/cycle-b.sil]%% Cycle B\n' > "$arbre/partes/cycle-a.sil"
+printf '\include[src=partes/cycle-a.sil]%% Cycle A encore\n' > "$arbre/partes/cycle-b.sil"
+printf '(c4) Al(g)le(g) (::)\n' > "$arbre/joint.gabc"
+obtenir 200 '/arbre?nom=arbre'
+cat > verifier-arbre.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local d = assert(DecodeJson(s))
+local a = d.arbre
+local function e (x, y, m)
+  if x ~= y then error((m or "") .. " : " .. tostring(x) .. " ~= " .. tostring(y)) end
+end
+e(a.titre, "Arbre", "titre racine")
+e(a.partie, nil, "racine sans partie")
+e(#a.enfants, 4, "nombre d'enfants")
+local s1 = a.enfants[1]
+e(s1.titre, "Section un", "titre 1")
+e(s1.partie, "partes/section.sil", "partie 1")
+e(#s1.enfants, 2, "sous-niveaux")
+e(s1.enfants[1].titre, "Jour un", "jour 1")
+e(s1.enfants[1].partie, "partes/jour.sil", "partie jour 1")
+e(s1.enfants[2].titre, "Jour deux", "jour 2")
+e(a.enfants[2].titre, "sans-titre", "nom court par défaut")
+e(a.enfants[3].titre, "Absent", "titre absent")
+e(a.enfants[3].manquant, true, "absent manquant")
+e(#a.enfants[3].enfants, 0, "absent sans enfants")
+e(a.enfants[4].titre, "Cycle A", "cycle A")
+e(a.enfants[4].enfants[1].titre, "Cycle B", "cycle B")
+e(#a.enfants[4].enfants[1].enfants, 1, "cycle s'arrête")
+e(a.enfants[4].enfants[1].enfants[1].titre, "Cycle A encore", "fin du cycle")
+e(#a.enfants[4].enfants[1].enfants[1].enfants, 0, "extrémité du cycle")
+e(#d.autres, 1, "autres fichiers")
+e(d.autres[1], "joint.gabc", "fichier joint")
+for _, n in ipairs(a.enfants) do
+  e(n.apercu, "absent", "apercu absent")
+end
+FIN
+sh "$exe" -i verifier-arbre.lua message
+obtenir 200 '/arbre?nom=arbre&partie=partes/jour.sil'
+cat > verifier-pieces.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local p = assert(DecodeJson(s))
+local function e (x, y, m)
+  if x ~= y then error((m or "") .. " : " .. tostring(x) .. " ~= " .. tostring(y)) end
+end
+e(#p, 3, "nombre de pièces")
+e(p[1].id, "149", "id 1")
+e(p[1].genre, "Introitus", "genre 1")
+e(p[1].titre, "Lux fulgebit", "titre 1")
+e(p[1].ligne, 2, "ligne 1")
+e(p[2].id, "12", "id 2")
+e(p[2].genre, "Graduate", "genre 2")
+e(p[2].titre, nil, "titre 2")
+e(p[2].ligne, 3, "ligne 2")
+e(p[3].id, "monchant", "id 3")
+e(p[3].genre, nil, "genre 3")
+e(p[3].ligne, 4, "ligne 3")
+FIN
+sh "$exe" -i verifier-pieces.lua message
+obtenir 200 '/arbre?nom=arbre&partie=partes/jour-deux.sil'
+[ "$(cat message)" = "[]" ] || echec "pièces d'un niveau vide : $(cat message)"
+obtenir 200 '/doc?nom=arbre'
+contient 'id="panneau-plan"'
+contient 'id="bascule-plan"'
+contient 'role="tree"'
+contient 'Autres fichiers'
+types
+pas_autofermants
+
 # Document découpé en fragments : page d'un niveau, fil d'Ariane, chemins
 # refusés (400) et absent (404), enregistrement, gravure séparée, empreinte
 # d'un niveau et aperçu périmé de ses ancêtres seulement.
@@ -1213,6 +1317,7 @@ for mauvais in '..%2Fx.sil' '%2Fetc%2Fx.sil' '.cache%2Fx.sil' 'sortant.sil' \
   'partes%2Fa.txt'; do
   obtenir 400 "/doc?nom=niveaux&partie=$mauvais"
   contient 'invalide'
+  obtenir 400 "/arbre?nom=niveaux&partie=$mauvais"
   obtenir 400 "/etat?nom=niveaux&partie=$mauvais"
   obtenir 400 "/pdf?nom=niveaux&partie=$mauvais"
   obtenir 400 "/suivi?nom=niveaux&partie=$mauvais"
@@ -1221,7 +1326,7 @@ for mauvais in '..%2Fx.sil' '%2Fetc%2Fx.sil' '.cache%2Fx.sil' 'sortant.sil' \
   poster 400 "/doc?nom=niveaux&partie=$mauvais" --data-urlencode 'source=refusé'
 done
 absent=partes/proprium-de-tempore/absent.sil
-for chemin_doc in /doc /etat /pdf /suivi; do
+for chemin_doc in /doc /etat /pdf /suivi /arbre; do
   obtenir 404 "$chemin_doc?nom=niveaux&partie=$absent"
   contient 'fragment'
   contient 'Revenez au livre'
@@ -1254,6 +1359,13 @@ done
 obtenir 200 '/etat?nom=niveaux'
 grep -q '"etat":"fini"' message || echec "maître niveaux non fini"
 grep -q '"apercu_perime":false' message || echec "maître niveaux signalé périmé"
+obtenir 200 '/arbre?nom=niveaux'
+contient '"titre":"Niveaux"'
+contient '"titre":"Proprium de Tempore"'
+grep -qF '"partie":"partes\/proprium-de-tempore.sil"' message ||
+  echec "partie du proprium absente de /arbre"
+[ "$(grep -o '"apercu":"a-jour"' message | wc -l)" = 5 ] ||
+  echec "arbre niveaux : états à jour attendus"
 obtenir 200 '/pdf?nom=niveaux&partie=partes/proprium-de-tempore/Adv1.sil'
 head -c 5 message | grep -q '%PDF-' || echec "PDF du niveau Adv1 absent"
 curl -s --max-time 30 -D entetes -o /dev/null \
@@ -1285,6 +1397,23 @@ contient 'Aperçu antérieur à vos dernières modifications'
 obtenir 200 '/doc?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
 ! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
   echec "mention d'aperçu périmé sur Adv2"
+obtenir 200 '/arbre?nom=niveaux'
+[ "$(grep -o '"apercu":"en-retard"' message | wc -l)" = 4 ] ||
+  echec "arbre niveaux : quatre niveaux en retard attendus"
+[ "$(grep -o '"apercu":"a-jour"' message | wc -l)" = 1 ] ||
+  echec "arbre niveaux : Adv2 doit rester à jour"
+# Le corps du maître ne change rien pour une partie ; son préambule, si.
+cp "$split/document.sil" maitre-avant.sil
+sh "$exe" -i modifier-pieces.lua "$split/document.sil" maitre-corps.sil
+cp maitre-corps.sil "$split/document.sil"
+obtenir 200 '/etat?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
+grep -q '"apercu_perime":false' message ||
+  echec "corps du maître : l'aperçu d'une partie ne doit pas vieillir"
+sed -i '1i % préambule modifié' "$split/document.sil"
+obtenir 200 '/etat?nom=niveaux&partie=partes/proprium-de-tempore/Adv2.sil'
+grep -q '"apercu_perime":true' message ||
+  echec "préambule du maître non pris en compte pour une partie"
+cp maitre-avant.sil "$split/document.sil"
 
 # Erreur de SILE dans un autre fichier du document : le lien « Aller à la
 # ligne » ouvre ce fichier.
@@ -1368,6 +1497,8 @@ test -d donnees/documents/libre
 test ! -e donnees/documents/libre-reseau
 obtenir 403 '/doc?nom=libre'
 contient 'boucle locale'
+obtenir 403 '/arbre?nom=libre'
+contient 'boucle locale'
 obtenir 403 '/etat?nom=libre'
 contient 'boucle locale'
 obtenir 403 '/pdf?nom=libre&apercu=1'
@@ -1390,6 +1521,8 @@ obtenir 200 /
 grep -q 'href="/doc?nom=reseau-grad"' message ||
   echec "lien d'un modele en préparation absent hors boucle locale"
 obtenir 403 '/doc?nom=mes-jours'
+contient 'boucle locale'
+obtenir 403 '/arbre?nom=mes-jours'
 contient 'boucle locale'
 obtenir 403 '/etat?nom=mes-jours'
 contient 'boucle locale'
