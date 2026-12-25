@@ -196,8 +196,55 @@ demarrer
 obtenir 200 /
 contient 'Aucun document'
 contient_quitter
+! grep -q 'href="#nouveau-document"' message ||
+  echec "lien Nouveau document affiché sans document"
 obtenir 404 /inconnue
 contient_quitter
+
+# Guide d'aide : sommaire et pages accessibles sans script, lien Aide partout.
+obtenir 200 /
+contient 'href="/aide"'
+contient 'target="_blank"'
+contient 'rel="noopener"'
+obtenir 200 /aide
+contient 'href="/aide?page=premier"'
+contient '@media print'
+cp message page-aide.html
+pages_aide=$(grep -o 'href="/aide?page=[a-z]*"' page-aide.html |
+  sed 's/.*page=//;s/"$//' | sort -u)
+[ "$(printf '%s\n' "$pages_aide" | grep -c .)" = 8 ] ||
+  echec "pages d'aide trouvées : $(printf '%s' "$pages_aide")"
+for page_aide in $pages_aide; do
+  obtenir 200 "/aide?page=$page_aide"
+  grep -q '@media print' message || echec "impression absente de /aide?page=$page_aide"
+  cp message page-aide.html
+  grep -oE '(href|src)="[^"]*"' page-aide.html |
+    sed 's/^[a-z]*="//;s/"$//' | sort -u > liens-aide
+  while IFS= read -r lien_aide; do
+    case "$lien_aide" in
+      \#*)
+        ancre=${lien_aide#\#}
+        grep -q "id=\"$ancre\"" page-aide.html ||
+          echec "ancre $lien_aide absente de /aide?page=$page_aide"
+        ;;
+      /*)
+        lien_aide=$(printf '%s' "$lien_aide" | sed 's/&amp;/\&/g')
+        code=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$url$lien_aide")
+        [ "$code" = 200 ] ||
+          echec "lien $lien_aide de /aide?page=$page_aide : code $code"
+        ;;
+    esac
+  done < liens-aide
+done
+obtenir 404 '/aide?page=inconnue'
+contient 'href="/aide"'
+obtenir 404 /aide/inconnue.webp
+for chemin_aide in '/aide/../reglages.json' '/aide/..%2F..%2Freglages.json'; do
+  code=$(curl -s --max-time 30 --path-as-is -o /dev/null -w '%{http_code}' \
+    "$url$chemin_aide")
+  [ "$code" = 400 ] || [ "$code" = 404 ] ||
+    echec "$chemin_aide : code $code (attendu 400 ou 404)"
+done
 
 # Quitter : jamais en GET, POST sans Origin refusé, sans effet sur le serveur.
 obtenir 404 /quitter
@@ -222,6 +269,9 @@ poster 303 /documents -d nom=essai -d profil=manuel
 poster 409 /documents -d nom=essai -d profil=manuel
 obtenir 200 /doc?nom=essai
 contient_quitter
+contient 'href="/aide?page=modele"'
+contient 'target="_blank"'
+contient 'rel="noopener"'
 contient 'id="panneau-saisie"'
 contient 'id="panneau-apercu"'
 contient 'role="separator"'
@@ -339,6 +389,9 @@ test -f donnees/documents/libre/libre/document.sil
 grep -q '"type":"libre"' donnees/documents/libre/reglages.json
 obtenir 200 '/doc?nom=libre'
 contient 'Document libre'
+contient 'href="/aide?page=ecrire"'
+contient 'target="_blank"'
+contient 'rel="noopener"'
 contient 'name="source"'
 contient '<textarea'
 contient 'src="/editeur.js"'
@@ -487,6 +540,8 @@ fautive() { # corps, ligne attendue, extrait du message
   grep -q "\"ligne\":$2[,}]" message || { cat message >&2; echo >&2; echec "ligne $2 attendue : $1"; }
   obtenir 200 '/suivi?nom=libre'
   contient "$3"
+  contient 'href="/aide?page=problemes"'
+  contient '>Que faire ?<'
 }
 fautive 'Un \\em{texte.' 4 'Une accolade « { »'
 fautive '\\begin{center}\nTexte.' 5 'ne correspond pas'
@@ -571,6 +626,7 @@ creer_modele '  Messe de Noël ' vide
 [ "$cree" = messe-de-noel ] || echec "identifiant : $cree"
 obtenir 200 /
 contient '>Messe de Noël</a>'
+contient 'href="#nouveau-document"'
 creer_modele 'Messe de Noël' vide
 [ "$cree" = messe-de-noel-2 ] || echec "collision : $cree"
 creer_modele 'MESSE DE NOËL' vide
@@ -647,6 +703,37 @@ for modele in vide chants partition messe; do
     { cat "$docs/$cree/gravure.log"; echec "modèle $modele : avertissements"; }
 done
 
+# Chaque exemple de source du guide d'aide se grave sans erreur ni avertissement.
+mkdir exemples-aide
+cat > extraire-aide.lua <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local ex = require("scriptorium.web.aide.exemples")
+for _, e in ipairs(ex.liste) do
+  local f = assert(io.open("exemples-aide/" .. e.id .. ".sil", "wb"))
+  f:write(e.source)
+  f:close()
+  io.write(e.id, "\n")
+end
+FIN
+exemples_aide=$(sh "$exe" -i extraire-aide.lua)
+[ -n "$exemples_aide" ] || echec "aucun exemple d'aide extrait"
+poster 303 /documents -d nom=aide-exemples -d type=libre
+base64 -d > mon-image.png <<'FIN'
+iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGPU8u1nIAUwkaR6VMOohiGlAQBULAEmSMWwvwAAAABJRU5ErkJggg==
+FIN
+poster 303 '/fichier?nom=aide-exemples' -F 'fichier=@mon-image.png;filename=mon-image.png'
+for example_aide in $exemples_aide; do
+  test -s "exemples-aide/$example_aide.sil" ||
+    echec "exemple d'aide $example_aide : source vide"
+  poster 303 '/doc?nom=aide-exemples' \
+    --data-urlencode "source@exemples-aide/$example_aide.sil" -d graver=1
+  attendre aide-exemples fini
+  ! grep -qiE 'warning|overfull|underfull|^!' "$docs/aide-exemples/gravure.log" ||
+    { cat "$docs/aide-exemples/gravure.log";
+      echec "exemple d'aide $example_aide : avertissements"; }
+done
+poster 303 '/corbeille?nom=aide-exemples' -d confirme=1
+
 # Le titre choisi remplace celui du modèle ; les caractères spéciaux de SILE
 # sont échappés et s'affichent tels quels dans le PDF.
 creer_modele 'Titre \ { } %' chants
@@ -717,6 +804,9 @@ temoin=
 # Hors de la boucle locale, tout ce qui concerne un document libre est refusé.
 demarrer --adresse 0.0.0.0
 obtenir 200 /
+obtenir 200 /aide
+contient 'href="/aide?page=premier"'
+obtenir 200 '/aide?page=lexique'
 ! grep -q 'action="/quitter"' message || echec "bouton Quitter visible hors boucle locale"
 ! grep -q '>Quitter<' message || echec "bouton Quitter visible hors boucle locale"
 poster 403 /quitter -d ''
