@@ -472,18 +472,6 @@ end
 -- Redbean traite chaque connexion dans un processus fils : un cache Lua
 -- n'est pas partagé d'une requête à l'autre. On lit donc chaque fichier une
 -- seule fois par requête et l'on calcule empreintes et inclusions ensemble.
-local function resolveur_memoire ()
-  local reels = {}
-  return function (chemin)
-    local r = reels[chemin]
-    if r == nil then
-      r = unix.realpath(chemin) or false
-      reels[chemin] = r
-    end
-    return r or nil
-  end
-end
-
 -- Charge les informations d'un fichier du dossier éditable, une seule fois
 -- par appelant ; infos[rel] vaut false quand le fichier est absent ou hors du
 -- dossier. Les dossiers parents sont résolus une fois (réels mis en cache) et
@@ -559,18 +547,14 @@ local function chargeur (base)
     infos[rel] = info
     return info
   end
-  return infos, lire_info
-end
-
-local function est_perime_empreinte (empreinte, etat)
-  return etat ~= nil and etat.texte_sha256 ~= nil
-    and empreinte ~= etat.texte_sha256
+  return lire_info
 end
 
 -- L'aperçu est en retard quand l'empreinte actuelle diffère de celle que la
 -- gravure a retenue (texte_sha256 dans etat.json).
 function M.est_perime (empreinte, etat)
-  return est_perime_empreinte(empreinte, etat)
+  return etat ~= nil and etat.texte_sha256 ~= nil
+    and empreinte ~= etat.texte_sha256
 end
 
 -- Empreinte d'un niveau : le fichier lui-même et tous les fragments qu'il
@@ -580,7 +564,7 @@ function M.empreinte_editable (racine, nom, reglages, partie)
   local e = M.editable(reglages)
   local base = M.dossier_editable(racine, nom, reglages)
   local depart = partie or e.source
-  local _, lire_info = chargeur(base)
+  local lire_info = chargeur(base)
   local hashs = {}
   local preambule
   if depart ~= e.source then
@@ -610,7 +594,7 @@ function M.arbre_document (racine, nom, reglages, titre_racine)
     M.refus("Ce document n’a pas de texte à modifier : créez d’abord le modele.")
   end
   local base = M.dossier_editable(racine, nom, reglages)
-  local infos, lire_info = chargeur(base)
+  local lire_info = chargeur(base)
   local hashs = {}
   local function charger (rel)
     local info = lire_info(rel)
@@ -874,8 +858,9 @@ function M.fil_ariane (racine, nom, reglages, partie)
     return {}
   end
   local base = M.dossier_editable(racine, nom, reglages)
+  local titre_document = reglages.titre or nom
   if not partie or partie == "" then
-    return { { partie = nil, titre = "Livre" } }
+    return { { partie = nil, titre = titre_document } }
   end
   local function nom_court (chemin)
     local base_nom = chemin:match("([^/]+)$") or chemin
@@ -907,7 +892,7 @@ function M.fil_ariane (racine, nom, reglages, partie)
   if not suite then
     suite = { { partie = partie, titre = nom_court(partie) } }
   end
-  table.insert(suite, 1, { partie = nil, titre = "Livre" })
+  table.insert(suite, 1, { partie = nil, titre = titre_document })
   return suite
 end
 

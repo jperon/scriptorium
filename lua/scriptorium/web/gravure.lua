@@ -61,43 +61,37 @@ end
 
 -- État d'un document (ou d'un fragment) : { etat = "jamais" | "en-cours" |
 -- "fini" | "echec" | "arrete" | "interrompu", phase, passe, page, message }.
--- « reglages » évite de relire reglages.json ; « leger » (pour l'arbre) ne
--- lit ni le verrou ni le journal.
-function M.etat (racine, nom, partie, reglages, leger)
+function M.etat (racine, nom, partie)
   partie = normaliser_partie(partie)
   local document = donnees.dossier(racine, nom)
+  local reglages
   if partie then
-    reglages = reglages or donnees.reglages(racine, nom)
+    reglages = donnees.reglages(racine, nom)
   end
   local dossier = dossier_cible(racine, nom, partie, reglages)
-  local actif
-  if not leger then
-    -- Le verrou d'abord : un superviseur note son état avant de le lâcher.
-    actif = verrouille(document .. "/.verrou")
-  end
+  -- Le verrou d'abord : un superviseur note son état avant de le lâcher.
+  local actif = verrouille(document .. "/.verrou")
   local etat = M.etat_fichier(dossier)
-  if not leger then
-    if etat.etat == "en-cours" and not actif then
-      etat.etat = "interrompu"
-    elseif etat.etat == "en-cours" and actif then
-      local cible = donnees.lire(document .. "/.cible")
-      if cible ~= nil then
-        cible = cible:gsub("\n$", "")
-        if cible ~= (partie or "") then
-          etat.etat = "interrompu"
-        end
+  if etat.etat == "en-cours" and not actif then
+    etat.etat = "interrompu"
+  elseif etat.etat == "en-cours" and actif then
+    local cible = donnees.lire(document .. "/.cible")
+    if cible ~= nil then
+      cible = cible:gsub("\n$", "")
+      if cible ~= (partie or "") then
+        etat.etat = "interrompu"
       end
     end
-    local journal = unix.open(dossier .. "/gravure.log", unix.O_RDONLY)
-    if journal then
-      local taille = unix.fstat(journal):size()
-      local fin = unix.read(journal, 4000, math.max(0, taille - 4000)) or ""
-      unix.close(journal)
-      etat.journal = fin
-      if etat.etat == "en-cours" and etat.phase == "gravure" then
-        for page in fin:gmatch("%[(%d+)%]") do
-          etat.page = tonumber(page)
-        end
+  end
+  local journal = unix.open(dossier .. "/gravure.log", unix.O_RDONLY)
+  if journal then
+    local taille = unix.fstat(journal):size()
+    local fin = unix.read(journal, 4000, math.max(0, taille - 4000)) or ""
+    unix.close(journal)
+    etat.journal = fin
+    if etat.etat == "en-cours" and etat.phase == "gravure" then
+      for page in fin:gmatch("%[(%d+)%]") do
+        etat.page = tonumber(page)
       end
     end
   end

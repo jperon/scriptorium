@@ -586,11 +586,13 @@ function initialiserPanneaux() {
   const disposition = document.getElementById("disposition-document");
   if (!disposition) return;
   const panneaux = disposition.querySelector(".panneaux");
+  const zoneEdition =
+    disposition.querySelector(".panneaux-edition") || panneaux;
   const separateur = document.getElementById("separateur");
   const panneauSaisie = disposition.querySelector(".panneau-saisie");
   initialiserSeparateur({
     separateur,
-    zone: panneaux,
+    zone: zoneEdition,
     cible: disposition,
     panneau: panneauSaisie,
     variable: "--largeur-saisie",

@@ -271,10 +271,50 @@ function suivreErreur(vue, sourceNom) {
       aller(Number(cible.dataset.ligne));
     }
   });
-  const demandee = /^#ligne-(\d+)$/.exec(window.location.hash);
-  if (demandee) {
-    aller(Number(demandee[1]));
-  }
+  const allerHash = (hash = window.location.hash) => {
+    const demandee = /^#ligne-(\d+)$/.exec(hash);
+    if (demandee) {
+      aller(Number(demandee[1]));
+    }
+  };
+  window.addEventListener("hashchange", () => allerHash());
+  document.addEventListener("click", (evenement) => {
+    const cible =
+      evenement.target &&
+      evenement.target.closest &&
+      evenement.target.closest('a[href*="#ligne-"]');
+    if (!cible || cible.closest("#etat-ligne")) return;
+    if (
+      evenement.ctrlKey ||
+      evenement.metaKey ||
+      evenement.shiftKey ||
+      evenement.altKey ||
+      (evenement.button !== undefined && evenement.button !== 0)
+    ) {
+      return;
+    }
+    let adresse;
+    try {
+      adresse = new URL(cible.href, window.location.href);
+    } catch (_ignorer) {
+      return;
+    }
+    const courante = new URL(window.location.href);
+    if (
+      adresse.origin !== courante.origin ||
+      adresse.pathname !== courante.pathname ||
+      adresse.searchParams.toString() !== courante.searchParams.toString() ||
+      !/^#ligne-\d+$/.test(adresse.hash)
+    ) {
+      return;
+    }
+    evenement.preventDefault();
+    if (window.location.hash !== adresse.hash) {
+      window.history.pushState(null, "", adresse.hash);
+    }
+    allerHash(adresse.hash);
+  });
+  allerHash();
 }
 
 // Chemins des \include : info-bulle au survol et Ctrl+clic pour ouvrir le

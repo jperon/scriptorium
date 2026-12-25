@@ -38,11 +38,13 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 .disposition-document.glisse{cursor:col-resize;user-select:none;-webkit-user-select:none}
 .disposition-document button{margin:0;padding:.25rem .6rem}
 .disposition-document .barre-vue button,.disposition-document .barre-apercu button{font-size:.85rem;padding:.1rem .45rem;white-space:nowrap}
-.barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;padding:.2rem .5rem;font-size:.85rem;border-bottom:1px solid #8886;flex:none}
-.barre-vue h1{font-size:.95rem;margin:0;flex:1 1 0;min-width:2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fil-ariane{display:flex;align-items:center;gap:.25rem;white-space:nowrap;overflow:hidden;font-size:.8rem;opacity:.75;min-width:0;flex:0 1 auto}
-.fil-ariane a{color:inherit}
-.fil-ariane .separateur-fil{opacity:.6}
+.barre-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .4rem;padding:.2rem .5rem;font-size:.85rem;border-bottom:1px solid #8886;flex:none;min-width:0}
+.barre-vue>h1{font-size:.95rem;margin:0;flex:1 1 0;min-width:2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fil-ariane{display:flex;align-items:center;gap:.25rem;white-space:nowrap;overflow:hidden;font-size:.8rem;min-width:0;flex:1 1 0}
+.fil-ariane a,.fil-ariane h1{color:inherit;font-size:inherit;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+.fil-ariane h1{font-size:.95rem}
+.fil-ariane a{opacity:.75}
+.fil-ariane .separateur-fil{opacity:.6;flex:none}
 .actions-document,.controles-large,.onglets-vue{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
 .onglets-vue{display:none}
 .onglets-vue button[aria-selected=true]{font-weight:bold;border:2px solid currentColor}
@@ -50,7 +52,8 @@ body.page-document{max-width:none;margin:0;padding:0;height:100vh;height:100dvh;
 label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:nowrap}
 .case-auto input{margin:0;width:.85rem;height:.85rem}
 .masque-visuel{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.panneaux{flex:1;min-height:0;display:flex}
+.panneaux{flex:1;min-height:0;display:flex;min-width:0}
+.panneaux-edition{flex:1 1 0;min-width:0;min-height:0;display:flex}
 .panneau{min-width:0;min-height:0;box-sizing:border-box;display:flex;flex-direction:column}
 .panneau-saisie{flex:0 0 calc(var(--largeur-saisie,50%) - 6px);padding:0 .6rem;overflow:auto}
 .panneau-plan{flex:0 0 calc(var(--largeur-plan,22%) - 6px);padding:0 .4rem;overflow:auto}
@@ -68,8 +71,8 @@ a.plan-titre,.plan-titre{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow
 a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .plan-titre[aria-disabled=true]{opacity:.6;font-style:italic}
 .plan-piece .plan-titre{font-size:.8rem;opacity:.9}
-[role=treeitem][aria-current=true]>.plan-ligne{background:Highlight;color:HighlightText}
-[role=treeitem][aria-current=true]>.plan-ligne .plan-titre{font-weight:bold}
+[role=treeitem][aria-current=page]>.plan-ligne{background:Highlight;color:HighlightText}
+[role=treeitem][aria-current=page]>.plan-ligne .plan-titre{font-weight:bold}
 [role=treeitem]:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
 .plan-marque{flex:none;font-size:.75rem;line-height:1;opacity:.7;cursor:help}
 .plan-marque[data-etat=a-jour]{color:#2e7d32}
@@ -124,6 +127,10 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
 .etat-gravure .erreur,.etat-gravure details{flex-basis:100%}
 .etat-gravure pre{max-height:12rem;overflow:auto;margin:.3rem 0}
 [hidden]{display:none!important}
+@media (min-width:81.25rem){
+  .barre-vue,.barre-vue .actions-document,.barre-vue .controles-large{flex-wrap:nowrap}
+  .barre-vue>a,.barre-vue>.quitter,.barre-vue .actions-document,.barre-vue .controles-large{flex:none}
+}
 @media (min-width:60rem){
   .disposition-document[data-disposition=masque] .panneau-apercu,
   .disposition-document[data-disposition=masque] #separateur{display:none}
@@ -137,6 +144,7 @@ a.plan-titre:hover,a.plan-titre:focus-visible{text-decoration:underline}
   .onglets-vue{display:flex;order:2;flex-basis:100%}
   .controles-large{display:none}
   .panneaux{display:block;overflow:hidden;position:relative}
+  .panneaux-edition{display:block;height:100%;overflow:hidden}
   .panneau{display:none;height:100%}
   .disposition-document[data-vue=saisie] .panneau-saisie,
   .disposition-document[data-vue=apercu] .panneau-apercu{display:flex}
@@ -469,11 +477,20 @@ local function fil_ariane (fil, nom)
     return ""
   end
   local elements = { class = "fil-ariane", ["aria-label"] = "Fil d’Ariane" }
+  local dernier = #fil
   for i, noeud in ipairs(fil) do
     if i > 1 then
       elements[#elements + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
     end
-    elements[#elements + 1] = h.a { href = lien("/doc", nom, noeud.partie), E(noeud.titre) }
+    if i == dernier then
+      elements[#elements + 1] = h.h1({ title = E(noeud.titre) }, E(noeud.titre))
+    else
+      elements[#elements + 1] = h.a {
+        href = lien("/doc", nom, noeud.partie),
+        title = E(noeud.titre),
+        E(noeud.titre),
+      }
+    end
   end
   return h.nav(elements)
 end
@@ -494,11 +511,12 @@ local function barre_vue (nom, titre, options, aide_page, fil, avec_plan)
   if options then
     actions[#actions + 1] = options
   end
+  local fil_html = fil_ariane(fil or {}, nom)
+  local titre_barre = fil_html ~= "" and fil_html or h.h1(E(titre))
   return h.header { class = "barre-vue",
     lien_documents(),
     lien_aide(aide_page),
-    h.h1(E(titre)),
-    fil_ariane(fil or {}, nom),
+    titre_barre,
     h.div(actions),
     h.div { class = "onglets-vue", role = "tablist", ["aria-label"] = "Vue",
       h.button { type = "button", role = "tab", id = "onglet-saisie",
@@ -606,9 +624,8 @@ function M.page_document (titre, saisie, d, tete, options)
       title = "Glisser pour ajuster la largeur du plan ; double-clic pour rétablir la largeur par défaut",
       ["aria-label"] = "Ajuster la largeur du plan" }
   end
-  panneaux[#panneaux + 1] = panneau_saisie
-  panneaux[#panneaux + 1] = separateur
-  panneaux[#panneaux + 1] = panneau_apercu
+  panneaux[#panneaux + 1] = balise("div", { class = "panneaux-edition" },
+    { panneau_saisie, separateur, panneau_apercu })
   local aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
   local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
     ["data-vue"] = "saisie", ["data-disposition"] = "normal",

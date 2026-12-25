@@ -120,10 +120,6 @@ export function initialiserSeparateur({
       evenement.preventDefault();
     }
   });
-  return {
-    largeur: () => largeur,
-    appliquer,
-  };
 }
 
 // Remplace les commentaires SILE (ligne et bloc) par des espaces de même
@@ -297,41 +293,66 @@ export function initialiserArbre() {
     texteValeur: (n) => n + " % pour le plan",
   });
 
-  let visible = true;
+  let preferenceLarge = true;
   try {
     const memorise = localStorage.getItem(CLE_VISIBLE);
-    if (memorise !== null) visible = memorise !== "0";
+    if (memorise !== null) preferenceLarge = memorise !== "0";
   } catch (_ignorer) {
-    // Stockage local indisponible : plan affiché.
+    // Stockage local indisponible : plan affiché sur écran large.
   }
-  const appliquerVisible = (valeur, enregistrer) => {
+  const requeteEtroit =
+    window.matchMedia && window.matchMedia("(max-width: 59.99rem)");
+  const etroit = () => Boolean(requeteEtroit && requeteEtroit.matches);
+  const enregistrerPreference = (valeur) => {
+    try {
+      localStorage.setItem(CLE_VISIBLE, valeur ? "1" : "0");
+    } catch (_ignorer) {
+      // Position non mémorisable.
+    }
+  };
+  let visible = false;
+  const appliquerVisible = (valeur) => {
     visible = valeur;
     disposition.dataset.plan = valeur ? "visible" : "cache";
     if (bouton) bouton.setAttribute("aria-pressed", valeur ? "true" : "false");
-    if (enregistrer) {
-      try {
-        localStorage.setItem(CLE_VISIBLE, valeur ? "1" : "0");
-      } catch (_ignorer) {
-        // Position non mémorisable.
-      }
-    }
   };
-  appliquerVisible(visible, false);
+  const choisirVisible = (valeur) => {
+    if (!etroit()) {
+      preferenceLarge = valeur;
+      enregistrerPreference(valeur);
+    }
+    appliquerVisible(valeur);
+  };
+  appliquerVisible(etroit() ? false : preferenceLarge);
   if (bouton) {
-    bouton.addEventListener("click", () => appliquerVisible(!visible, true));
+    bouton.addEventListener("click", () => choisirVisible(!visible));
   }
-  const etroit = () =>
-    Boolean(
-      window.matchMedia &&
-        window.matchMedia("(max-width: 59.99rem)").matches,
-    );
+  const surSeuilLargeur = () => {
+    appliquerVisible(etroit() ? false : preferenceLarge);
+  };
+  if (requeteEtroit) {
+    if (requeteEtroit.addEventListener) {
+      requeteEtroit.addEventListener("change", surSeuilLargeur);
+    } else if (requeteEtroit.addListener) {
+      requeteEtroit.addListener(surSeuilLargeur);
+    }
+  }
   panneau.addEventListener("click", (evenement) => {
     const lien =
       evenement.target && evenement.target.closest
         ? evenement.target.closest("a")
         : null;
-    if (lien && etroit()) appliquerVisible(false, true);
+    if (lien && etroit()) appliquerVisible(false);
   });
+  document.addEventListener(
+    "keydown",
+    (evenement) => {
+      if (evenement.key === "Escape" && visible && etroit()) {
+        appliquerVisible(false);
+      }
+    },
+    true,
+  );
 
   let arbre = null;
   let autres = [];
@@ -434,15 +455,20 @@ export function initialiserArbre() {
     arbreEl.appendChild(ul);
     const courant = partieCourante;
 
-    const rendreNoeud = (noeud, parent, niveau) => {
-      if (requete && !filtreContient(noeud, requete)) return;
+    const rendreNoeud = (noeud, parent, niveau, tout) => {
+      if (requete && !tout && !filtreContient(noeud, requete)) return;
       const cle = cleNoeud(noeud);
       const estCourant = cle === courant;
-      const enfants = (noeud.enfants || []).filter(
-        (enfant) => !requete || filtreContient(enfant, requete),
-      );
+      const correspondIci =
+        Boolean(requete) && correspond(noeud.titre || "", requete);
+      const montrerTout = Boolean(tout || correspondIci);
+      const tousEnfants = noeud.enfants || [];
+      const enfants =
+        requete && !montrerTout
+          ? tousEnfants.filter((enfant) => filtreContient(enfant, requete))
+          : tousEnfants;
       const ouvertReel = ouverts.has(cle);
-      const ouvert = requete ? enfants.length > 0 : ouvertReel;
+      const ouvert = requete ? (montrerTout ? true : enfants.length > 0) : ouvertReel;
       const depliable =
         !noeud.manquant && (enfants.length > 0 || Boolean(noeud.partie));
 
@@ -511,10 +537,18 @@ export function initialiserArbre() {
           sous.setAttribute("role", "group");
           li.appendChild(sous);
           for (const enfant of enfants) {
-            rendreNoeud(enfant, sous, niveau + 1);
+            rendreNoeud(enfant, sous, niveau + 1, montrerTout);
           }
         }
-        if (noeud.partie && ouvertReel) {
+        if (noeud.partie && (ouvertReel || (requete && correspondIci))) {
+          if (
+            requete &&
+            correspondIci &&
+            !pieces.has(cle) &&
+            (noeud.enfants || []).length === 0
+          ) {
+            demanderPieces(noeud);
+          }
           const etatPieces = pieces.get(cle);
           if (etatPieces) {
             const ulPieces = creerElement("ul", "plan-niveau plan-pieces");
@@ -564,7 +598,7 @@ export function initialiserArbre() {
       parent.appendChild(li);
     };
 
-    rendreNoeud(arbre, ul, 1);
+    rendreNoeud(arbre, ul, 1, false);
     if (!arbreEl.querySelector('[role="treeitem"]')) {
       const vide = creerElement("p", "plan-vide", "Aucun résultat.");
       arbreEl.appendChild(vide);
