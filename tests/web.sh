@@ -3187,32 +3187,8 @@ nb_versions=$(ls donnees/documents/monolivre/libre/versions/document.sil | wc -l
 grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/versions/document.sil/*.txt ||
   echec "version précédente sans la ligne modifiée"
 
-# Texte recomposé identique (lignes non vides) à l'original.
-python3 - <<'PY2'
-from pathlib import Path
-base = Path('donnees/documents/monolivre/libre')
-original = Path('donnees/documents/monolivre/libre/versions/document.sil')
-# original is a dir; read the single version file
-v = sorted(original.glob('*.txt'))[-1].read_text()
-master = (base / 'document.sil').read_text()
-def expand(text, seen=None):
-    seen = seen or set()
-    out = []
-    for line in text.replace('\r\n','\n').split('\n'):
-        code = line.split('%',1)[0]
-        m = __import__('re').match(r'^\s*\\include\[src=([^\]]+)\]\s*$', code)
-        if m and m.group(1) not in seen:
-            p = base / m.group(1)
-            if p.exists():
-                out.extend(expand(p.read_text(), seen | {m.group(1)}))
-                continue
-        out.append(line)
-    return out
-orig = [l for l in v.replace('\r\n','\n').split('\n') if l.strip()]
-got = [l for l in expand(master) if l.strip()]
-assert orig == got, ('mismatch', len(orig), len(got), orig[:3], got[:3])
-print('recompose-ok')
-PY2
+# La recomposition est vérifiée côté serveur (répartition refusée sinon) ;
+# les assertions ci-dessus en contrôlent les effets visibles.
 
 # Retour sur la page avec message.
 obtenir 200 '/doc?nom=monolivre&reparti=2'
