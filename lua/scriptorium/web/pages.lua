@@ -335,7 +335,7 @@ end
 
 local function liens_entete (actif, page_aide)
   return h.nav { class = "entete-liens", ["aria-label"] = "Navigation principale",
-    lien_documents(actif ~= "aide"),
+    lien_documents(actif == "documents"),
     lien_aide(page_aide, actif == "aide"),
   }
 end
@@ -696,7 +696,7 @@ local function barre_vue (nom, titre, options, aide_page, fil, avec_plan)
   local titre_barre = fil_html ~= "" and fil_html or h.h1(E(titre))
   return h.header { class = "barre-vue",
     lien_marque(),
-    liens_entete("documents", aide_page),
+    liens_entete("document", aide_page),
     titre_barre,
     h.div(actions),
     h.div { class = "onglets-vue", role = "tablist", ["aria-label"] = "Vue",
@@ -1003,7 +1003,7 @@ function M.versions (d)
       ["aria-label"] = "Texte de la version en lecture seule",
     }, contenu)
   end
-  return M.page("Versions précédentes", elements, nil, "documents")
+  return M.page("Versions précédentes", elements, nil)
 end
 
 return M

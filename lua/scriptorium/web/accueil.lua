@@ -155,7 +155,7 @@ function M.accueil (d)
     liste(d),
     h.h2({ id = "nouveau-document" }, "Nouveau document"),
     nouveau(d),
-  })
+  }, nil, "documents")
 end
 
 function M.confirmer_corbeille (nom, titre)
