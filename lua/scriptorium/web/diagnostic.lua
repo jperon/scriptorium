@@ -50,6 +50,11 @@ local traductions = {
   { "^! Could not parse measurement '([^'\n]*)'", function (mesure)
     return "Mesure non comprise : « " .. mesure .. " » (exemples : 12pt, 5mm)."
   end },
+  { "titre%(s%) orphelin%(s%)", function ()
+    return "Un titre de jour ou de section est resté seul sur une page, sans chant ni texte "
+      .. "pour le suivre, ou un titre est coupé ou finit par un point. Vérifiez qu’il y a "
+      .. "du contenu sous chaque titre."
+  end },
 }
 
 local function normaliser (chemin)

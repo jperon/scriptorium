@@ -208,6 +208,40 @@ function M.creer_document (racine, nom, reglages)
   return true
 end
 
+-- Refuse un jour sans contenu (\dies sans chant ni autre contenu) et, pour
+-- le document entier, nomme les jours vides.
+local function verifier_jours_vides (racine, nom, reglages, e, partie)
+  local base = donnees.dossier_editable(racine, nom, reglages)
+  local function lire_rel (rel)
+    if not inclusions.chemin_valide(base, rel) then
+      return nil
+    end
+    return donnees.lire(base .. "/" .. rel)
+  end
+  if partie then
+    local contenu = lire_rel(partie)
+    if contenu and inclusions.jour_sans_contenu(contenu) then
+      donnees.refus("Ce jour n’a encore aucun chant : ajoutez-en un depuis le plan "
+        .. "(menu ⋯), puis gravez.", 400)
+    end
+    return
+  end
+  local vides = inclusions.jours_sans_contenu(e.source, lire_rel)
+  if #vides == 0 then
+    return
+  end
+  local noms = {}
+  for _, vide in ipairs(vides) do
+    noms[#noms + 1] = "« " .. vide.titre .. " »"
+  end
+  if #vides == 1 then
+    donnees.refus("Le jour " .. noms[1] .. " n’a encore aucun chant : ajoutez-en un "
+      .. "depuis le plan (menu ⋯), puis gravez.", 400)
+  end
+  donnees.refus("Les jours " .. table.concat(noms, ", ") .. " n’ont encore aucun chant : "
+    .. "ajoutez-en un depuis le plan (menu ⋯), puis gravez.", 400)
+end
+
 -- Détache la gravure du document (ou du fragment partie). Refus si une
 -- gravure est déjà en cours.
 function M.lancer (racine, nom, serveur, partie)
@@ -222,6 +256,7 @@ function M.lancer (racine, nom, serveur, partie)
   if partie then
     partie = donnees.valider_partie(racine, nom, reglages, partie)
   end
+  verifier_jours_vides(racine, nom, reglages, e, partie)
   local cible = dossier_cible(racine, nom, partie, reglages)
   local modele_cree = donnees.type(reglages) ~= "libre"
   local empreinte = donnees.empreinte_editable(racine, nom, reglages, partie)

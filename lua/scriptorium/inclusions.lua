@@ -618,7 +618,7 @@ local function titre_et_commande (texte)
         if code:sub(i, i) == "[" then
           local j = fermer_options(code, i + 1)
           if not j then
-            return nil, nom
+            return nil, nom, nil, code
           end
           i = j + 1
           while code:sub(i, i):match("%s") do
@@ -626,7 +626,7 @@ local function titre_et_commande (texte)
           end
         end
         if code:sub(i, i) ~= "{" then
-          return nil, nom
+          return nil, nom, nil, code
         end
         local profondeur = 1
         local j = i + 1
@@ -642,16 +642,16 @@ local function titre_et_commande (texte)
             if profondeur == 0 then
               local titre = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
               if titre == "" or titre:find("\\", 1, true) then
-                return nil, nom
+                return nil, nom, j, code
               end
-              return titre, nom
+              return titre, nom, j, code
             end
             j = j + 1
           else
             j = j + 1
           end
         end
-        return nil, nom
+        return nil, nom, nil, code
       end
     end
     pos = s + 1
@@ -669,6 +669,16 @@ function M.est_jour (texte)
   return nom == "dies"
 end
 
+-- Vrai si le texte est un jour (\dies) dont le titre n'est suivi d'aucun
+-- contenu hors commentaires et lignes vides.
+function M.jour_sans_contenu (texte)
+  local _, nom, fin, code = titre_et_commande(texte)
+  if nom ~= "dies" or not fin or not code then
+    return false
+  end
+  return code:sub(fin + 1):match("^%s*$") ~= nil
+end
+
 -- Titre d'un niveau : titre déclaré par son fichier, sinon commentaire de
 -- l'\include qui l'appelle, sinon nom court du fichier.
 function M.titre_niveau (texte, commentaire, chemin)
@@ -683,6 +693,31 @@ function M.titre_niveau (texte, commentaire, chemin)
     end
   end
   return chemin and M.nom_partie(chemin) or ""
+end
+
+-- Jours sans contenu d'un document depuis « depart » : liste de
+-- { chemin, titre }. lire(chemin) rend le texte du fichier ou nil.
+function M.jours_sans_contenu (depart, lire)
+  local contenus = {}
+  local analyse = M.parcourir_inspecte(depart, function (rel)
+    local contenu = lire(rel)
+    if contenu == nil then
+      return nil
+    end
+    contenus[rel] = contenu
+    return M.lister(contenu)
+  end)
+  local vides = {}
+  for _, rel in ipairs(analyse.ordre) do
+    local contenu = contenus[rel]
+    if contenu and M.jour_sans_contenu(contenu) then
+      vides[#vides + 1] = {
+        chemin = rel,
+        titre = M.titre_niveau(contenu, nil, rel),
+      }
+    end
+  end
+  return vides
 end
 
 -- Titre lisible d'un \cantus : « Genre : Titre », à défaut genre, titre ou id.

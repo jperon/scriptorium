@@ -690,7 +690,7 @@ for morceau in 'plan-menu-bouton' 'plan-menu-haut' 'plan-confirmation' \
   'plan-recherche-chant' 'Retirer du livre' 'Retirer du jour' \
   'Actions pour' 'avec les versets qui le suivent' 'Ajouter un jour apr' \
   'Ajouter un chant apr' 'ajouter-jour' 'ajouter-chant' 'genre_chant' \
-  'Un chant'; do
+  'Un chant' 'replaceState' 'ajouter-chant=1'; do
   grep -qF "$morceau" editeur-servi.js ||
     echec "menu du plan incomplet dans /editeur.js ($morceau)"
 done
@@ -2435,6 +2435,59 @@ poster 404 '/plan?nom=plan-chants&partie=partes/jour.sil' \
   -d operation=ajouter-chant -d genre=cantus -d id=999999 \
   -d "empreinte=$sha_chants"
 contient 'cache du modele'
+
+# Jour sans chant : détection dans inclusions.lua, refus de gravure, message clair.
+cat > verifier-jours-vides.lua <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local I = require("scriptorium.inclusions")
+local function e (texte, attendu, message)
+  local r = I.jour_sans_contenu(texte)
+  assert(r == attendu, message .. " : " .. tostring(r))
+end
+e("\\dies[clavis=a]{A}\n% commentaire\n", true, "jour vide")
+e("\\dies[clavis=a]{A}\n\n", true, "jour vide lignes")
+e("%{\ncommentaire\n%}\n\\dies[clavis=a]{A}\n", true, "jour vide bloc")
+e("\\dies[clavis=a]{A}\n\\versus{x}\n", false, "versus")
+e("\\dies[clavis=a]{A}\n\\cantus{gabc/x.gabc}\n", false, "cantus")
+e("\\dies[clavis=a]{A}\n\\include[src=x.sil]\n", false, "include")
+e("\\dies[clavis=a]{A} \\tabula{}\n", false, "meme ligne")
+e("\\sectio[id=s]{S}\n", false, "section")
+print("inclusions : jours vides reconnus")
+FIN
+sh "$exe" -i verifier-jours-vides.lua
+cat > verifier-diagnostic-titres.lua <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local diagnostiquer = require("scriptorium.web.diagnostic")
+local message = "grave : titre(s) orphelin(s), césurable(s) ou avec point final (titres.tsv)"
+local traduction = diagnostiquer(message, "livre.sil")
+assert(traduction, "traduction absente")
+assert(traduction ~= message, "message non traduit")
+assert(traduction:find("titre", 1, true) and traduction:find("seul", 1, true),
+  "traduction incompréhensible : " .. traduction)
+print("diagnostic : titres orphelins expliqué")
+FIN
+sh "$exe" -i verifier-diagnostic-titres.lua
+vide=$docs/plan-vide/libre
+mkdir -p "$vide/partes/periode"
+printf '{"type":"libre","titre":"Plan vide"}\n' > "$docs/plan-vide/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/periode.sil]%% Periode\n\\end{document}\n' \
+  > "$vide/document.sil"
+cat > "$vide/partes/periode.sil" <<'FIN'
+% Periode
+\include[src=partes/periode/vide1.sil]% Jour vide un
+\include[src=partes/periode/vide2.sil]% Jour vide deux
+FIN
+printf '\\dies[clavis=vide1]{Jour vide un}\n%% commentaire\n' > "$vide/partes/periode/vide1.sil"
+printf '\\dies[clavis=vide2]{Jour vide deux}\n\n' > "$vide/partes/periode/vide2.sil"
+poster 400 '/graver?nom=plan-vide&partie=partes/periode/vide1.sil' -d ''
+contient 'aucun chant'
+contient 'menu'
+poster 400 '/graver?nom=plan-vide' -d ''
+contient 'Jour vide un'
+contient 'Jour vide deux'
+contient 'aucun chant'
+test ! -e "$docs/plan-vide/.verrou" || echec "gravure lancée pour un jour vide"
+test ! -e "$docs/plan-vide/etat.json" || echec "état écrit pour un jour vide"
 
 # Sans partie, le chant du maître s'ouvre avec l'aperçu du maître.
 mkdir -p "$docs/gabc-maitre/libre/gabc"

@@ -565,7 +565,8 @@ export function initialiserArbre(options = {}) {
       }
       if (operation === "ajouter-jour") {
         if (resultat && resultat.partie) {
-          window.location.href = adresseNiveau(resultat.partie);
+          window.location.href =
+            adresseNiveau(resultat.partie) + "&ajouter-chant=1";
           return;
         }
         afficherMessagePlan(
@@ -1755,6 +1756,37 @@ export function initialiserArbre(options = {}) {
     }
   }
 
+  let ajoutChantAdresseOuvert = false;
+
+  function ouvrirAjoutChantDepuisAdresse() {
+    if (ajoutChantAdresseOuvert) return;
+    let url;
+    try {
+      url = new URL(window.location.href);
+    } catch (_ignorer) {
+      return;
+    }
+    if (url.searchParams.get("ajouter-chant") !== "1") return;
+    ajoutChantAdresseOuvert = true;
+    url.searchParams.delete("ajouter-chant");
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(
+        null,
+        "",
+        url.pathname + url.search + url.hash,
+      );
+    }
+    if (!partieCourante || !arbre) return;
+    const noeud = trouverNoeudParPartie(arbre, partieCourante);
+    if (!noeud || !noeud.partie || !noeud.empreinte) return;
+    demanderAjoutChant({
+      parentRel: noeud.partie,
+      empreinte: noeud.empreinte,
+      ligne: null,
+      jourTitre: noeud.titre || noeud.partie,
+    });
+  }
+
   function chargerArbre({ initial }) {
     const url = "/arbre?nom=" + encodeURIComponent(nom);
     return fetch(url, {
@@ -1800,6 +1832,7 @@ export function initialiserArbre(options = {}) {
           if (courant && courant.scrollIntoView) {
             courant.scrollIntoView({ block: "nearest" });
           }
+          ouvrirAjoutChantDepuisAdresse();
         }
       })
       .catch(() => {
