@@ -348,6 +348,15 @@ export function initialiserArbre(options = {}) {
   } catch (_ignorer) {
     // Stockage local indisponible : plan affiché sur écran large.
   }
+  // Retour d'une répartition : le plan est visible.
+  try {
+    if (new URLSearchParams(window.location.search).has("reparti")) {
+      preferenceLarge = true;
+      localStorage.setItem(CLE_VISIBLE, "1");
+    }
+  } catch (_ignorer) {
+    // Stockage local indisponible : la préférence lue ci-dessus tient lieu.
+  }
   const requeteEtroit =
     window.matchMedia && window.matchMedia("(max-width: 59.99rem)");
   const etroit = () => Boolean(requeteEtroit && requeteEtroit.matches);
@@ -522,6 +531,72 @@ export function initialiserArbre(options = {}) {
     ) {
       editeurExterne.remplacer(texte);
     }
+  }
+
+  // Répartition en parties du fichier ouvert : même garde que les autres
+  // actions du plan (texte modifié dans l'éditeur), puis retour sur la
+  // page du document avec le plan visible.
+  const formulaireRepartir = document.getElementById("formulaire-repartir");
+  if (formulaireRepartir) {
+    formulaireRepartir.addEventListener("submit", async (evenement) => {
+      evenement.preventDefault();
+      if (envoiPlan) return;
+      const rel = partieCourante || maitre;
+      if (editeurModifiePour(rel)) {
+        afficherMessagePlan(
+          "Le texte de ce fichier est modifié dans l’éditeur : enregistrez-le d’abord.",
+          true,
+        );
+        return;
+      }
+      const bouton = formulaireRepartir.querySelector('button[type="submit"]');
+      if (bouton) bouton.disabled = true;
+      envoiPlan = true;
+      try {
+        const params = new URLSearchParams(
+          new FormData(formulaireRepartir),
+        );
+        const reponse = await fetch(formulaireRepartir.action, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+            "X-Scriptorium": "1",
+          },
+          body: params.toString(),
+          credentials: "same-origin",
+        });
+        if (!reponse.ok) {
+          let message = "Action impossible (code " + reponse.status + ").";
+          try {
+            const texte = await reponse.text();
+            const documentErreur = new DOMParser().parseFromString(
+              texte,
+              "text/html",
+            );
+            const erreur = documentErreur.querySelector(".erreur");
+            if (erreur && erreur.textContent.trim()) {
+              message = erreur.textContent.trim();
+            }
+          } catch (_ignorer) {
+            // Garde le message avec le code HTTP.
+          }
+          throw new Error(message);
+        }
+        const resultat = await reponse.json();
+        const nombre =
+          resultat && resultat.parties !== undefined ? resultat.parties : "";
+        window.location.href =
+          adresseNiveau(partieCourante) + "&reparti=" + encodeURIComponent(nombre);
+      } catch (erreur) {
+        afficherMessagePlan(
+          erreur && erreur.message ? erreur.message : String(erreur),
+          true,
+        );
+        if (bouton) bouton.disabled = false;
+      } finally {
+        envoiPlan = false;
+      }
+    });
   }
 
   async function envoyerPlan(donnees) {

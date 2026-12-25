@@ -1416,10 +1416,13 @@ cp essai-avant.pdf donnees/documents/ancien-libre/dernier.pdf
 obtenir 200 '/doc?nom=ancien-libre'
 ! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
   echec "mention d'aperçu périmé sur un ancien document"
-! grep -q 'id="panneau-plan"' message ||
-  echec "panneau Plan présent sans \\include"
-! grep -q 'id="bascule-plan"' message ||
-  echec "bouton Plan présent sans \\include"
+# Le plan est disponible pour tout document, même sans \include.
+grep -q 'id="panneau-plan"' message ||
+  echec "panneau Plan absent sur un document sans \\include"
+grep -q 'id="bascule-plan"' message ||
+  echec "bouton Plan absent sur un document sans \\include"
+grep -q 'Autres fichiers' message ||
+  echec "rubrique Autres fichiers absente sur un document sans \\include"
 obtenir 200 '/etat?nom=ancien-libre'
 grep -q '"apercu_perime":false' message || echec "ancien document signalé périmé"
 
@@ -3114,6 +3117,145 @@ demarrer_sans_donnees () {
   [ "$(cat "$adresse_ouverte" 2>/dev/null)" = "$url/" ] ||
     echec "adresse ouverte : $(cat "$adresse_ouverte" 2>/dev/null) (attendu $url/)"
 }
+
+
+# Répartition en parties (document en un fichier, ligne modifiée à la main).
+demarrer
+mkdir -p donnees/documents/monolivre/libre
+cat > donnees/documents/monolivre/libre/document.sil <<'SIL'
+\begin[papersize=6in x 9in,class=book]{document}
+\use[module=packages.retrograde,target=v0.15.13]
+\nofolios
+\neverindent
+\language[main=fr]
+\font[family=Libertinus Serif,size=11pt]
+\begin{document}
+
+Avant le premier chapitre.
+
+\chapter{Premier chapitre}
+
+Texte du premier chapitre.
+LIGNE MODIFIEE A LA MAIN
+
+\chapter{Second chapitre}
+
+Texte du second chapitre.
+
+\end{document}
+SIL
+printf '{"type":"libre","titre":"Monolivre"}\n' > donnees/documents/monolivre/reglages.json
+
+obtenir 200 '/doc?nom=monolivre'
+contient 'id="panneau-plan"'
+contient 'Autres fichiers'
+contient 'Répartir en parties'
+contient 'Ce fichier contient 2 divisions.'
+empreinte_mono=$(grep -o 'name="empreinte" value="[^"]*"' message | head -1 | sed 's/.*value="//;s/"//')
+[ -n "$empreinte_mono" ] || echec "empreinte de répartition absente"
+
+# Cas d'échec : empreinte périmée, document intact.
+poster 409 '/repartir?nom=monolivre' -d empreinte=perimee
+contient 'Le texte a changé entre-temps'
+test ! -e donnees/documents/monolivre/libre/partes || echec "partes créées malgré empreinte périmée"
+grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/document.sil ||
+  echec "document modifié malgré empreinte périmée"
+
+# Répartition réussie.
+poster 200 '/repartir?nom=monolivre' -d "empreinte=$empreinte_mono" \
+  -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+contient 'Livre réparti en 2 parties.'
+test -f donnees/documents/monolivre/libre/partes/premier-chapitre.sil ||
+  echec "partie premier-chapitre absente"
+test -f donnees/documents/monolivre/libre/partes/second-chapitre.sil ||
+  echec "partie second-chapitre absente"
+grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/partes/premier-chapitre.sil ||
+  echec "ligne modifiée perdue après répartition"
+grep -q '\\include[src=partes/premier-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
+  echec "include du premier chapitre absent du maître"
+grep -q '\\include[src=partes/second-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
+  echec "include du second chapitre absent du maître"
+grep -q 'Avant le premier chapitre' donnees/documents/monolivre/libre/document.sil ||
+  echec "texte avant la première division perdu"
+# Version précédente du maître conservée.
+test -d donnees/documents/monolivre/libre/versions/document.sil ||
+  echec "version précédente du maître absente après répartition"
+nb_versions=$(ls donnees/documents/monolivre/libre/versions/document.sil | wc -l)
+[ "$nb_versions" -ge 1 ] || echec "aucune version précédente conservée"
+grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/versions/document.sil/*.txt ||
+  echec "version précédente sans la ligne modifiée"
+
+# Texte recomposé identique (lignes non vides) à l'original.
+python3 - <<'PY2'
+from pathlib import Path
+base = Path('donnees/documents/monolivre/libre')
+original = Path('donnees/documents/monolivre/libre/versions/document.sil')
+# original is a dir; read the single version file
+v = sorted(original.glob('*.txt'))[-1].read_text()
+master = (base / 'document.sil').read_text()
+def expand(text, seen=None):
+    seen = seen or set()
+    out = []
+    for line in text.replace('\r\n','\n').split('\n'):
+        code = line.split('%',1)[0]
+        m = __import__('re').match(r'^\s*\\include\[src=([^\]]+)\]\s*$', code)
+        if m and m.group(1) not in seen:
+            p = base / m.group(1)
+            if p.exists():
+                out.extend(expand(p.read_text(), seen | {m.group(1)}))
+                continue
+        out.append(line)
+    return out
+orig = [l for l in v.replace('\r\n','\n').split('\n') if l.strip()]
+got = [l for l in expand(master) if l.strip()]
+assert orig == got, ('mismatch', len(orig), len(got), orig[:3], got[:3])
+print('recompose-ok')
+PY2
+
+# Retour sur la page avec message.
+obtenir 200 '/doc?nom=monolivre&reparti=2'
+contient 'Livre réparti en 2 parties.'
+contient 'id="panneau-plan"'
+
+# Document sans division : pas de bouton de répartition.
+mkdir -p donnees/documents/sansdiv/libre
+printf '\\begin{document}\nJuste un texte.\n\\end{document}\n' > donnees/documents/sansdiv/libre/document.sil
+printf '{"type":"libre","titre":"Sans division"}\n' > donnees/documents/sansdiv/reglages.json
+obtenir 200 '/doc?nom=sansdiv'
+contient 'id="panneau-plan"'
+! grep -q 'Répartir en parties' message || echec "bouton Répartir affiché sans division"
+
+# Un document libre à chapitres/sections se répartit aussi.
+mkdir -p donnees/documents/livre2/libre
+cat > donnees/documents/livre2/libre/document.sil <<'SIL2'
+\begin[papersize=6in x 9in,class=book]{document}
+\use[module=packages.retrograde,target=v0.15.13]
+\nofolios
+\neverindent
+\begin{document}
+\chapter{Un}
+Texte un.
+\section{Section A}
+Texte A.
+\section{Section A}
+Texte A bis.
+\chapter{Deux}
+Texte deux.
+\end{document}
+SIL2
+printf '{"type":"libre","titre":"Livre 2"}\n' > donnees/documents/livre2/reglages.json
+obtenir 200 '/doc?nom=livre2'
+contient 'Répartir en parties'
+empreinte2=$(grep -o 'name="empreinte" value="[^"]*"' message | head -1 | sed 's/.*value="//;s/"//')
+poster 200 '/repartir?nom=livre2' -d "empreinte=$empreinte2" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/livre2/libre/partes/un.sil || echec "chapitre Un absent"
+test -f donnees/documents/livre2/libre/partes/deux.sil || echec "chapitre Deux absent"
+# Les sections (même niveau, mais sous le chapitre) sont dans le fichier du chapitre, pas au niveau racine.
+grep -q '\\section' donnees/documents/livre2/libre/partes/un.sil || echec "section absente du chapitre réparti"
+
+arreter_serveur
 
 # Cas 2 : donnees/ dans le dossier courant, lien symbolique suivi.
 ln -s ../donnees courant-lien/donnees
