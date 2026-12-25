@@ -4,12 +4,21 @@ local aide = [[
 Lanceur de passes d'un document scriptorium autonome.
 
   scriptorium.com grave [chemin/]livre.sil [--passes-max N] [--async]
+  scriptorium.com grave [chemin/]partes/…/Adv1.sil [--maitre MAÎTRE]
+      [--passes-max N] [--async]
 
 Se place dans le dossier du document et grave jusqu'au point fixe :
   - livre.aux stable (pages des renvois, Index, table) ;
   - retournements.tsv stable (décisions de tourne).
 Le .sil n'est jamais réécrit : le paquet relit lui-même ses fichiers de
 passe, un document peut donc être édité à la main entre deux gravures.
+
+Un fragment (fichier sans \begin{document}) est gravé seul : la racine est le
+premier dossier ascendant qui contient packages/scriptorium, le maître son
+livre.sil (ou --maitre) ; une enveloppe temporaire est écrite à la racine et
+effacée à la fin. Sorties, auxiliaires, journal, état et PDF <nom>.pdf vont
+dans gravures/<chemin sous partes/ sans .sil>/ ; les sorties du maître ne
+sont jamais touchées et tmp-gabc reste commun.
 
 SCRIPTORIUM_TRACE=<dossier> : copie livre.aux et retournements.tsv dans
 <dossier>/p<N> après chaque passe (diagnostic d'une oscillation).
@@ -31,7 +40,46 @@ local function echec (message)
   os.exit(2)
 end
 
-local passes, async, sil = "6", false, nil
+local function lire (chemin)
+  local f = io.open(chemin, "rb")
+  if not f then
+    return nil
+  end
+  local contenu = f:read("a")
+  f:close()
+  return contenu
+end
+
+local function dirname (chemin)
+  return chemin:match("^(.*)/[^/]*$") or "."
+end
+
+local function racine_document (fichier)
+  local dossier = dirname(fichier)
+  while true do
+    local etat = unix.stat(dossier .. "/packages/scriptorium")
+    if etat and unix.S_ISDIR(etat:mode()) then
+      return dossier
+    end
+    if dossier == "/" then
+      return nil
+    end
+    local parent = dirname(dossier)
+    if parent == dossier or parent == "." then
+      if dossier ~= "/" then
+        local absolu = (require("lfs").currentdir() or ".") .. "/" .. dossier
+        local etat_absolu = unix.stat(absolu .. "/packages/scriptorium")
+        if etat_absolu and unix.S_ISDIR(etat_absolu:mode()) then
+          return absolu
+        end
+      end
+      return nil
+    end
+    dossier = parent
+  end
+end
+
+local passes, async, sil, maitre = "6", false, nil, nil
 local i = 1
 while arg[i] do
   local a = arg[i]
@@ -40,6 +88,11 @@ while arg[i] do
     i = i + 1
   elseif a:match("^%-%-passes%-max=") then
     passes = a:match("=(.*)$")
+  elseif a == "--maitre" or a == "--maître" then
+    maitre = arg[i + 1] or echec("--maitre attend un chemin")
+    i = i + 1
+  elseif a:match("^%-%-ma[iî]tre=") then
+    maitre = a:match("=(.*)$")
   elseif a == "--async" then
     async = true
   elseif a == "-h" or a == "--help" then
@@ -67,4 +120,38 @@ if require("lfs").attributes(sil, "mode") ~= "file" then
   echec("document introuvable : " .. sil)
 end
 
-os.exit(require("scriptorium.grave")({ sil = sil, passesMax = math.tointeger(tonumber(passes)) or math.maxinteger, async = async }))
+local inclusions = require("scriptorium.inclusions")
+local contenu = assert(lire(sil))
+local options = { passesMax = math.tointeger(tonumber(passes)) or math.maxinteger, async = async }
+if inclusions.est_document(contenu) then
+  if maitre then
+    echec("--maitre ne s'emploie qu'avec un fragment")
+  end
+  options.sil = sil
+else
+  local fragment = unix.realpath(sil) or echec("fragment introuvable : " .. sil)
+  local racine = racine_document(fragment)
+    or echec("racine du document introuvable (aucun dossier packages/scriptorium au-dessus de "
+      .. sil .. ")")
+  local relatif = fragment:sub(#racine + 2)
+  if not inclusions.chemin_valide(racine, relatif) then
+    echec("chemin de fragment invalide : " .. sil)
+  end
+  local fichier_maitre
+  if maitre then
+    local essai = require("lfs").attributes(maitre, "mode") == "file" and unix.realpath(maitre)
+    if not essai then
+      essai = unix.realpath(racine .. "/" .. maitre)
+    end
+    fichier_maitre = essai or echec("maître introuvable : " .. maitre)
+  else
+    fichier_maitre = racine .. "/livre.sil"
+  end
+  if require("lfs").attributes(fichier_maitre, "mode") ~= "file" then
+    echec("maître introuvable : " .. fichier_maitre)
+  end
+  options.sil = fichier_maitre
+  options.partie = relatif
+end
+
+os.exit(require("scriptorium.grave")(options))
