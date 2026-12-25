@@ -311,13 +311,30 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   « Descendre », « Ajouter un jour après… » sur un jour,
   « Ajouter un jour… » à la fin d'un niveau qui contient des jours, et, pour
   un niveau, « Retirer du livre… », pour un chant, « Retirer du jour… ».
-  « Ajouter un jour » demande le titre dans une boîte de dialogue de la page,
-  crée un fichier libre (nom `jour`, puis `jour-2`…) dans le dossier du jour
-  voisin, sans jamais écraser un fichier existant, contenant
+  Un jour porte aussi « Ajouter un chant… » (à la fin du jour) et un chant
+  « Ajouter un chant après… » (après son bloc entier, versets et invocations
+  compris). « Ajouter un jour » demande le titre dans une boîte de dialogue
+  de la page, crée un fichier libre (nom `jour`, puis `jour-2`…) dans le
+  dossier du jour voisin, sans jamais écraser un fichier existant, contenant
   `\dies[clavis=<nom libre>]{Titre}` (titre refusé s'il contient `\`, `{`,
   `}`, `%` ou un saut de ligne), l'inclut après le jour choisi ou après la
   dernière inclusion du niveau, puis ouvre le nouveau jour. Si l'écriture du
-  parent échoue, le fichier de jour qui vient d'être créé est retiré. Le menu s'ouvre vers le haut quand la place manque
+  parent échoue, le fichier de jour qui vient d'être créé est retiré.
+  « Ajouter un chant » ouvre une fenêtre avec, d'abord, « Un chant à saisir »
+  (titre, genre), puis une recherche serveur sur le titre des chants du cache
+  (`GET /chants?nom=…&requete=…`, sans accents ni casse, `æ` = `ae`, genre
+  affiché, 50 résultats au plus, réponse `{ disponibles, chants }`, 200 ms
+  après la frappe). Les flèches parcourent les résultats, Entrée ajoute,
+  Échap ferme. Sans cache du modele, seule la saisie est proposée. L'ajout
+  (`POST /plan` `operation=ajouter-chant`, `id` du cache ou `titre` et
+  `genre_chant`, `ligne` facultative) écrit `gabc/<id>.gabc` seulement s'il
+  manque (jamais écrasé, par `donnees.enregistrer_gabc` avec
+  `sans_ecraser`, contenu brut de `gabc_cache.read_gabc`, corrections
+  comprises), ajoute la ligne `\cantus{gabc/<id>.gabc}` avec le commentaire
+  du générateur (`liturgie`, orthographe du profil), ou pour une saisie crée
+  un GABC minimal valide (`name:…;`, `office-part:…;`, `%%`, `(c4) A(g) (::)`)
+  et l'ouvre dans l'éditeur ; si l'écriture du parent échoue, le GABC créé
+  par cet ajout est retiré. Le menu s'ouvre vers le haut quand la place manque
   dessous et reste dans la largeur du plan. Monter et descendre échangent la
   ligne entière d'un `\include` (commentaire compris) ou le bloc entier d'un
   `\cantus` avec le voisin de même nature dans le même fichier parent, les
@@ -335,10 +352,10 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   précédent. Le focus revient au bouton « ⋯ » de l'élément déplacé ou rétabli,
   et au bouton « Annuler » après un retrait. Toutes ces écritures passent par
   la route unique `POST /plan` (champs `operation` = `monter` | `descendre` |
-  `retirer` | `annuler` | `ajouter-jour`, `genre` = `include` | `cantus`,
-  `ligne`, `partie` du parent, `empreinte` de ce parent telle que la page la
-  connaît, `source` pour annuler, `titre` et `ligne` facultative pour
-  `ajouter-jour`), puis par `donnees.enregistrer_editable` avec conservation
+  `retirer` | `annuler` | `ajouter-jour` | `ajouter-chant`, `genre` =
+  `include` | `cantus`, `ligne`, `partie` du parent, `empreinte` de ce parent
+  telle que la page la connaît, `source` pour annuler, `titre`, `genre_chant`
+  et `id` pour les ajouts), puis par `donnees.enregistrer_editable` avec conservation
   forcée de la version précédente et sans normaliser les fins de ligne ; une
   empreinte différente répond 409 « Le texte a changé entre-temps :
   rechargez la page. ». Les lignes d'un commentaire ou d'un bloc de

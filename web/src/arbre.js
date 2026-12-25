@@ -416,6 +416,8 @@ export function initialiserArbre(options = {}) {
   let declencheurConfirmation = null;
   let dialogueAjoutJour = null;
   let declencheurAjoutJour = null;
+  let dialogueAjoutChant = null;
+  let declencheurAjoutChant = null;
   let compteurMenu = 0;
   let focusPlan = null;
 
@@ -515,6 +517,8 @@ export function initialiserArbre(options = {}) {
     empreinte,
     source,
     titre,
+    genre_chant,
+    id,
     focus,
   }) {
     if (envoiPlan) return;
@@ -540,6 +544,17 @@ export function initialiserArbre(options = {}) {
           donnees.ligne = ligne;
         }
         donnees.titre = titre;
+      } else if (operation === "ajouter-chant") {
+        donnees.genre = "cantus";
+        if (ligne !== undefined && ligne !== null) {
+          donnees.ligne = ligne;
+        }
+        if (id !== undefined && id !== null) {
+          donnees.id = id;
+        } else {
+          donnees.titre = titre;
+          donnees.genre_chant = genre_chant;
+        }
       } else {
         donnees.genre = genre;
         donnees.ligne = ligne;
@@ -558,6 +573,26 @@ export function initialiserArbre(options = {}) {
           false,
           false,
         );
+        await chargerArbre({ initial: false });
+        return;
+      }
+      if (operation === "ajouter-chant") {
+        if (resultat && resultat.ouvrir) {
+          let url =
+            "/doc?nom=" +
+            encodeURIComponent(nom) +
+            (rel === maitre ? "" : "&partie=" + encodeURI(rel));
+          url += "&fichier=" + encodeURI(resultat.ouvrir);
+          window.location.href = url;
+          return;
+        }
+        annulation = null;
+        afficherMessagePlan(
+          (resultat && resultat.message) || "Chant ajouté.",
+          false,
+          false,
+        );
+        piecesRelire = rel;
         await chargerArbre({ initial: false });
         return;
       }
@@ -754,6 +789,321 @@ export function initialiserArbre(options = {}) {
     dialogueAjoutJour.append(texte, etiquette, champ, actions);
     dialogueAjoutJour.showModal();
     champ.focus();
+  }
+
+  function demanderAjoutChant({ parentRel, empreinte, ligne, apresTitre, jourTitre }) {
+    if (!dialogueAjoutChant) {
+      dialogueAjoutChant = document.createElement("dialog");
+      dialogueAjoutChant.className = "plan-confirmation plan-ajout-chant";
+      document.body.appendChild(dialogueAjoutChant);
+      dialogueAjoutChant.addEventListener("cancel", (evenement) => {
+        evenement.preventDefault();
+        fermerDialogueAjoutChant(true);
+      });
+    }
+    const actif = document.activeElement;
+    const actionsActives =
+      actif && actif.closest ? actif.closest(".plan-actions") : null;
+    declencheurAjoutChant = actionsActives
+      ? actionsActives.querySelector(".plan-menu-bouton")
+      : actif && actif.isConnected
+        ? actif
+        : null;
+    let minuterieChant = null;
+    let sequenceChant = 0;
+    let resultats = [];
+    let champRecherche = null;
+    let zoneRecherche = null;
+    let listeResultats = null;
+    let etatRecherche = null;
+
+    const fermerDialogueAjoutChant = (rendreFocus) => {
+      if (minuterieChant) {
+        clearTimeout(minuterieChant);
+        minuterieChant = null;
+      }
+      sequenceChant += 1;
+      dialogueAjoutChant.close();
+      if (
+        rendreFocus &&
+        declencheurAjoutChant &&
+        declencheurAjoutChant.isConnected
+      ) {
+        declencheurAjoutChant.focus();
+      }
+      declencheurAjoutChant = null;
+    };
+
+    const ajouterChantCache = (chant) => {
+      if (!chant || !chant.id) return;
+      fermerDialogueAjoutChant(false);
+      envoyerOperation({
+        operation: "ajouter-chant",
+        genre: "cantus",
+        ligne,
+        rel: parentRel,
+        empreinte,
+        id: chant.id,
+      });
+    };
+
+    const afficherResultats = () => {
+      if (!listeResultats) return;
+      listeResultats.replaceChildren();
+      resultats.forEach((chant, index) => {
+        const item = document.createElement("li");
+        item.className = "plan-resultat-chant";
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", "false");
+        item.tabIndex = -1;
+        item.dataset.index = String(index);
+        const titre = document.createElement("span");
+        titre.className = "plan-chant-titre";
+        titre.textContent = chant.titre || "";
+        const genre = document.createElement("span");
+        genre.className = "plan-chant-genre";
+        genre.textContent = chant.genre || "";
+        item.append(titre, genre);
+        item.addEventListener("click", () => ajouterChantCache(chant));
+        listeResultats.appendChild(item);
+      });
+    };
+
+    const choisirOption = (option) => {
+      if (!option || !listeResultats) return;
+      for (const autre of listeResultats.querySelectorAll('[role="option"]')) {
+        autre.setAttribute("aria-selected", autre === option ? "true" : "false");
+      }
+      option.focus();
+      if (option.scrollIntoView) option.scrollIntoView({ block: "nearest" });
+    };
+
+    dialogueAjoutChant.replaceChildren();
+    const contexte = document.createElement("p");
+    if (apresTitre) {
+      contexte.textContent = "Ajouter un chant après « " + apresTitre + " »";
+    } else if (jourTitre) {
+      contexte.textContent =
+        "Ajouter un chant à la fin de « " + jourTitre + " »";
+    } else {
+      contexte.textContent = "Ajouter un chant";
+    }
+
+    const saisie = document.createElement("fieldset");
+    saisie.className = "plan-saisie-chant";
+    const legende = document.createElement("legend");
+    legende.textContent = "Un chant à saisir";
+    const etiquetteTitre = document.createElement("label");
+    etiquetteTitre.setAttribute("for", "plan-chant-titre");
+    etiquetteTitre.textContent = "Titre";
+    const champTitre = document.createElement("input");
+    champTitre.type = "text";
+    champTitre.id = "plan-chant-titre";
+    champTitre.autocomplete = "off";
+    const etiquetteGenre = document.createElement("label");
+    etiquetteGenre.setAttribute("for", "plan-chant-genre");
+    etiquetteGenre.textContent = "Genre";
+    const champGenre = document.createElement("input");
+    champGenre.type = "text";
+    champGenre.id = "plan-chant-genre";
+    champGenre.autocomplete = "off";
+    const boutonCreer = document.createElement("button");
+    boutonCreer.type = "button";
+    boutonCreer.className = "plan-creer-chant";
+    boutonCreer.textContent = "Créer et ouvrir";
+    const creerChant = () => {
+      const titre = champTitre.value.trim();
+      const genre = champGenre.value.trim();
+      if (!titre) {
+        champTitre.focus();
+        return;
+      }
+      if (!genre) {
+        champGenre.focus();
+        return;
+      }
+      fermerDialogueAjoutChant(false);
+      envoyerOperation({
+        operation: "ajouter-chant",
+        genre: "cantus",
+        ligne,
+        rel: parentRel,
+        empreinte,
+        titre,
+        genre_chant: genre,
+      });
+    };
+    boutonCreer.addEventListener("click", creerChant);
+    champTitre.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        creerChant();
+      }
+    });
+    champGenre.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        creerChant();
+      }
+    });
+    saisie.append(
+      legende,
+      etiquetteTitre,
+      champTitre,
+      etiquetteGenre,
+      champGenre,
+      boutonCreer,
+    );
+
+    zoneRecherche = document.createElement("div");
+    zoneRecherche.className = "plan-recherche-chant";
+    zoneRecherche.id = "plan-recherche-zone";
+    const etiquetteRecherche = document.createElement("label");
+    etiquetteRecherche.setAttribute("for", "plan-recherche-chant");
+    etiquetteRecherche.textContent = "Chercher un chant";
+    champRecherche = document.createElement("input");
+    champRecherche.type = "search";
+    champRecherche.id = "plan-recherche-chant";
+    champRecherche.autocomplete = "off";
+    champRecherche.spellcheck = false;
+    etatRecherche = document.createElement("p");
+    etatRecherche.className = "note plan-recherche-etat";
+    etatRecherche.setAttribute("role", "status");
+    etatRecherche.setAttribute("aria-live", "polite");
+    listeResultats = document.createElement("ul");
+    listeResultats.className = "plan-resultats-chants";
+    listeResultats.id = "plan-resultats-chants";
+    listeResultats.setAttribute("role", "listbox");
+    listeResultats.setAttribute("aria-label", "Chants du cache");
+    zoneRecherche.append(
+      etiquetteRecherche,
+      champRecherche,
+      etatRecherche,
+      listeResultats,
+    );
+
+    const lancerRecherche = () => {
+      const requete = champRecherche.value.trim();
+      const sequence = ++sequenceChant;
+      if (!requete) {
+        resultats = [];
+        afficherResultats();
+        etatRecherche.textContent = "";
+        return;
+      }
+      etatRecherche.textContent = "Recherche…";
+      const url =
+        "/chants?nom=" +
+        encodeURIComponent(nom) +
+        "&requete=" +
+        encodeURIComponent(requete);
+      fetch(url, {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      })
+        .then((reponse) => {
+          if (!reponse.ok) throw new Error("HTTP " + reponse.status);
+          return reponse.json();
+        })
+        .then((donnees) => {
+          if (sequence !== sequenceChant || !dialogueAjoutChant.open) return;
+          if (donnees && donnees.disponibles === false) {
+            zoneRecherche.hidden = true;
+            resultats = [];
+            afficherResultats();
+            etatRecherche.textContent = "";
+            champTitre.focus();
+            return;
+          }
+          resultats = Array.isArray(donnees && donnees.chants)
+            ? donnees.chants
+            : [];
+          afficherResultats();
+          etatRecherche.textContent = resultats.length
+            ? ""
+            : "Aucun chant trouvé.";
+        })
+        .catch(() => {
+          if (sequence === sequenceChant) {
+            etatRecherche.textContent = "Recherche impossible : réessayez.";
+          }
+        });
+    };
+    champRecherche.addEventListener("input", () => {
+      if (minuterieChant) clearTimeout(minuterieChant);
+      minuterieChant = setTimeout(() => {
+        minuterieChant = null;
+        lancerRecherche();
+      }, 200);
+    });
+    champRecherche.addEventListener("keydown", (evenement) => {
+      if (evenement.key === "ArrowDown") {
+        evenement.preventDefault();
+        const premier = listeResultats.querySelector('[role="option"]');
+        if (premier) choisirOption(premier);
+      } else if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        const premier = listeResultats.querySelector('[role="option"]');
+        if (premier) premier.click();
+      }
+    });
+    listeResultats.addEventListener("keydown", (evenement) => {
+      const options = Array.from(
+        listeResultats.querySelectorAll('[role="option"]'),
+      );
+      if (!options.length) return;
+      const index = options.indexOf(document.activeElement);
+      if (evenement.key === "ArrowDown") {
+        evenement.preventDefault();
+        choisirOption(options[(index + 1) % options.length]);
+      } else if (evenement.key === "ArrowUp") {
+        evenement.preventDefault();
+        choisirOption(options[(index - 1 + options.length) % options.length]);
+      } else if (evenement.key === "Home") {
+        evenement.preventDefault();
+        choisirOption(options[0]);
+      } else if (evenement.key === "End") {
+        evenement.preventDefault();
+        choisirOption(options[options.length - 1]);
+      } else if (evenement.key === "Enter") {
+        evenement.preventDefault();
+        if (index >= 0) options[index].click();
+      } else if (evenement.key === "Escape") {
+        evenement.preventDefault();
+        evenement.stopPropagation();
+        fermerDialogueAjoutChant(true);
+      }
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "plan-confirmation-actions";
+    const boutonFermer = document.createElement("button");
+    boutonFermer.type = "button";
+    boutonFermer.textContent = "Fermer";
+    boutonFermer.addEventListener("click", () => fermerDialogueAjoutChant(true));
+
+    actions.append(boutonFermer);
+    dialogueAjoutChant.append(contexte, saisie, zoneRecherche, actions);
+    dialogueAjoutChant.showModal();
+    champRecherche.focus();
+
+    // Vérifie la présence des données du modele : sans cache, seule la
+    // saisie est proposée.
+    fetch("/chants?nom=" + encodeURIComponent(nom) + "&requete=", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    })
+      .then((reponse) => (reponse.ok ? reponse.json() : null))
+      .then((donnees) => {
+        if (!dialogueAjoutChant.open) return;
+        if (donnees && donnees.disponibles === false) {
+          zoneRecherche.hidden = true;
+          champTitre.focus();
+        }
+      })
+      .catch(() => {
+        // Le champ de recherche reste disponible.
+      });
   }
 
   function creerMenu(titre, actions) {
@@ -1140,6 +1490,18 @@ export function initialiserArbre(options = {}) {
               }),
           });
         }
+        if (estJour) {
+          actionsNiveau.push({
+            libelle: "Ajouter un chant…",
+            executer: () =>
+              demanderAjoutChant({
+                parentRel: noeud.partie,
+                empreinte: noeud.empreinte,
+                ligne: null,
+                jourTitre: titreMenu,
+              }),
+          });
+        }
         actionsNiveau.push({
           libelle: "Retirer du livre…",
           executer: () =>
@@ -1256,6 +1618,16 @@ export function initialiserArbre(options = {}) {
                           rel: noeud.partie,
                           rang: rang + 1,
                         },
+                      }),
+                  },
+                  {
+                    libelle: "Ajouter un chant après…",
+                    executer: () =>
+                      demanderAjoutChant({
+                        parentRel: noeud.partie,
+                        empreinte: noeud.empreinte,
+                        ligne: piece.ligne,
+                        apresTitre: titreChant,
                       }),
                   },
                   {

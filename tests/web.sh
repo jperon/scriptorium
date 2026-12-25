@@ -686,9 +686,11 @@ grep -q 'cm-chemin-chant' editeur-servi.js ||
 grep -q 'plan-niveau-courant' editeur-servi.js ||
   echec "marque du jour courant absente de /editeur.js"
 for morceau in 'plan-menu-bouton' 'plan-menu-haut' 'plan-confirmation' \
-  'plan-annuler' 'plan-ajout-jour' 'Retirer du livre' 'Retirer du jour' \
+  'plan-annuler' 'plan-ajout-jour' 'plan-ajout-chant' \
+  'plan-recherche-chant' 'Retirer du livre' 'Retirer du jour' \
   'Actions pour' 'avec les versets qui le suivent' 'Ajouter un jour apr' \
-  'ajouter-jour'; do
+  'Ajouter un chant apr' 'ajouter-jour' 'ajouter-chant' 'genre_chant' \
+  'Un chant'; do
   grep -qF "$morceau" editeur-servi.js ||
     echec "menu du plan incomplet dans /editeur.js ($morceau)"
 done
@@ -1598,6 +1600,7 @@ contient '.plan-ligne:focus-within .plan-menu-bouton'
 contient '@media (hover:none),(pointer:coarse){.plan-menu-bouton{opacity:1}}'
 contient 'dialog.plan-confirmation'
 contient '.plan-ajout-jour input'
+contient '.plan-resultat-chant'
 contient '.plan-menu.plan-menu-haut{top:auto;bottom:100%}'
 grep -qF '[role=treeitem][aria-current=page]>.plan-ligne' message ||
   echec "CSS du plan ne cible pas aria-current=page"
@@ -2264,6 +2267,175 @@ test ! -e "$echec_jour/partes/periode/jour.sil" ||
 cmp periode-echec-orig.sil "$echec_jour/partes/periode.sil" ||
   echec "parent modifié malgré l'échec de l'ajout"
 
+# Chants : recherche serveur sur le cache, ajout après un bloc ou à la fin,
+# correction du cache, fichier existant jamais écrasé, chant à saisir.
+cat > verifier-ouvrir-chant.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local s = f:read("a")
+f:close()
+local d = assert(DecodeJson(s))
+assert(d.ouvrir == arg[2], "fichier à ouvrir : " .. tostring(d.ouvrir))
+FIN
+chants_doc=$docs/plan-chants/libre
+mkdir -p "$chants_doc/partes" "$chants_doc/gabc"
+printf '{"type":"libre","titre":"Plan chants"}\n' > "$docs/plan-chants/reglages.json"
+printf '\\begin{document}\n\\include[src=partes/jour.sil]%% Jour\n\\end{document}\n' \
+  > "$chants_doc/document.sil"
+cat > "$chants_doc/partes/jour.sil" <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+FIN
+for i in 1 2 3; do
+  printf '(c4) Al(g) (::)\n' > "$chants_doc/gabc/$i.gabc"
+done
+cp "$chants_doc/partes/jour.sil" chants-jour-orig.sil
+sha_chants=$(empreinte_locale "$chants_doc/partes/jour.sil")
+
+# Recherche : casse, accents, æ = ae, genre affiché, bornée à 50.
+obtenir 200 '/chants?nom=plan-chants&requete=LUX%20%C3%86TERNA'
+contient '"disponibles":true'
+contient '"id":"241"'
+contient '"titre":"Lux aeterna"'
+contient '"genre":"Communio"'
+obtenir 200 '/chants?nom=plan-chants&requete=CAELO'
+contient '"id":"19928"'
+obtenir 200 '/chants?nom=plan-chants&requete=c%C3%A6lo'
+contient '"id":"19928"'
+obtenir 200 '/chants?nom=plan-chants&requete=a'
+[ "$(grep -o '"id":' message | wc -l)" -le 50 ] ||
+  echec "recherche de chants : plus de 50 résultats"
+obtenir 200 '/chants?nom=plan-chants&requete=zzzzintrouvable'
+grep -qF '"chants":[]' message || echec '"chants":[] absent de la réponse'
+
+# Ajout après un chant avec versets : la correction locale du cache (447) est
+# écrite dans gabc/447.gabc et la ligne a la forme du générateur.
+poster 200 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d ligne=2 -d id=447 \
+  -d "empreinte=$sha_chants"
+message_plan 'Psalmus' 'ajouté'
+cat > chants-jour-attendu.sil <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/447.gabc}% Psalmus : Deus Deus meus (Ps. 21 - Textus antiquus)
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+FIN
+cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
+  echec "ajout après un chant avec versets mal placé ou mal commenté"
+cmp "$depot/cache/corrections/447.gabc" "$chants_doc/gabc/447.gabc" ||
+  echec "correction du cache non écrite dans gabc/447.gabc"
+
+# Ajout après un chant avec invocations : après le bloc entier.
+cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
+poster 200 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d ligne=4 -d id=132 \
+  -d "empreinte=$sha_chants"
+message_plan 'Introitus : Ad te levavi' 'ajouté'
+cat > chants-jour-attendu.sil <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/132.gabc}% Introitus : Ad te levavi
+\cantus{gabc/3.gabc}% Alleluia : Trois
+FIN
+cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
+  echec "ajout après un chant avec invocations mal placé"
+test -f "$chants_doc/gabc/132.gabc" || echec "gabc/132.gabc absent"
+
+# Ajout à la fin du jour : un gabc/917.gabc existant n'est jamais écrasé.
+cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
+printf 'correction utilisateur\n' > "$chants_doc/gabc/917.gabc"
+poster 200 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d id=917 \
+  -d "empreinte=$sha_chants"
+message_plan 'Introitus : Lux fulgebit' 'ajouté'
+cat > chants-jour-attendu.sil <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+\cantus{gabc/917.gabc}% Introitus : Lux fulgebit
+FIN
+cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
+  echec "ajout à la fin du jour incorrect"
+printf 'correction utilisateur\n' > chants-gabc-attendu.gabc
+cmp chants-gabc-attendu.gabc "$chants_doc/gabc/917.gabc" ||
+  echec "gabc/917.gabc existant écrasé"
+test ! -e "$chants_doc/versions/gabc/917.gabc" ||
+  echec "version créée pour un gabc existant non modifié"
+
+# Chant à saisir : GABC minimal valide, nom libre, ligne ajoutée, ouverture.
+cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
+printf 'sentinel manuel\n' > "$chants_doc/gabc/chant.gabc"
+poster 200 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus \
+  --data-urlencode 'titre=Mon chant' -d genre_chant=Antiphona \
+  -d "empreinte=$sha_chants"
+sh "$exe" -i verifier-ouvrir-chant.lua message gabc/chant-2.gabc
+message_plan 'Antiphona : Mon chant' 'ajouté'
+cat > chant-minimal-attendu.gabc <<'FIN'
+name:Mon chant;
+office-part:Antiphona;
+%%
+(c4) A(g) (::)
+FIN
+cmp chant-minimal-attendu.gabc "$chants_doc/gabc/chant-2.gabc" ||
+  echec "gabc minimal du chant à saisir incorrect"
+printf 'sentinel manuel\n' > chants-gabc-attendu.gabc
+cmp chants-gabc-attendu.gabc "$chants_doc/gabc/chant.gabc" ||
+  echec "fichier gabc existant écrasé par la saisie"
+cat > chants-jour-attendu.sil <<'FIN'
+\dies[clavis=j]{Jour}
+\cantus{gabc/1.gabc}% Introitus : Premier
+\versus{1. Verset}
+\cantus{gabc/2.gabc}% Graduate : Deuxieme
+\invocationes{
+\invocatio{Une}
+}
+\cantus{gabc/3.gabc}% Alleluia : Trois
+\cantus{gabc/chant-2.gabc}% Antiphona : Mon chant
+FIN
+cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
+  echec "chant à saisir non ajouté à la fin du jour"
+# Refus de saisie incomplète ou avec point-virgule.
+cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
+poster 400 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d genre_chant=Antiphona \
+  -d "empreinte=$sha_chants"
+contient 'titre'
+poster 400 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus --data-urlencode 'titre=Mon chant' \
+  -d "empreinte=$sha_chants"
+contient 'genre'
+poster 400 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus --data-urlencode 'titre=a;b' \
+  -d genre_chant=Antiphona -d "empreinte=$sha_chants"
+contient 'ne peuvent pas contenir'
+cmp chants-jour-orig.sil "$chants_doc/partes/jour.sil" ||
+  echec "un refus de chant à saisir a modifié le jour"
+poster 404 '/plan?nom=plan-chants&partie=partes/jour.sil' \
+  -d operation=ajouter-chant -d genre=cantus -d id=999999 \
+  -d "empreinte=$sha_chants"
+contient 'cache du modele'
+
 # Sans partie, le chant du maître s'ouvre avec l'aperçu du maître.
 mkdir -p "$docs/gabc-maitre/libre/gabc"
 printf '{"type":"libre","titre":"Chant maître"}\n' > "$docs/gabc-maitre/reglages.json"
@@ -2699,6 +2871,8 @@ poster 403 '/versions?nom=libre&version=20260101T000000Z' -d ''
 poster 403 '/plan?nom=libre' -d operation=monter -d genre=include -d ligne=1 \
   -d empreinte=x
 contient 'boucle locale'
+obtenir 403 '/chants?nom=libre&requete=ad'
+contient 'boucle locale'
 poster 403 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/graver?nom=libre' -d ''
@@ -2730,6 +2904,8 @@ poster 403 '/versions?nom=mes-jours&version=20260101T000000Z' -d ''
 poster 403 '/plan?nom=mes-jours' -d operation=monter -d genre=include -d ligne=1 \
   -d empreinte=x
 contient 'boucle locale'
+obtenir 403 '/chants?nom=mes-jours&requete=ad'
+contient 'boucle locale'
 poster 403 '/doc?nom=mes-jours' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=mes-jours' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/fichier/supprimer?nom=mes-jours' -d fichier=monchant.gabc
@@ -2753,6 +2929,9 @@ pas_autofermants
 ! grep -q '<select' message || echec "sélecteur proposé sans données du modele"
 poster 303 /documents -d nom=sans -d type=libre
 test -f donnees-sans/documents/sans/libre/document.sil
+obtenir 200 '/chants?nom=sans&requete=ad'
+contient '"disponibles":false'
+grep -qF '"chants":[]' message || echec '"chants":[] absent de la réponse'
 poster 400 /documents -d nom=modele-sans -d profil=manuel
 contient 'données absentes'
 test ! -e donnees-sans/documents/modele-sans

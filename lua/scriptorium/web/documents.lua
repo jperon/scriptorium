@@ -35,6 +35,25 @@ function M.titre_valide (titre)
   return titre
 end
 
+-- Forme de recherche sans accents ni casse, æ ramené à ae (et œ à oe).
+function M.normaliser_recherche (texte)
+  local r = {}
+  for c in tostring(texte or ""):gmatch(utf8.charpattern) do
+    local point = utf8.codepoint(c)
+    if point < 0x300 or point > 0x36F then
+      local base = sans_accent[c]
+      if base then
+        r[#r + 1] = base
+      elseif point < 128 then
+        r[#r + 1] = c:lower()
+      else
+        r[#r + 1] = c
+      end
+    end
+  end
+  return (table.concat(r):gsub("%s+", " "):match("^%s*(.-)%s*$"))
+end
+
 -- Identifiant de dossier déduit du titre ; 60 caractères pour laisser la
 -- place d'un suffixe « -2 ».
 function M.identifiant (titre)

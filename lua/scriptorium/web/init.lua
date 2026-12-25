@@ -674,32 +674,6 @@ local function titre_element_plan (base, genre, element)
   return inclusions.titre_niveau(enfant, element.titre, element.chemin)
 end
 
--- Crée un fichier sans jamais écraser l'existant (création exclusive).
-local function ecrire_nouveau_fichier (chemin, contenu)
-  local fd = unix.open(chemin, unix.O_WRONLY | unix.O_CREAT | unix.O_EXCL, 420)
-  if not fd then
-    return false
-  end
-  local ok = true
-  local pos = 1
-  while pos <= #contenu do
-    local n = unix.write(fd, contenu:sub(pos))
-    if not n or n <= 0 then
-      ok = false
-      break
-    end
-    pos = pos + n
-  end
-  local ferme = unix.close(fd)
-  if not ferme then
-    ok = false
-  end
-  if not ok then
-    pcall(unix.unlink, chemin)
-  end
-  return ok
-end
-
 -- Claviers des \dies déjà présents dans le document atteint depuis le maître.
 local function clavis_du_document (base, depart)
   local utilises = {}
@@ -717,6 +691,227 @@ local function clavis_du_document (base, depart)
     return inclusions.lister(contenu)
   end)
   return utilises
+end
+
+-- Modules du générateur embarqués (liturgie, gabc_ortho) pour le commentaire
+-- exact des lignes \cantus ; le chemin SILE n'est ouvert que le temps du
+-- premier chargement.
+local function module_liturgie ()
+  local ok, module = pcall(require, "liturgie")
+  if ok then
+    return module
+  end
+  local ancien = package.path
+  package.path = "/zip/?.lua;/zip/?/init.lua;/zip/sile/?.lua;"
+    .. "/zip/sile/vendor/gabc/?.lua;" .. ancien
+  local trouve, resultat = pcall(require, "liturgie")
+  if trouve then
+    pcall(require, "gabc_ortho")
+  end
+  package.path = ancien
+  if not trouve then
+    return nil
+  end
+  return resultat
+end
+
+-- Commentaire de fin de ligne d'un \cantus, comme le générateur : genre
+-- latin et titre de base du GABC dans l'orthographe du profil.
+local function commentaire_cantus_web (racine, reglages, gabc, genre_brut)
+  local liturgie = module_liturgie()
+  local orthography
+  if reglages and reglages.profil then
+    local ok, profil = pcall(donnees.profil, racine, reglages.profil)
+    if ok and profil and profil.gabc then
+      orthography = profil.gabc.orthography
+    end
+  end
+  if not liturgie then
+    local titre = gabc:match("^name:%s*(.-)%s*;")
+    local genre = genre_brut or ""
+    if titre and titre ~= "" then
+      return "% " .. genre .. " : " .. titre
+    end
+    if genre ~= "" then
+      return "% " .. genre
+    end
+    return ""
+  end
+  local genre = liturgie.orthographier(
+    liturgie.genre_partie(genre_brut or ""), orthography)
+  local titre = liturgie.titre_gabc(gabc)
+  if titre then
+    titre = liturgie.orthographier(titre, orthography)
+    return "% " .. genre .. " : " .. titre
+  end
+  if genre ~= "" then
+    return "% " .. genre
+  end
+  return ""
+end
+
+local function dossier_gabc (base)
+  local dossier = base .. "/gabc"
+  local etat = unix.stat(dossier, unix.AT_SYMLINK_NOFOLLOW)
+  if etat then
+    if not unix.S_ISDIR(etat:mode()) then
+      donnees.refus("Le dossier gabc/ du document n’est pas un dossier.", 400)
+    end
+    return dossier
+  end
+  local ok = unix.makedirs(dossier)
+  if not ok then
+    etat = unix.stat(dossier, unix.AT_SYMLINK_NOFOLLOW)
+    if not (etat and unix.S_ISDIR(etat:mode())) then
+      donnees.refus("Création du dossier gabc/ impossible.", 500)
+    end
+  end
+  return dossier
+end
+
+local function sans_caractere_genant (texte)
+  return not (texte:find("\n", 1, true) or texte:find("\r", 1, true)
+    or texte:find("\0", 1, true) or texte:find(";", 1, true))
+end
+
+-- Ajoute un chant (choisi dans le cache par « id », ou à saisir par « titre »
+-- et « genre_chant ») : écrit son GABC seulement s'il manque (jamais
+-- écrasé), l'insère après le bloc indiqué ou à la fin du jour, et ouvre le
+-- GABC créé pour une saisie.
+local function ajouter_chant_plan (racine, nom, reglages, p, partie, contenu, base)
+  local ligne_cible
+  local ligne_texte = p.ligne[1]
+  if ligne_texte and ligne_texte ~= "" then
+    if not ligne_texte:match("^%d+$") then
+      donnees.refus("Numéro de ligne invalide.", 400)
+    end
+    ligne_cible = tonumber(ligne_texte)
+  end
+  local ligne_apres, erreur = inclusions.point_insertion_cantus(contenu, ligne_cible)
+  if not ligne_apres then
+    donnees.refus(erreur, 400)
+  end
+  local id_cache = p.id[1]
+  local source_rel, gabc, genre_brut, titre
+  local gabc_cree = false
+  local ouvrir
+  if id_cache and id_cache ~= "" then
+    if not id_cache:match("^%d+$") then
+      donnees.refus("Identifiant de chant invalide.", 400)
+    end
+    local chant = donnees.gabc_du_cache(racine, id_cache)
+    if not chant then
+      donnees.refus("Ce chant n’existe pas dans le cache du modele : "
+        .. "choisissez-en un autre.", 404)
+    end
+    gabc = chant.gabc
+    source_rel = "gabc/" .. id_cache .. ".gabc"
+    genre_brut = chant.usage
+    if not genre_brut or genre_brut == "" then
+      local entete = gabc:match("^(.-)\n%%") or gabc
+      local office = entete:match("office%-part%s*:%s*([^;\n]*)")
+      if office then
+        genre_brut = office:match("^%s*(.-)%s*$")
+      end
+    end
+    if not inclusions.chemin_valide(base, source_rel, nil, ".gabc") then
+      donnees.refus("Chemin de chant invalide.", 400)
+    end
+    local chemin = base .. "/" .. source_rel
+    if not unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW) then
+      dossier_gabc(base)
+      if donnees.enregistrer_gabc(racine, nom, gabc, reglages, source_rel,
+        { brut = true, sans_ecraser = true }) then
+        gabc_cree = true
+      elseif not unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW) then
+        donnees.refus("Écriture du chant impossible.", 500)
+      end
+    end
+    titre = chant.titre
+  else
+    local titre_saisi = p.titre[1]
+    local genre_saisi = p.genre_chant[1]
+    if titre_saisi == nil or titre_saisi:match("^%s*$") then
+      donnees.refus("Indiquez le titre du chant.", 400)
+    end
+    if genre_saisi == nil or genre_saisi:match("^%s*$") then
+      donnees.refus("Indiquez le genre du chant.", 400)
+    end
+    titre = titre_saisi:match("^%s*(.-)%s*$")
+    genre_brut = genre_saisi:match("^%s*(.-)%s*$")
+    if not sans_caractere_genant(titre) or not sans_caractere_genant(genre_brut) then
+      donnees.refus("Le titre et le genre ne peuvent pas contenir ; ni de saut de ligne.", 400)
+    end
+    gabc = "name:" .. titre .. ";\noffice-part:" .. genre_brut
+      .. ";\n%%\n(c4) A(g) (::)\n"
+    dossier_gabc(base)
+    local choisi
+    for i = 1, 1000 do
+      local candidat = i == 1 and "chant" or ("chant-" .. i)
+      local rel = "gabc/" .. candidat .. ".gabc"
+      if inclusions.chemin_valide(base, rel, nil, ".gabc")
+        and donnees.enregistrer_gabc(racine, nom, gabc, reglages, rel,
+          { sans_ecraser = true }) then
+        choisi = rel
+        break
+      end
+    end
+    if not choisi then
+      donnees.refus("Impossible de créer le chant : aucun nom libre dans gabc/.", 500)
+    end
+    source_rel = choisi
+    gabc_cree = true
+    ouvrir = source_rel
+  end
+  local commentaire = commentaire_cantus_web(racine, reglages, gabc, genre_brut)
+  local nouveau_parent, ligne_inseree = inclusions.inserer_cantus(
+    contenu, ligne_apres, source_rel, commentaire)
+  if not nouveau_parent then
+    if gabc_cree then
+      pcall(unix.unlink, base .. "/" .. source_rel)
+      donnees.maj_empreinte(racine, nom, reglages)
+    end
+    donnees.refus(ligne_inseree, 400)
+  end
+  local ok, err = pcall(donnees.enregistrer_editable, racine, nom,
+    nouveau_parent, reglages, partie, { forcer = true, brut = true })
+  if not ok then
+    if gabc_cree then
+      pcall(unix.unlink, base .. "/" .. source_rel)
+      donnees.maj_empreinte(racine, nom, reglages)
+    end
+    error(err, 0)
+  end
+  local titre_affiche = titre
+  local liturgie = module_liturgie()
+  if liturgie then
+    local orthography
+    if reglages and reglages.profil then
+      local ok_p, profil = pcall(donnees.profil, racine, reglages.profil)
+      if ok_p and profil and profil.gabc then
+        orthography = profil.gabc.orthography
+      end
+    end
+    local t = liturgie.titre_gabc(gabc)
+    if t then
+      titre_affiche = liturgie.orthographier(t, orthography)
+    end
+  end
+  if titre_affiche == nil or titre_affiche == "" then
+    titre_affiche = source_rel
+  end
+  local genre_affiche = (genre_brut and genre_brut ~= "")
+    and (genre_brut .. " : " .. titre_affiche) or titre_affiche
+  local corps = {
+    message = "« " .. genre_affiche .. " » ajouté.",
+    empreinte = donnees.empreinte(nouveau_parent),
+    texte = nouveau_parent,
+    ligne = ligne_inseree,
+  }
+  if ouvrir then
+    corps.ouvrir = ouvrir
+  end
+  return corps
 end
 
 -- Ajoute un jour : crée son fichier dans le dossier du jour voisin, puis
@@ -764,7 +959,7 @@ local function ajouter_jour_plan (racine, nom, reglages, p, partie, contenu, bas
     if not utilises[candidat] and inclusions.chemin_valide(base, rel) then
       local chemin = base .. "/" .. rel
       local contenu_jour = "\\dies[clavis=" .. candidat .. "]{" .. titre .. "}\n"
-      if ecrire_nouveau_fichier(chemin, contenu_jour) then
+      if donnees.ecrire_exclusif(chemin, contenu_jour) then
         chemin_nouveau = chemin
         rel_nouveau = rel
         break
@@ -901,6 +1096,23 @@ local routes = {
         autres[0] = false
       end
       reponse_json(EncodeJson({ arbre = arbre, autres = autres }))
+    end,
+    ["/chants"] = function (nom, p)
+      local reglages = exiger_editable(nom)
+      exiger_libre()
+      local requete = p.requete[1] or ""
+      if #requete > 200 then
+        requete = requete:sub(1, 200)
+      end
+      local chants = donnees.rechercher_chants(racine, requete)
+      if chants == nil then
+        reponse_json(EncodeJson({ disponibles = false, chants = { [0] = false } }))
+        return
+      end
+      if #chants == 0 then
+        chants[0] = false
+      end
+      reponse_json(EncodeJson({ disponibles = true, chants = chants }))
     end,
     ["/pieces"] = function (nom, p)
       local jour = jour_demande(p)
@@ -1154,7 +1366,7 @@ local routes = {
       local operation = p.operation[1] or ""
       if operation ~= "monter" and operation ~= "descendre"
         and operation ~= "retirer" and operation ~= "annuler"
-        and operation ~= "ajouter-jour" then
+        and operation ~= "ajouter-jour" and operation ~= "ajouter-chant" then
         donnees.refus("Action du plan inconnue : rechargez la page.", 400)
       end
       local empreinte = p.empreinte[1]
@@ -1168,6 +1380,11 @@ local routes = {
       local base = donnees.dossier_editable(racine, nom, reglages)
       if operation == "ajouter-jour" then
         local corps = ajouter_jour_plan(racine, nom, reglages, p, partie,
+          contenu, base)
+        reponse_json(EncodeJson(corps))
+        return
+      elseif operation == "ajouter-chant" then
+        local corps = ajouter_chant_plan(racine, nom, reglages, p, partie,
           contenu, base)
         reponse_json(EncodeJson(corps))
         return

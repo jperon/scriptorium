@@ -1185,15 +1185,16 @@ function M.point_insertion_include (texte, ligne)
   return element.ligne, element.chemin
 end
 
--- Insère une ligne \include[src=…]% Titre après la ligne ligne_apres, en
--- gardant les fins de ligne et la dernière ligne sans saut de ligne.
-function M.inserer_include (texte, ligne_apres, src, titre)
-  local lignes = lignes_decodees_avec_fin(texte or "")
+-- Insère une ligne contenu après la ligne ligne_apres, en gardant les fins
+-- de ligne et la dernière ligne sans saut de ligne.
+local function inserer_ligne_apres (lignes, ligne_apres, contenu)
+  if ligne_apres == 0 then
+    return { { texte = contenu, fin = "\n" } }
+  end
   local cible = lignes[ligne_apres]
   if not cible then
-    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+    return nil
   end
-  local contenu = "\\include[src=" .. src .. "]% " .. titre
   local terminaison
   for _, l in ipairs(lignes) do
     if l.fin ~= "" then
@@ -1210,7 +1211,53 @@ function M.inserer_include (texte, ligne_apres, src, titre)
     nouvelle = { texte = contenu, fin = cible.fin }
   end
   table.insert(lignes, ligne_apres + 1, nouvelle)
-  return reconstruire_lignes(lignes), ligne_apres + 1
+  return lignes
+end
+
+-- Insère une ligne \include[src=…]% Titre après la ligne ligne_apres.
+function M.inserer_include (texte, ligne_apres, src, titre)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local contenu = "\\include[src=" .. src .. "]% " .. titre
+  local nouvelle = inserer_ligne_apres(lignes, ligne_apres, contenu)
+  if not nouvelle then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  return reconstruire_lignes(nouvelle), ligne_apres + 1
+end
+
+-- Ligne d'un \cantus après laquelle insérer un nouveau chant : la fin de son
+-- bloc (versets et invocations compris) s'il est désigné par « ligne », ou la
+-- dernière ligne du jour si « ligne » est absente ou nulle.
+function M.point_insertion_cantus (texte, ligne)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  if not ligne or ligne == 0 then
+    return #lignes
+  end
+  local elements = M.cantus(texte or "")
+  local _, element = element_a_ligne(elements, ligne)
+  if not element then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  local ok, message = verifier_ligne_element(lignes, element.ligne, "cantus")
+  if not ok then
+    return nil, message
+  end
+  local _, fin = bloc_cantus(lignes, element.ligne)
+  if not fin then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  return fin
+end
+
+-- Insère une ligne \cantus{source}commentaire après la ligne ligne_apres.
+function M.inserer_cantus (texte, ligne_apres, source, commentaire)
+  local lignes = lignes_decodees_avec_fin(texte or "")
+  local contenu = "\\cantus{" .. source .. "}" .. (commentaire or "")
+  local nouvelle = inserer_ligne_apres(lignes, ligne_apres, contenu)
+  if not nouvelle then
+    return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
+  end
+  return reconstruire_lignes(nouvelle), ligne_apres + 1
 end
 
 -- Chemin valide : syntaxe ci-dessus et reste dans le dossier racine une fois
