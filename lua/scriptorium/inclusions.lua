@@ -867,6 +867,15 @@ local function reconstruire_lignes (lignes)
   return table.concat(morceaux)
 end
 
+local function terminaison_fichier (lignes)
+  for _, l in ipairs(lignes) do
+    if l.fin ~= "" then
+      return l.fin
+    end
+  end
+  return "\n"
+end
+
 local function lignes_decodees_avec_fin (texte)
   local lignes = lignes_avec_fin(texte or "")
   local en_bloc = false
@@ -1045,14 +1054,7 @@ local function echanger_blocs (lignes, bloc_1, bloc_2)
   ajouter(premier.fin + 1, second.debut - 1)
   ajouter(premier.debut, premier.fin)
   ajouter(second.fin + 1, #lignes)
-  local terminaison
-  for _, l in ipairs(lignes) do
-    if l.fin ~= "" then
-      terminaison = l.fin
-      break
-    end
-  end
-  terminaison = terminaison or "\n"
+  local terminaison = terminaison_fichier(lignes)
   local fichier_finit_par_nl = #lignes == 0 or lignes[#lignes].fin ~= ""
   for i, l in ipairs(resultat) do
     if i < #resultat then
@@ -1230,14 +1232,7 @@ local function inserer_ligne_apres (lignes, ligne_apres, contenu)
   if not cible then
     return nil
   end
-  local terminaison
-  for _, l in ipairs(lignes) do
-    if l.fin ~= "" then
-      terminaison = l.fin
-      break
-    end
-  end
-  terminaison = terminaison or "\n"
+  local terminaison = terminaison_fichier(lignes)
   local nouvelle
   if cible.fin == "" then
     cible.fin = terminaison
