@@ -802,7 +802,7 @@ fautive '\\gabc{abc}' 3 'Erreur dans un chant grégorien'
 fautive '\\use[module=packages.lilypond]\n\\begin[type=lilypond]{raw}\n\\relative { \\zorglub }\n\\end{raw}' 4 'La partition LilyPond est refusée'
 printf 'Un {texte.\n' > inclus.sil
 poster 303 '/fichier?nom=libre' -F 'fichier=@inclus.sil;filename=inclus.sil'
-fautive '\\include[src=inclus.sil]' 3 'Une accolade « { »'
+fautive '\include[src=inclus.sil]' 3 'Une accolade « { »'
 poster 303 '/fichier/supprimer?nom=libre' -d fichier=inclus.sil
 
 printf '\\begin{document}\n\\inconnue\n\\end{document}\n' > fautif.sil
@@ -3173,9 +3173,9 @@ test -f donnees/documents/monolivre/libre/partes/second-chapitre.sil ||
   echec "partie second-chapitre absente"
 grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/partes/premier-chapitre.sil ||
   echec "ligne modifiée perdue après répartition"
-grep -Fq '\\include[src=partes/premier-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
+grep -Fq '\include[src=partes/premier-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
   echec "include du premier chapitre absent du maître"
-grep -Fq '\\include[src=partes/second-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
+grep -Fq '\include[src=partes/second-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
   echec "include du second chapitre absent du maître"
 grep -q 'Avant le premier chapitre' donnees/documents/monolivre/libre/document.sil ||
   echec "texte avant la première division perdu"
