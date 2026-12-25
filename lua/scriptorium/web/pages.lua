@@ -129,6 +129,15 @@ local function lien_documents ()
   return h.a { href = "/", "Documents" }
 end
 
+-- Le guide s'ouvre dans un nouvel onglet pour ne pas perdre la saisie.
+local function lien_aide (page)
+  local href = "/aide"
+  if page then
+    href = "/aide?page=" .. page
+  end
+  return h.a { href = href, target = "_blank", rel = "noopener", "Aide" }
+end
+
 local function formulaire_quitter ()
   if not M.quitter then
     return ""
@@ -138,7 +147,7 @@ local function formulaire_quitter ()
 end
 
 local function nav ()
-  return h.nav { lien_documents(), formulaire_quitter() }
+  return h.nav { lien_documents(), lien_aide(), formulaire_quitter() }
 end
 
 local function balise (nom, attributs, enfants)
@@ -269,8 +278,13 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver)
     ["data-nom"] = E(nom), ["data-pdf"] = pdf and "1" or "0",
     ["data-apercu"] = apercu and "1" or "0" }
   blocs[#blocs + 1] = h.p({ id = "etat-texte", role = "status" }, E(M.texte_etat(etat)))
-  blocs[#blocs + 1] = h.p({ id = "etat-message", class = "erreur", role = "alert",
-    hidden = not etat.message and "hidden" or nil }, E(etat.message or ""))
+  local erreur = etat.message and etat.message ~= ""
+  blocs[#blocs + 1] = h.div({ id = "etat-erreur", class = "erreur", role = "alert",
+    hidden = not erreur and "hidden" or nil },
+    h.span({ id = "etat-message" }, E(etat.message or "")),
+    " ",
+    h.a({ href = "/aide?page=problemes", target = "_blank", rel = "noopener", class = "aide-erreur",
+      "Que faire ?" }))
   local ligne = etat.ligne
   blocs[#blocs + 1] = h.p({ id = "etat-ligne", hidden = not ligne and "hidden" or nil },
     h.a({ href = lien("/doc", nom) .. (ligne and ("#ligne-" .. ligne) or ""),
@@ -313,10 +327,9 @@ local script_etat = [[
     var texte = document.getElementById("etat-texte");
     if (texte) texte.textContent = e.texte || "";
     var message = document.getElementById("etat-message");
-    if (message) {
-      message.textContent = e.message || "";
-      montrer(message, Boolean(e.message));
-    }
+    var erreur = document.getElementById("etat-erreur");
+    if (message) message.textContent = e.message || "";
+    if (erreur) montrer(erreur, Boolean(e.message));
     var ligne = document.getElementById("etat-ligne");
     if (ligne) {
       var a = ligne.firstElementChild;
@@ -380,7 +393,7 @@ end
 
 -- Barre unique en tête de la page d'un document ; « options » ajoute ce qui
 -- suit les boutons d'enregistrement.
-local function barre_vue (titre, options)
+local function barre_vue (titre, options, aide_page)
   local actions = { class = "actions-document",
     h.button { type = "submit", form = FORMULAIRE, "Enregistrer" },
     h.button { type = "submit", form = FORMULAIRE, name = "graver", value = "1",
@@ -391,6 +404,7 @@ local function barre_vue (titre, options)
   end
   return h.header { class = "barre-vue",
     lien_documents(),
+    lien_aide(aide_page),
     h.h1(E(titre)),
     h.div(actions),
     h.div { class = "onglets-vue", role = "tablist", ["aria-label"] = "Vue",
@@ -465,9 +479,10 @@ function M.page_document (titre, saisie, d, tete, options)
     ["aria-label"] = "Ajuster la largeur de la saisie et de l'aperçu" }
   local panneau_apercu = balise("section", { class = "panneau panneau-apercu",
     id = "panneau-apercu", ["aria-label"] = "Aperçu du PDF et gravure" }, apercu)
+  local aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
   local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
     ["data-vue"] = "saisie", ["data-disposition"] = "normal" }, {
-    barre_vue(titre, options),
+    barre_vue(titre, options, aide_page),
     balise("div", { class = "panneaux" }, { panneau_saisie, separateur, panneau_apercu }),
   })
   return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
