@@ -401,6 +401,8 @@ local function graver_modele (racine, nom, dossier, reglages, e, empreinte, part
     sil = ed .. "/" .. e.source,
     partie = partie,
     passesMax = 6,
+    -- Pièces gravées en parallèle à cache vide ; le bassin demande un shell.
+    async = unix.access("/bin/sh", unix.X_OK) == true,
     progression = function (passe)
       noter(cible, { etat = "en-cours", phase = "gravure", passe = passe,
         texte_sha256 = empreinte })

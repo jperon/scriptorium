@@ -63,7 +63,8 @@ Différences avec le script :
   repartir de zéro.
 - Une interruption (SIGINT, SIGTERM, SIGHUP) arrête la passe et ses ouvriers,
   code 128 + signal.
-- `--async` demande `/bin/sh` (bassin d'ouvriers de sile-gabc).
+- `--async` demande `/bin/sh` (bassin d'ouvriers de sile-gabc) ; la page web
+  l'emploie d'office si ce shell existe.
 
 - Options de `sile` : `-o sortie.pdf`, `-u module`, `-d drapeau`, `-q`, `-t`,
   `--fonts=DOSSIER`, `-h`.
