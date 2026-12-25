@@ -34,6 +34,14 @@ const COMMANDES = [
   ["include", "insérer un autre fichier SILE", "include[src=${}]"],
 ];
 
+// Commandes propres au modele, telles qu'elles figurent dans un livre.sil.
+const COMMANDES_MODELE = [
+  ["sectio", "titre de section du livre", "sectio[id=${}]{${}}"],
+  ["dies", "titre de jour", "dies[clavis=${}]{${}}"],
+  ["cantus", "chant d'un fichier GABC", "cantus{${}}"],
+  ["versus", "verset de psaume", "versus{${}}"],
+];
+
 const ENVIRONNEMENTS = [
   ["gabc", "chant grégorien"],
   // Bloc littéral : les accolades de LilyPond y restent.
@@ -82,6 +90,9 @@ const OPTIONS = {
   img: [["src", "fichier"], ["width", "largeur"], ["height", "hauteur"]],
   color: [["color", "couleur"]],
   begin: [["papersize", "format du papier"], ["class", "classe"]],
+  sectio: [["id", "identifiant de la section"]],
+  dies: [["clavis", "clé du jour"], ["gradus", "rang liturgique"], ["date", "date liturgique"]],
+  cantus: [["hic", "graver ici"], ["nota", "note sur la pièce"], ["suite", "suite d'une pièce"]],
 };
 
 const MUSIQUE = /\.(ly|abc|mei|musicxml|mxl|mid|midi|mscz)$/i;
@@ -91,6 +102,7 @@ const FICHIERS = [
   [/\\img\[[^\]]*src=([^,\]]*)$/, /\.(png|jpe?g|pdf|eps)$/i],
   [/\\svg\[[^\]]*src=([^,\]]*)$/, /\.svg$/i],
   [/\\gabcfile\{([^}]*)$/, /\.gabc$/i],
+  [/\\cantus\{([^}]*)$/, /\.gabc$/i, true],
   [/\\lilypondfile(?:\[[^\]]*\])?\{([^}]*)$/, /\.(ly|ily)$/i],
   [/\\musicfile(?:\[[^\]]*\])?\{([^}]*)$/, MUSIQUE],
   [/\\include\[[^\]]*src=([^,\]]*)$/, /\.sil$/i],
@@ -116,7 +128,7 @@ const entrees = (liste, type, suite = "") =>
 
 // « avant » : le texte jusqu'au curseur. Rend { de, options, commande } ou null ;
 // « commande » dit que la liste peut s'ouvrir d'elle-même.
-export function analyser(avant, { polices = [], fichiers = [] } = {}) {
+export function analyser(avant, { polices = [], fichiers = [], modele = false } = {}) {
   const ligne = avant.slice(avant.lastIndexOf("\n") + 1);
   const resultat = (saisi, options, commande = false) =>
     options.length ? { de: avant.length - saisi.length, options, commande } : null;
@@ -126,7 +138,9 @@ export function analyser(avant, { polices = [], fichiers = [] } = {}) {
   if (barres && barres[1].length % 2 === 1) {
     const commandes = bloc
       ? [["end", `fermer ${bloc}`, `end{${bloc}}`]]
-      : COMMANDES;
+      : modele
+        ? [...COMMANDES, ...COMMANDES_MODELE]
+        : COMMANDES;
     return resultat(
       "\\" + barres[2],
       commandes.map(([nom, detail, modele]) => ({
@@ -162,7 +176,10 @@ export function analyser(avant, { polices = [], fichiers = [] } = {}) {
   if (m) {
     return resultat(m[1], polices.map((p) => ({ label: p, detail: "police disponible", type: "text" })));
   }
-  for (const [motif, extensions] of FICHIERS) {
+  for (const [motif, extensions, seulementModele] of FICHIERS) {
+    if (seulementModele && !modele) {
+      continue;
+    }
     m = motif.exec(ligne);
     if (m) {
       return resultat(

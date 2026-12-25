@@ -21,7 +21,7 @@ local PAGES = {
   { id = "partition", titre = "Partition moderne",
     resume = "Notes, durées, altérations, mesure et paroles avec LilyPond." },
   { id = "modele", titre = "Composer un modele",
-    resume = "Parties, périodes ou jours choisis, pièces, grandeur et mise en page." },
+    resume = "Créer le livre, modifier son texte, ajouter un chant et le graver." },
   { id = "ranger", titre = "Retrouver, copier, sauvegarder",
     resume = "Renommer, dupliquer, corbeille, dossiers, sauvegarde et police jointe." },
   { id = "problemes", titre = "Quand quelque chose ne va pas",
@@ -42,7 +42,7 @@ local images = {
     alt = "Page d’un document libre : barre d’outils, texte à gauche et aperçu du PDF à droite",
   },
   ["modele.webp"] = {
-    alt = "Page d’un modele : choix des parties, périodes ou jours, grandeur et mise en page",
+    alt = "Page de création d’un modele : parties, périodes ou jours, grandeur et mise en page",
   },
   ["pieces.webp"] = {
     alt = "Page des pièces d’un jour avec des cases à cocher",

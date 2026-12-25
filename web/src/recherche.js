@@ -42,5 +42,5 @@ export function resume({ mode, jours, periodes, parties, entier }) {
   } else {
     texte = compte(parties, "partie");
   }
-  return `À graver : ${texte}.`;
+  return `Le livre contiendra : ${texte}.`;
 }

@@ -23,13 +23,13 @@ test("compte accorde en genre et en nombre", () => {
   assert.equal(compte(2, "partie"), "2 parties choisies");
 });
 
-test("resume dit ce qui va être gravé", () => {
+test("resume dit ce que contiendra le livre", () => {
   const choix = { mode: "jours", jours: 3, periodes: 1, parties: 2, entier: true };
-  assert.equal(resume(choix), "À graver : 3 jours choisis.");
-  assert.equal(resume({ ...choix, mode: "periodes" }), "À graver : 1 période choisie.");
+  assert.equal(resume(choix), "Le livre contiendra : 3 jours choisis.");
+  assert.equal(resume({ ...choix, mode: "periodes" }), "Le livre contiendra : 1 période choisie.");
   assert.match(resume({ ...choix, mode: "sections" }), /livre entier/);
   assert.equal(
     resume({ ...choix, mode: "sections", entier: false }),
-    "À graver : 2 parties choisies.",
+    "Le livre contiendra : 2 parties choisies.",
   );
 });

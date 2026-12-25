@@ -54,7 +54,7 @@ return function (c)
       },
     },
     {
-      id = "creation", titre = "Créer un document ou régler un modele",
+      id = "creation", titre = "Créer un document ou un modele",
       blocs = {
         tableau {
           ligne("Le modele ne peut pas être composé : données absentes (…). Copiez-les dans le dossier de données, ou choisissez un autre modèle.",
@@ -62,6 +62,12 @@ return function (c)
             "Voyez " .. h.a({ href = c.lien_page("modele") .. "#donnees" },
               "la section « Si le modèle Modele n’est pas proposé »") ..
               " de la page Composer un modele, ou créez un document libre."),
+          ligne("Création du document impossible : …",
+            "La commande qui écrit le dossier du modele n’a pas pu aller au bout (données ou disque).",
+            "Le document reste en préparation : lisez le détail après les deux-points, corrigez s’il y a lieu, puis cliquez de nouveau sur « Créer le document »."),
+          ligne("Rien à composer : …",
+            "Aucune partie, période ou aucun jour n’est coché pour le modele.",
+            "Cochez au moins un choix dans la page de création, puis cliquez sur « Créer le document »."),
         },
       },
     },
@@ -111,7 +117,7 @@ return function (c)
             "Lisez la raison après les deux-points, corrigez la partition, et vérifiez le bloc " .. k("\\begin[type=lilypond]{raw}") .. " … " .. k("\\end{raw}") .. "."),
           ligne("police introuvable : famille « … » absente du dossier des polices du document. Polices disponibles : …",
             "Le nom de famille de la police est mal orthographié, ou la police n’est pas jointe au document.",
-            "Choisissez un nom dans la liste après « Polices disponibles », ou joignez un fichier .otf ou .ttf (voir « Ajouter une police à un document libre » dans " .. h.a({ href = c.lien_page("ranger") }, "Retrouver, copier, sauvegarder") .. ")."),
+            "Choisissez un nom dans la liste après « Polices disponibles », ou joignez un fichier .otf ou .ttf (voir « Ajouter une police à un document » dans " .. h.a({ href = c.lien_page("ranger") }, "Retrouver, copier, sauvegarder") .. ")."),
           ligne("Une erreur inattendue s’est produite : rechargez la page ; si elle se répète, fermez Scriptorium et relancez-le.",
             "Une panne interne est survenue.",
             "Rechargez la page ; si le message revient, cliquez sur « Quitter », relancez Scriptorium et recommencez."),

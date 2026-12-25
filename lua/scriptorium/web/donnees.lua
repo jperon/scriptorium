@@ -178,6 +178,80 @@ function M.documents (racine)
   return r
 end
 
+-- Supprime un dossier et son contenu, sans suivre les liens symboliques.
+function M.supprimer_dossier (chemin)
+  local etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
+  if not etat then
+    return
+  end
+  local mode = etat:mode()
+  if unix.S_ISDIR(mode) then
+    local dossier = unix.opendir(chemin)
+    if dossier then
+      for nom in dossier do
+        if nom ~= "." and nom ~= ".." then
+          M.supprimer_dossier(chemin .. "/" .. nom)
+        end
+      end
+    end
+    unix.rmdir(chemin)
+  else
+    unix.unlink(chemin)
+  end
+end
+
+local function creer_dossier (chemin)
+  if not unix.stat(chemin) then
+    assert(unix.makedirs(chemin))
+  end
+end
+
+-- Copie un dossier (fichiers et sous-dossiers) ; ignorer(relatif, est_dossier)
+-- peut écarter une entrée.
+function M.copier_arbre (source, cible, ignorer, relatif)
+  relatif = relatif or ""
+  local etat = unix.stat(source, unix.AT_SYMLINK_NOFOLLOW)
+  if not etat then
+    return
+  end
+  local mode = etat:mode()
+  if unix.S_ISLNK(mode) then
+    local reel = unix.stat(source)
+    if not reel then
+      return
+    end
+    mode = reel:mode()
+  end
+  if unix.S_ISDIR(mode) then
+    if ignorer and ignorer(relatif, true) then
+      return
+    end
+    creer_dossier(cible)
+    local dossier = unix.opendir(source)
+    if not dossier then
+      return
+    end
+    local noms = {}
+    for nom in dossier do
+      if nom ~= "." and nom ~= ".." then
+        noms[#noms + 1] = nom
+      end
+    end
+    table.sort(noms)
+    for _, nom in ipairs(noms) do
+      local r = relatif == "" and nom or (relatif .. "/" .. nom)
+      M.copier_arbre(source .. "/" .. nom, cible .. "/" .. nom, ignorer, r)
+    end
+  elseif unix.S_ISREG(mode) then
+    if ignorer and ignorer(relatif, false) then
+      return
+    end
+    creer_dossier(cible:match("^(.*)/[^/]*$") or ".")
+    M.copier_atomique(source, cible)
+    unix.chmod(cible, mode & 4095)
+  end
+end
+
 -- Sections que grave un profil quand rien n'est précisé (règle de livre).
 function M.sections_defaut (ordo, profil)
   local r = {}
@@ -276,38 +350,75 @@ function M.creer (racine, nom, choix)
     M.refus("Le document « " .. nom .. " » existe déjà : choisissez un autre nom.", 409)
   end
   if genre == "libre" then
-    assert(unix.mkdir(dossier .. "/libre"))
-    M.ecrire(dossier .. "/libre/document.sil", choix.source or modeles.exemple)
-    M.enregistrer(racine, nom, { type = "libre", titre = choix.titre })
+    local reglages = { type = "libre", titre = choix.titre }
+    local e = M.editable(reglages)
+    assert(unix.mkdir(dossier .. "/" .. e.dossier))
+    M.ecrire(dossier .. "/" .. e.dossier .. "/" .. e.source, choix.source or modeles.exemple)
+    M.enregistrer(racine, nom, reglages)
   else
     M.enregistrer(racine, nom, reglages_modele(racine, choix, valeurs))
   end
 end
 
--- Documents libres ----------------------------------------------------------
+-- Document éditable (document libre ou modele créé) ------------------------
 
-function M.dossier_libre (racine, nom)
-  return M.dossier(racine, nom) .. "/libre"
+-- Dit où est le texte d'un document éditable : dossier, source, PDF. Un
+-- modele sans « cree » est encore en préparation : il n'a pas de texte
+-- modifiable.
+function M.editable (reglages)
+  if M.type(reglages) == "libre" then
+    return { dossier = "libre", source = "document.sil", pdf = "document.pdf" }
+  end
+  if reglages and reglages.cree == true then
+    return { dossier = "livre", source = "livre.sil", pdf = "livre.pdf" }
+  end
 end
 
-function M.lire_libre (racine, nom)
-  return M.lire(M.dossier_libre(racine, nom) .. "/document.sil") or ""
+function M.dossier_editable (racine, nom, reglages)
+  local e = M.editable(reglages)
+  if not e then
+    M.refus("Ce modele est encore en préparation : créez-le d’abord.")
+  end
+  return M.dossier(racine, nom) .. "/" .. e.dossier
 end
 
-function M.enregistrer_libre (racine, nom, source)
-  if #source > 256 * 1024 then
-    M.refus("Le texte est trop long (256 Ko au plus) : répartissez-le en plusieurs documents.")
+function M.lire_editable (racine, nom, reglages)
+  local e = M.editable(reglages)
+  return M.lire(M.dossier_editable(racine, nom, reglages) .. "/" .. e.source) or ""
+end
+
+function M.enregistrer_editable (racine, nom, source, reglages)
+  if #source > M.TAILLE_TEXTE_MAX then
+    M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
   source = source:gsub("\r\n", "\n"):gsub("\r", "\n")
-  M.ecrire(M.dossier_libre(racine, nom) .. "/document.sil", source)
+  local e = M.editable(reglages)
+  M.ecrire(M.dossier_editable(racine, nom, reglages) .. "/" .. e.source, source)
 end
 
+M.TAILLE_TEXTE_MAX = 1024 * 1024
 M.TAILLE_FICHIER_MAX = 16 * 1024 * 1024
 
 local extensions = {}
 for extension in ("sil gabc ly ily abc mei musicxml mxl mid midi mscz otf ttf "
   .. "png jpg jpeg gif webp pdf svg eps"):gmatch("%S+") do
   extensions[extension] = true
+end
+
+-- Fichiers écrits par le générateur ou le lanceur à la racine de livre/ :
+-- réservés aux fichiers joints (jamais listés, ni remplacés ni supprimés).
+local reserves = {
+  "document.sil", "document.pdf", "livre.sil", "livre.pdf", "livre.aux",
+  "livre.aux.avant", "livre-rapport.tsv", "livre-sile.log", "sil.etat",
+  "fonts.conf", "grave", "versions", "licences", "readme", ".document",
+  "occurrences.tsv", "pieces-mesures.tsv", "pieces-mesures.tsv.avant",
+  "pieces-pages.tsv", "pages.tsv", "pages.tsv.avant", "retournements.tsv",
+  "retournements.tsv.avant", "frises.tsv", "titres.tsv",
+  "largeur.tsv", "dernier-recours.tsv", "tournes.tsv", "tmp-gabc",
+}
+local fichiers_reserves = {}
+for _, nom in ipairs(reserves) do
+  fichiers_reserves[nom] = true
 end
 
 function M.nom_fichier_valide (nom)
@@ -321,7 +432,7 @@ function M.nom_fichier_valide (nom)
     return false
   end
   local bas = nom:lower()
-  if bas == "document.sil" or bas == "document.pdf" then
+  if fichiers_reserves[bas] then
     return false
   end
   local extension = bas:match("%.([a-z0-9]+)$")
@@ -337,13 +448,13 @@ function M.verifier_nom_fichier (nom)
   return nom
 end
 
-function M.fichiers (racine, nom)
+function M.fichiers (racine, nom, reglages)
   local r = {}
-  local dossier = unix.opendir(M.dossier_libre(racine, nom))
+  local dossier = unix.opendir(M.dossier_editable(racine, nom, reglages))
   if dossier then
     for fichier in dossier do
       if M.nom_fichier_valide(fichier) then
-        local etat = unix.stat(M.dossier_libre(racine, nom) .. "/" .. fichier)
+        local etat = unix.stat(M.dossier_editable(racine, nom, reglages) .. "/" .. fichier)
         if etat and unix.S_ISREG(etat:mode()) then
           r[#r + 1] = fichier
         end
@@ -354,19 +465,19 @@ function M.fichiers (racine, nom)
   return r
 end
 
-function M.ajouter_fichier (racine, nom, fichier, contenu)
+function M.ajouter_fichier (racine, nom, fichier, contenu, reglages)
   M.verifier_nom_fichier(fichier)
   if #contenu > M.TAILLE_FICHIER_MAX then
     local mo = math.floor(M.TAILLE_FICHIER_MAX / (1024 * 1024))
     M.refus(("Ce fichier est trop volumineux (%d Mo au plus) : réduisez-le, puis "
       .. "envoyez-le de nouveau."):format(mo))
   end
-  M.ecrire(M.dossier_libre(racine, nom) .. "/" .. fichier, contenu)
+  M.ecrire(M.dossier_editable(racine, nom, reglages) .. "/" .. fichier, contenu)
 end
 
-function M.supprimer_fichier (racine, nom, fichier)
+function M.supprimer_fichier (racine, nom, fichier, reglages)
   M.verifier_nom_fichier(fichier)
-  local chemin = M.dossier_libre(racine, nom) .. "/" .. fichier
+  local chemin = M.dossier_editable(racine, nom, reglages) .. "/" .. fichier
   if not unix.stat(chemin) then
     M.refus("Le fichier joint « " .. fichier .. " » n’est plus là : rechargez la page.", 404)
   end
@@ -374,10 +485,10 @@ function M.supprimer_fichier (racine, nom, fichier)
 end
 
 -- Familles de polices qu'aura le document (données et fichiers joints).
-function M.polices (racine, nom)
+function M.polices (racine, nom, reglages)
   local fontes = require("scriptorium.fontes")
   local vues, r = {}, {}
-  for _, dossier in ipairs({ racine .. "/polices", M.dossier_libre(racine, nom) }) do
+  for _, dossier in ipairs({ racine .. "/polices", M.dossier_editable(racine, nom, reglages) }) do
     fontes.dossier(dossier)
     local ok, familles = pcall(fontes.familles)
     for _, famille in ipairs(ok and familles or {}) do
@@ -391,10 +502,12 @@ function M.polices (racine, nom)
   return r
 end
 
--- Copie dans libre/fonts/ les polices des données et celles jointes.
-function M.preparer_polices (racine, nom)
-  local libre = M.dossier_libre(racine, nom)
-  local fonts = libre .. "/fonts"
+-- Copie dans <document éditable>/fonts/ les polices des données et celles
+-- jointes. Les polices écrites par le générateur viennent des mêmes données
+-- du modele : elles sont recopiées, rien de nécessaire ne disparaît.
+function M.preparer_polices (racine, nom, reglages)
+  local ed = M.dossier_editable(racine, nom, reglages)
+  local fonts = ed .. "/fonts"
   assert(unix.makedirs(fonts))
   local dossier = unix.opendir(fonts)
   if dossier then
@@ -427,15 +540,16 @@ function M.preparer_polices (racine, nom)
     end
   end
   copier(racine .. "/polices")
-  copier(libre)
+  copier(ed)
 end
 
-function M.pdf (racine, nom)
-  local reglages = M.reglages(racine, nom)
-  if M.type(reglages) == "libre" then
-    return M.dossier_libre(racine, nom) .. "/document.pdf"
+function M.pdf (racine, nom, reglages)
+  reglages = reglages or M.reglages(racine, nom)
+  local e = M.editable(reglages)
+  if not e then
+    return nil
   end
-  return M.dossier(racine, nom) .. "/livre/livre.pdf"
+  return M.dossier(racine, nom) .. "/" .. e.dossier .. "/" .. e.pdf
 end
 
 -- Dernier PDF réussi, copié à part pour rester affichable pendant une gravure.

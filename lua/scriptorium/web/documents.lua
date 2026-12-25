@@ -73,7 +73,7 @@ end
 
 -- Date de la dernière modification de ce qu'écrit l'utilisateur (ni PDF, ni
 -- journal), en secondes.
-local function modifie (racine, nom)
+local function modifie (racine, nom, reglages)
   local dossier = donnees.dossier(racine, nom)
   local recent = 0
   local function voir (chemin)
@@ -84,7 +84,10 @@ local function modifie (racine, nom)
     end
   end
   voir(dossier .. "/reglages.json")
-  voir(dossier .. "/libre/document.sil")
+  local e = donnees.editable(reglages)
+  if e then
+    voir(dossier .. "/" .. e.dossier .. "/" .. e.source)
+  end
   return recent
 end
 
@@ -103,7 +106,8 @@ function M.liste (racine)
   for _, nom in ipairs(donnees.documents(racine)) do
     local reglages = donnees.reglages(racine, nom)
     r[#r + 1] = { nom = nom, titre = M.titre(reglages, nom), type = donnees.type(reglages),
-      profil = reglages.profil, modifie = modifie(racine, nom) }
+      editable = donnees.editable(reglages) ~= nil, profil = reglages.profil,
+      modifie = modifie(racine, nom, reglages) }
   end
   table.sort(r, function (a, b)
     if a.modifie ~= b.modifie then
@@ -129,11 +133,9 @@ local function titre_copie (titre)
   return titre .. suffixe
 end
 
--- Copie réglages, source et fichiers joints ; jamais PDF ni gravure.
-function M.dupliquer (racine, nom)
-  local reglages = donnees.reglages(racine, nom)
-  reglages.titre = titre_copie(M.titre(reglages, nom))
-  local base = M.identifiant(reglages.titre)
+-- Crée un dossier de document sous le premier identifiant libre pour ce titre.
+local function dossier_libre_pour (racine, titre)
+  local base = M.identifiant(titre)
   local copie, rang = base, 1
   assert(unix.makedirs(racine .. "/documents"))
   while not unix.mkdir(donnees.dossier(racine, copie)) do
@@ -143,19 +145,67 @@ function M.dupliquer (racine, nom)
     end
     copie = base .. "-" .. rang
   end
-  if donnees.type(reglages) == "libre" then
-    assert(unix.mkdir(donnees.dossier_libre(racine, copie)))
-    local fichiers = donnees.fichiers(racine, nom)
-    fichiers[#fichiers + 1] = "document.sil"
-    for _, fichier in ipairs(fichiers) do
-      local source = donnees.dossier_libre(racine, nom) .. "/" .. fichier
-      if unix.stat(source) then
-        donnees.copier_atomique(source, donnees.dossier_libre(racine, copie) .. "/" .. fichier)
+  return copie
+end
+
+-- Copie réglages, source et fichiers joints ; jamais PDF ni gravure. Un
+-- modele créé copie tout livre/ sauf son PDF, son journal et tmp-gabc.
+function M.dupliquer (racine, nom)
+  local reglages = donnees.reglages(racine, nom)
+  reglages.titre = titre_copie(M.titre(reglages, nom))
+  local copie = dossier_libre_pour(racine, reglages.titre)
+  local e = donnees.editable(reglages)
+  if e then
+    local source = donnees.dossier(racine, nom) .. "/" .. e.dossier
+    local cible = donnees.dossier(racine, copie) .. "/" .. e.dossier
+    if donnees.type(reglages) == "libre" then
+      assert(unix.mkdir(cible))
+      local fichiers = donnees.fichiers(racine, nom, reglages)
+      fichiers[#fichiers + 1] = e.source
+      for _, fichier in ipairs(fichiers) do
+        local chemin = source .. "/" .. fichier
+        if unix.stat(chemin) then
+          donnees.copier_atomique(chemin, cible .. "/" .. fichier)
+        end
       end
+    else
+      local function ignorer (relatif, est_dossier)
+        if relatif == "" then
+          return false
+        end
+        if est_dossier then
+          return relatif == "tmp-gabc" or relatif == ".cache" or relatif == ".home"
+            or relatif == ".tmp"
+        end
+        local racine_relatif = not relatif:find("/", 1, true)
+        if racine_relatif and (relatif == e.pdf or relatif == "livre-sile.log") then
+          return true
+        end
+        return relatif:match("%.log$") ~= nil
+      end
+      donnees.copier_arbre(source, cible, ignorer)
     end
   end
   -- En dernier : un document n'apparaît qu'avec ses réglages.
   donnees.enregistrer(racine, copie, reglages)
+  return copie
+end
+
+-- Crée un autre document, en préparation, avec les choix d'un modele créé.
+function M.refaire (racine, nom)
+  local reglages = donnees.reglages(racine, nom)
+  if donnees.type(reglages) ~= "modele" or not reglages.cree then
+    donnees.refus("Seul un modele créé peut être refait avec les mêmes choix.")
+  end
+  local choix = {}
+  for cle, valeur in pairs(reglages) do
+    choix[cle] = valeur
+  end
+  choix.titre = titre_copie(M.titre(reglages, nom))
+  choix.cree = nil
+  choix.graver_auto = nil
+  local copie = dossier_libre_pour(racine, choix.titre)
+  donnees.enregistrer(racine, copie, choix)
   return copie
 end
 

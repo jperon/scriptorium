@@ -28,7 +28,7 @@ return {
   ["gabc-scandicus.webp"] = { 215, 126 },
   ["gabc-texte.webp"] = { 314, 126 },
   ["gabc-torculus.webp"] = { 215, 126 },
-  ["modele.webp"] = { 1200, 800 },
+  ["modele.webp"] = { 1200, 981 },
   ["partition-alterations.webp"] = { 582, 120 },
   ["partition-mesure.webp"] = { 501, 109 },
   ["partition-notes.webp"] = { 633, 109 },

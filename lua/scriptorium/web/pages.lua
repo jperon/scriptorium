@@ -53,8 +53,6 @@ label.case-auto{display:flex;align-items:center;gap:.2rem;padding:0;white-space:
 .panneau-apercu{flex:1 1 0;overflow:hidden}
 .panneau-saisie>.erreur,#message-document{flex:none;margin:.3rem 0}
 #message-document{min-height:1.45em;font-size:.9rem}
-.reglages-document{flex:1 1 0;min-height:10rem;overflow:auto}
-.reglages-document>p{margin:.3rem 0}
 .saisie-source{flex:1 1 0;min-height:12rem;display:flex;flex-direction:column;margin:0;padding:.25rem 0}
 .saisie-source textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;resize:none}
 .zone-editeur{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -503,6 +501,7 @@ function M.libre (d)
   local nom, source, fichiers = d.nom, d.source, d.fichiers
   local polices, etat, erreur = d.polices, d.etat, d.erreur
   local auto = d.reglages.graver_auto == true
+  local source_nom = d.editable.source
   local liste = {}
   for _, fichier in ipairs(fichiers) do
     liste[#liste + 1] = h.li {
@@ -523,13 +522,23 @@ function M.libre (d)
       " Graver automatiquement" },
     h.span { id = "explication-auto", class = "masque-visuel", explication },
   }
+  local refaire = ""
+  if d.modele then
+    refaire = h.div({ class = "refaire" },
+      h.p({ class = "note" }, "La grandeur et la mise en page se fixent à la création."),
+      h.form { method = "post", action = lien("/refaire", nom),
+        h.button { type = "submit", "Nouveau modele avec les mêmes choix" },
+      })
+  end
   local saisie = {
     M.erreur_document(erreur),
     h.form { method = "post", action = lien("/doc", nom), id = FORMULAIRE, class = "saisie-source",
-      h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (document.sil)" },
+      h.label { ["for"] = "source", class = "masque-visuel", "Source SILE (" .. E(source_nom) .. ")" },
       h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
         spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
-        ["data-polices"] = E(EncodeJson(polices)) }, E(source)),
+        ["data-polices"] = E(EncodeJson(polices)),
+        ["data-source"] = E(source_nom),
+        ["data-modele"] = d.modele and "1" or nil }, E(source)),
     },
     M.message_document(),
     h.details { class = "complements",
@@ -542,13 +551,15 @@ function M.libre (d)
         h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
         h.button { type = "submit", "Envoyer" },
       },
+      refaire,
       h.div({ id = "aide-saisie" }, ""),
     },
   }
   local tete = h.script({ src = "/editeur.js", defer = "defer" }, "")
     .. h.script({ src = "/apercu.js", defer = "defer" }, "")
     .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or "")
-  return M.page_document("Document libre " .. d.titre, saisie, d, tete, case_auto)
+  local titre_page = d.modele and ("Modele " .. d.titre) or ("Document libre " .. d.titre)
+  return M.page_document(titre_page, saisie, d, tete, case_auto)
 end
 
 return M
