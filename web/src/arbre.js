@@ -412,12 +412,63 @@ export function initialiserArbre(options = {}) {
   let annulation = null;
   let piecesRelire = null;
   let envoiPlan = false;
-  let dialogueConfirmation = null;
-  let declencheurConfirmation = null;
-  let dialogueAjoutJour = null;
-  let declencheurAjoutJour = null;
-  let dialogueAjoutChant = null;
-  let declencheurAjoutChant = null;
+  function creerDialoguePlan (classe) {
+    let element = null;
+    let declencheur = null;
+    let surAnnulation = null;
+    const fermer = (rendreFocus) => {
+      if (element && element.open) element.close();
+      if (rendreFocus && declencheur && declencheur.isConnected) {
+        declencheur.focus();
+      }
+      declencheur = null;
+      surAnnulation = null;
+    };
+    const ouvrir = (contenu, apres, annulation) => {
+      if (!element) {
+        element = document.createElement("dialog");
+        element.className = classe;
+        document.body.appendChild(element);
+        element.addEventListener("cancel", (evenement) => {
+          evenement.preventDefault();
+          if (surAnnulation) {
+            const rappel = surAnnulation;
+            surAnnulation = null;
+            rappel();
+          } else {
+            fermer(true);
+          }
+        });
+      }
+      surAnnulation = annulation || null;
+      const actif = document.activeElement;
+      const actionsActives =
+        actif && actif.closest ? actif.closest(".plan-actions") : null;
+      declencheur = actionsActives
+        ? actionsActives.querySelector(".plan-menu-bouton")
+        : actif && actif.isConnected
+          ? actif
+          : null;
+      element.replaceChildren(...contenu);
+      element.showModal();
+      if (apres) apres();
+    };
+    return {
+      ouvrir,
+      fermer,
+      get ouvert() {
+        return Boolean(element && element.open);
+      },
+    };
+  }
+
+  const dialogueRetrait = creerDialoguePlan("plan-confirmation");
+  const dialogueJour = creerDialoguePlan(
+    "plan-confirmation plan-ajout-jour",
+  );
+  const dialogueChant = creerDialoguePlan(
+    "plan-confirmation plan-ajout-chant",
+  );
   let compteurMenu = 0;
   let focusPlan = null;
 
@@ -639,28 +690,6 @@ export function initialiserArbre(options = {}) {
     focus,
     lignes,
   }) {
-    if (!dialogueConfirmation) {
-      dialogueConfirmation = document.createElement("dialog");
-      dialogueConfirmation.className = "plan-confirmation";
-      document.body.appendChild(dialogueConfirmation);
-      dialogueConfirmation.addEventListener("cancel", (evenement) => {
-        evenement.preventDefault();
-        dialogueConfirmation.close();
-        if (declencheurConfirmation && declencheurConfirmation.isConnected) {
-          declencheurConfirmation.focus();
-        }
-        declencheurConfirmation = null;
-      });
-    }
-    const actif = document.activeElement;
-    const actionsActives =
-      actif && actif.closest ? actif.closest(".plan-actions") : null;
-    declencheurConfirmation = actionsActives
-      ? actionsActives.querySelector(".plan-menu-bouton")
-      : actif && actif.isConnected
-        ? actif
-        : null;
-    dialogueConfirmation.replaceChildren();
     const texte = document.createElement("p");
     let phrase = "Retirer « " + titre + " » ";
     if (portee === "livre") {
@@ -682,15 +711,10 @@ export function initialiserArbre(options = {}) {
     boutonAnnuler.type = "button";
     boutonAnnuler.textContent = "Annuler";
     boutonAnnuler.addEventListener("click", () => {
-      dialogueConfirmation.close();
-      if (declencheurConfirmation && declencheurConfirmation.isConnected) {
-        declencheurConfirmation.focus();
-      }
-      declencheurConfirmation = null;
+      dialogueRetrait.fermer(true);
     });
     boutonRetirer.addEventListener("click", () => {
-      dialogueConfirmation.close();
-      declencheurConfirmation = null;
+      dialogueRetrait.fermer(false);
       envoyerOperation({
         operation: "retirer",
         genre,
@@ -701,34 +725,10 @@ export function initialiserArbre(options = {}) {
       });
     });
     actions.append(boutonRetirer, boutonAnnuler);
-    dialogueConfirmation.append(texte, actions);
-    dialogueConfirmation.showModal();
-    boutonAnnuler.focus();
+    dialogueRetrait.ouvrir([texte, actions], () => boutonAnnuler.focus());
   }
 
   function demanderTitreJour({ parentRel, empreinte, ligne, apresTitre, niveauTitre }) {
-    if (!dialogueAjoutJour) {
-      dialogueAjoutJour = document.createElement("dialog");
-      dialogueAjoutJour.className = "plan-confirmation plan-ajout-jour";
-      document.body.appendChild(dialogueAjoutJour);
-      dialogueAjoutJour.addEventListener("cancel", (evenement) => {
-        evenement.preventDefault();
-        dialogueAjoutJour.close();
-        if (declencheurAjoutJour && declencheurAjoutJour.isConnected) {
-          declencheurAjoutJour.focus();
-        }
-        declencheurAjoutJour = null;
-      });
-    }
-    const actif = document.activeElement;
-    const actionsActives =
-      actif && actif.closest ? actif.closest(".plan-actions") : null;
-    declencheurAjoutJour = actionsActives
-      ? actionsActives.querySelector(".plan-menu-bouton")
-      : actif && actif.isConnected
-        ? actif
-        : null;
-    dialogueAjoutJour.replaceChildren();
     const texte = document.createElement("p");
     if (apresTitre) {
       texte.textContent = "Ajouter un jour après « " + apresTitre + " »";
@@ -757,11 +757,7 @@ export function initialiserArbre(options = {}) {
     boutonAnnuler.type = "button";
     boutonAnnuler.textContent = "Annuler";
     boutonAnnuler.addEventListener("click", () => {
-      dialogueAjoutJour.close();
-      if (declencheurAjoutJour && declencheurAjoutJour.isConnected) {
-        declencheurAjoutJour.focus();
-      }
-      declencheurAjoutJour = null;
+      dialogueJour.fermer(true);
     });
     boutonAjouter.addEventListener("click", () => {
       const titre = champ.value.trim();
@@ -769,8 +765,7 @@ export function initialiserArbre(options = {}) {
         champ.focus();
         return;
       }
-      dialogueAjoutJour.close();
-      declencheurAjoutJour = null;
+      dialogueJour.fermer(false);
       envoyerOperation({
         operation: "ajouter-jour",
         genre: "include",
@@ -787,29 +782,10 @@ export function initialiserArbre(options = {}) {
       }
     });
     actions.append(boutonAjouter, boutonAnnuler);
-    dialogueAjoutJour.append(texte, etiquette, champ, actions);
-    dialogueAjoutJour.showModal();
-    champ.focus();
+    dialogueJour.ouvrir([texte, etiquette, champ, actions], () => champ.focus());
   }
 
   function demanderAjoutChant({ parentRel, empreinte, ligne, apresTitre, jourTitre }) {
-    if (!dialogueAjoutChant) {
-      dialogueAjoutChant = document.createElement("dialog");
-      dialogueAjoutChant.className = "plan-confirmation plan-ajout-chant";
-      document.body.appendChild(dialogueAjoutChant);
-      dialogueAjoutChant.addEventListener("cancel", (evenement) => {
-        evenement.preventDefault();
-        fermerDialogueAjoutChant(true);
-      });
-    }
-    const actif = document.activeElement;
-    const actionsActives =
-      actif && actif.closest ? actif.closest(".plan-actions") : null;
-    declencheurAjoutChant = actionsActives
-      ? actionsActives.querySelector(".plan-menu-bouton")
-      : actif && actif.isConnected
-        ? actif
-        : null;
     let minuterieChant = null;
     let sequenceChant = 0;
     let resultats = [];
@@ -824,15 +800,7 @@ export function initialiserArbre(options = {}) {
         minuterieChant = null;
       }
       sequenceChant += 1;
-      dialogueAjoutChant.close();
-      if (
-        rendreFocus &&
-        declencheurAjoutChant &&
-        declencheurAjoutChant.isConnected
-      ) {
-        declencheurAjoutChant.focus();
-      }
-      declencheurAjoutChant = null;
+      dialogueChant.fermer(rendreFocus);
     };
 
     const ajouterChantCache = (chant) => {
@@ -879,7 +847,6 @@ export function initialiserArbre(options = {}) {
       if (option.scrollIntoView) option.scrollIntoView({ block: "nearest" });
     };
 
-    dialogueAjoutChant.replaceChildren();
     const contexte = document.createElement("p");
     if (apresTitre) {
       contexte.textContent = "Ajouter un chant après « " + apresTitre + " »";
@@ -1026,7 +993,7 @@ export function initialiserArbre(options = {}) {
           return reponse.json();
         })
         .then((donnees) => {
-          if (sequence !== sequenceChant || !dialogueAjoutChant.open) return;
+          if (sequence !== sequenceChant || !dialogueChant.ouvert) return;
           if (donnees && donnees.disponibles === false) {
             zoneRecherche.hidden = true;
             resultats = [];
@@ -1103,9 +1070,11 @@ export function initialiserArbre(options = {}) {
     boutonFermer.addEventListener("click", () => fermerDialogueAjoutChant(true));
 
     actions.append(boutonFermer);
-    dialogueAjoutChant.append(contexte, zoneRecherche, saisie, actions);
-    dialogueAjoutChant.showModal();
-    champRecherche.focus();
+    dialogueChant.ouvrir(
+      [contexte, zoneRecherche, saisie, actions],
+      () => champRecherche.focus(),
+      () => fermerDialogueAjoutChant(true),
+    );
 
     // Vérifie la présence des données du modele : sans cache, seule la
     // saisie est proposée.
@@ -1115,7 +1084,7 @@ export function initialiserArbre(options = {}) {
     })
       .then((reponse) => (reponse.ok ? reponse.json() : null))
       .then((donnees) => {
-        if (!dialogueAjoutChant.open) return;
+        if (!dialogueChant.ouvert) return;
         if (donnees && donnees.disponibles === false) {
           zoneRecherche.hidden = true;
           champTitre.focus();
