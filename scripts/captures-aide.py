@@ -130,17 +130,19 @@ class Serveur:
             raise RuntimeError("création sans identifiant : " + location)
         return nom
 
-    def etat(self, nom):
-        code, _, donnees = self.requete(
-            "GET", "/etat?nom=" + urllib.parse.quote(nom))
+    def etat(self, nom, partie=None):
+        chemin = "/etat?nom=" + urllib.parse.quote(nom)
+        if partie:
+            chemin += "&partie=" + urllib.parse.quote(partie)
+        code, _, donnees = self.requete("GET", chemin)
         if code != 200:
             raise RuntimeError("GET /etat : code %d" % code)
         return json.loads(donnees.decode("utf-8"))
 
-    def attendre_fin(self, nom, limite=180):
+    def attendre_fin(self, nom, partie=None, limite=180):
         fin = time.time() + limite
         while time.time() < fin:
-            e = self.etat(nom)
+            e = self.etat(nom, partie)
             if e.get("etat") in ("fini", "echec", "arrete", "interrompu"):
                 if e.get("etat") != "fini":
                     raise RuntimeError("gravure de %s : %s\n%s" %
@@ -360,6 +362,63 @@ def capturer(base, serveur, temp_path):
         page.wait_for_selector("form")
         page.screenshot(path=str(temp_path / "pieces.png"), full_page=True)
         png_vers_webp(temp_path / "pieces.png", DEST / "pieces.webp", trim=True)
+
+        # Un modele d'un jour, gravé : le plan et l'édition d'un chant.
+        serveur.poster("/doc?nom=" + urllib.parse.quote(nom_avent),
+                       {"profil": "manuel", "mode": "jours", "jour": "Adv1",
+                        "creer": "1"})
+        code, _, corps = serveur.requete(
+            "GET", "/arbre?nom=" + urllib.parse.quote(nom_avent))
+        if code != 200:
+            raise RuntimeError("GET /arbre : code %d" % code)
+        arbre = json.loads(corps.decode("utf-8"))
+
+        def premier_jour(noeud):
+            enfants = noeud.get("enfants") or []
+            if noeud.get("partie") and not enfants:
+                return noeud["partie"]
+            for enfant in enfants:
+                trouve = premier_jour(enfant)
+                if trouve:
+                    return trouve
+            return None
+
+        jour = premier_jour(arbre["arbre"])
+        if not jour:
+            raise RuntimeError("aucun jour dans le modele des captures")
+        serveur.poster("/graver?nom=" + urllib.parse.quote(nom_avent) +
+                       "&partie=" + urllib.parse.quote(jour), {})
+        serveur.attendre_fin(nom_avent, jour, limite=240)
+        code, _, corps = serveur.requete(
+            "GET", "/arbre?nom=" + urllib.parse.quote(nom_avent) +
+            "&partie=" + urllib.parse.quote(jour))
+        if code != 200:
+            raise RuntimeError("GET /arbre?partie : code %d" % code)
+        pieces = json.loads(corps.decode("utf-8"))
+        source_chant = next((p.get("source") for p in pieces if p.get("source")),
+                            None)
+        page.goto(base + "/doc?nom=" + urllib.parse.quote(nom_avent) +
+                  "&partie=" + urllib.parse.quote(jour), wait_until="load")
+        page.wait_for_selector(".cm-editor")
+        page.wait_for_selector("#plan-arbre [role=treeitem]")
+        page.wait_for_selector("#plan-arbre .plan-piece", timeout=60000)
+        page.wait_for_selector("#apercu-pages canvas", timeout=60000)
+        page.wait_for_timeout(600)
+        page.screenshot(path=str(temp_path / "plan.png"))
+        png_vers_webp(temp_path / "plan.png", DEST / "plan.webp")
+        if not source_chant:
+            raise RuntimeError("aucun chant dans le jour des captures")
+        page.goto(base + "/doc?nom=" + urllib.parse.quote(nom_avent) +
+                  "&partie=" + urllib.parse.quote(jour) +
+                  "&fichier=" + urllib.parse.quote(source_chant),
+                  wait_until="load")
+        page.wait_for_selector(".cm-editor")
+        page.wait_for_selector("#plan-arbre .plan-piece[aria-current=page]",
+                               timeout=60000)
+        page.wait_for_selector("#apercu-pages canvas", timeout=60000)
+        page.wait_for_timeout(600)
+        page.screenshot(path=str(temp_path / "chant.png"))
+        png_vers_webp(temp_path / "chant.png", DEST / "chant.webp")
 
         # Menu des autres actions sur l'accueil.
         page.goto(base + "/", wait_until="load")

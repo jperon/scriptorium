@@ -29,7 +29,9 @@ bandeau de n'importe quelle page, ou ouvrez `http://127.0.0.1:<port>/aide`.
 Il explique la création d'un premier document, la mise en forme du texte, la
 saisie d'un chant grégorien (GABC), les partitions modernes, la composition
 d'un modele, le rangement et la sauvegarde, les messages d'erreur et le
-vocabulaire employé. Il s'ouvre sans script et reste consultable hors de
+vocabulaire employé. Dans un modele, le plan à gauche de l'éditeur permet de
+parcourir les sections, les périodes et les jours, et d'ouvrir un chant à
+corriger. Il s'ouvre sans script et reste consultable hors de
 l'ordinateur où tourne Scriptorium.
 
 ## Documentation technique

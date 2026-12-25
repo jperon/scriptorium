@@ -191,10 +191,13 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   porte à droite un crayon « Modifier ce chant » ; la pièce ouverte est
   marquée courante. Ctrl+clic (ou Cmd+clic) sur un chemin de `\cantus` dans
   l'éditeur d'un jour ouvre le chant, avec info-bulle. Une erreur de gravure
-  dont `etat.fichier` désigne un GABC ouvre ce chant à la ligne. Le
-  générateur actuel partage `gabc/<id>.gabc` pour toutes les occurrences d'un
-  même identifiant : le suffixe `-<n>` n'est pas un autre emplacement et aucune
-  mention d'autres fichiers n'est affichée.
+  dont `etat.fichier` désigne un GABC ouvre ce chant à la ligne. Quand le même
+  GABC est cité par d'autres parties du livre, la page affiche sous l'éditeur
+  « Ce chant figure aussi dans N autres jours : la correction y vaudra aussi. »
+  (singulier pour un seul), compté avec le chargeur du livre. Le générateur
+  actuel partage `gabc/<id>.gabc` pour toutes les occurrences d'un même
+  identifiant : le suffixe `-<n>` n'est pas un autre emplacement et aucune
+  ligne sur d'autres fichiers `-<n>` n'est affichée.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
   d'un document éditable (libre ou modele créé) : moitié-moitié au départ,
   séparateur déplaçable à la souris et au clavier, double-clic pour rétablir la
@@ -262,7 +265,8 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   hors de la boucle locale. Le contenu est dans `lua/scriptorium/web/aide.lua` et
   `lua/scriptorium/web/aide/<page>.lua` ; les exemples de source sont dans la
   table unique `lua/scriptorium/web/aide/exemples.lua`, lue par les pages, le test
-  web et `scripts/captures-aide.py`, qui refait captures et exemples gravés.
+  web et `scripts/captures-aide.py`, qui refait captures (dont `plan.webp` et
+  `chant.webp`) et exemples gravés.
 - Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
   les droits de l'utilisateur. Aussi tout ce qui concerne un document éditable
   (document libre, ou modele créé : création, enregistrement, fichiers joints,

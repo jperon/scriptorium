@@ -47,6 +47,12 @@ local images = {
   ["pieces.webp"] = {
     alt = "Page des pièces d’un jour avec des cases à cocher",
   },
+  ["plan.webp"] = {
+    alt = "Plan du modele à gauche : un jour déplié avec ses chants, le texte du jour dans l’éditeur et l’aperçu du jour à droite",
+  },
+  ["chant.webp"] = {
+    alt = "Un chant ouvert : son texte GABC dans l’éditeur, le plan à gauche et l’aperçu du jour à droite",
+  },
   ["ranger.webp"] = {
     alt = "Menu Autres actions d’un document : Nouveau titre, Renommer, Dupliquer et Mettre à la corbeille",
   },
