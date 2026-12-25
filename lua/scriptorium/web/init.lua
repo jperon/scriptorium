@@ -14,6 +14,7 @@ local gravure = require("scriptorium.web.gravure")
 local inclusions = require("scriptorium.inclusions")
 local pages = require("scriptorium.web.pages")
 local pages_aide = require("scriptorium.web.aide")
+local versions = require("scriptorium.web.versions")
 
 local M = {}
 
@@ -438,7 +439,7 @@ local function enregistrer (nom, p)
   donnees.enregistrer(racine, nom, reglages)
 end
 
-local function page_document (nom, erreur, code, partie, fichier)
+local function page_document (nom, erreur, code, partie, fichier, message)
   local reglages = donnees.reglages(racine, nom)
   local piece
   if fichier then
@@ -451,7 +452,7 @@ local function page_document (nom, erreur, code, partie, fichier)
     etat = etat, pdf = pdf_present(nom, etat, reglages, partie), partie = partie,
     fichier = fichier, piece = piece,
     apercu = apercu, apercu_perime = apercu_est_perime(nom, etat, apercu, reglages, partie),
-    erreur = erreur }
+    erreur = erreur, message = message }
   if e then
     d.editable = e
     d.modele = donnees.type(reglages) ~= "libre"
@@ -680,7 +681,67 @@ local routes = {
       if fichier == "" then
         fichier = nil
       end
-      page_document(nom, nil, nil, partie, fichier)
+      local message
+      local retablie = p.retablie[1]
+      if retablie and retablie ~= "" then
+        local temps = versions.temps(retablie)
+        if not temps then
+          donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
+        end
+        message = "Version du " .. versions.date_complete(temps) .. " rétablie."
+      end
+      page_document(nom, nil, nil, partie, fichier, message)
+    end,
+    ["/versions"] = function (nom, p)
+      local reglages = exiger_editable(nom)
+      exiger_libre()
+      local partie = valider_partie(nom, reglages, p)
+      local fichier = p.fichier[1]
+      if fichier == "" then
+        fichier = nil
+      end
+      if fichier then
+        donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+      end
+      local e = donnees.editable(reglages)
+      local rel = fichier or partie or e.source
+      local base = donnees.dossier_editable(racine, nom, reglages)
+      local liste = versions.lister(base, rel)
+      for _, version in ipairs(liste) do
+        version.date = versions.date_fr(version.temps)
+      end
+      local choisi = p.version[1]
+      local selection, lignes, changees, identique
+      if choisi and choisi ~= "" then
+        local temps = versions.temps(choisi)
+        if not temps then
+          donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
+        end
+        local texte = versions.lire(base, rel, choisi)
+        if texte == nil then
+          donnees.refus("Cette version n’existe plus : choisissez-en une dans la liste.", 404)
+        end
+        local actuel
+        if fichier then
+          actuel = donnees.lire_gabc(racine, nom, reglages, fichier)
+        else
+          actuel = donnees.lire_editable(racine, nom, reglages, partie)
+        end
+        identique = actuel == texte
+        if not identique then
+          lignes, changees = versions.diff_lignes(actuel, texte)
+        end
+        selection = {
+          id = choisi,
+          texte = texte,
+          date_complete = versions.date_complete(temps),
+        }
+      end
+      html(pages.versions({
+        nom = nom, partie = partie, fichier = fichier, rel = rel,
+        versions = liste, selection = selection,
+        lignes = lignes, changees = changees, identique = identique,
+      }))
     end,
     ["/arbre"] = function (nom, p)
       local reglages = exiger_editable(nom)
@@ -788,6 +849,36 @@ local routes = {
         return
       end
       rediriger("/?corbeille=" .. cible)
+    end,
+    ["/versions"] = function (nom, p)
+      local reglages = exiger_editable(nom)
+      exiger_libre()
+      local partie = valider_partie(nom, reglages, p)
+      local fichier = p.fichier[1]
+      if fichier == "" then
+        fichier = nil
+      end
+      if fichier then
+        donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+      end
+      local id = p.version[1]
+      local temps = versions.temps(id)
+      if not temps then
+        donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
+      end
+      local e = donnees.editable(reglages)
+      local rel = fichier or partie or e.source
+      local base = donnees.dossier_editable(racine, nom, reglages)
+      local texte = versions.lire(base, rel, id)
+      if texte == nil then
+        donnees.refus("Cette version n’existe plus : choisissez-en une dans la liste.", 404)
+      end
+      if fichier then
+        donnees.enregistrer_gabc(racine, nom, texte, reglages, fichier, { forcer = true })
+      else
+        donnees.enregistrer_editable(racine, nom, texte, reglages, partie, { forcer = true })
+      end
+      succes_ou_redirection(adresse("/doc", nom, partie, fichier) .. "&retablie=" .. id)
     end,
     ["/doc"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)

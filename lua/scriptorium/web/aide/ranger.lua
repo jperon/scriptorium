@@ -88,11 +88,24 @@ return function (c)
       },
     },
     {
+      id = "versions", titre = "Revenir à une version précédente",
+      blocs = {
+        h.p("Sous le texte, ouvrez « Fichiers joints (N), versions précédentes, aide », puis cliquez sur « Versions précédentes »."),
+        h.ol {
+          c.etape("Choisissez une date dans la liste, de la plus récente à la plus ancienne.",
+            "le texte de cette version s’affiche en lecture seule ; une légende au-dessus explique si les lignes sur fond coloré diffèrent du texte actuel, si cette version ne contient aucune ligne nouvelle ou si les textes sont identiques."),
+          c.etape("Cliquez sur « Revenir à cette version ».",
+            "le texte actuel est conservé à son tour comme version, puis le texte choisi redevient le texte du document. Le bouton n’est pas proposé quand la version est identique au texte actuel."),
+        },
+        h.p({ class = "note", "Une version est gardée avant chaque enregistrement qui remplace le texte par un texte différent : au plus une par tranche de 5 minutes, et les 30 plus récentes par fichier. Le rétablissement garde toujours le texte actuel, même s’il vient d’être enregistré. Ces versions ne sont ni gravées, ni copiées avec le document." }),
+      },
+    },
+    {
       id = "police", titre = "Ajouter une police à un document",
       blocs = {
         h.p("Vous pouvez joindre un fichier de police " .. k(".otf") .. " ou " .. k(".ttf") .. " à un document libre ou à un modele créé, puis l’utiliser dans le texte."),
         h.ol {
-          c.etape("Ouvrez le document, puis cliquez sur « Fichiers joints (N) et aide » sous le texte pour ouvrir le bloc.",
+          c.etape("Ouvrez le document, puis cliquez sur « Fichiers joints (N), versions précédentes, aide » sous le texte pour ouvrir le bloc.",
             "le bloc « Fichiers joints » apparaît."),
           c.etape("Dans « Ajouter un fichier », choisissez le fichier de police sur votre ordinateur, puis cliquez sur « Envoyer ».",
             "la page se recharge et le nom du fichier apparaît dans la liste des fichiers joints."),

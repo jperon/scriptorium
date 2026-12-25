@@ -121,6 +121,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:1rem;hei
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
 summary{cursor:pointer;padding:.3rem 0}
 details>div{padding-left:1rem}
+.versions-liste{margin:var(--espace-3) 0;padding-left:1.2rem}
+.versions-liste a[aria-current="true"]{font-weight:600}
+.version-texte .ligne-changee,.version-texte mark{background:var(--accent-fond);color:var(--texte);border-bottom:2px solid var(--accent);padding:0 .05em}
 pre{white-space:pre-wrap;font-size:.8rem;background:var(--fond-doux);border:1px solid var(--bordure);border-radius:var(--rayon-petit);padding:var(--espace-2)}
 .jour label{display:inline;margin-right:.6rem}
 .cm-panels label{display:inline-flex;align-items:center;gap:var(--espace-1);padding:0;margin-right:.6rem}
@@ -822,6 +825,10 @@ function M.libre (d)
         .. " autres jours : la correction y vaudra aussi."
     end
   end
+  local message = message_autres
+  if d.message and d.message ~= "" then
+    message = d.message .. (message ~= "" and (" " .. message) or "")
+  end
   local explication = "1,5 s après la dernière frappe, enregistre et lance la gravure."
   -- L'explication : au survol, et lue par les lecteurs d'écran.
   local case_auto = h.span {
@@ -856,9 +863,10 @@ function M.libre (d)
         ["data-gabc"] = fichier and "1" or nil,
         ["data-modele"] = d.modele and "1" or nil }, E(source)),
     },
-    M.message_document(message_autres),
+    M.message_document(message),
     h.details { class = "complements",
-      h.summary("Fichiers joints (" .. #fichiers .. ") et aide"),
+      h.summary("Fichiers joints (" .. #fichiers .. "), versions précédentes, aide"),
+      h.p { h.a { href = lien("/versions", nom, partie, fichier), "Versions précédentes" } },
       h.h2("Fichiers joints"),
       #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
       h.form { method = "post", action = lien("/fichier", nom, partie),
@@ -881,6 +889,89 @@ function M.libre (d)
     titre_page = d.titre
   end
   return M.page_document(titre_page, saisie, d, tete, case_auto)
+end
+
+-- Page « Versions précédentes » d'un fichier éditable : liste des versions,
+-- texte en lecture seule de celle choisie avec les lignes changées mises en
+-- évidence, et formulaire de rétablissement sans script.
+function M.versions (d)
+  local nom, partie, fichier = d.nom, d.partie, d.fichier
+  local adresse_versions = lien("/versions", nom, partie, fichier)
+  local elements = {
+    h.p { h.a { href = lien("/doc", nom, partie, fichier), "Retour à l’éditeur" } },
+  }
+  if d.rel then
+    elements[#elements + 1] = h.p({ class = "note" }, "Fichier : ", h.code(E(d.rel)))
+  end
+  if #(d.versions or {}) == 0 then
+    elements[#elements + 1] = h.p("Aucune version précédente pour ce fichier.")
+  else
+    elements[#elements + 1] = h.p("Choisissez une version pour afficher son texte :")
+    local items = {}
+    for _, version in ipairs(d.versions) do
+      local courante = d.selection and d.selection.id == version.id
+      items[#items + 1] = h.li {
+        h.a {
+          href = adresse_versions .. "&amp;version=" .. E(version.id),
+          ["aria-current"] = courante and "true" or nil,
+          E(version.date),
+        },
+      }
+    end
+    elements[#elements + 1] = h.ul({ class = "versions-liste" }, items)
+  end
+  if d.selection then
+    local selection = d.selection
+    elements[#elements + 1] = h.h2("Version du " .. E(selection.date_complete))
+    local identique = d.identique == true
+    local legende
+    if identique then
+      legende = "Identique au texte actuel."
+    elseif not (d.lignes and d.changees) then
+      legende = "Texte trop long pour montrer les différences."
+    else
+      local changee = false
+      for _, marquee in ipairs(d.changees) do
+        if marquee then
+          changee = true
+          break
+        end
+      end
+      if not changee then
+        legende = "Cette version ne contient aucune ligne nouvelle ; le texte actuel en a seulement en plus."
+      else
+        legende = "Les lignes sur fond coloré diffèrent du texte actuel."
+      end
+    end
+    elements[#elements + 1] = h.p({ class = "note version-legende" }, E(legende))
+    if not identique then
+      elements[#elements + 1] = h.form {
+        method = "post",
+        action = adresse_versions,
+        h.input { type = "hidden", name = "version", value = E(selection.id) },
+        h.button { type = "submit", class = "principal", "Revenir à cette version" },
+      }
+    end
+    local contenu
+    if d.lignes and d.changees then
+      local morceaux = {}
+      for i, ligne in ipairs(d.lignes) do
+        local morceau = E(ligne)
+        if d.changees[i] then
+          morceau = '<mark class="ligne-changee">' .. morceau .. "</mark>"
+        end
+        morceaux[#morceaux + 1] = morceau
+      end
+      contenu = table.concat(morceaux, "\n")
+    else
+      contenu = E(selection.texte)
+    end
+    elements[#elements + 1] = h.pre({
+      class = "version-texte",
+      ["aria-label"] = "Texte de la version en lecture seule",
+    }, contenu)
+  end
+  return M.page("Versions précédentes", elements, nil, "documents")
 end
 
 return M
