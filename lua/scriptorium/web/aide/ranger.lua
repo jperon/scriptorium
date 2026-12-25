@@ -26,7 +26,7 @@ return function (c)
           c.etape("Sur l’accueil, ouvrez « Autres actions » sous le document, puis cliquez sur « Dupliquer ».",
             "la page d’accueil revient avec un nouveau document dont le titre se termine par « (copie) »."),
         },
-        h.p("La copie reprend le texte du document, ses fichiers joints et ses réglages. Pour un modele créé, elle reprend le texte modifié et les chants de " .. k("livre/") .. ", sans le PDF, le journal ni le cache de gravure ; pour un modele en préparation, elle reprend ses choix. Elle ne reprend jamais le PDF déjà gravé : ouvrez la copie puis cliquez sur « Enregistrer et graver » pour obtenir son PDF."),
+        h.p("La copie reprend le texte du document, ses fichiers joints et ses réglages. Pour un modele créé, elle reprend le texte modifié et les chants, sans le PDF, le journal ni le cache de gravure ; pour un modele en préparation, elle reprend ses choix. Elle ne reprend jamais le PDF déjà gravé : ouvrez la copie puis cliquez sur « Enregistrer et graver » pour obtenir son PDF."),
       },
     },
     {

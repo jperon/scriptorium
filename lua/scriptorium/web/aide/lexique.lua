@@ -26,7 +26,7 @@ return function (c)
           terme("Police", "Forme des lettres (par exemple Linux Libertine O ou EB Garamond). Une police peut être jointe à un document libre ou à un modele créé avec un fichier .otf ou .ttf."),
           terme("Corps", "Taille des caractères du texte, donnée en points (par exemple 11 points). À la création d’un modele, la taille des titres suit celle du corps."),
           terme("Marge", "Espace laissé vide autour du texte sur la page : marge du haut, du bas, de gauche et de droite, en millimètres."),
-          terme("Grandeur", "Profil de départ d’un modele (par exemple lutrin ou manuel) : il fixe le format, les marges et les tailles de texte et de notes. Elle se choisit à la création."),
+          terme("Grandeur", "Profil de départ d’un modele (par exemple lutrin ou manuel) : il fixe le format, les marges et les tailles de texte et de notes. La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
           terme("Fichier joint", "Fichier envoyé avec un document libre ou un modele créé (image, police, chant GABC, partition) pour être utilisé par le texte."),
           terme("PDF", "Fichier du document prêt à lire et à imprimer, produit par la gravure."),
         },
