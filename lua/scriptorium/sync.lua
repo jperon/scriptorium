@@ -65,29 +65,23 @@ local function source_courante (base)
   local cpf = SILE.currentlyProcessingFile
   if SILE.traceStack then
     local pile = SILE.traceStack
-    -- Préférer un cadre du fichier en cours (cas d'un \include).
+    -- Cadre le plus profond appartenant au document (fichier inclus compris).
     for i = #pile, 1, -1 do
       local cadre = pile[i]
       local lno = cadre.lno
       local fichier = cadre.file or cpf
       if lno and fichier and fichier ~= "" then
-        if (not cpf) or fichier == cpf or cadre.file == cpf then
-          local f = relatif(fichier, base)
-          if f and f ~= "" then
-            return { f = f, l = lno }
-          end
+        local f = relatif(fichier, base)
+        if f and f ~= "" then
+          return { f = f, l = lno }
         end
       end
     end
-    -- Sinon prendre le dernier lno AST du fichier en cours.
+    -- Sinon prendre le dernier lno AST connu.
     if derniere.l and derniere.f then
       local f = relatif(derniere.f, base)
       if f and f ~= "" then
-        local dc = reel(derniere.f) or derniere.f
-        local cc = reel(cpf) or cpf
-        if (not cpf) or dc == cc or derniere.f == cpf then
-          return { f = f, l = derniere.l }
-        end
+        return { f = f, l = derniere.l }
       end
     end
     -- Fichier en cours connu mais sans lno : début du fichier.
