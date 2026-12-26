@@ -3629,6 +3629,37 @@ l_dies=$(grep -nF '\dies' donnees/documents/diesdoc/libre/document.sil | head -n
 l_gabc=$(grep -nF '\gabcfile{gabc/nouveau.gabc}' donnees/documents/diesdoc/libre/document.sil | head -n1 | cut -d: -f1)
 [ "$l_dies" -lt "$l_gabc" ] || echec "partition insérée avant \\dies"
 
+# La partition créée s'ouvre aussitôt : sa citation \gabcfile est reconnue
+# dans la source enregistrée, dont le texte est conservé.
+page_creee=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' message | sed 's#\\/#/#g; s#\\u0026#\&#g; s#\\u003d#=#g')
+obtenir 200 "$page_creee"
+! grep -qF "n’est pas cité" message || echec "partition créée non reconnue comme citée"
+grep -qF '\cantus{gabc/existant.gabc}' donnees/documents/diesdoc/libre/document.sil || echec "texte perdu à la création d'une partition"
+
+# Curseur dans un bloc brut : la citation est placée après lui.
+mkdir -p donnees/documents/brutdoc/libre
+printf '{"type":"libre","titre":"Brut"}\n' > donnees/documents/brutdoc/reglages.json
+cat > donnees/documents/brutdoc/libre/document.sil <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\begin[type=texte]{raw}
+abc
+\end{raw}
+fin
+\end{document}
+SIL
+poster 200 '/partition?nom=brutdoc' --data-urlencode 'source@donnees/documents/brutdoc/libre/document.sil' -d type=gabc -d titre='Apres' -d ligne=3
+cat > attendu <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.gabc]
+\begin[type=texte]{raw}
+abc
+\end{raw}
+\gabcfile{gabc/apres.gabc}
+fin
+\end{document}
+SIL
+cmp attendu donnees/documents/brutdoc/libre/document.sil || echec "citation mal placée autour d'un bloc brut"
+
 # Module LilyPond ajouté une seule fois si absent du maître.
 mkdir -p donnees/documents/ly2doc/libre
 printf '{"type":"libre","titre":"Ly2"}\n' > donnees/documents/ly2doc/reglages.json

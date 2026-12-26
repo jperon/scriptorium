@@ -124,7 +124,7 @@ export function initialiserSeparateur({
 
 // Remplace les commentaires SILE (ligne et bloc) par des espaces de même
 // longueur : les indices du texte restent ceux du source.
-function masquerCommentaires(texte) {
+export function masquerCommentaires(texte) {
   const sortie = texte.split("");
   let enBloc = false;
   let i = 0;
@@ -161,6 +161,14 @@ function masquerCommentaires(texte) {
       }
     } else {
       i += 1;
+    }
+  }
+  // Masque aussi les blocs bruts (raw), dont les commandes ne sont pas des liens.
+  const brut = /\\begin[^{]*\{raw\}[\s\S]*?\\end\{raw\}/g;
+  let m;
+  while ((m = brut.exec(texte)) !== null) {
+    for (let i = m.index; i < m.index + m[0].length; i++) {
+      if (texte[i] !== "\n") sortie[i] = " ";
     }
   }
   return sortie.join("");
@@ -261,50 +269,62 @@ export function cheminsInclude(texte) {
   return resultats;
 }
 
-// Chemins des \cantus du source, avec leur position dans le texte.
-export function cheminsCantus(texte) {
+// Table unique commande -> genre pour les citations de partition.
+const GENRES_PARTITIONS = {
+  cantus: "cantus",
+  gabcfile: "cantus",
+  lilypondfile: "lilypond",
+  includely: "lilypond",
+  musicfile: (source) => /\.ly$/.test(source) ? "lilypond" : null,
+};
+
+// Chemins des commandes de partition du source, avec leur position dans le texte.
+export function cheminsPartitions(texte) {
   const code = masquerCommentaires(texte || "");
   const resultats = [];
-  let depart = 0;
-  while (true) {
-    const pos = code.indexOf("\\cantus", depart);
-    if (pos < 0) break;
-    const avant = pos > 0 ? code[pos - 1] : "";
-    const apres = code[pos + 7] || "";
-    if (avant === "\\" || /[A-Za-z]/.test(apres)) {
-      depart = pos + 7;
-      continue;
-    }
-    let i = pos + 7;
-    while (i < code.length && /\s/.test(code[i])) i += 1;
-    if (code[i] === "[") {
-      const finOptions = fermerOptions(code, i + 1);
-      if (finOptions < 0) break;
-      i = finOptions + 1;
+  for (const [commande, genreOuFn] of Object.entries(GENRES_PARTITIONS)) {
+    const aiguille = "\\" + commande;
+    let depart = 0;
+    while (true) {
+      const pos = code.indexOf(aiguille, depart);
+      if (pos < 0) break;
+      const avant = pos > 0 ? code[pos - 1] : "";
+      const apres = code[pos + aiguille.length] || "";
+      if (avant === "\\" || /[A-Za-z]/.test(apres)) {
+        depart = pos + aiguille.length;
+        continue;
+      }
+      let i = pos + aiguille.length;
       while (i < code.length && /\s/.test(code[i])) i += 1;
+      if (code[i] === "[") {
+        const finOptions = fermerOptions(code, i + 1);
+        if (finOptions < 0) break;
+        i = finOptions + 1;
+        while (i < code.length && /\s/.test(code[i])) i += 1;
+      }
+      if (code[i] !== "{") {
+        depart = pos + aiguille.length;
+        continue;
+      }
+      const fin = code.indexOf("}", i + 1);
+      if (fin < 0) break;
+      let debut = i + 1;
+      let finVal = fin;
+      while (debut < finVal && /\s/.test(code[debut])) debut += 1;
+      while (finVal > debut && /\s/.test(code[finVal - 1])) finVal -= 1;
+      if (finVal > debut) {
+        const source = code.slice(debut, finVal);
+        const genre = typeof genreOuFn === "function" ? genreOuFn(source) : genreOuFn;
+        if (genre) {
+          resultats.push({ debut, fin: finVal, chemin: source, genre });
+        }
+      }
+      depart = fin + 1;
     }
-    if (code[i] !== "{") {
-      depart = pos + 7;
-      continue;
-    }
-    const fin = code.indexOf("}", i + 1);
-    if (fin < 0) break;
-    let debut = i + 1;
-    let finVal = fin;
-    while (debut < finVal && /\s/.test(code[debut])) debut += 1;
-    while (finVal > debut && /\s/.test(code[finVal - 1])) finVal -= 1;
-    if (finVal > debut) {
-      resultats.push({
-        debut,
-        fin: finVal,
-        chemin: code.slice(debut, finVal),
-        genre: "cantus",
-      });
-    }
-    depart = fin + 1;
   }
-  return resultats;
+  return resultats.sort((a, b) => a.debut - b.debut);
 }
+
 
 function creerElement(nom, classe, texte) {
   const element = document.createElement(nom);
