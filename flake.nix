@@ -404,13 +404,17 @@ PY
             (
               polices
               // {
-                nativeBuildInputs = [ pkgs.poppler-utils ];
+                nativeBuildInputs = [
+                  pkgs.poppler-utils
+                  pkgs.luajitPackages.moonscript
+                ];
               }
             )
             ''
               # Un APE se lance par le shell et dépose son chargeur dans HOME.
               export HOME=$TMPDIR
-              sh ${scriptorium}/bin/scriptorium.com -i ${./tests/natif.lua} \
+              moonc -o natif.lua ${./tests/natif.moon}
+              sh ${scriptorium}/bin/scriptorium.com -i natif.lua \
                 "$SCRIPTORIUM_POLICE_OTF" "$SCRIPTORIUM_POLICE_TTF" natif.pdf
               test "$(pdftotext natif.pdf - | grep -c 'Glória')" = 2
               test "$(pdffonts natif.pdf | grep -c 'Identity-H *yes yes yes')" = 2
@@ -473,7 +477,7 @@ PY
             '';
 
         # Le module scoretk rend ce que rend le programme des mêmes sources.
-        scoretk = pkgs.runCommand "scriptorium-test-scoretk" { } ''
+        scoretk = pkgs.runCommand "scriptorium-test-scoretk" { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; } ''
           export HOME=$TMPDIR
           bash ${./tests}/scoretk.sh ${scriptorium}/bin/scriptorium.com \
             ${scoretk-programme}/bin/scoretk ${scoretk}/tests/corpus $out

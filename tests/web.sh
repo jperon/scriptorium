@@ -3051,6 +3051,7 @@ poster 200 '/partition?nom=lydoc' --data-urlencode 'source@donnees/documents/lyd
 grep -q '"url"' message || echec "création partition LY sans url"
 # fichier créé (nom tiré du titre)
 test -f donnees/documents/lydoc/libre/partitions/mon-test.ly || echec "partition LY nommée d'après le titre absente"
+grep -qF '\header { title = "Mon Test" }' donnees/documents/lydoc/libre/partitions/mon-test.ly || echec "en-tête LilyPond absent de la partition créée"
 # la partition créée s'ouvre
 url_part=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' message | sed 's/\\u0026/\&/g;s/\\u003d/=/g;s/\\\//\//g')
 obtenir 200 "$url_part"

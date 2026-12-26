@@ -40,7 +40,9 @@ while IFS= read -r f; do
 done < <(find "$corpus" "$travail/abimees" -type f | sort) > "$travail/liste"
 [ "$n" -gt 0 ]
 
-/bin/sh "$exe" -i "$ici/scoretk.lua" "$travail/liste" "$travail/module"
+moonc -o "$travail/scoretk.lua" "$ici/scoretk.moon"
+scoretk_lua="$travail/scoretk.lua" 
+/bin/sh "$exe" -i "$scoretk_lua" "$travail/liste" "$travail/module"
 
 echecs=0
 while read -r i de vers f; do

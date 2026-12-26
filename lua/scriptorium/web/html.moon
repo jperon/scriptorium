@@ -19,9 +19,9 @@
 --       "Hello ", .em "world!"
 -- @module auth.html
 
-concat   = table.concat
-remove   = table.remove
-insert   = table.insert
+concat = table.concat
+remove = table.remove
+insert = table.insert
 
 elements_vides = {
   area: true, base: true, br: true, col: true, embed: true, hr: true,
@@ -35,11 +35,11 @@ elements_vides = {
 -- @treturn string Rendered HTML
 render_tag = (tag, ...) ->
   children = {}
-  attrs    = {}
+  attrs = {}
 
   for i = 1, select "#", ...
     arg = select i, ...
-    t   = type arg
+    t = type arg
     switch t
       when "table"
         -- Array part → children (consumed in order)

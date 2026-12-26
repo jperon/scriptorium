@@ -197,7 +197,7 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   fil d'Ariane et le titre de page ; l'arbre réutilise le contenu déjà lu).
   L'empreinte couvre aussi le
   contenu des GABC cités par les `\cantus` des fichiers atteints, dans
-  `donnees` (état, arbre) comme dans `grave.lua` (état de reprise et
+  `donnees` (état, arbre) comme dans `grave.moon` (état de reprise et
   `texte_sha256`) : modifier un chant marque le jour, ses ancêtres et le livre
   en retard, ainsi que les autres jours qui citent le même GABC et leurs
   ancêtres, pas les jours qui ne le citent pas. Les empreintes enregistrées
@@ -470,11 +470,11 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
   `GET /aide/<nom>` pour les images de `web/aide/` contre une liste blanche
-  dans `lua/scriptorium/web/aide.lua` (aucun chemin libre). Le guide est en
+  dans `lua/scriptorium/web/aide.moon` (aucun chemin libre). Le guide est en
   lecture seule, sans script, sans donnée de l'utilisateur, et reste accessible
-  hors de la boucle locale. Le contenu est dans `lua/scriptorium/web/aide.lua` et
-  `lua/scriptorium/web/aide/<page>.lua` ; les exemples de source sont dans la
-  table unique `lua/scriptorium/web/aide/exemples.lua`, lue par les pages, le test
+  hors de la boucle locale. Le contenu est dans `lua/scriptorium/web/aide.moon` et
+  `lua/scriptorium/web/aide/<page>.moon` ; les exemples de source sont dans la
+  table unique `lua/scriptorium/web/aide/exemples.moon`, lue par les pages, le test
   web et `scripts/captures-aide.py`, qui refait captures (dont `plan.webp` et
   `chant.webp`) et exemples gravés.
 - Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
@@ -599,13 +599,14 @@ Architecture : x86_64-linux seulement.
 ## Tester
 
 ```sh
-nix develop --command result/bin/scriptorium.com -i tests/natif.lua
+moonc -o /tmp/natif.lua tests/natif.moon
+nix develop --command result/bin/scriptorium.com -i /tmp/natif.lua
 ```
 
 Le test charge les dix modules, convertit avec scoretk, mesure « Glória » avec une police OpenType CFF
 (Libertinus Serif) et une TrueType (DejaVu Serif), puis écrit
 `build/natif.pdf`. Hors de `nix develop` :
-`scriptorium.com -i tests/natif.lua police.otf police.ttf [sortie.pdf]`.
+`moonc -o /tmp/natif.lua tests/natif.moon && scriptorium.com -i /tmp/natif.lua police.otf police.ttf [sortie.pdf]`.
 
 Les documents minuscules de `tests/document` (une passe complète) et
 `tests/grave` (boucle, contrôles, erreurs, `--async`) :
