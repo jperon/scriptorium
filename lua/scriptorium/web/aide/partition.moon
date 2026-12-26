@@ -1,14 +1,13 @@
 -- Guide : partition moderne en LilyPond.
 
-return function (c)
-  local h, E = c.h, c.E
-  local k = function (texte)
-    return h.code(E(texte))
-  end
-  return {
+(c) ->
+  h, E = c.h, c.E
+  k = (texte) ->
+    h.code(E(texte))
+  {
     {
-      id = "saisir", titre = "Saisir une partition",
-      blocs = {
+      id: "saisir", titre: "Saisir une partition",
+      blocs: {
         h.p("Dans la barre au-dessus du texte, le bouton « Nouvelle partition » crée un fichier de partition et l’insère dans le document."),
         h.p("Choisissez « Chant grégorien » pour un chant GABC, ou « Notation moderne » pour une partition LilyPond. Donnez un titre si vous le souhaitez, puis cliquez sur « Créer »."),
         h.p("La partition s’ouvre : tapez la musique dans la zone de gauche, puis regardez l’aperçu à droite. L’aperçu se met à jour après l’enregistrement."),
@@ -17,8 +16,8 @@ return function (c)
       },
     },
     {
-      id = "bloc", titre = "Le bloc de musique",
-      blocs = {
+      id: "bloc", titre: "Le bloc de musique",
+      blocs: {
         h.p("Pour écrire une partition moderne, cliquez sur le bouton « Musique » de la barre. Il ajoute la ligne ",
           k("\\use[module=packages.lilypond]") .. " en tête du document si elle manque, puis ouvre un bloc :"),
         h.p(k("\\begin[type=lilypond]{raw}") .. " … " .. k("\\end{raw}") .. "."),
@@ -29,8 +28,8 @@ return function (c)
       },
     },
     {
-      id = "notes", titre = "Notes et durées",
-      blocs = {
+      id: "notes", titre: "Notes et durées",
+      blocs: {
         h.p("Les notes s’écrivent avec les lettres anglaises : " .. k("c") .. " = do, " .. k("d") .. " = ré, ",
           k("e") .. " = mi, " .. k("f") .. " = fa, " .. k("g") .. " = sol, " .. k("a") .. " = la, " .. k("b") .. " = si."),
         h.p("Un nombre placé après la note donne sa durée : " .. k("1") .. " pour une ronde, " .. k("2") ..
@@ -42,8 +41,8 @@ return function (c)
       },
     },
     {
-      id = "alterations", titre = "Les altérations",
-      blocs = {
+      id: "alterations", titre: "Les altérations",
+      blocs: {
         h.p("Pour un dièse, ajoutez " .. k("is") .. " au nom de la note : " .. k("cis") ..
           " est do dièse, " .. k("fis") .. " fa dièse, " .. k("gis") .. " sol dièse. Pour un bémol, ",
           k("bes") .. " est si bémol. Exemple : " .. k("c4 cis d dis | e f fis gis | a bes b c") .. "."),
@@ -51,16 +50,16 @@ return function (c)
       },
     },
     {
-      id = "mesure", titre = "La mesure",
-      blocs = {
+      id: "mesure", titre: "La mesure",
+      blocs: {
         h.p("La commande " .. k("\\time 3/4") .. " indique une mesure à trois temps de noires ; ",
           k("\\time 4/4") .. " une mesure à quatre temps. Vous pouvez changer de mesure au milieu du morceau."),
         c.exemple("partition-mesure"),
       },
     },
     {
-      id = "paroles", titre = "Les paroles",
-      blocs = {
+      id: "paroles", titre: "Les paroles",
+      blocs: {
         h.p("Pour mettre des paroles sous une mélodie, encadrez la mélodie et les paroles par ",
           k("<<") .. " et " .. k(">>") .. ". Nommez la mélodie avec " .. k("\\new Voice = \"chant\"") ..
           " et rattachez les paroles à ce nom avec " .. k("\\new Lyrics \\lyricsto \"chant\"") .. "."),
@@ -70,4 +69,3 @@ return function (c)
       },
     },
   }
-end
