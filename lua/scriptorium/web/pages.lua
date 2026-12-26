@@ -527,13 +527,15 @@ end
 
 -- Bloc d'état, mis à jour par le script à partir de GET /etat. partie, source
 -- et maitre désignent le niveau édité et le maître du document.
-function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
+function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_ouvert)
   local en_cours = etat.etat == "en-cours"
   local journal = M.journal_etat(etat)
   source = source or maitre or "livre.sil"
+  local cible_partition = fichier_ouvert and est_partition_fichier(fichier_ouvert) and fichier_ouvert or nil
   local blocs = { id = "etat", class = "etat", ["data-etat"] = E(etat.etat),
     ["data-nom"] = E(nom), ["data-partie"] = E(partie or ""),
     ["data-source"] = E(source), ["data-maitre"] = E(maitre or ""),
+    ["data-cible-fichier"] = E(cible_partition or ""),
     ["data-pdf"] = pdf and "1" or "0",
     ["data-apercu"] = apercu and "1" or "0" }
   blocs[#blocs + 1] = h.p({ id = "etat-texte", role = "status" }, E(M.texte_etat(etat)))
@@ -560,18 +562,19 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
       ["data-ligne"] = ligne and tostring(ligne) or "",
       ["data-fichier"] = E(fichier) },
       ligne and ("Aller à la ligne " .. ligne) or ""))
+  local cible_pdf = cible_partition or partie
   blocs[#blocs + 1] = h.form({ id = "etat-arreter", method = "post",
-    action = lien("/arreter", nom, partie), hidden = not en_cours and "hidden" or nil },
+    action = lien("/arreter", nom, partie, cible_partition), hidden = not en_cours and "hidden" or nil },
     h.button { type = "submit", class = "danger", "Arrêter" })
   local actions = { id = "etat-actions", hidden = en_cours and "hidden" or nil }
   if graver then
     actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
-      action = lien("/graver", nom, partie),
+      action = lien("/graver", nom, partie, cible_partition),
       h.button { type = "submit", title = BULLE_GRAVER, "Graver" } }
   end
   actions[#actions + 1] = h.p({ id = "etat-liens", hidden = not pdf and "hidden" or nil },
-    h.a { id = "etat-voir", href = lien("/pdf", nom, partie), "Voir le PDF" }, " · ",
-    h.a { id = "etat-telecharger", href = lien("/pdf", nom, partie) .. "&amp;telecharger=1",
+    h.a { id = "etat-voir", href = lien("/pdf", nom, partie, cible_partition), "Voir le PDF" }, " · ",
+    h.a { id = "etat-telecharger", href = lien("/pdf", nom, partie, cible_partition) .. "&amp;telecharger=1",
       "Télécharger" })
   blocs[#blocs + 1] = h.div(actions)
   blocs[#blocs + 1] = h.details({ id = "etat-journal",
@@ -590,9 +593,15 @@ local script_etat = [[
   var partieDoc = bloc.dataset.partieDoc || partie;
   var source = bloc.dataset.source || "";
   var maitre = bloc.dataset.maitre || "";
+  var cibleFichier = bloc.dataset.cibleFichier || "";
   var minuterie = null;
   function suffixePartie(p) {
     return p ? "&partie=" + encodeURIComponent(p) : "";
+  }
+  function suffixeCible() {
+    var s = suffixePartie(partie);
+    if (cibleFichier) s += "&fichier=" + encodeURIComponent(cibleFichier);
+    return s;
   }
   function montrer(el, visible) {
     if (el) el.hidden = !visible;
@@ -654,7 +663,7 @@ local script_etat = [[
     }
   }
   function rafraichir() {
-    return fetch("/etat?nom=" + encodeURIComponent(nom) + suffixePartie(partie), {
+    return fetch("/etat?nom=" + encodeURIComponent(nom) + suffixeCible(), {
       headers: { Accept: "application/json" },
       credentials: "same-origin",
     })
@@ -680,8 +689,8 @@ local script_etat = [[
 function M.suivi (nom, titre, etat, pdf, apercu, options)
   options = options or {}
   return M.page("Gravure de " .. titre, {
-    h.p { h.a { href = lien("/doc", nom, options.partie), "Contenu et réglages" } },
-    M.bloc_etat(nom, etat, pdf, apercu, true, options.partie, options.source, options.maitre),
+    h.p { h.a { href = lien("/doc", nom, options.partie, options.fichier), "Contenu et réglages" } },
+    M.bloc_etat(nom, etat, pdf, apercu, true, options.partie, options.source, options.maitre, options.fichier),
     h.script(script_etat),
   }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
 end
@@ -837,9 +846,9 @@ local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, aper
   return balise("div", attrs, elements)
 end
 
-local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre)
+local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre, fichier_ouvert)
   return h.div { class = "etat-gravure", ["aria-label"] = "Gravure",
-    M.bloc_etat(nom, etat, pdf, apercu, false, partie, source, maitre),
+    M.bloc_etat(nom, etat, pdf, apercu, false, partie, source, maitre, fichier_ouvert),
   }
 end
 
@@ -852,7 +861,7 @@ function M.page_document (titre, saisie, d, tete, options)
   local apercu = {
     bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, cible,
       d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele, d.auto_graver_partie, d.partie, d.fichier, d.citations_fichier),
-    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre),
+    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre, d.fichier),
   }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
     id = "panneau-saisie", ["aria-label"] = "Saisie" }, saisie)

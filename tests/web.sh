@@ -2939,15 +2939,15 @@ obtenir 200 '/arbre?nom=gabc-essai'
   echec "arbre : jour, ancêtres et livre non marqués en retard"
 poster 303 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel" -D entetes \
   --data-urlencode 'source@gabc-nouveau.gabc' -d graver=1
-grep -qi "^location: /suivi?nom=gabc-essai&partie=$rel_gabc" entetes ||
-  echec "Enregistrer et graver d'un chant ne grave pas le niveau"
-! grep -qi 'fichier=' entetes || echec "fichier= dans la redirection de gravure"
-attendre_partie_doc gabc-essai "$rel_gabc" fini
-cmp -s gabc-partie-avant.pdf "$part_pdf" &&
-  echec "PDF du niveau inchangé après modification du chant"
-obtenir 200 "/etat?nom=gabc-essai&partie=$rel_gabc"
-grep -q '"apercu_perime":false' message ||
-  echec "jour encore signalé en retard après gravure du niveau"
+grep -qi "^location: /suivi?nom=gabc-essai" entetes ||
+  echec "Enregistrer et graver d'un chant ne redirige pas vers le suivi"
+grep -qi 'fichier=' entetes || echec "fichier= absent de la redirection de gravure d'un chant"
+attendre_partie_doc gabc-essai "$gabc_rel" fini
+cmp -s gabc-partie-avant.pdf "$part_pdf" ||
+  echec "PDF du niveau regravé alors que seule la partition devait l'être"
+obtenir 200 "/etat?nom=gabc-essai&fichier=$gabc_rel"
+grep -q '"etat":"fini"' message ||
+  echec "partition non gravée après Enregistrer et graver"
 
 
 # Aperçu/gravure d'une partition .gabc (fragment réutilisé).
@@ -3588,6 +3588,7 @@ n_ly=$(grep -cF '\use[module=packages.lilypond]' donnees/documents/ly2doc/libre/
 
 # 409 si l'empreinte ne correspond pas.
 poster 409 '/partition?nom=ly2doc' --data-urlencode 'source@donnees/documents/ly2doc/libre/document.sil' -d type=ly -d titre='C' -d ligne=2 -d empreinte=0000
+
 
 arreter_serveur
 

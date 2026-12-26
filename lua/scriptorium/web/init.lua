@@ -756,8 +756,8 @@ local function creer_depuis_modele (p)
     source = source, profil = p.profil[1] })
 end
 
-local function graver_document (nom, partie)
-  local ok_lancer, erreur_lancer = pcall(gravure.lancer, racine, nom, serveur, partie)
+local function graver_document (nom, cible, partie_redir, fichier_redir)
+  local ok_lancer, erreur_lancer = pcall(gravure.lancer, racine, nom, serveur, cible)
   if not ok_lancer then
     if type(erreur_lancer) == "table" and erreur_lancer.code == 409 then
       donnees.refus("Texte enregistré. Une gravure est déjà en cours : attendez qu’elle "
@@ -765,7 +765,7 @@ local function graver_document (nom, partie)
     end
     error(erreur_lancer, 0)
   end
-  succes_ou_redirection(adresse("/suivi", nom, partie))
+  succes_ou_redirection(adresse("/suivi", nom, partie_redir or cible, fichier_redir))
 end
 
 -- Titre lisible de la ligne du plan retirée ou déplacée : titre déclaré du
@@ -1250,23 +1250,42 @@ local routes = {
     ["/suivi"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
+      local fichier = p.fichier[1]
+      local cible = partie
+      if fichier and fichier ~= "" and inclusions.est_partition_source(fichier) then
+        local ext = fichier:match("(%.[^./]+)$")
+        local base = donnees.dossier_editable(racine, nom, reglages)
+        if inclusions.chemin_valide(base, fichier, nil, ext) then
+          cible = fichier
+        end
+      end
       local titre = documents.titre(reglages, nom)
-      local etat = gravure.etat(racine, nom, partie)
+      local etat = gravure.etat(racine, nom, cible)
       local e = donnees.editable(reglages)
-      html(pages.suivi(nom, titre, etat, pdf_present(nom, etat, reglages, partie),
-        chemin_apercu(nom, etat, reglages, partie) ~= nil,
+      html(pages.suivi(nom, titre, etat, pdf_present(nom, etat, reglages, cible),
+        chemin_apercu(nom, etat, reglages, cible) ~= nil,
         { partie = partie, source = partie or (e and e.source),
-          maitre = e and e.source }))
+          maitre = e and e.source,
+          fichier = (fichier and fichier ~= "") and fichier or nil }))
     end,
     ["/etat"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
-      local etat = gravure.etat(racine, nom, partie)
-      local copie = unix.stat(donnees.apercu_pdf(racine, nom, partie, reglages)) ~= nil
-      local courant = pdf_present(nom, etat, reglages, partie)
+      local fichier = p.fichier[1]
+      local cible = partie
+      if fichier and fichier ~= "" and inclusions.est_partition_source(fichier) then
+        local ext = fichier:match("(%.[^./]+)$")
+        local base = donnees.dossier_editable(racine, nom, reglages)
+        if inclusions.chemin_valide(base, fichier, nil, ext) then
+          cible = fichier
+        end
+      end
+      local etat = gravure.etat(racine, nom, cible)
+      local copie = unix.stat(donnees.apercu_pdf(racine, nom, cible, reglages)) ~= nil
+      local courant = pdf_present(nom, etat, reglages, cible)
       local apercu = copie or courant
       local precedent = apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" or false
-      local perime = apercu_est_perime(nom, etat, apercu, reglages, partie)
+      local perime = apercu_est_perime(nom, etat, apercu, reglages, cible)
       local corps = EncodeJson({
         etat = etat.etat,
         phase = etat.phase,
@@ -1313,24 +1332,38 @@ local routes = {
     ["/pdf"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
-      local mode = mode_apercu(p, partie, true)
-      local partie_ap = partie_apercu(mode, partie)
+      local fichier = p.fichier[1]
+      local cible = partie
+      if fichier and fichier ~= "" and inclusions.est_partition_source(fichier) then
+        local ext = fichier:match("(%.[^./]+)$")
+        local base = donnees.dossier_editable(racine, nom, reglages)
+        if inclusions.chemin_valide(base, fichier, nil, ext) then
+          cible = fichier
+        end
+      end
+      local mode = mode_apercu(p, cible, true)
+      local partie_ap = partie_apercu(mode, cible)
       local etat_ap = gravure.etat(racine, nom, partie_ap)
       local chemin
       local demande_apercu = p.apercu[1] and p.apercu[1] ~= ""
       if demande_apercu then
         chemin = chemin_apercu(nom, etat_ap, reglages, partie_ap)
       else
-        local etat = gravure.etat(racine, nom, partie)
-        if pdf_present(nom, etat, reglages, partie) then
-          chemin = donnees.pdf(racine, nom, reglages, partie)
+        local etat = gravure.etat(racine, nom, cible)
+        if pdf_present(nom, etat, reglages, cible) then
+          chemin = donnees.pdf(racine, nom, reglages, cible)
         end
+      end
+      local partie_servie = cible
+      if demande_apercu then partie_servie = partie_ap end
+      if not chemin and demande_apercu and cible ~= partie and mode ~= "maitre" then
+        local etat_partie = gravure.etat(racine, nom, partie)
+        chemin = chemin_apercu(nom, etat_partie, reglages, partie)
+        if chemin then partie_servie = partie end
       end
       if not chemin then
         donnees.refus(PAS_DE_PDF, 404)
       end
-      local partie_servie = partie
-      if demande_apercu then partie_servie = partie_ap end
       local nom_fichier = partie_servie and inclusions.nom_partie(partie_servie) or nom
       servir_pdf(chemin, nom_fichier, p.telecharger[1])
     end,
@@ -1408,7 +1441,11 @@ local routes = {
           reglages.graver_auto = p.graver_auto[1] ~= nil
           donnees.enregistrer(racine, nom, reglages)
           if p.graver[1] then
-            graver_document(nom, partie)
+            if inclusions.est_partition_source(fichier) then
+              graver_document(nom, fichier, partie, fichier)
+            else
+              graver_document(nom, partie)
+            end
           else
             succes_ou_redirection(adresse("/doc", nom, partie, fichier))
           end
@@ -1815,14 +1852,28 @@ local routes = {
     ["/graver"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
-      gravure.lancer(racine, nom, serveur, partie)
-      succes_ou_redirection(adresse("/suivi", nom, partie))
+      local fichier = p.fichier[1]
+      if fichier and fichier ~= "" and inclusions.est_partition_source(fichier) then
+        donnees.valider_fichier(racine, nom, reglages, partie, fichier)
+        graver_document(nom, fichier, partie, fichier)
+      else
+        graver_document(nom, partie)
+      end
     end,
     ["/arreter"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
-      gravure.arreter(racine, nom, partie)
-      succes_ou_redirection(adresse("/suivi", nom, partie))
+      local fichier = p.fichier[1]
+      local cible = partie
+      if fichier and fichier ~= "" and inclusions.est_partition_source(fichier) then
+        local ext = fichier:match("(%.[^./]+)$")
+        local base = donnees.dossier_editable(racine, nom, reglages)
+        if inclusions.chemin_valide(base, fichier, nil, ext) then
+          cible = fichier
+        end
+      end
+      gravure.arreter(racine, nom, cible)
+      succes_ou_redirection(adresse("/suivi", nom, partie, (fichier and fichier ~= "" and fichier or nil)))
     end,
     ["/quitter"] = function (_, p)
       if not sur_boucle_locale() then

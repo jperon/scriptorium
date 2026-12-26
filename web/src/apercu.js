@@ -5,6 +5,8 @@ import * as pdfjs from "pdfjs-dist/build/pdf.mjs";
 import { creerEtatAuto, prochaineEcheance, reduireAuto } from "./auto.js";
 import {
   LARGEUR_SAISIE,
+  chargementActuel,
+  commencerChargement,
   defilementPourPosition,
   pageCourante,
   pagesVisibles,
@@ -38,6 +40,8 @@ function initialiserAfficheur() {
 
   let pdf = null;
   let modeCharge = null;
+  let chargementId = 0;
+  let tachePdfEnCours = null;
   let total = 0;
   let dimensions = [];
   let formatoBase = { largeur: 595, hauteur: 842 };
@@ -143,18 +147,18 @@ function initialiserAfficheur() {
   };
 
   const chargerReperes = async () => {
-    if (!nom) { reperes = []; return; }
+    if (!nom) { return []; }
     const partie = racine.dataset.partie || "";
     let url = "/sync?nom=" + encodeURIComponent(nom);
     if (partie) url += "&partie=" + encodeURIComponent(partie);
     if (partie && modeApercu() === "maitre") url += "&apercu=maitre";
     try {
       const r = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" });
-      if (!r.ok) { reperes = []; return; }
+      if (!r.ok) { return []; }
       const d = await r.json();
-      reperes = Array.isArray(d) ? d : [];
+      return Array.isArray(d) ? d : [];
     } catch (_e) {
-      reperes = [];
+      return [];
     }
   };
 
@@ -551,15 +555,25 @@ function initialiserAfficheur() {
 
   const chargerDocument = async (conserver) => {
     if (!nom) return;
+    const id = commencerChargement(chargementId);
+    chargementId = id;
+    if (tachePdfEnCours) {
+      try { tachePdfEnCours.destroy(); } catch (_e) {}
+      tachePdfEnCours = null;
+    }
     const partie = racine.dataset.partie || "";
+    const fichier = racine.dataset.fichier || "";
     const maitre = partie && modeApercu() === "maitre";
     let url = "/pdf?nom=" + encodeURIComponent(nom);
     if (partie) url += "&partie=" + encodeURIComponent(partie);
+    if (fichier) url += "&fichier=" + encodeURIComponent(fichier);
     url += maitre ? "&apercu=maitre" : "&apercu=1";
     if (conserver) {
       url += "&v=" + Date.now();
     }
-    await chargerReperes();
+    afficherMessage("Chargement de l'aperçu…");
+    const nouveauxReperes = await chargerReperes();
+    if (!chargementActuel(chargementId, id)) return;
     const sauve = (!pdf && !conserver) ? etatSauve() : null;
     // La position ne vaut que pour le même PDF : du livre à une partie, on
     // repart du début.
@@ -569,7 +583,6 @@ function initialiserAfficheur() {
         : null;
     const zoom =
       pdf && conserver ? { mode: modeZoom, echelle } : (sauve && sauve.mode ? { mode: sauve.mode, echelle: sauve.echelle } : null);
-    afficherMessage("Chargement de l'aperçu…");
     let tache = null;
     try {
       tache = pdfjs.getDocument({
@@ -577,8 +590,11 @@ function initialiserAfficheur() {
         isEvalSupported: false,
         rangeChunkSize: 65536,
       });
+      tachePdfEnCours = tache;
       const documentPdf = await tache.promise;
+      if (!chargementActuel(chargementId, id)) { try { tache.destroy(); } catch (_e) {} return; }
       const premiere = await documentPdf.getPage(1);
+      if (!chargementActuel(chargementId, id)) { try { documentPdf.destroy(); } catch (_e) {} return; }
       const vp1 = premiere.getViewport({ scale: 1 });
       try {
         premiere.cleanup();
@@ -591,6 +607,7 @@ function initialiserAfficheur() {
       if (ancien) {
         Promise.resolve(ancien.destroy()).catch(() => {});
       }
+      reperes = nouveauxReperes;
       pdf = documentPdf;
       modeCharge = modeApercu();
       total = documentPdf.numPages;
@@ -624,9 +641,9 @@ function initialiserAfficheur() {
         const fichierCible = racine.dataset.fichier || "";
         let repereInitial = null;
         if (modeApercu() === "maitre" && estPartition(fichierCible)) {
-          repereInitial = reperePourPartition(reperes, citationsPartition());
+          repereInitial = reperePourPartition(nouveauxReperes, citationsPartition());
         } else if (partieCible && modeApercu() === "maitre") {
-          repereInitial = premierRepereFichier(reperes, partieCible) || premierRepereDescendants(reperes, partieCible);
+          repereInitial = premierRepereFichier(nouveauxReperes, partieCible) || premierRepereDescendants(nouveauxReperes, partieCible);
         }
         if (repereInitial) {
           const index = Math.max(0, Math.min(total - 1, (repereInitial.p || 1) - 1));
@@ -650,6 +667,10 @@ function initialiserAfficheur() {
       racine.dataset.apercu = "1";
       mettreAJour(false);
     } catch (_erreur) {
+      if (!chargementActuel(chargementId, id)) {
+        if (tache && tache.destroy) { try { tache.destroy(); } catch (_e) {} }
+        return;
+      }
       if (tache && tache.destroy) {
         try {
           tache.destroy();
@@ -662,6 +683,8 @@ function initialiserAfficheur() {
       } else {
         afficherMessage("L'aperçu n'a pas pu être affiché : rechargez la page.");
       }
+    } finally {
+      if (tachePdfEnCours === tache) tachePdfEnCours = null;
     }
   };
 
