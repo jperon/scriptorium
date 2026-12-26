@@ -254,23 +254,31 @@ function depot.copier_programme (sortie)
   end
 end
 
--- Original d'une lettrine dont la version gravée existe (contour PNG et PDF) :
--- le paquet scriptorium substitue ces deux fichiers, l'original est inutile. Sans
--- la paire complète, l'original reste copié.
-local function lettrine_gravee (source)
+-- Original dont la version gravée existe : pour une lettrine, le paquet
+-- scriptorium substitue le contour PNG et le PDF ; pour une illustration, seul le
+-- PDF gravé est utilisé. Sans la version gravée attendue, l'original reste
+-- copié.
+local function original_grave (source)
   local dossier, nom = source:match("^(.*/lettrines/)([^/]+)%.png$")
-  if not nom then
-    return false
+  if nom then
+    local gravure = dossier .. "gravure/" .. nom
+    return est_fichier(gravure .. ".png") and est_fichier(gravure .. ".pdf")
   end
-  local gravure = dossier .. "gravure/" .. nom
-  return est_fichier(gravure .. ".png") and est_fichier(gravure .. ".pdf")
+  dossier, nom = source:match("^(.*/illustrations/)([^/]+)%.png$")
+  if not nom then
+    dossier, nom = source:match("^(.*/illustrations/)([^/]+)%.webp$")
+  end
+  if nom then
+    return est_fichier(dossier .. "gravure/" .. nom .. ".pdf")
+  end
+  return false
 end
 
 function depot.copier_donnees (sortie, racine, profil)
   copier(racine .. "profils/" .. profil .. ".lua", sortie .. "/profils/" .. profil .. ".lua")
   copier_arbre(racine .. "ressources", sortie .. "/ressources", nil, nil,
     function (source)
-      return not lettrine_gravee(source)
+      return not original_grave(source)
     end)
 end
 
