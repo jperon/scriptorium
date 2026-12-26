@@ -2993,6 +2993,67 @@ poster 303 "/graver?nom=lydoc&partie=partitions/extrait.ly" -d ''
 attendre_partie_doc lydoc 'partitions/extrait.ly' fini
 ly_pdf="$docs/lydoc/libre/gravures/partitions/extrait.ly/extrait.pdf"
 test -f "$ly_pdf" || echec "PDF de partition LilyPond absent"
+
+# Erreur de partition .gabc gravée seule -> pas de ligne d'extrait.
+mkdir -p donnees/documents/gabcerr/libre/partitions
+printf '{"type":"libre","titre":"GabcErr"}\n' > donnees/documents/gabcerr/reglages.json
+cat > donnees/documents/gabcerr/libre/document.sil <<'SILGE'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.gabc]
+\nofolios
+\cantus{partitions/bad.gabc}
+\end{document}
+SILGE
+cat > donnees/documents/gabcerr/libre/partitions/bad.gabc <<'GABCBAD'
+name:Bad;
+%%
+(c4) A(f zzz
+GABCBAD
+poster 303 "/graver?nom=gabcerr&fichier=partitions/bad.gabc" -d ''
+attendre_partie_doc gabcerr 'partitions/bad.gabc' echec
+obtenir 200 "/etat?nom=gabcerr&fichier=partitions/bad.gabc"
+grep -q '"etat":"echec"' message || echec "erreur .gabc : échec attendu"
+grep -q '"fichier":"partitions\\\?/bad.gabc"' message || echec "erreur .gabc : fichier source attendu"
+! grep -q '"ligne":' message || echec "erreur .gabc : ligne de l'extrait .sil exposée"
+
+# Régression diagnostic : erreur dans un .gabc cité par un .sil -> lien vers le .gabc.
+cat > diagnostic-regression.lua <<'DIAG'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local diagnostic = require("scriptorium.web.diagnostic")
+local bloc = "! Erreur\n  at partitions/bad.gabc:3:5: syntaxe\n"
+local trad, ligne, colonne, fichier = diagnostic(bloc, "document.sil")
+assert(ligne == 3, "ligne attendue 3, obtenu " .. tostring(ligne))
+assert(fichier == "partitions/bad.gabc", "fichier attendu partitions/bad.gabc, obtenu " .. tostring(fichier))
+DIAG
+sh "$exe" -i diagnostic-regression.lua
+
+# Partition d'un seul système gravée seule depuis un modele : une seule page.
+mkdir -p donnees/documents/gp1/livre/gabc donnees/documents/gp1/livre/partes donnees/documents/gp1/livre/profils
+cp donnees/profils/manuel.lua donnees/documents/gp1/livre/profils/manuel.lua
+printf '{"type":"modele","titre":"GP1","mode":"jours","jours":["Adv1"],"cree":true,"profil":"manuel"}\n' > donnees/documents/gp1/reglages.json
+cat > donnees/documents/gp1/livre/livre.sil <<'SILGP'
+\begin[class=plain]{document}
+\use[module=packages.scriptorium, forma=profils/manuel.lua]
+\use[module=packages.leaders]
+\use[module=packages.color]
+\use[module=packages.pdf]
+\end{document}
+SILGP
+cat > donnees/documents/gp1/livre/gabc/tiny.gabc <<'GABCTINY'
+name:Tiny;
+%%
+(c4) A(f)men.(g.) (::)
+GABCTINY
+cat > donnees/documents/gp1/livre/partes/jour.sil <<'SILPJ'
+\cantus{gabc/tiny.gabc}
+SILPJ
+poster 303 "/graver?nom=gp1&fichier=gabc/tiny.gabc&partie=partes/jour.sil" -d ''
+attendre_partie_doc gp1 'gabc/tiny.gabc' fini
+tiny_pdf="$docs/gp1/livre/gravures/gabc/tiny.gabc/tiny.pdf"
+test -s "$tiny_pdf" || echec "PDF de partition modele absent"
+pages=$(pdfinfo "$tiny_pdf" | sed -n 's/^Pages: *//p')
+[ "$pages" = "1" ] || echec "partition modele : 1 page attendue, obtenu $pages"
+
 # Aperçu du document entier depuis une partie : PDF, repères et liens.
 cmp -s "$docs/gabc-essai/dernier.pdf" "$part_pdf" &&
   echec "le livre et la partie devraient différer"
@@ -3568,6 +3629,37 @@ grep -qF '\gabcfile{gabc/nouveau.gabc}' donnees/documents/diesdoc/libre/document
 l_dies=$(grep -nF '\dies' donnees/documents/diesdoc/libre/document.sil | head -n1 | cut -d: -f1)
 l_gabc=$(grep -nF '\gabcfile{gabc/nouveau.gabc}' donnees/documents/diesdoc/libre/document.sil | head -n1 | cut -d: -f1)
 [ "$l_dies" -lt "$l_gabc" ] || echec "partition insérée avant \\dies"
+
+# La partition créée s'ouvre aussitôt : sa citation \gabcfile est reconnue
+# dans la source enregistrée, dont le texte est conservé.
+page_creee=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' message | sed 's#\\/#/#g; s#\\u0026#\&#g; s#\\u003d#=#g')
+obtenir 200 "$page_creee"
+! grep -qF "n’est pas cité" message || echec "partition créée non reconnue comme citée"
+grep -qF '\cantus{gabc/existant.gabc}' donnees/documents/diesdoc/libre/document.sil || echec "texte perdu à la création d'une partition"
+
+# Curseur dans un bloc brut : la citation est placée après lui.
+mkdir -p donnees/documents/brutdoc/libre
+printf '{"type":"libre","titre":"Brut"}\n' > donnees/documents/brutdoc/reglages.json
+cat > donnees/documents/brutdoc/libre/document.sil <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\begin[type=texte]{raw}
+abc
+\end{raw}
+fin
+\end{document}
+SIL
+poster 200 '/partition?nom=brutdoc' --data-urlencode 'source@donnees/documents/brutdoc/libre/document.sil' -d type=gabc -d titre='Apres' -d ligne=3
+cat > attendu <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.gabc]
+\begin[type=texte]{raw}
+abc
+\end{raw}
+\gabcfile{gabc/apres.gabc}
+fin
+\end{document}
+SIL
+cmp attendu donnees/documents/brutdoc/libre/document.sil || echec "citation mal placée autour d'un bloc brut"
 
 # Module LilyPond ajouté une seule fois si absent du maître.
 mkdir -p donnees/documents/ly2doc/libre

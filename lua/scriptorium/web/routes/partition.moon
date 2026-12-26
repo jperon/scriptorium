@@ -8,38 +8,6 @@ inclusions = require("scriptorium.inclusions")
 
 M = {}
 
-module_charge = (texte, module) ->
-  pat = module\gsub("%.", "%%.")
-  for ligne in ((texte or "") .. "\n")\gmatch("([^\n]*)\n")
-    sans = ligne\gsub("%%.*", "")
-    if sans\match("\\use%f[%W]") or sans\match("\\script%f[%W]")
-      if sans\match("module%s*=%s*[\"']*" .. pat) or sans\match("src%s*=%s*[\"']*" .. pat) then
-        return true
-  return false
-
-ajouter_use = (texte, module) ->
-  ligne_use = "\\use[module=" .. module .. "]"
-  ls = {}
-  for l in ((texte or "") .. "\n")\gmatch("([^\n]*)\n")
-    ls[#ls + 1] = l
-  local dernier
-  for i, l in ipairs(ls)
-    sans = l\gsub("%%.*", "")
-    if sans\match("\\use%f[%W]")
-      dernier = i
-  local pos
-  if dernier
-    pos = dernier + 1
-  else
-    for i, l in ipairs(ls)
-      sans = l\gsub("%%.*", "")
-      if sans\match("\\begin%f[%W]") and sans\match("{document}")
-        pos = i
-        break
-  if not pos then pos = 1
-  table.insert(ls, pos, ligne_use)
-  return table.concat(ls, "\n")
-
 TYPES = {
   gabc: {
     dossier: "gabc",
@@ -110,31 +78,10 @@ M.routes = () ->
             if not rel
               donnees.refus("Impossible de créer la partition.", 500)
 
-            ls = {}
-            for l in (source .. "\n")\gmatch("([^\n]*)\n")
-              ls[#ls + 1] = l
-            if #ls == 0 then ls[1] = ""
             ligne = tonumber(p.ligne[1] or "")
-            ligne_apres = #ls
-            if ligne and ligne > 0
-              ligne_apres = math.max(1, math.min(math.floor(ligne), #ls))
-              point = inclusions.point_insertion_cantus(source, ligne_apres)
-              if type(point) == "number"
-                ligne_apres = point
-            insertion = ligne_apres + 1
-            local debut_doc, fin_doc
-            for i, l in ipairs(ls)
-              sans = l\gsub("%%.*", "")
-              if not debut_doc and sans\match("\\begin%f[%W]") and sans\match("{document}")
-                debut_doc = i
-              if not fin_doc and sans\match("\\end%s*{document}")
-                fin_doc = i
-            if debut_doc and insertion <= debut_doc then insertion = debut_doc + 1
-            if fin_doc and insertion > fin_doc then insertion = fin_doc
-            if insertion < 1 then insertion = 1
-            if insertion > #ls + 1 then insertion = #ls + 1
-            table.insert(ls, insertion, cfg.commande(rel, reglages))
-            nouveau = table.concat(ls, "\n")
+            nouveau, err_ins = inclusions.inserer_citation(source, ligne, cfg.commande(rel, reglages))
+            if not nouveau
+              error(err_ins or "insertion impossible", 0)
 
             module_requis = cfg.module and cfg.module(reglages) or nil
             e = donnees.editable(reglages)
@@ -143,8 +90,10 @@ M.routes = () ->
             local ancien_maitre
             if module_requis
               texte_maitre = (rel_edite == maitre) and nouveau or donnees.lire_editable(contexte.racine, nom, reglages, nil)
-              if not module_charge(texte_maitre, module_requis)
-                avec_use = ajouter_use(texte_maitre, module_requis)
+              avec_use, err_am = inclusions.ajouter_module(texte_maitre, module_requis)
+              if not avec_use
+                error(err_am or "insertion impossible", 0)
+              if avec_use != texte_maitre
                 if rel_edite == maitre
                   nouveau = avec_use
                 else

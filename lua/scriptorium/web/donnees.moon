@@ -478,7 +478,7 @@ M.valider_fichier = (racine, nom, reglages, partie, fichier) ->
   source = M.lire_editable(racine, nom, reglages, partie)
   local trouve
   if ext == ".gabc" 
-    for _, piece in ipairs(inclusions.cantus(source)) 
+    for _, piece in ipairs(inclusions.cantus_avec_gabcfile(source)) 
       if piece.source == fichier
         trouve = piece
         break
@@ -521,7 +521,7 @@ M.citations_fichier = (racine, nom, reglages, fichier) ->
           if c.source == fichier 
             r[#r + 1] = { f: rel, l: c.ligne }
       else
-        for _, piece in ipairs(inclusions.cantus(info.contenu or "")) 
+        for _, piece in ipairs(inclusions.cantus_avec_gabcfile(info.contenu or "")) 
           if piece.source == fichier 
             r[#r + 1] = { f: rel, l: piece.ligne }
   return r

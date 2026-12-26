@@ -20,16 +20,16 @@
     "scriptorium-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1798284081,
-        "narHash": "sha256-nfaCKSHNolwwSy1ZUSHQuQa2Wj+iZo4c2M4e0INMQ6I=",
+        "lastModified": 1798305156,
+        "narHash": "sha256-ivSBH3M+7WBdfw2WMZTtndDIMIeOqOIPiteMtDiYZtk=",
         "ref": "refs/heads/master",
-        "rev": "8ddde2f7cdeb9d09b5fc4600fff51af9381e891f",
-        "revCount": 898,
+        "rev": "b2eabd748131989a3221035fc3bbfcf0d54ff29e",
+        "revCount": 903,
         "type": "git",
         "url": "file:///home/utilisateur/programmes/musique/scriptorium"
       },
       "original": {
-        "rev": "8ddde2f7cdeb9d09b5fc4600fff51af9381e891f",
+        "rev": "b2eabd748131989a3221035fc3bbfcf0d54ff29e",
         "type": "git",
         "url": "file:///home/utilisateur/programmes/musique/scriptorium"
       }
@@ -80,17 +80,17 @@
     "sile-gabc": {
       "flake": false,
       "locked": {
-        "lastModified": 1798255922,
-        "narHash": "sha256-18cg162qrZFMdrIrmVckhIQNLTytr1SK33ydinNSwxg=",
+        "lastModified": 1798304951,
+        "narHash": "sha256-RjZIQrIFfrVVLBPJZ7yKXGxZIyRW8LKqWUh2nz1pt7Y=",
         "ref": "refs/heads/master",
-        "rev": "b6decba1d11ed2e579399e595a4786428188cb8c",
-        "revCount": 276,
+        "rev": "5515f9c2050ccec48e31ae6174b53e78012f9703",
+        "revCount": 277,
         "submodules": true,
         "type": "git",
         "url": "file:///home/utilisateur/programmes/texte/sile-gabc"
       },
       "original": {
-        "rev": "b6decba1d11ed2e579399e595a4786428188cb8c",
+        "rev": "5515f9c2050ccec48e31ae6174b53e78012f9703",
         "submodules": true,
         "type": "git",
         "url": "file:///home/utilisateur/programmes/texte/sile-gabc"

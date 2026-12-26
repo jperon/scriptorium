@@ -336,10 +336,13 @@ M.routes = () ->
             partie = acces.valider_partie(nom, reglages, p)
             if partie
               texte = donnees.lire_editable(contexte.racine, nom, reglages, partie)
-              pieces = inclusions.cantus(texte)
+              pieces = inclusions.cantus_avec_gabcfile(texte)
               blocs = inclusions.blocs_cantus(texte)
               for _, piece in ipairs(pieces)
-                piece.lignes = blocs[piece.ligne] or 1
+                if piece.genre != "GABC"
+                  piece.lignes = blocs[piece.ligne] or 1
+                else
+                  piece.lignes = 1
               for _, c in ipairs(inclusions.citations_ly(texte))
                 nom_f = c.source\match("([^/]+)$") or c.source
                 pieces[#pieces + 1] = { source: c.source, ligne: c.ligne, lignes: 1,

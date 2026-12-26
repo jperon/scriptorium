@@ -192,7 +192,7 @@
           c.etape("Si le chant figure aussi dans d’autres jours, lisez le message sous l’éditeur : « Ce chant figure aussi dans un autre jour : la correction y vaudra aussi. » (ou « dans 2 autres jours », « dans 3 autres jours »…).",
             "la correction s’applique à tous ces jours ; les aperçus des autres jours où il figure, de leurs périodes et sections, ainsi que celui du livre, sont marqués « Aperçu en retard » jusqu’à leur gravure."),
         },
-        h.p("Depuis l’éditeur d’un jour, Ctrl+clic (ou Cmd+clic) sur le chemin d’un chant, dans une ligne " .. k("\\cantus{…}") .. ", ouvre aussi ce chant ; une info-bulle le signale au survol."),
+        h.p("Depuis l’éditeur, Ctrl+clic (ou Cmd+clic) sur le chemin d’une partition, dans une ligne " .. k("\\cantus{…}") .. ", " .. k("\\gabcfile{…}") .. " ou " .. k("\\lilypondfile{…}") .. " (ainsi que " .. k("\\includely{…}") .. " et " .. k("\\musicfile{…}") .. " pour un fichier LilyPond), ouvre cette partition ; une info-bulle le signale au survol."),
         h.p("Si une erreur de gravure se trouve dans un chant, le lien « Aller à la ligne N » ouvre le chant à la ligne à corriger."),
         c.figure("chant.webp", "Un chant ouvert : son texte GABC dans l’éditeur, le plan à gauche et l’aperçu du jour à droite."),
       },

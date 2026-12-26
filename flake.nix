@@ -12,7 +12,7 @@
     # Code Lua embarqué : mêmes révisions que le flake.lock de scriptorium.
     # Remplaçables par « --override-input ».
     sile-gabc = {
-      url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=b6decba1d11ed2e579399e595a4786428188cb8c";
+      url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=5515f9c2050ccec48e31ae6174b53e78012f9703";
       flake = false;
     };
     sile-lilypond = {
@@ -26,7 +26,7 @@
       flake = false;
     };
     scriptorium-source = {
-      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=8ddde2f7cdeb9d09b5fc4600fff51af9381e891f";
+      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=b2eabd748131989a3221035fc3bbfcf0d54ff29e";
       flake = false;
     };
   };
@@ -455,6 +455,7 @@ PY
           pkgs.runCommand "scriptorium-test-lilypond"
             {
               nativeBuildInputs = [
+                pkgs.curl
                 pkgs.lilypond
                 pkgs.poppler-utils
               ];
