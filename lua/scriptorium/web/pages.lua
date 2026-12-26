@@ -265,6 +265,8 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .apercu-lien{position:absolute;display:block;background:transparent;border:0;cursor:pointer}
 .apercu-lien:hover,.apercu-lien:focus-visible{background:var(--accent-fond);outline:2px solid var(--accent)}
 .apercu-mention{padding:.25rem .5rem;margin:0;border-bottom:1px solid var(--accent-bordure);background:var(--accent-fond);color:var(--texte)}
+#apercu-avis{padding:.15rem .5rem;margin:0;font-size:.85rem;color:var(--texte);background:var(--accent-fond);border-bottom:1px solid var(--accent-bordure)}
+.sync-surbrillance{position:absolute;background:rgba(255,220,0,.28);border:1px solid rgba(180,140,0,.45);border-radius:2px;pointer-events:none;z-index:2}
 #apercu-message{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;margin:0;max-width:min(80%,24rem);width:max-content;text-align:center;padding:var(--espace-3) var(--espace-4);background:var(--fond-carte);border:1px solid var(--bordure);border-radius:var(--rayon);box-shadow:var(--ombre);pointer-events:none}
 .etat-gravure{flex:none;max-height:50%;overflow:auto;border-top:1px solid var(--bordure);padding:.3rem .6rem;background:var(--fond-carte)}
 .etat-gravure .etat{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem}
@@ -776,6 +778,8 @@ local function bloc_apercu (nom, etat, apercu, perime, partie)
   if mention then
     elements[#elements + 1] = h.p({ id = "apercu-mention", class = "note apercu-mention" }, mention)
   end
+  elements[#elements + 1] = h.p({ id = "apercu-avis", class = "note", role = "status",
+    ["aria-live"] = "polite", hidden = "hidden" }, "")
   elements[#elements + 1] = h.p({ id = "apercu-message", class = "note", role = "status",
     ["aria-live"] = "polite" }, apercu and "" or M.APERCU_VIDE)
   elements[#elements + 1] = h.div { class = "apercu-defilement", id = "apercu-defilement",

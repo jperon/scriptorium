@@ -10,6 +10,7 @@ import {
   pagesVisibles,
   positionDepuisDefilement,
 } from "./calcul.js";
+import { reperePourLigne, reperePourPoint } from "./sync.js";
 import { initialiserSeparateur } from "./arbre.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.js";
@@ -47,6 +48,8 @@ function initialiserAfficheur() {
   let pageAffichee = 0;
   let raf = 0;
   const actives = new Map();
+  let reperes = [];
+  let surbrillance = null;
 
   const afficherMessage = (texte) => {
     if (!message) return;
@@ -122,6 +125,64 @@ function initialiserAfficheur() {
       }
       return hauteur + ECART_PAGES;
     });
+  };
+
+  const chargerReperes = async () => {
+    if (!nom) { reperes = []; return; }
+    const partie = racine.dataset.partie || "";
+    let url = "/sync?nom=" + encodeURIComponent(nom);
+    if (partie) url += "&partie=" + encodeURIComponent(partie);
+    try {
+      const r = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" });
+      if (!r.ok) { reperes = []; return; }
+      const d = await r.json();
+      reperes = Array.isArray(d) ? d : [];
+    } catch (_e) {
+      reperes = [];
+    }
+  };
+
+  const montrerAvis = (texte) => {
+    const el = document.getElementById("apercu-avis");
+    if (!el) return;
+    el.textContent = texte || "";
+    el.hidden = !texte;
+    if (texte) {
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.hidden = true; }, 3200);
+    }
+  };
+
+  const montrerSurbrillance = (pageIndex, y, h) => {
+    if (surbrillance) { surbrillance.remove(); surbrillance = null; }
+    const boite = boites[pageIndex];
+    if (!boite) return;
+    const el = document.createElement("div");
+    el.className = "sync-surbrillance";
+    el.style.left = "0";
+    el.style.right = "0";
+    el.style.top = (y * echelle) + "px";
+    el.style.height = Math.max(4, h * echelle) + "px";
+    boite.appendChild(el);
+    surbrillance = el;
+    setTimeout(() => { if (surbrillance === el) { el.remove(); surbrillance = null; } }, 1800);
+  };
+
+  const allerAuRepere = (repere) => {
+    if (!repere || !pdf) return false;
+    const index = Math.max(0, Math.min(total - 1, (repere.p || 1) - 1));
+    const y = Number.isFinite(repere.y) ? repere.y : 0;
+    const h = Number.isFinite(repere.h) ? repere.h : 12;
+    const marge = Math.max(40, (defilement.clientHeight || 200) / 3);
+    let haut = 0;
+    for (let i = 0; i < index; i++) haut += (hauteurs[i] || 0);
+    defilement.scrollTop = Math.max(0, haut + y * echelle - marge);
+    pageAffichee = index;
+    majPageAffichee();
+    mettreAJour(false);
+    // Le surlignage est posé après la mise à jour (la boîte existe).
+    montrerSurbrillance(index, y, h);
+    return true;
   };
 
   const construirePages = () => {
@@ -404,6 +465,40 @@ function initialiserAfficheur() {
     mettreAJour(false);
   };
 
+  const allerALigne = (fichier, ligne) => {
+    if (!pdf) { montrerAvis("L’aperçu n’est pas encore prêt."); return false; }
+    if (!reperes || reperes.length === 0) { montrerAvis("Aucune correspondance disponible pour ce PDF."); return false; }
+    const repere = reperePourLigne(reperes, fichier, ligne);
+    if (!repere) { montrerAvis("Aucune correspondance trouvée pour cette ligne."); return false; }
+    montrerAvis("");
+    return allerAuRepere(repere);
+  };
+
+  defilement.addEventListener("dblclick", (evenement) => {
+    if (!pdf) return;
+    if (!reperes || reperes.length === 0) {
+      montrerAvis("Aucune correspondance disponible pour ce PDF.");
+      return;
+    }
+    const boite = evenement.target.closest(".apercu-page");
+    if (!boite) return;
+    const index = Number(boite.dataset.page) - 1;
+    if (!Number.isFinite(index) || index < 0) return;
+    const rect = boite.getBoundingClientRect();
+    const x = (evenement.clientX - rect.left) / echelle;
+    const y = (evenement.clientY - rect.top) / echelle;
+    const repere = reperePourPoint(reperes, index + 1, x, y);
+    if (!repere) {
+      montrerAvis("Aucune correspondance trouvée dans le code.");
+      return;
+    }
+    document.dispatchEvent(new CustomEvent("scriptorium-sync-vers-code", { detail: repere }));
+  });
+
+  window.scriptoriumSync = window.scriptoriumSync || {};
+  window.scriptoriumSync.allerALigne = allerALigne;
+  window.scriptoriumSync.reperes = () => reperes;
+
   const chargerDocument = async (conserver) => {
     if (!nom) return;
     const partie = racine.dataset.partie || "";
@@ -413,6 +508,7 @@ function initialiserAfficheur() {
     if (conserver) {
       url += "&v=" + Date.now();
     }
+    await chargerReperes();
     const position =
       pdf && conserver
         ? positionDepuisDefilement(hauteurs, defilement.scrollTop)
