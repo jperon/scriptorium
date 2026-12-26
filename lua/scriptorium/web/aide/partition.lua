@@ -13,6 +13,7 @@ return function (c)
         h.p("Choisissez « Chant grégorien » pour un chant GABC, ou « Notation moderne » pour une partition LilyPond. Donnez un titre si vous le souhaitez, puis cliquez sur « Créer »."),
         h.p("La partition s’ouvre : tapez la musique dans la zone de gauche, puis regardez l’aperçu à droite. L’aperçu se met à jour après l’enregistrement."),
         h.p("Si l’aperçu affiche une erreur, lisez le message : il indique la ligne à corriger dans la partition."),
+        h.p("Quand la partition est ouverte avec l’aperçu du document entier, l’aperçu se place sur l’endroit où cette partition est gravée."),
       },
     },
     {

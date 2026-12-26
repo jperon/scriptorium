@@ -572,7 +572,16 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
       end
     end
     if fichier then
-      d.autres_jours = donnees.autres_jours_gabc(racine, nom, reglages, partie, fichier)
+      local citations = donnees.citations_fichier(racine, nom, reglages, fichier)
+      d.citations_fichier = citations
+      local courant = partie or d.editable.source
+      local n = 0
+      for _, c in ipairs(citations) do
+        if c.f ~= courant then
+          n = n + 1
+        end
+      end
+      d.autres_jours = n
     end
     html(pages.libre(d), code)
   else

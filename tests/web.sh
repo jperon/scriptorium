@@ -2954,6 +2954,8 @@ grep -q '"apercu_perime":false' message ||
 obtenir 200 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel"
 contient 'Cette partition'
 contient 'data-partie="'"$gabc_rel"'"'
+contient 'data-citations="'
+grep -Fq "$rel_gabc" message || echec "citations du document absentes sur la page partition"
 poster 303 "/graver?nom=gabc-essai&partie=$gabc_rel" -d ''
 attendre_partie_doc gabc-essai "$gabc_rel" fini
 gabc_pdf="$docs/gabc-essai/livre/gravures/${gabc_rel}/$(basename "${gabc_rel%.gabc}").pdf"

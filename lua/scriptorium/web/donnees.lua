@@ -654,16 +654,15 @@ function M.valider_fichier (racine, nom, reglages, partie, fichier)
   return trouve
 end
 
--- Nombre de parties (fichiers du livre) autres que le niveau ouvert qui citent
--- ce même GABC, avec le chargeur existant : une seule lecture par fichier.
-function M.autres_jours_gabc (racine, nom, reglages, partie, fichier)
+-- Citations d'un fichier .gabc ou .ly dans tout le document (maître compris).
+-- Rend une liste de { f = chemin_sil, l = ligne } ; le nombre s'en déduit.
+function M.citations_fichier (racine, nom, reglages, fichier)
   local e = M.editable(reglages)
   if not e or not fichier or fichier == "" then
-    return 0
+    return {}
   end
   local base = M.dossier_editable(racine, nom, reglages)
   local lire_info = chargeur(base)
-  local courant = partie or e.source
   local analyse = inclusions.parcourir_inspecte(e.source, function (rel)
     local info = lire_info(rel)
     if not info then
@@ -671,18 +670,36 @@ function M.autres_jours_gabc (racine, nom, reglages, partie, fichier)
     end
     return info.inclusions
   end)
-  local n = 0
+  local est_ly = fichier:match("%.ly$") ~= nil or fichier:match("%.ily$") ~= nil
+  local r = {}
   for _, rel in ipairs(analyse.ordre) do
-    if rel ~= courant then
-      local info = lire_info(rel)
-      if info then
-        for _, source in ipairs(info.sources or {}) do
-          if source == fichier then
-            n = n + 1
-            break
+    local info = lire_info(rel)
+    if info then
+      if est_ly then
+        for _, c in ipairs(inclusions.citations_ly(info.contenu or "")) do
+          if c.source == fichier then
+            r[#r + 1] = { f = rel, l = c.ligne }
+          end
+        end
+      else
+        for _, piece in ipairs(inclusions.cantus(info.contenu or "")) do
+          if piece.source == fichier then
+            r[#r + 1] = { f = rel, l = piece.ligne }
           end
         end
       end
+    end
+  end
+  return r
+end
+
+function M.autres_jours_gabc (racine, nom, reglages, partie, fichier)
+  local citations = M.citations_fichier(racine, nom, reglages, fichier)
+  local courant = partie or (M.editable(reglages) or {}).source
+  local n = 0
+  for _, c in ipairs(citations) do
+    if c.f ~= courant then
+      n = n + 1
     end
   end
   return n

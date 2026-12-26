@@ -10,7 +10,7 @@ import {
   pagesVisibles,
   positionDepuisDefilement,
 } from "./calcul.js";
-import { premierRepereDescendants, premierRepereFichier, reperePourClic, reperePourPoint } from "./sync.js";
+import { premierRepereDescendants, premierRepereFichier, reperePourClic, reperePourPartition, reperePourPoint } from "./sync.js";
 import { initialiserSeparateur } from "./arbre.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.js";
@@ -129,6 +129,18 @@ function initialiserAfficheur() {
   };
 
   const modeApercu = () => racine.dataset.apercuMode || "partie";
+
+  const estPartition = (chemin) =>
+    typeof chemin === "string" && (/\.gabc$/.test(chemin) || /\.ly$/.test(chemin) || /\.ily$/.test(chemin));
+
+  const citationsPartition = () => {
+    try {
+      const v = JSON.parse(racine.dataset.citations || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch (_e) {
+      return [];
+    }
+  };
 
   const chargerReperes = async () => {
     if (!nom) { reperes = []; return; }
@@ -471,6 +483,22 @@ function initialiserAfficheur() {
 
   const allerALigne = (fichier, ligne, texteLigne) => {
     if (!pdf) { montrerAvis("L’aperçu n’est pas encore prêt."); return false; }
+    if (estPartition(fichier)) {
+      if (modeApercu() !== "maitre") {
+        montrerAvis("");
+        defilement.scrollTop = 0;
+        pageAffichee = 0;
+        majPageAffichee();
+        mettreAJour(false);
+        return true;
+      }
+      const citations = citationsPartition();
+      if (!reperes || reperes.length === 0) { montrerAvis("Aucune correspondance disponible pour ce PDF."); return false; }
+      const repere = reperePourPartition(reperes, citations);
+      if (!repere) { montrerAvis("Cette partition n’apparaît pas dans cet aperçu."); return false; }
+      montrerAvis("");
+      return allerAuRepere(repere);
+    }
     if (!reperes || reperes.length === 0) { montrerAvis("Aucune correspondance disponible pour ce PDF."); return false; }
     const repere = reperePourClic(reperes, fichier, ligne, texteLigne);
     if (!repere) { montrerAvis("Aucune correspondance trouvée pour cette ligne."); return false; }
@@ -593,10 +621,13 @@ function initialiserAfficheur() {
         );
       } else {
         const partieCible = racine.dataset.partie || "";
-        const repereInitial =
-          partieCible && modeApercu() === "maitre"
-            ? (premierRepereFichier(reperes, partieCible) || premierRepereDescendants(reperes, partieCible))
-            : null;
+        const fichierCible = racine.dataset.fichier || "";
+        let repereInitial = null;
+        if (modeApercu() === "maitre" && estPartition(fichierCible)) {
+          repereInitial = reperePourPartition(reperes, citationsPartition());
+        } else if (partieCible && modeApercu() === "maitre") {
+          repereInitial = premierRepereFichier(reperes, partieCible) || premierRepereDescendants(reperes, partieCible);
+        }
         if (repereInitial) {
           const index = Math.max(0, Math.min(total - 1, (repereInitial.p || 1) - 1));
           const y = Number.isFinite(repereInitial.y) ? repereInitial.y : 0;
