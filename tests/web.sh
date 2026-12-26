@@ -1675,6 +1675,76 @@ grep -qF '>Introitus : Lux fulgebit</h1>' message ||
   echec "chant courant encore en lien"
 types
 pas_autofermants
+# Lien « Corriger sur GregoBase » : pièce de GregoBase seulement.
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
+contient 'id="corriger-gregobase"'
+grep -qF 'href="https://gregobase.net/chant/149/edit"' message ||
+  echec "lien GregoBase mal ciblé"
+grep -qF 'target="_blank"' message ||
+  echec "lien GregoBase sans nouvel onglet"
+grep -qF 'rel="noopener noreferrer"' message ||
+  echec "lien GregoBase sans rel"
+grep -qF 'title="Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site."' message ||
+  echec "bulle du lien GregoBase absente"
+grep -qF '>Corriger sur GregoBase<' message ||
+  echec "libellé du lien GregoBase absent"
+types
+pas_autofermants
+# Pièces sans page GregoBase : pas de lien.
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/12-2.gabc'
+! grep -q 'id="corriger-gregobase"' message ||
+  echec "lien GregoBase pour gabc/12-2.gabc"
+obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil'
+! grep -q 'id="corriger-gregobase"' message ||
+  echec "lien GregoBase pour un fragment .sil"
+obtenir 200 '/doc?nom=arbre'
+! grep -q 'id="corriger-gregobase"' message ||
+  echec "lien GregoBase pour le maître .sil"
+types
+pas_autofermants
+# Identifiants : zéro initial refusé, limite 900000 avant les pièces locales.
+grego=$docs/grego-lien/libre
+mkdir -p "$grego/gabc"
+printf '{"type":"libre","titre":"GregoBase"}\n' > "$docs/grego-lien/reglages.json"
+cat > "$grego/document.sil" <<'FIN'
+\begin{document}
+\cantus{gabc/149.gabc}% Introitus
+\cantus{gabc/autre.gabc}% Lettres
+\cantus{gabc/0123.gabc}% Zéro initial
+\cantus{gabc/899999.gabc}% Avant les locales
+\cantus{gabc/900000.gabc}% Locale
+\cantus{gabc/900001.gabc}% Locale bis
+\end{document}
+FIN
+for id in 149 autre 0123 899999 900000 900001; do
+  printf 'name:%s;\n%%%%\n(c4) A(g) (::)\n' "$id" > "$grego/gabc/$id.gabc"
+done
+verifier_lien () {
+  local attendu=$1 id=$2
+  obtenir 200 "/doc?nom=grego-lien&fichier=gabc/$id.gabc"
+  if [ "$attendu" = present ]; then
+    grep -qF "href=\"https://gregobase.net/chant/$id/edit\"" message ||
+      echec "lien GregoBase absent ou mal ciblé pour $id"
+  else
+    ! grep -q 'id="corriger-gregobase"' message ||
+      echec "lien GregoBase présent pour $id"
+  fi
+}
+# Chant ouvert seul, depuis l'arborescence.
+obtenir 200 '/doc?nom=grego-lien&partie=gabc/149.gabc'
+grep -qF 'href="https://gregobase.net/chant/149/edit"' message ||
+  echec "lien GregoBase absent pour un chant ouvert seul"
+verifier_lien present 149
+verifier_lien absent autre
+verifier_lien absent 0123
+verifier_lien present 899999
+verifier_lien absent 900000
+verifier_lien absent 900001
+obtenir 200 '/doc?nom=grego-lien'
+! grep -q 'id="corriger-gregobase"' message ||
+  echec "lien GregoBase pour le maître .sil"
+types
+pas_autofermants
 for mauvais in '..%2Fx.gabc' '%2Fetc%2Fx.gabc' 'gabc%2F..%2Fsecret.gabc' \
   'gabc%2Fsortant.gabc' 'gabc%2F149.txt' 'gabc%2Fautre.gabc'; do
   obtenir 400 "/doc?nom=arbre&partie=partes/jour.sil&fichier=$mauvais"
