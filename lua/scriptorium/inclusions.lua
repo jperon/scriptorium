@@ -763,22 +763,6 @@ function M.titre_cantus (piece, defaut)
 end
 
 -- Chemins source des \cantus d'un texte, dans l'ordre, sans doublon.
-function M.sources_cantus (texte)
-  local r, vus = {}, {}
-  for _, piece in ipairs(M.cantus(texte or "")) do
-    local source = piece.source
-    if source and not vus[source] then
-      vus[source] = true
-      r[#r + 1] = source
-    end
-  end
-  return r
-end
-
-function M.est_partition_source (chemin)
-  return type(chemin) == "string" and (chemin:match("%.gabc$") ~= nil or chemin:match("%.ly$") ~= nil)
-end
-
 local function citations_commandes (texte, noms, accepter)
   local r = {}
   local chercher = {}
@@ -836,6 +820,32 @@ local function citations_commandes (texte, noms, accepter)
   return r
 end
 
+
+function M.sources_cantus (texte)
+  local r, vus = {}, {}
+  for _, piece in ipairs(M.cantus(texte or "")) do
+    local source = piece.source
+    if source and not vus[source] then
+      vus[source] = true
+      r[#r + 1] = source
+    end
+  end
+  for _, c in ipairs(citations_commandes(texte or "", { "gabcfile" }, function (src)
+    return true
+  end)) do
+    local source = c.source
+    if source and not vus[source] then
+      vus[source] = true
+      r[#r + 1] = source
+    end
+  end
+  return r
+end
+
+function M.est_partition_source (chemin)
+  return type(chemin) == "string" and (chemin:match("%.gabc$") ~= nil or chemin:match("%.ly$") ~= nil)
+end
+
 local function accepter_ly (source, nom)
   local ext = source:match("(%.[^./]+)$")
   if nom == "musicfile" then
@@ -859,6 +869,34 @@ function M.sources_ly (texte)
   return r
 end
 
+-- Chants et partitions GABC cités par \cantus ou \gabcfile, sous forme de
+-- pièces (id, genre, titre, ligne, source), pour l'ouverture et le plan.
+function M.cantus_avec_gabcfile (texte)
+  local pieces = {}
+  local vus = {}
+  for _, p in ipairs(M.cantus(texte or "")) do
+    pieces[#pieces + 1] = p
+    if p.source then vus[p.source] = true end
+  end
+  for _, c in ipairs(citations_commandes(texte or "", { "gabcfile" }, function (src)
+    return true
+  end)) do
+    if c.source and not vus[c.source] then
+      vus[c.source] = true
+      local nom_f = c.source:match("([^/]+)$") or c.source
+      pieces[#pieces + 1] = {
+        id = nom_f:gsub("%.[^.]+$", ""),
+        genre = "GABC",
+        titre = nom_f,
+        ligne = c.ligne,
+        source = c.source,
+        lignes = 1,
+      }
+    end
+  end
+  table.sort(pieces, function (a, b) return (a.ligne or 0) < (b.ligne or 0) end)
+  return pieces
+end
 function M.citation_gabc (texte, source)
   local r = citations_commandes(texte, { "cantus", "gabcfile" }, function (src)
     return src == source
@@ -1414,7 +1452,8 @@ end
 -- de ligne et la dernière ligne sans saut de ligne.
 local function inserer_ligne_apres (lignes, ligne_apres, contenu)
   if ligne_apres == 0 then
-    return { { texte = contenu, fin = "\n" } }
+    table.insert(lignes, 1, { texte = contenu, fin = "\n" })
+    return lignes
   end
   local cible = lignes[ligne_apres]
   if not cible then
@@ -1520,6 +1559,311 @@ function M.chemin_valide (racine, chemin, resoudre, extension)
       return dedans(reel_parent)
     end
   end
+end
+
+
+-- Ajoute \use[module=…] au préambule si le module n'y est pas déjà chargé.
+-- Rend le texte modifié (ou identique si déjà présent).
+function M.ajouter_module (texte, module)
+  texte = texte or ""
+  module = module or ""
+  local lignes = lignes_decodees_avec_fin(texte)
+  -- Module déjà chargé (hors bloc brut) ?
+  local en_raw = false
+  for _, l in ipairs(lignes) do
+    if l.code:match("\\begin[^{]*{raw}") then
+      en_raw = true
+    end
+    if not en_raw then
+      if l.code:match("\\use%f[%W]") or l.code:match("\\script%f[%W]") then
+        local pat = module:gsub("%.", "%%.")
+        if l.code:match("module%s*=%s*[\"']*" .. pat)
+          or l.code:match("src%s*=%s*[\"']*" .. pat) then
+          return texte
+        end
+      end
+    end
+    if l.code:match("\\end%s*{raw}") then
+      en_raw = false
+    end
+  end
+
+  local ls = lignes_avec_fin(texte)
+  local n = #ls
+  local debut_doc
+  for i, l in ipairs(lignes) do
+    if not debut_doc and l.code:match("\\begin") and l.code:match("{document}") then
+      debut_doc = i
+    end
+  end
+  -- Dernier \use hors bloc brut, dans le préambule.
+  local dernier = 0
+  local en_raw2 = false
+  for i, l in ipairs(lignes) do
+    if debut_doc and i >= debut_doc then
+      break
+    end
+    if l.code:match("\\begin[^{]*{raw}") then
+      en_raw2 = true
+    end
+    if not en_raw2 and l.code:match("\\use%f[%W]") then
+      dernier = i
+    end
+    if l.code:match("\\end%s*{raw}") then
+      en_raw2 = false
+    end
+  end
+  local ligne_apres
+  if dernier > 0 then
+    ligne_apres = dernier
+  elseif debut_doc then
+    ligne_apres = debut_doc
+  else
+    ligne_apres = 0
+  end
+  local nouvelle = inserer_ligne_apres(ls, ligne_apres, "\\use[module=" .. module .. "]")
+  if not nouvelle then
+    return nil, "insertion impossible"
+  end
+  return reconstruire_lignes(nouvelle)
+end
+
+-- Insère une citation (commande complète) au bon endroit. Rend le texte et
+-- le numéro de la ligne insérée.
+function M.inserer_citation (texte, ligne, commande)
+  texte = texte or ""
+  commande = commande or ""
+  local ls = lignes_avec_fin(texte)
+  local n = #ls
+  if n == 0 then
+    ls = { { texte = "", fin = "\n" } }
+    n = 1
+  end
+  local decoded = lignes_decodees_avec_fin(texte)
+  if #decoded == 0 then
+    decoded = { { texte = "", fin = "\n", code = "", commentaire = nil } }
+  end
+  n = #decoded
+  if #ls ~= n then
+    ls = lignes_avec_fin(texte)
+    if #ls == 0 then ls = { { texte = "", fin = "\n" } } end
+    n = #ls
+  end
+
+  -- Curseur de départ.
+  local cursor
+  if not ligne or ligne <= 0 then
+    cursor = n
+  else
+    cursor = math.floor(ligne)
+    if cursor < 1 then cursor = 1 end
+    if cursor > n then cursor = n end
+  end
+  -- Ajustement pour un bloc \cantus.
+  local est_cantus = false
+  for _, p in ipairs(M.cantus(texte)) do
+    if p.ligne == cursor then est_cantus = true; break end
+  end
+  if est_cantus then
+    local point = M.point_insertion_cantus(texte, cursor)
+    if type(point) == "number" then
+      cursor = point
+    end
+  end
+  local insertion = cursor + 1
+  if insertion < 1 then insertion = 1 end
+  if insertion > n + 1 then insertion = n + 1 end
+
+  -- Début et fin du \begin{document}.
+  local debut_doc, fin_doc
+  for i, l in ipairs(decoded) do
+    if not debut_doc and l.code:match("\\begin") and l.code:match("{document}") then
+      debut_doc = i
+    end
+    if not fin_doc and l.code:match("\\end") and l.code:match("{document}") then
+      fin_doc = i
+    end
+  end
+
+  local function evenements (code)
+    local ev = {}
+    local pos = 1
+    while true do
+      local b = code:find("\\begin", pos, true)
+      local e = code:find("\\end", pos, true)
+      if not b and not e then break end
+      if b and (not e or b < e) then
+        local name = code:sub(b):match("^\\begin[^{]*{(%a+)}")
+        if name then ev[#ev + 1] = { kind = "begin", name = name, pos = b } end
+        pos = b + 6
+      else
+        local name = code:sub(e):match("^\\end%s*{(%a+)}")
+        if name then ev[#ev + 1] = { kind = "end", name = name, pos = e } end
+        pos = e + 4
+      end
+    end
+    table.sort(ev, function (a, b) return a.pos < b.pos end)
+    return ev
+  end
+
+  -- Fin du bloc non-document englobant le plus extérieur pour chaque ligne.
+  local function blocs_externes (decoded, n)
+    local outer_end = {}
+    local stack = {}
+    for i, l in ipairs(decoded) do
+      local evs = evenements(l.code)
+      for _, ev in ipairs(evs) do
+        if ev.kind == "begin" then
+          if ev.name ~= "document" then
+            stack[#stack + 1] = { name = ev.name, start = i }
+          end
+        else
+          if ev.name ~= "document" then
+            for k = #stack, 1, -1 do
+              if stack[k].name == ev.name then
+                local blk = stack[k]
+                for t = #stack, k, -1 do stack[t] = nil end
+                for line = blk.start, i do
+                  if (outer_end[line] or 0) < i then
+                    outer_end[line] = i
+                  end
+                end
+                break
+              end
+            end
+          end
+        end
+      end
+    end
+    for _, blk in ipairs(stack) do
+      for line = blk.start, n do
+        if (outer_end[line] or 0) < n then
+          outer_end[line] = n
+        end
+      end
+    end
+    return outer_end
+  end
+
+  -- Profondeur d'accolades par ligne.
+  local function profondeur_accolades (decoded, n)
+    local before, after = {}, {}
+    local d = 0
+    for i, l in ipairs(decoded) do
+      before[i] = d
+      local delta = 0
+      local j = 1
+      while j <= #l.code do
+        local c = l.code:sub(j, j)
+        if c == "\\" then
+          j = j + 2
+        elseif c == "{" then
+          delta = delta + 1
+          j = j + 1
+        elseif c == "}" then
+          delta = delta - 1
+          j = j + 1
+        else
+          j = j + 1
+        end
+      end
+      d = d + delta
+      after[i] = d
+    end
+    return before, after
+  end
+
+  -- Dernier réglage de préambule parmi \use \script \nofolios \font.
+  local function est_reglage (cmd, code)
+    if cmd == "use" or cmd == "script" or cmd == "nofolios"
+      or cmd == "neverindent" or cmd == "set"
+      or cmd == "define" or cmd == "lua" or cmd == "raw" then
+      return true
+    end
+    if cmd == "font" then
+      return not (code:match("^%s*\\font%s*%b[]%s*{") or code:match("^%s*\\font%s*{"))
+    end
+    return false
+  end
+  local function fin_preambule (decoded, n, debut_doc)
+    local last_special = 0
+    for i = 1, n do
+      local l = decoded[i]
+      if l.code:match("^%s*$") then
+      elseif l.code:match("\\begin") and l.code:match("{document}") then
+      else
+        local cmd = l.code:match("^%s*\\(%a+)")
+        if cmd == "use" or cmd == "script" or cmd == "nofolios" or cmd == "font" then
+          last_special = i
+        end
+        if not (cmd and est_reglage(cmd, l.code)) then
+          break
+        end
+      end
+    end
+    local min_ins = last_special + 1
+    if debut_doc and min_ins < debut_doc + 1 then
+      min_ins = debut_doc + 1
+    end
+    if min_ins < 1 then min_ins = 1 end
+    return min_ins
+  end
+
+  local outer_end = blocs_externes(decoded, n)
+  local brace_before, brace_after = profondeur_accolades(decoded, n)
+  local min_ins = fin_preambule(decoded, n, debut_doc)
+
+  local function sortir_bloc (ins)
+    if ins >= 1 and ins <= n and outer_end[ins] then
+      return outer_end[ins] + 1
+    elseif ins > 1 and ins - 1 >= 1 and outer_end[ins - 1]
+      and outer_end[ins - 1] >= ins - 1 then
+      return outer_end[ins - 1] + 1
+    end
+    return ins
+  end
+  local function sortir_acc (ins)
+    if ins >= 1 and ins <= n and brace_before[ins] and brace_before[ins] > 0 then
+      local k = ins
+      while k <= n and not (brace_before[k] > 0 and brace_after[k] == 0) do
+        k = k + 1
+      end
+      if k <= n then
+        return k + 1
+      else
+        return n + 1
+      end
+    elseif ins > 1 and ins <= n + 1 and brace_after[ins - 1] and brace_after[ins - 1] > 0 then
+      local k = ins - 1
+      while k <= n and brace_after[k] ~= 0 do
+        k = k + 1
+      end
+      if k <= n then
+        return k + 1
+      else
+        return n + 1
+      end
+    end
+    return ins
+  end
+
+  insertion = math.max(insertion, min_ins)
+  insertion = sortir_bloc(insertion)
+  insertion = sortir_acc(insertion)
+  if fin_doc and insertion > fin_doc then
+    insertion = fin_doc
+  end
+  if insertion < 1 then insertion = 1 end
+  if insertion > n + 1 then insertion = n + 1 end
+
+  local ligne_apres = insertion - 1
+  if ligne_apres > n then ligne_apres = n end
+  if ligne_apres < 0 then ligne_apres = 0 end
+  local nouvelle = inserer_ligne_apres(ls, ligne_apres, commande)
+  if not nouvelle then
+    return nil, "insertion impossible"
+  end
+  return reconstruire_lignes(nouvelle), ligne_apres + 1
 end
 
 -- Helpers partagés avec la répartition en parties (scriptorium.repartir) :

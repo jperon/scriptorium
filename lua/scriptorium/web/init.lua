@@ -1198,16 +1198,21 @@ local routes = {
       local partie = valider_partie(nom, reglages, p)
       if partie then
         local texte = donnees.lire_editable(racine, nom, reglages, partie)
-        local pieces = inclusions.cantus(texte)
+        local pieces = inclusions.cantus_avec_gabcfile(texte)
         local blocs = inclusions.blocs_cantus(texte)
         for _, piece in ipairs(pieces) do
-          piece.lignes = blocs[piece.ligne] or 1
+          if piece.genre ~= "GABC" then
+            piece.lignes = blocs[piece.ligne] or 1
+          else
+            piece.lignes = 1
+          end
         end
         for _, c in ipairs(inclusions.citations_ly(texte)) do
           local nom_f = c.source:match("([^/]+)$") or c.source
           pieces[#pieces + 1] = { source = c.source, ligne = c.ligne, lignes = 1,
             id = nom_f:gsub("%.[^.]+$", ""), titre = nom_f, genre = "LilyPond", type = "ly" }
         end
+
         table.sort(pieces, function (a, b) return (a.ligne or 0) < (b.ligne or 0) end)
         if #pieces == 0 then
           pieces[0] = false
@@ -1681,50 +1686,6 @@ local routes = {
       end
       local base = donnees.dossier_editable(racine, nom, reglages)
 
-      local function module_charge (texte, module)
-        local pat = module:gsub("%.", "%%.")
-        for ligne in ((texte or "") .. "\n"):gmatch("([^\n]*)\n") do
-          local sans = ligne:gsub("%%.*", "")
-          if sans:match("\\use%f[%W]") or sans:match("\\script%f[%W]") then
-            if sans:match("module%s*=%s*[\"']*" .. pat)
-              or sans:match("src%s*=%s*[\"']*" .. pat) then
-              return true
-            end
-          end
-        end
-        return false
-      end
-
-      local function ajouter_use (texte, module)
-        local ligne_use = "\\use[module=" .. module .. "]"
-        local ls = {}
-        for l in ((texte or "") .. "\n"):gmatch("([^\n]*)\n") do
-          ls[#ls + 1] = l
-        end
-        local dernier
-        for i, l in ipairs(ls) do
-          local sans = l:gsub("%%.*", "")
-          if sans:match("\\use%f[%W]") then
-            dernier = i
-          end
-        end
-        local pos
-        if dernier then
-          pos = dernier + 1
-        else
-          for i, l in ipairs(ls) do
-            local sans = l:gsub("%%.*", "")
-            if sans:match("\\begin%f[%W]") and sans:match("{document}") then
-              pos = i
-              break
-            end
-          end
-        end
-        if not pos then pos = 1 end
-        table.insert(ls, pos, ligne_use)
-        return table.concat(ls, "\n")
-      end
-
       local types = {
         gabc = {
           dossier = "gabc",
@@ -1784,37 +1745,11 @@ local routes = {
         donnees.refus("Impossible de créer la partition.", 500)
       end
 
-      local ls = {}
-      for l in (source .. "\n"):gmatch("([^\n]*)\n") do
-        ls[#ls + 1] = l
-      end
-      if #ls == 0 then ls[1] = "" end
       local ligne = tonumber(p.ligne[1] or "")
-      local ligne_apres = #ls
-      if ligne and ligne > 0 then
-        ligne_apres = math.max(1, math.min(math.floor(ligne), #ls))
-        local point = inclusions.point_insertion_cantus(source, ligne_apres)
-        if type(point) == "number" then
-          ligne_apres = point
-        end
+      local nouveau, err_ins = inclusions.inserer_citation(source, ligne, cfg.commande(rel))
+      if not nouveau then
+        error(err_ins or "insertion impossible", 0)
       end
-      local insertion = ligne_apres + 1
-      local debut_doc, fin_doc
-      for i, l in ipairs(ls) do
-        local sans = l:gsub("%%.*", "")
-        if not debut_doc and sans:match("\\begin%f[%W]") and sans:match("{document}") then
-          debut_doc = i
-        end
-        if not fin_doc and sans:match("\\end%s*{document}") then
-          fin_doc = i
-        end
-      end
-      if debut_doc and insertion <= debut_doc then insertion = debut_doc + 1 end
-      if fin_doc and insertion > fin_doc then insertion = fin_doc end
-      if insertion < 1 then insertion = 1 end
-      if insertion > #ls + 1 then insertion = #ls + 1 end
-      table.insert(ls, insertion, cfg.commande(rel))
-      local nouveau = table.concat(ls, "\n")
 
       local module_requis = cfg.module and cfg.module() or nil
       local e = donnees.editable(reglages)
@@ -1823,8 +1758,11 @@ local routes = {
       local ancien_maitre
       if module_requis then
         local texte_maitre = (rel_edite == maitre) and nouveau or donnees.lire_editable(racine, nom, reglages, nil)
-        if not module_charge(texte_maitre, module_requis) then
-          local avec_use = ajouter_use(texte_maitre, module_requis)
+        local avec_use, err_am = inclusions.ajouter_module(texte_maitre, module_requis)
+        if not avec_use then
+          error(err_am or "insertion impossible", 0)
+        end
+        if avec_use ~= texte_maitre then
           if rel_edite == maitre then
             nouveau = avec_use
           else

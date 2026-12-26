@@ -45,7 +45,7 @@ import { creerBarre } from "./barre.js";
 import { sourceCompletion } from "./completion.js";
 import { inserer } from "./insertion.js";
 import { marqueErreur, marquer, position } from "./erreur.js";
-import { cheminsCantus, cheminsInclude, initialiserArbre } from "./arbre.js";
+import { cheminsPartitions, cheminsInclude, initialiserArbre } from "./arbre.js";
 
 // Listes données par la page (attributs « data-… » du <textarea>).
 function liste(element, nom) {
@@ -262,7 +262,7 @@ function suivreErreur(vue, sourceNom) {
 function liensSource(texte) {
   const includes = cheminsInclude(texte).map((c) => ({ ...c, genre: "include" }));
   return includes
-    .concat(cheminsCantus(texte))
+    .concat(cheminsPartitions(texte))
     .sort((a, b) => a.debut - b.debut);
 }
 
@@ -282,14 +282,14 @@ const champChemins = StateField.define({
         chemins.map((chemin) =>
           Decoration.mark({
             class:
-              chemin.genre === "cantus"
-                ? "cm-chemin-chant"
-                : "cm-chemin-include",
+              chemin.genre === "include"
+                ? "cm-chemin-include"
+                : "cm-chemin-chant",
             attributes: {
               title:
-                chemin.genre === "cantus"
-                  ? "Ctrl+clic (ou Cmd+clic) pour ouvrir ce chant"
-                  : "Ctrl+clic (ou Cmd+clic) pour ouvrir ce niveau",
+                chemin.genre === "include"
+                  ? "Ctrl+clic (ou Cmd+clic) pour ouvrir ce niveau"
+                  : "Ctrl+clic (ou Cmd+clic) pour ouvrir cette partition",
             },
           }).range(chemin.debut, chemin.fin),
         ),
@@ -319,7 +319,7 @@ function ouvrirChemins(nom, partie) {
       evenement.preventDefault();
       const adresse = new URL("/doc", window.location.origin);
       adresse.searchParams.set("nom", nom);
-      if (trouve.genre === "cantus") {
+      if (trouve.genre !== "include") {
         if (partie) adresse.searchParams.set("partie", partie);
         adresse.searchParams.set("fichier", trouve.chemin);
       } else {
