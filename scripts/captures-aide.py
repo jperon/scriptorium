@@ -278,7 +278,7 @@ end
 
 
 def ecrire_dimensions(dims):
-    Écrit la table lue par lua/scriptorium/web/aide.moon.
+    """Écrit la table lue par lua/scriptorium/web/aide.moon."""
     fichier = RACINE / "lua" / "scriptorium" / "web" / "aide" / "dimensions.moon"
     lignes = [
         "-- Généré par scripts/captures-aide.py : ne pas modifier à la main.",
