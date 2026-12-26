@@ -5,6 +5,7 @@
 -- POST ; les en-têtes Host (toujours) et Origin (POST) doivent désigner ce
 -- serveur, pour qu'aucune autre page du navigateur ne puisse s'en servir.
 
+contexte = require("scriptorium.web.contexte")
 contenu_modele = require("scriptorium.web.contenu")
 documents = require("scriptorium.web.documents")
 donnees = require("scriptorium.web.donnees")
@@ -113,9 +114,13 @@ M.demarrer = (args) ->
             " (créez « donnees/ » dans le dossier courant ou passez --donnees DOSSIER)")
   racine = unix.realpath(dossier) or echec("dossier de données absent : " .. dossier)
   etat_racine = unix.stat(racine)
-  if not etat_racine or not unix.S_ISDIR(etat_racine\mode())
+  if not etat_racine or not unix.S_ISDIR(etat_racine\mode()) 
     echec("dossier de données absent : " .. dossier)
   serveur = unix.getpid()
+  contexte.racine = racine
+  contexte.port = port
+  contexte.adresse_ecoute = adresse_ecoute
+  contexte.serveur = serveur
   ProgramAddr(adresse_ecoute)
   ProgramPort(port)
   if not r["--sans-navigateur"]
