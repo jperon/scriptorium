@@ -649,3 +649,46 @@ export const modeGabc = {
 };
 
 export const langueGabc = StreamLanguage.define(modeGabc);
+
+function tokeniserLySimple(stream, etat) {
+  if (etat.commentaireBloc) {
+    const fin = stream.string.indexOf("%}", stream.pos);
+    if (fin >= 0) {
+      stream.pos = fin + 2;
+      etat.commentaireBloc = false;
+      return "comment";
+    }
+    stream.skipToEnd();
+    return "comment";
+  }
+  if (stream.match(/^\s+/)) return null;
+  if (stream.match(/^%{?/)) {
+    if (stream.current().startsWith("%{")) {
+      const fin = stream.string.indexOf("%}", stream.pos);
+      if (fin >= 0) { stream.pos = fin + 2; return "comment"; }
+      etat.commentaireBloc = true;
+      stream.skipToEnd();
+      return "comment";
+    }
+    stream.skipToEnd();
+    return "comment";
+  }
+  if (stream.match(/^"(?:[^"\\]|\\.)*"?/)) return "string";
+  if (stream.match(/^\\[A-Za-z][A-Za-z-]*/)) return "keyword";
+  if (stream.match(/^[a-g](?:is|es|isis|eses)?[,']*[0-9]*\.*/)) return "atom";
+  if (stream.match(/^[rs][0-9]*\.*/)) return "atom";
+  if (stream.match(/^[0-9]+(?:\/[0-9]+)?/)) return "number";
+  if (stream.match(/^[{}<>()|~\[\]]/)) return "punctuation";
+  if (stream.match(/^[-_^=.,!]/)) return "operator";
+  stream.next();
+  return null;
+}
+
+export const modeLy = {
+  name: "lilypond",
+  startState() { return { commentaireBloc: false }; },
+  copyState(etat) { return { commentaireBloc: etat.commentaireBloc }; },
+  token(stream, etat) { return tokeniserLySimple(stream, etat); },
+};
+
+export const langueLy = StreamLanguage.define(modeLy);

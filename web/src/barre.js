@@ -36,7 +36,8 @@ function inviter() {
   }
 }
 
-export function creerBarre(fichiers, inserer) {
+export function creerBarre(fichiers, inserer, options) {
+  const opt = options || {};
   const enveloppe = document.createElement("div");
   enveloppe.className = "barre-insertion";
   const barre = document.createElement("div");
@@ -87,6 +88,15 @@ export function creerBarre(fichiers, inserer) {
       inserer("image", fichier);
     });
     choix.appendChild(b);
+  }
+
+  if (opt.partition) {
+    const b = bouton("Nouvelle partition", "Créer une partition et l’insérer");
+    b.dataset.action = "partition";
+    b.tabIndex = -1;
+    b.addEventListener("click", () => { fermer(); opt.partition(); });
+    barre.appendChild(b);
+    boutons.push(b);
   }
 
   barre.addEventListener("keydown", (e) => {

@@ -40,7 +40,7 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
-import { langueGabc, langueSile } from "./langage.js";
+import { langueGabc, langueLy, langueSile } from "./langage.js";
 import { creerBarre } from "./barre.js";
 import { sourceCompletion } from "./completion.js";
 import { inserer } from "./insertion.js";
@@ -343,7 +343,9 @@ function initialiser() {
   const sourceNom = textarea.dataset.source || "document.sil";
   const nom = textarea.dataset.nom || "";
   const fichier = textarea.dataset.fichier || "";
-  const estGabc = Boolean(fichier);
+  const nomSource = fichier || sourceNom;
+  const estGabc = /\.gabc$/.test(nomSource);
+  const estLy = /\.ly$|\.ily$/.test(nomSource);
   const partie = textarea.dataset.partie || "";
 
   const zone = document.createElement("div");
@@ -447,7 +449,7 @@ function initialiser() {
           history(),
           bracketMatching(),
           closeBrackets(),
-          ...(estGabc
+          ...(estGabc || estLy
             ? []
             : [
                 autocompletion({
@@ -473,22 +475,24 @@ function initialiser() {
           EditorView.contentAttributes.of({
             "aria-label": estGabc
               ? `Chant GABC (${sourceNom})`
-              : `Source SILE (${sourceNom})`,
+              : estLy
+                ? `Partition LilyPond (${sourceNom})`
+                : `Source SILE (${sourceNom})`,
             spellcheck: "false",
             autocapitalize: "off",
             autocorrect: "off",
           }),
           theme.of(estSombre() ? themeSombre : themeClair),
           syntaxHighlighting(coloration),
-          estGabc ? langueGabc : langueSile,
+          estGabc ? langueGabc : (estLy ? langueLy : langueSile),
           marqueErreur,
-          ...(estGabc ? [] : [champChemins, ouvrirChemins(nom, partie)]),
+          ...(estGabc || estLy ? [] : [champChemins, ouvrirChemins(nom, partie)]),
           EditorView.domEventHandlers({
             click(evenement, vueClic) {
               if (!(evenement.ctrlKey || evenement.metaKey) || evenement.altKey || evenement.shiftKey) return false;
               const pos = vueClic.posAtCoords({ x: evenement.clientX, y: evenement.clientY });
               if (pos === null) return false;
-              if (!estGabc) {
+              if (!estGabc && !estLy) {
                 const chemins = vueClic.state.field(champChemins, false);
                 if (chemins && chemins.find((c) => pos >= c.debut && pos < c.fin)) return false;
               }
@@ -520,7 +524,37 @@ function initialiser() {
     return;
   }
 
-  if (!estGabc) {
+  if (!estGabc && !estLy) {
+    const creerPartition = async () => {
+      const genre = window.prompt("Type de partition : g = chant grégorien (GABC), l = notation moderne (LilyPond)", "g");
+      if (!genre) return;
+      const g = genre.trim().toLowerCase();
+      const type = (g === "l" || g === "ly" || g === "lilypond" || g === "moderne") ? "ly" : "gabc";
+      const titre = window.prompt("Titre de la partition (optionnel)", "") || "";
+      const ligneObj = vue.state.doc.lineAt(vue.state.selection.main.head);
+      const params = new URLSearchParams();
+      params.set("nom", nom);
+      if (partie) params.set("partie", partie);
+      params.set("type", type);
+      params.set("titre", titre);
+      params.set("ligne", String(ligneObj.number));
+      params.set("source", contenu());
+      try {
+        const reponse = await fetch("/partition", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Scriptorium": "1" },
+          body: params.toString(),
+        });
+        const data = await reponse.json().catch(() => ({}));
+        if (!reponse.ok) {
+          window.alert((data && data.message) || "Impossible de créer la partition.");
+          return;
+        }
+        window.location.href = data.url;
+      } catch (e) {
+        window.alert("Impossible de créer la partition.");
+      }
+    };
     const barre = creerBarre(fichiers, (action, fichier) => {
       const { from, to } = vue.state.selection.main;
       vue.dispatch({
@@ -530,7 +564,7 @@ function initialiser() {
         userEvent: "input",
       });
       vue.focus();
-    });
+    }, { partition: creerPartition });
     zone.insertBefore(barre, zone.firstChild);
     const outil = barre.querySelector('[role="toolbar"]');
     if (outil) {

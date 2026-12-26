@@ -566,8 +566,7 @@ function M.dossier_etat (racine, nom, partie, reglages)
   return M.dossier_partie(racine, nom, reglages, partie)
 end
 
--- Valide le chemin d'un fragment et vérifie qu'il existe : 400 si le chemin
--- est invalide, 404 avec un conseil si le fichier est absent.
+-- Valide le chemin d'un fragment/partition et vérifie qu'il existe.
 function M.valider_partie (racine, nom, reglages, partie)
   if not partie or partie == "" then
     return nil
@@ -577,10 +576,12 @@ function M.valider_partie (racine, nom, reglages, partie)
     M.refus("Ce document n’a pas de texte à modifier.", 400)
   end
   local base = M.dossier_editable(racine, nom, reglages)
-  if partie == e.source or not inclusions.chemin_valide(base, partie) then
+  local ext = partie:match("(%.[^./]+)$")
+  local ok_ext = (ext == ".sil" or ext == ".gabc" or ext == ".ly")
+  if partie == e.source or not ok_ext or not inclusions.chemin_valide(base, partie, nil, ext) then
     M.refus("Chemin de fragment invalide : il doit être relatif au document, en segments "
       .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par "
-      .. ".sil et rester dans le dossier du document.", 400)
+      .. ".sil, .gabc ou .ly et rester dans le dossier du document.", 400)
   end
   local etat = unix.stat(base .. "/" .. partie)
   if not etat or not unix.S_ISREG(etat:mode()) then
@@ -598,10 +599,18 @@ end
 
 local chargeur
 
--- Valide le chant fichier=... d'un niveau : chemin relatif en .gabc dans le
--- dossier éditable et cité par un \cantus du niveau ouvert (partie ou maître).
--- Rend la pièce trouvée ; 400 si invalide ou non cité, 404 s'il manque.
-function M.valider_gabc (racine, nom, reglages, partie, fichier)
+local EXTENSIONS_FICHIERS = { [".gabc"] = "chant", [".ly"] = "partition" }
+
+function M.extension_fichier (fichier)
+  if type(fichier) ~= "string" then return nil end
+  local ext = fichier:match("(%.[^./]+)$")
+  if ext and EXTENSIONS_FICHIERS[ext] then return ext end
+  return nil
+end
+
+-- Valide un fichier source cité (gabc ou ly) d'un niveau. Rend la citation
+-- trouvée ; 400 si invalide ou non cité, 404 s'il manque.
+function M.valider_fichier (racine, nom, reglages, partie, fichier)
   if not fichier or fichier == "" then
     return nil
   end
@@ -609,28 +618,44 @@ function M.valider_gabc (racine, nom, reglages, partie, fichier)
   if not e then
     M.refus("Ce document n’a pas de texte à modifier.", 400)
   end
+  local ext = M.extension_fichier(fichier)
+  if not ext then
+    M.refus("Chemin de fichier invalide : extension attendue .gabc ou .ly.", 400)
+  end
   local base = M.dossier_editable(racine, nom, reglages)
-  if not inclusions.chemin_valide(base, fichier, nil, ".gabc") then
-    M.refus("Chemin de chant invalide : il doit être relatif au document, en segments "
+  if not inclusions.chemin_valide(base, fichier, nil, ext) then
+    local nom_type = EXTENSIONS_FICHIERS[ext]
+    M.refus("Chemin de " .. nom_type .. " invalide : il doit être relatif au document, en segments "
       .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par "
-      .. ".gabc et rester dans le dossier du document.", 400)
+      .. ext .. " et rester dans le dossier du document.", 400)
   end
   local source = M.lire_editable(racine, nom, reglages, partie)
   local trouve
-  for _, piece in ipairs(inclusions.cantus(source)) do
-    if piece.source == fichier then
-      trouve = piece
-      break
+  if ext == ".gabc" then
+    for _, piece in ipairs(inclusions.cantus(source)) do
+      if piece.source == fichier then trouve = piece; break end
     end
-  end
-  if not trouve then
-    M.refus("Ce chant n’est pas cité par le niveau ouvert : ouvrez-le depuis le plan ou le texte.", 400)
+    if not trouve then
+      M.refus("Ce chant n’est pas cité par le niveau ouvert : ouvrez-le depuis le plan ou le texte.", 400)
+    end
+  else
+    for _, c in ipairs(inclusions.citations_ly(source)) do
+      if c.source == fichier then trouve = c; break end
+    end
+    if not trouve then
+      M.refus("Cette partition n’est pas citée par le niveau ouvert : ouvrez-la depuis le plan ou le texte.", 400)
+    end
   end
   local etat = unix.stat(base .. "/" .. fichier)
   if not etat or not unix.S_ISREG(etat:mode()) then
-    M.refus("Ce chant n’existe plus : « " .. fichier .. " ». Revenez au jour qui le cite.", 404)
+    local nom_type = EXTENSIONS_FICHIERS[ext]
+    M.refus("Cette " .. nom_type .. " n’existe plus : « " .. fichier .. " ». Revenez au niveau qui la cite.", 404)
   end
   return trouve
+end
+
+function M.valider_gabc (racine, nom, reglages, partie, fichier)
+  return M.valider_fichier(racine, nom, reglages, partie, fichier)
 end
 
 -- Nombre de parties (fichiers du livre) autres que le niveau ouvert qui citent
@@ -667,12 +692,12 @@ function M.autres_jours_gabc (racine, nom, reglages, partie, fichier)
   return n
 end
 
-function M.lire_gabc (racine, nom, reglages, fichier)
+function M.lire_fichier (racine, nom, reglages, fichier)
   local base = M.dossier_editable(racine, nom, reglages)
   return M.lire(base .. "/" .. fichier) or ""
 end
 
-function M.enregistrer_gabc (racine, nom, source, reglages, fichier, options)
+function M.enregistrer_fichier (racine, nom, source, reglages, fichier, options)
   if #source > M.TAILLE_TEXTE_MAX then
     M.refus("Le texte est trop long (1 Mo au plus) : répartissez-le en plusieurs documents.")
   end
@@ -696,13 +721,21 @@ function M.enregistrer_gabc (racine, nom, source, reglages, fichier, options)
       if unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW) then
         return false
       end
-      M.refus("Écriture du chant impossible : le dossier du document n’est pas inscriptible.", 500)
+      M.refus("Écriture du fichier impossible : le dossier du document n’est pas inscriptible.", 500)
     end
   else
     M.ecrire(chemin, source)
   end
   M.maj_empreinte(racine, nom, reglages)
   return true
+end
+
+function M.lire_gabc (racine, nom, reglages, fichier)
+  return M.lire_fichier(racine, nom, reglages, fichier)
+end
+
+function M.enregistrer_gabc (racine, nom, source, reglages, fichier, options)
+  return M.enregistrer_fichier(racine, nom, source, reglages, fichier, options)
 end
 
 -- Redbean traite chaque connexion dans un processus fils : un cache Lua
@@ -805,7 +838,27 @@ chargeur = function (base)
     gabcs[rel] = info
     return info
   end
-  return lire_info, lire_gabc
+  local lys = {}
+  local function lire_ly (rel)
+    local connu = lys[rel]
+    if connu ~= nil then
+      return connu or nil
+    end
+    local ext = rel:match("(%.[^./]+)$")
+    if not (ext == ".ly" or ext == ".ily") or not autorise(rel, ext) then
+      lys[rel] = false
+      return nil
+    end
+    local contenu = M.lire(base .. "/" .. rel)
+    if contenu == nil then
+      lys[rel] = false
+      return nil
+    end
+    local info = { sha = M.empreinte(contenu), contenu = contenu, includes = inclusions.includes_ly(contenu) }
+    lys[rel] = info
+    return info
+  end
+  return lire_info, lire_gabc, lire_ly
 end
 
 -- L'aperçu est en retard quand l'empreinte actuelle diffère de celle que la
@@ -822,7 +875,7 @@ function M.empreinte_editable (racine, nom, reglages, partie)
   local e = M.editable(reglages)
   local base = M.dossier_editable(racine, nom, reglages)
   local depart = partie or e.source
-  local lire_info, lire_gabc = chargeur(base)
+  local lire_info, lire_gabc, lire_ly = chargeur(base)
   local hashs = {}
   local preambule
   if depart ~= e.source then
@@ -830,6 +883,32 @@ function M.empreinte_editable (racine, nom, reglages, partie)
     if maitre then
       preambule = inclusions.preamble(maitre.contenu)
     end
+  end
+  local ext = depart:match("(%.[^./]+)$")
+  if ext == ".gabc" then
+    local info = lire_gabc(depart)
+    if info then hashs[depart] = info.sha end
+    return M.empreinte((preambule or "") .. "\0gabc\0" .. depart .. "\0" .. (hashs[depart] or ""))
+  elseif ext == ".ly" or ext == ".ily" then
+    local pile = {}
+    local function collecter_ly (rel)
+      local info = lire_ly(rel)
+      if not info or pile[rel] then return end
+      pile[rel] = true
+      hashs[rel] = info.sha
+      local dir = rel:match("^(.*)/[^/]+$") or ""
+      for _, inc in ipairs(info.includes or {}) do
+        local cible = (dir ~= "" and (dir .. "/" .. inc) or inc)
+        collecter_ly(cible)
+      end
+    end
+    collecter_ly(depart)
+    local morceaux = { preambule or "", "\0ly\0", depart }
+    local noms = {}
+    for k in pairs(hashs) do noms[#noms+1] = k end
+    table.sort(noms)
+    for _, k in ipairs(noms) do morceaux[#morceaux+1] = "\0" .. k .. "\0" .. hashs[k] end
+    return M.empreinte(table.concat(morceaux))
   end
   local analyse = inclusions.parcourir_inspecte(depart, function (rel)
     local info = lire_info(rel)
@@ -847,6 +926,28 @@ function M.empreinte_editable (racine, nom, reglages, partie)
     local info = lire_gabc(source)
     if info then
       hashs[source] = info.sha
+    end
+  end
+  -- .ly cités (et leurs includes locaux)
+  local ly_vus = {}
+  local function collecter_ly (rel)
+    if ly_vus[rel] then return end
+    local info = lire_ly(rel)
+    if not info then return end
+    ly_vus[rel] = true
+    hashs[rel] = info.sha
+    local dir = rel:match("^(.*)/[^/]+$") or ""
+    for _, inc in ipairs(info.includes or {}) do
+      local cible = (dir ~= "" and (dir .. "/" .. inc) or inc)
+      collecter_ly(cible)
+    end
+  end
+  for _, rel in ipairs(analyse.ordre) do
+    local info = lire_info(rel)
+    if info then
+      for _, src in ipairs(inclusions.sources_ly(info.contenu)) do
+        collecter_ly(src)
+      end
     end
   end
   return inclusions.combiner(analyse, hashs, M.empreinte, preambule)

@@ -487,44 +487,54 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
   if fichier then
     piece = donnees.valider_gabc(racine, nom, reglages, partie, fichier)
   end
-  local etat = gravure.etat(racine, nom, partie)
+  local cible = (fichier and donnees.extension_fichier(fichier)) and fichier or partie
+  local etat_cible = gravure.etat(racine, nom, cible)
+  local etat = etat_cible
+  if fichier and partie and cible == fichier and etat_cible.etat == "jamais" then
+    local etat_partie = gravure.etat(racine, nom, partie)
+    if etat_partie.etat ~= "jamais" then etat = etat_partie end
+  end
   local e = donnees.editable(reglages)
-  local apercu_propre = chemin_apercu(nom, etat, reglages, partie) ~= nil
-  local apercu_propre_perime = apercu_est_perime(nom, etat, apercu_propre, reglages, partie)
-  local etat_maitre = partie and gravure.etat(racine, nom, nil) or etat
-  local apercu_maitre = partie and (chemin_apercu(nom, etat_maitre, reglages, nil) ~= nil) or false
+  local apercu_propre = chemin_apercu(nom, etat_cible, reglages, cible) ~= nil
+  local apercu_propre_perime = apercu_est_perime(nom, etat_cible, apercu_propre, reglages, cible)
+  local etat_maitre = cible and gravure.etat(racine, nom, nil) or etat
+  local apercu_maitre = cible and (chemin_apercu(nom, etat_maitre, reglages, nil) ~= nil) or false
   local mode = "partie"
   local auto_graver_partie = false
-  if partie then
+  if cible then
     if apercu_mode == "maitre" then
       mode = "maitre"
     elseif apercu_propre and not apercu_propre_perime then
       mode = "partie"
     else
-      local source_partie = donnees.lire_editable(racine, nom, reglages, partie) or ""
-      local feuille = #inclusions.lister(source_partie) == 0
+      local feuille = true
+      if not fichier and cible == partie then
+        local source_partie = donnees.lire_editable(racine, nom, reglages, partie) or ""
+        feuille = #inclusions.lister(source_partie) == 0
+      end
       if apercu_propre then
         mode = "partie" -- PDF propre périmé : l'afficher en attendant
       elseif apercu_maitre then
         mode = "maitre"
       end
-      if feuille and not fichier and apercu_mode ~= "maitre"
+      if feuille and apercu_mode ~= "maitre"
         and not gravure.en_cours(racine, nom) then
-        local empreinte = donnees.empreinte(source_partie)
-        local echec_meme_texte = etat.etat == "echec" and etat.texte_sha256 == empreinte
+        local empreinte = donnees.empreinte_editable(racine, nom, reglages, cible)
+        local echec_meme_texte = etat_cible.etat == "echec" and etat_cible.texte_sha256 == empreinte
         if not echec_meme_texte then
           auto_graver_partie = true
         end
       end
     end
   end
-  local partie_ap = partie_apercu(mode, partie)
-  local etat_ap, apercu = etat, apercu_propre
+  local partie_ap = partie_apercu(mode, cible)
+  local etat_ap, apercu = etat_cible, apercu_propre
   if mode == "maitre" then
     etat_ap, apercu = etat_maitre, apercu_maitre
   end
   local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
-    etat = etat, pdf = pdf_present(nom, etat, reglages, partie), partie = partie,
+    etat = etat, pdf = pdf_present(nom, etat_cible, reglages, cible), partie = partie,
+    cible_apercu = cible, partie_doc = partie,
     fichier = fichier, piece = piece,
     apercu = apercu, apercu_perime = apercu_est_perime(nom, etat_ap, apercu, reglages, partie_ap),
     apercu_mode = mode, apercu_propre = apercu_propre, apercu_maitre = apercu_maitre,
@@ -535,8 +545,14 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
     d.modele = donnees.type(reglages) ~= "libre"
     if fichier then
       d.source_nom = fichier
-      d.source = donnees.lire_gabc(racine, nom, reglages, fichier)
-      d.titre_piece = inclusions.titre_cantus(piece, fichier)
+      d.source = donnees.lire_fichier(racine, nom, reglages, fichier)
+      local ext = donnees.extension_fichier(fichier)
+      if ext == ".ly" then
+        local nom_f = fichier:match("([^/]+)$") or fichier
+        d.titre_piece = nom_f
+      else
+        d.titre_piece = inclusions.titre_cantus(piece or {}, fichier)
+      end
       d.fil = donnees.fil_ariane(racine, nom, reglages, partie)
       d.fil[#d.fil + 1] = { titre = d.titre_piece }
       d.titre_niveau = d.titre_piece
@@ -1180,6 +1196,12 @@ local routes = {
         for _, piece in ipairs(pieces) do
           piece.lignes = blocs[piece.ligne] or 1
         end
+        for _, c in ipairs(inclusions.citations_ly(texte)) do
+          local nom_f = c.source:match("([^/]+)$") or c.source
+          pieces[#pieces + 1] = { source = c.source, ligne = c.ligne, lignes = 1,
+            id = nom_f:gsub("%.[^.]+$", ""), titre = nom_f, genre = "LilyPond", type = "ly" }
+        end
+        table.sort(pieces, function (a, b) return (a.ligne or 0) < (b.ligne or 0) end)
         if #pieces == 0 then
           pieces[0] = false
         end
@@ -1370,12 +1392,12 @@ local routes = {
       end
       if donnees.editable(reglages) then
         if fichier then
-          donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+          donnees.valider_fichier(racine, nom, reglages, partie, fichier)
           local source = p.source[1]
           if source == nil then
             donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
           end
-          donnees.enregistrer_gabc(racine, nom, source, reglages, fichier)
+          donnees.enregistrer_fichier(racine, nom, source, reglages, fichier)
           reglages.graver_auto = p.graver_auto[1] ~= nil
           donnees.enregistrer(racine, nom, reglages)
           if p.graver[1] then
@@ -1596,6 +1618,73 @@ local routes = {
       else
         rediriger(adresse("/doc", nom, partie) .. "&reparti=" .. nombre)
       end
+    end,
+    ["/partition"] = function (nom, p)
+      local reglages = exiger_editable(nom)
+      local partie = valider_partie(nom, reglages, p)
+      local type_p = p.type[1] or "gabc"
+      local titre = (p.titre[1] or ""):gsub("[\r\n%z;\\{}%%]", " "):match("^%s*(.-)%s*$")
+      if titre == "" then titre = (type_p == "ly") and "Partition" or "Chant" end
+      local source = p.source[1]
+      if source == nil then
+        donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
+      end
+      local ligne = tonumber(p.ligne[1] or "") or 1
+      local base = donnees.dossier_editable(racine, nom, reglages)
+      local rel, contenu, commande
+      if type_p == "ly" then
+        local dossier = base .. "/partitions"
+        local etatd = unix.stat(dossier, unix.AT_SYMLINK_NOFOLLOW)
+        if not etatd then assert(unix.makedirs(dossier)) end
+        local modele = '\\version "2.24.0"\n\\relative c\' {\n  c4 d e f | g2 g |\n}\n'
+        for i = 1, 1000 do
+          local nomf = i == 1 and "partition.ly" or ("partition-" .. i .. ".ly")
+          local candidat = "partitions/" .. nomf
+          if inclusions.chemin_valide(base, candidat, nil, ".ly")
+            and donnees.ecrire_exclusif(base .. "/" .. candidat, modele) then
+            rel = candidat
+            break
+          end
+        end
+        if not rel then donnees.refus("Impossible de créer la partition.", 500) end
+        commande = "\\lilypondfile{" .. rel .. "}"
+      else
+        local dossier = base .. "/gabc"
+        local etatd = unix.stat(dossier, unix.AT_SYMLINK_NOFOLLOW)
+        if not etatd then assert(unix.makedirs(dossier)) end
+        local modele = "name:" .. titre .. ";\n%%\n(c4) A(g) (::)\n"
+        for i = 1, 1000 do
+          local nomf = i == 1 and "chant.gabc" or ("chant-" .. i .. ".gabc")
+          local candidat = "gabc/" .. nomf
+          if inclusions.chemin_valide(base, candidat, nil, ".gabc")
+            and donnees.ecrire_exclusif(base .. "/" .. candidat, modele) then
+            rel = candidat
+            break
+          end
+        end
+        if not rel then donnees.refus("Impossible de créer le chant.", 500) end
+        if donnees.type(reglages) == "libre" then
+          commande = "\\gabcfile{" .. rel .. "}"
+        else
+          commande = "\\cantus{" .. rel .. "}"
+        end
+      end
+      -- Insérer la commande à la ligne demandée.
+      local ls = {}
+      for l in (source .. "\n"):gmatch("([^\n]*)\n") do ls[#ls+1] = l end
+      if #ls == 0 then ls[1] = "" end
+      if ligne < 1 then ligne = 1 end
+      if ligne > #ls + 1 then ligne = #ls + 1 end
+      table.insert(ls, ligne, commande)
+      local nouveau = table.concat(ls, "\n")
+      -- retirer le \n final ajouté par le gmatch si source n'en avait pas
+      if source:sub(-1) ~= "\n" and nouveau:sub(-1) == "\n" then
+        -- keep as-is; editor normalizes
+      end
+      donnees.enregistrer_editable(racine, nom, nouveau, reglages, partie, { forcer = true })
+      donnees.maj_empreinte(racine, nom, reglages)
+      local url = adresse("/doc", nom, partie, rel)
+      reponse_json(EncodeJson({ url = url, fichier = rel }))
     end,
     ["/graver"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)

@@ -508,6 +508,10 @@ local function est_gabc (chemin)
   return type(chemin) == "string" and chemin:match("%.gabc$") ~= nil
 end
 
+local function est_partition_fichier (chemin)
+  return type(chemin) == "string" and (chemin:match("%.gabc$") or chemin:match("%.ly$") or chemin:match("%.ily$")) ~= nil
+end
+
 -- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
 -- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
 -- page du fragment désigné. Un GABC s'ouvre dans le niveau courant.
@@ -543,7 +547,7 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
   local ligne = etat.ligne
   local fichier = etat.fichier or source
   local href
-  if est_gabc(fichier) then
+  if est_partition_fichier(fichier) then
     href = lien("/doc", nom, partie, fichier)
   else
     href = lien("/doc", nom, cible_erreur(etat.fichier, source, maitre, partie))
@@ -583,6 +587,7 @@ local script_etat = [[
   if (!bloc) return;
   var nom = bloc.dataset.nom;
   var partie = bloc.dataset.partie || "";
+  var partieDoc = bloc.dataset.partieDoc || partie;
   var source = bloc.dataset.source || "";
   var maitre = bloc.dataset.maitre || "";
   var minuterie = null;
@@ -594,12 +599,12 @@ local script_etat = [[
   }
   function lienDoc(fichier, ligne) {
     var href;
-    if (fichier && /\.gabc$/.test(fichier)) {
-      href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(partie)
+    if (fichier && (/\.gabc$/.test(fichier) || /\.ly$|\.ily$/.test(fichier))) {
+      href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(partieDoc)
         + "&fichier=" + encodeURIComponent(fichier);
     } else {
       var cible;
-      if (!fichier || fichier === source) cible = partie;
+      if (!fichier || fichier === source) cible = partieDoc;
       else if (maitre && fichier === maitre) cible = "";
       else cible = fichier;
       href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(cible);
@@ -786,20 +791,21 @@ local function barre_apercu ()
   }
 end
 
-local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele, auto_graver)
+local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele, auto_graver, partie_doc, fichier)
   local elements = { barre_apercu() }
   if partie and apercu_maitre then
     local lib_maitre = modele and "Livre entier" or "Document entier"
-    local href_partie = lien("/doc", nom, partie)
-    local href_maitre = lien("/doc", nom, partie, nil, "maitre")
+    local href_partie = lien("/doc", nom, partie_doc or partie, fichier)
+    local href_maitre = lien("/doc", nom, partie_doc or partie, fichier, "maitre")
+    local lib_partie = fichier and "Cette partition" or "Cette partie"
     elements[#elements + 1] = h.p { class = "choix-apercu", role = "group", ["aria-label"] = "Aperçu affiché",
       (apercu_mode == "maitre")
         and h.span { class = "choix-apercu-actif", lib_maitre }
         or h.a({ href = href_maitre, class = "choix-apercu-lien", ["data-apercu-choix"] = "maitre" }, lib_maitre),
       h.span({ class = "choix-apercu-sep", ["aria-hidden"] = "true" }, " | "),
       (apercu_mode ~= "maitre")
-        and h.span { class = "choix-apercu-actif", "Cette partie" }
-        or h.a({ href = href_partie, class = "choix-apercu-lien", ["data-apercu-choix"] = "partie" }, "Cette partie"),
+        and h.span { class = "choix-apercu-actif", lib_partie }
+        or h.a({ href = href_partie, class = "choix-apercu-lien", ["data-apercu-choix"] = "partie" }, lib_partie),
     }
   end
   local mention
@@ -820,6 +826,8 @@ local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, aper
     h.div { class = "apercu-pages", id = "apercu-pages" } }
   return balise("div", { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
     ["data-partie"] = E(partie or ""),
+    ["data-partie-doc"] = E(partie_doc or ""),
+    ["data-fichier"] = E(fichier or ""),
     ["data-apercu-mode"] = E(apercu_mode or "partie"),
     ["data-apercu"] = apercu and "1" or "0",
     ["data-auto-graver"] = auto_graver and "1" or nil }, elements)
@@ -836,9 +844,10 @@ end
 function M.page_document (titre, saisie, d, tete, options)
   local maitre = d.editable and d.editable.source
   local source = d.source_nom or maitre
+  local cible = d.cible_apercu or d.partie
   local apercu = {
-    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, d.partie,
-      d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele, d.auto_graver_partie),
+    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, cible,
+      d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele, d.auto_graver_partie, d.partie, d.fichier),
     bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre),
   }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",

@@ -893,14 +893,18 @@ function initialiserDocument() {
     const choix = apercuRacine.querySelector(".choix-apercu");
     if (!choix) return;
     const nomDoc = apercuRacine.dataset.nom || "";
-    const partieDoc = apercuRacine.dataset.partie || "";
+    const partieDoc = apercuRacine.dataset.partieDoc || apercuRacine.dataset.partie || "";
+    const fichierDoc = apercuRacine.dataset.fichier || "";
     const lienMaitre = choix.querySelector("[data-apercu-choix='maitre']");
     const lienPartie = choix.querySelector("[data-apercu-choix='partie']");
     const libMaitre = (lienMaitre ? lienMaitre.textContent : "") || "Livre entier";
     const libPartie = (lienPartie ? lienPartie.textContent : "") || "Cette partie";
     choix.replaceChildren();
+    const hrefBase = "/doc?nom=" + encodeURIComponent(nomDoc)
+      + (partieDoc ? "&partie=" + encodeURIComponent(partieDoc) : "")
+      + (fichierDoc ? "&fichier=" + encodeURIComponent(fichierDoc) : "");
     const aMaitre = document.createElement("a");
-    aMaitre.href = "/doc?nom=" + encodeURIComponent(nomDoc) + "&partie=" + encodeURIComponent(partieDoc) + "&apercu=maitre";
+    aMaitre.href = hrefBase + "&apercu=maitre";
     aMaitre.className = "choix-apercu-lien";
     aMaitre.dataset.apercuChoix = "maitre";
     aMaitre.textContent = libMaitre;

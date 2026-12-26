@@ -760,6 +760,152 @@ function M.sources_cantus (texte)
   return r
 end
 
+-- Citations de partitions LilyPond (.ly/.ily) : \lilypondfile, \includely,
+-- \musicfile. Rend { source, commande, options, ligne }.
+function M.citations_ly (texte)
+  local r = {}
+  texte = texte or ""
+  local n = #texte
+  local pos = 1
+  local numero = 0
+  local en_bloc = false
+  local commandes = { lilypondfile = true, includely = true, musicfile = true }
+  while pos <= n do
+    local fin = texte:find("\n", pos, true)
+    local ligne
+    if fin then ligne = texte:sub(pos, fin - 1); pos = fin + 1 else ligne = texte:sub(pos); pos = n + 1 end
+    if ligne:sub(-1) == "\r" then ligne = ligne:sub(1, -2) end
+    numero = numero + 1
+    local code
+    code, _, en_bloc = decouper_ligne(ligne, en_bloc)
+    for nom in pairs(commandes) do
+      local depart = 1
+      local motif = "\\" .. nom
+      while true do
+        local s, e = code:find(motif, depart, true)
+        if not s then break end
+        local avant = s > 1 and code:sub(s - 1, s - 1) == "\\"
+        local apres = code:sub(e + 1, e + 1)
+        if not avant and not (apres or ""):match("%a") then
+          local i = e + 1
+          while code:sub(i, i):match("%s") do i = i + 1 end
+          local options = ""
+          if code:sub(i, i) == "[" then
+            local j = fermer_options(code, i + 1)
+            if j then options = code:sub(i + 1, j - 1); i = j + 1; while code:sub(i, i):match("%s") do i = i + 1 end end
+          end
+          if code:sub(i, i) == "{" then
+            local j = code:find("}", i + 1, true)
+            if j then
+              local source = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
+              local ext = source:match("%.([^./]+)$")
+              local est_ly = ext == "ly" or ext == "ily"
+              if source ~= "" and (est_ly or (nom ~= "musicfile")) then
+                -- musicfile sans extension .ly/.ily ignoré ici (autres formats gérés ailleurs)
+                if nom ~= "musicfile" or est_ly then
+                  r[#r + 1] = { source = source, commande = nom, options = options, ligne = numero }
+                end
+              end
+              depart = j + 1
+            else depart = e + 1 end
+          else depart = e + 1 end
+        else depart = e + 1 end
+      end
+    end
+  end
+  return r
+end
+
+function M.sources_ly (texte)
+  local r, vus = {}, {}
+  for _, c in ipairs(M.citations_ly(texte or "")) do
+    if c.source and not vus[c.source] then
+      vus[c.source] = true
+      r[#r + 1] = c.source
+    end
+  end
+  return r
+end
+
+-- \include "..." locaux d'un fichier LilyPond (chemins relatifs).
+
+-- Commande SILE citant un GABC (\cantus ou \gabcfile), avec options.
+function M.citation_gabc (texte, source)
+  texte = texte or ""
+  local n = #texte
+  local pos = 1
+  local en_bloc = false
+  while pos <= n do
+    local fin = texte:find("\n", pos, true)
+    local ligne
+    if fin then ligne = texte:sub(pos, fin - 1); pos = fin + 1 else ligne = texte:sub(pos); pos = n + 1 end
+    if ligne:sub(-1) == "\r" then ligne = ligne:sub(1, -2) end
+    local code; code, _, en_bloc = decouper_ligne(ligne, en_bloc)
+    for _, nom in ipairs({"cantus", "gabcfile"}) do
+      local depart = 1
+      local motif = "\\" .. nom
+      while true do
+        local s, e = code:find(motif, depart, true)
+        if not s then break end
+        local avant = s > 1 and code:sub(s - 1, s - 1) == "\\"
+        local apres = code:sub(e + 1, e + 1)
+        if not avant and not (apres or ""):match("%a") then
+          local i = e + 1
+          while code:sub(i, i):match("%s") do i = i + 1 end
+          local options = ""
+          if code:sub(i, i) == "[" then
+            local j = fermer_options(code, i + 1)
+            if j then options = code:sub(i + 1, j - 1); i = j + 1; while code:sub(i, i):match("%s") do i = i + 1 end end
+          end
+          if code:sub(i, i) == "{" then
+            local j = code:find("}", i + 1, true)
+            if j then
+              local src = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
+              if src == source then
+                local opt = options ~= "" and ("[" .. options .. "]") or ""
+                return "\\" .. nom .. opt .. "{" .. source .. "}"
+              end
+              depart = j + 1
+            else depart = e + 1 end
+          else depart = e + 1 end
+        else depart = e + 1 end
+      end
+    end
+  end
+  return nil
+end
+
+-- Commande SILE pour graver une partition (gabc/ly) seule en aperçu.
+function M.commande_pour_fichier (texte, fichier, reglages_type)
+  local ext = fichier:match("(%.[^./]+)$")
+  if ext == ".gabc" then
+    local cite = M.citation_gabc(texte, fichier)
+    if cite then return cite end
+    if reglages_type == "libre" then return "\\gabcfile{" .. fichier .. "}" end
+    return "\\cantus{" .. fichier .. "}"
+  elseif ext == ".ly" or ext == ".ily" then
+    for _, c in ipairs(M.citations_ly(texte or "")) do
+      if c.source == fichier then
+        local opt = (c.options and c.options ~= "") and ("[" .. c.options .. "]") or ""
+        return "\\" .. c.commande .. opt .. "{" .. c.source .. "}"
+      end
+    end
+    return "\\lilypondfile{" .. fichier .. "}"
+  end
+  return nil
+end
+
+function M.includes_ly (texte)
+  local r, vus = {}, {}
+  for chemin in (texte or ""):gmatch('\\include%s+"([^"]+)"') do
+    if chemin ~= "" and not chemin:match("^/") and not chemin:match("^%a:") and not vus[chemin] then
+      vus[chemin] = true
+      r[#r + 1] = chemin
+    end
+  end
+  return r
+end
+
 local function module_scriptorium (options)
   return option(options, "module") == "packages.scriptorium"
 end
@@ -790,8 +936,8 @@ end
 
 -- Enveloppe d'un fragment : le préambule du maître avec exitus=dossier ajouté
 -- au \use de packages.scriptorium s'il y est, l'inclusion du fragment et la fin
--- du document.
-function M.enveloppe (preambule, fragment, dossier)
+-- du document. Si « corps » est fourni, il remplace le \include.
+function M.enveloppe (preambule, fragment, dossier, corps)
   local lignes = lignes_de(preambule or "")
   local en_bloc = false
   for i, l in ipairs(lignes) do
@@ -807,20 +953,22 @@ function M.enveloppe (preambule, fragment, dossier)
   if sortie ~= "" and sortie:sub(-1) ~= "\n" then
     sortie = sortie .. "\n"
   end
-  return sortie .. "\\include[src=" .. fragment .. "]\n\\end{document}\n"
+  local fin = corps or ("\\include[src=" .. fragment .. "]")
+  if fin:sub(-1) ~= "\n" then fin = fin .. "\n" end
+  return sortie .. fin .. "\\end{document}\n"
 end
 
 -- Chemin de sortie d'un fragment : sous « gravures/ », chemin sans le préfixe
--- partes/ et sans l'extension .sil.
+-- partes/ et sans l'extension.
 function M.chemin_gravure (partie)
   local chemin = partie:match("^partes/(.*)$") or partie
-  return (chemin:gsub("%.sil$", ""))
+  return (chemin:gsub("%.[^./]+$", ""))
 end
 
--- Nom court d'un fragment (son fichier sans .sil).
+-- Nom court d'un fragment (son fichier sans extension).
 function M.nom_partie (partie)
   local base = partie:match("([^/]+)$") or partie
-  return (base:gsub("%.sil$", ""))
+  return (base:gsub("%.[^./]+$", ""))
 end
 
 -- Syntaxe d'un chemin relatif : segments [A-Za-z0-9._-] sans segment

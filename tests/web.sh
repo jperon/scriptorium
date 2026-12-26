@@ -2949,6 +2949,45 @@ obtenir 200 "/etat?nom=gabc-essai&partie=$rel_gabc"
 grep -q '"apercu_perime":false' message ||
   echec "jour encore signalé en retard après gravure du niveau"
 
+
+# Aperçu/gravure d'une partition .gabc (fragment réutilisé).
+obtenir 200 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel"
+contient 'Cette partition'
+contient 'data-partie="'"$gabc_rel"'"'
+poster 303 "/graver?nom=gabc-essai&partie=$gabc_rel" -d ''
+attendre_partie_doc gabc-essai "$gabc_rel" fini
+gabc_pdf="$docs/gabc-essai/livre/gravures/${gabc_rel%.gabc}/$(basename "${gabc_rel%.gabc}").pdf"
+test -f "$gabc_pdf" || echec "PDF de partition GABC absent"
+obtenir 200 "/arbre?nom=gabc-essai"
+grep -q "$gabc_rel" message || echec "GABC absent de l'arbre"
+
+# Partition LilyPond : création, arbre, aperçu/gravure.
+mkdir -p donnees/documents/lydoc/libre
+printf '{"type":"libre","titre":"Ly"}\n' > donnees/documents/lydoc/reglages.json
+cat > donnees/documents/lydoc/libre/document.sil <<'SILLY'
+\\begin[papersize=a5,class=plain]{document}
+\\script[src=packages/lilypond]
+\\lilypondfile{partitions/extrait.ly}
+\\end{document}
+SILLY
+mkdir -p donnees/documents/lydoc/libre/partitions
+cat > donnees/documents/lydoc/libre/partitions/extrait.ly <<'LY'
+\\version "2.24.0"
+\\relative c' { c4 d e f | g2 g | }
+LY
+poster 200 '/partition?nom=lydoc' --data-urlencode 'source@donnees/documents/lydoc/libre/document.sil' -d type=ly -d titre=Test -d ligne=4
+grep -q '"url"' message || echec "création partition LY sans url"
+# fichier créé
+ls donnees/documents/lydoc/libre/partitions/partition*.ly >/dev/null 2>&1 || echec "partition LY non créée"
+obtenir 200 '/arbre?nom=lydoc'
+grep -q 'extrait.ly' message || echec "partition LY absente de l'arbre"
+grep -q '"type":"ly"' message || echec "type ly absent de l'arbre"
+obtenir 200 '/doc?nom=lydoc&fichier=partitions/extrait.ly'
+contient 'data-partie="partitions/extrait.ly"'
+poster 303 "/graver?nom=lydoc&partie=partitions/extrait.ly" -d ''
+attendre_partie_doc lydoc 'partitions/extrait.ly' fini
+ly_pdf="$docs/lydoc/libre/gravures/partitions/extrait/extrait.pdf"
+test -f "$ly_pdf" || echec "PDF de partition LilyPond absent"
 # Aperçu du document entier depuis une partie : PDF, repères et liens.
 cmp -s "$docs/gabc-essai/dernier.pdf" "$part_pdf" &&
   echec "le livre et la partie devraient différer"
