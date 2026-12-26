@@ -374,7 +374,19 @@ local function graver_sile_partie (racine, nom, dossier, reglages, e, partie)
     end
     corps = inclusions.trouver_commande_partition(e.source, partie, lire, donnees.type(reglages))
   end
-  local contenu = inclusions.enveloppe(inclusions.preamble(contenu_maitre), partie, sous, corps)
+  local pre = inclusions.preamble(contenu_maitre)
+  if inclusions.est_partition_source(partie) then
+    local module
+    if partie:match("%.gabc$") then
+      if corps and corps:match("^%s*\\gabcfile") then module = "packages.gabc" end
+    else
+      module = "packages.lilypond"
+    end
+    if module and not pre:find(module, 1, true) then
+      pre = pre .. "\\use[module=" .. module .. "]\n"
+    end
+  end
+  local contenu = inclusions.enveloppe(pre, partie, sous, corps)
   local f = assert(io.open(ed .. "/" .. enveloppe, "wb"))
   assert(f:write(contenu))
   assert(f:close())

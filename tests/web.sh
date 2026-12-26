@@ -2992,6 +2992,72 @@ poster 303 "/graver?nom=lydoc&partie=partitions/extrait.ly" -d ''
 attendre_partie_doc lydoc 'partitions/extrait.ly' fini
 ly_pdf="$docs/lydoc/libre/gravures/partitions/extrait.ly/extrait.pdf"
 test -f "$ly_pdf" || echec "PDF de partition LilyPond absent"
+
+# Défaut 1 : erreur de partition .ly gravée seule -> ligne du .ly, pas de l'extrait.
+cat > donnees/documents/lydoc/libre/partitions/bad.ly <<'LYBAD'
+\version "2.24"
+\score {
+  \relative c' { c4 d e f }
+  \bidule {}
+}
+LYBAD
+cat > donnees/documents/lydoc/libre/document.sil <<'SILLYBAD'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.lilypond]
+\nofolios
+\lilypondfile{partitions/bad.ly}
+\end{document}
+SILLYBAD
+poster 303 "/graver?nom=lydoc&fichier=partitions/bad.ly" -d ''
+attendre_partie_doc lydoc 'partitions/bad.ly' echec
+obtenir 200 "/etat?nom=lydoc&fichier=partitions/bad.ly"
+grep -q '"ligne":4' message || echec "erreur .ly : ligne 4 attendue"
+grep -q '"fichier":"partitions/bad.ly"' message || echec "erreur .ly : fichier source attendu"
+! grep -q '\.partie-' message || echec "erreur .ly : ligne de l'extrait .sil exposée"
+
+# Défaut 1 (gabc) : erreur de partition .gabc gravée seule -> pas de ligne d'extrait.
+mkdir -p donnees/documents/gabcerr/libre/partitions
+printf '{"type":"libre","titre":"GabcErr"}\\n' > donnees/documents/gabcerr/reglages.json
+cat > donnees/documents/gabcerr/libre/document.sil <<'SILGE'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.gabc]
+\nofolios
+\cantus{partitions/bad.gabc}
+\end{document}
+SILGE
+cat > donnees/documents/gabcerr/libre/partitions/bad.gabc <<'GABCBAD'
+name:Bad;
+%%
+(c4) A(f zzz
+GABCBAD
+poster 303 "/graver?nom=gabcerr&fichier=partitions/bad.gabc" -d ''
+attendre_partie_doc gabcerr 'partitions/bad.gabc' echec
+obtenir 200 "/etat?nom=gabcerr&fichier=partitions/bad.gabc"
+grep -q '"etat":"echec"' message || echec "erreur .gabc : échec attendu"
+! grep -q '\.partie-' message || echec "erreur .gabc : ligne de l'extrait .sil exposée"
+
+# Défaut 2 : partition d'un seul système gravée seule depuis un modele -> PDF produit.
+mkdir -p donnees/documents/gp1/livre/gabc donnees/documents/gp1/livre/partes donnees/documents/gp1/livre/profils
+cp donnees/profils/manuel.lua donnees/documents/gp1/livre/profils/manuel.lua
+printf '{"type":"modele","titre":"GP1","mode":"jours","jours":["Adv1"],"cree":true,"profil":"manuel"}\n' > donnees/documents/gp1/reglages.json
+cat > donnees/documents/gp1/livre/livre.sil <<'SILGP'
+\begin[class=plain]{document}
+\use[module=packages.scriptorium, forma=profils/manuel.lua]
+\end{document}
+SILGP
+cat > donnees/documents/gp1/livre/gabc/tiny.gabc <<'GABCTINY'
+name:Tiny;
+%%
+(c4) A(f)men.(g.) (::)
+GABCTINY
+cat > donnees/documents/gp1/livre/partes/jour.sil <<'SILPJ'
+\cantus{gabc/tiny.gabc}
+SILPJ
+poster 303 "/graver?nom=gp1&fichier=gabc/tiny.gabc&partie=partes/jour.sil" -d ''
+attendre_partie_doc gp1 'gabc/tiny.gabc' fini
+tiny_pdf="$docs/gp1/livre/gravures/gabc/tiny.gabc/tiny.pdf"
+test -s "$tiny_pdf" || echec "PDF de partition modele absent"
+
 # Aperçu du document entier depuis une partie : PDF, repères et liens.
 cmp -s "$docs/gabc-essai/dernier.pdf" "$part_pdf" &&
   echec "le livre et la partie devraient différer"
