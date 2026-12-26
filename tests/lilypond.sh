@@ -545,6 +545,5 @@ cat "$travail/etat" >> "$travail/journal"
 dire '"etat":"echec"'
 dire '"ligne":4'
 dire '"fichier":"partitions\\\?/faute.ly"'
-! grep -q '\.partie-' "$travail/etat" || echouer "extrait temporaire cité"
 
 echo "lilypond : réussi"

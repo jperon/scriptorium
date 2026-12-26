@@ -501,40 +501,21 @@ local function abreger (message)
   return message
 end
 
--- Ligne de la commande citée dans un message d'erreur, seulement si elle
--- est unique dans le fichier (sinon nil : pas de lien faux).
-local function ligne_commande_unique (texte, ...)
-  if not texte then return nil end
-  local cmd
-  for _, msg in ipairs({ ... }) do
-    if type(msg) == "string" then
-      cmd = msg:match("commande inconnue[^\n]*«[^%a\\\n]*\\([%a@]+)")
-        or msg:match("Unknown command%s+\\?([%a@]+)")
-        or msg:match("unknown escaped string:%s*\\([%a@]+)")
-      if cmd then break end
-    end
+-- Place, dans la partition « texte », d'une erreur que LilyPond situe dans
+-- tmp-ly/….ly : ce fichier contient la partition telle quelle, après un en-tête.
+local function place_partition (base, texte, message)
+  local extrait, ligne, colonne = message:match("(tmp%-ly/%w+%.ly):(%d+):(%d+)")
+  local grave = extrait and donnees.lire(base .. "/" .. extrait)
+  local corps = texte and texte:match("^%s*(.-)%s*$")
+  local debut = grave and corps and corps ~= "" and grave:find(corps, 1, true)
+  if not debut then return nil end
+  local _, avant = grave:sub(1, debut - 1):gsub("\n", "")
+  local _, vides = texte:match("^%s*"):gsub("\n", "")
+  ligne = tonumber(ligne) - avant + vides
+  local _, total = texte:gsub("\n", "")
+  if ligne >= 1 and ligne <= total + 1 then
+    return ligne, tonumber(colonne)
   end
-  if not cmd then return nil end
-  local needle = "\\" .. cmd
-  local n, ligne = 0, nil
-  local i = 0
-  for l in (texte .. "\n"):gmatch("([^\n]*)\n") do
-    i = i + 1
-    local p = 1
-    while true do
-      local s = l:find(needle, p, true)
-      if not s then break end
-      local after = l:sub(s + #needle, s + #needle)
-      if after == "" or not after:match("[%a@]") then
-        n = n + 1
-        ligne = i
-        break
-      end
-      p = s + 1
-    end
-  end
-  if n == 1 then return ligne end
-  return nil
 end
 
 function M.superviser (racine, nom, serveur, partie)
@@ -601,9 +582,9 @@ function M.superviser (racine, nom, serveur, partie)
       if not ligne and partie and inclusions.est_partition_source(partie) then
         local base = donnees.dossier_editable(racine, nom, reglages)
         local texte = donnees.lire(base .. "/" .. partie)
-        local l = ligne_commande_unique(texte, message, traduction)
-        if l then
-          etat.ligne, etat.colonne, etat.fichier = l, nil, partie
+        ligne, colonne = place_partition(base, texte, message)
+        if ligne then
+          etat.ligne, etat.colonne, etat.fichier = ligne, colonne, partie
         end
       end
       if traduction then

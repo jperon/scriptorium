@@ -3012,7 +3012,8 @@ poster 303 "/graver?nom=gabcerr&fichier=partitions/bad.gabc" -d ''
 attendre_partie_doc gabcerr 'partitions/bad.gabc' echec
 obtenir 200 "/etat?nom=gabcerr&fichier=partitions/bad.gabc"
 grep -q '"etat":"echec"' message || echec "erreur .gabc : échec attendu"
-! grep -q '\.partie-' message || echec "erreur .gabc : ligne de l'extrait .sil exposée"
+grep -q '"fichier":"partitions\\\?/bad.gabc"' message || echec "erreur .gabc : fichier source attendu"
+! grep -q '"ligne":' message || echec "erreur .gabc : ligne de l'extrait .sil exposée"
 
 # Régression diagnostic : erreur dans un .gabc cité par un .sil -> lien vers le .gabc.
 cat > diagnostic-regression.lua <<'DIAG'
@@ -3032,6 +3033,9 @@ printf '{"type":"modele","titre":"GP1","mode":"jours","jours":["Adv1"],"cree":tr
 cat > donnees/documents/gp1/livre/livre.sil <<'SILGP'
 \begin[class=plain]{document}
 \use[module=packages.scriptorium, forma=profils/manuel.lua]
+\use[module=packages.leaders]
+\use[module=packages.color]
+\use[module=packages.pdf]
 \end{document}
 SILGP
 cat > donnees/documents/gp1/livre/gabc/tiny.gabc <<'GABCTINY'
@@ -3046,7 +3050,7 @@ poster 303 "/graver?nom=gp1&fichier=gabc/tiny.gabc&partie=partes/jour.sil" -d ''
 attendre_partie_doc gp1 'gabc/tiny.gabc' fini
 tiny_pdf="$docs/gp1/livre/gravures/gabc/tiny.gabc/tiny.pdf"
 test -s "$tiny_pdf" || echec "PDF de partition modele absent"
-pages=$(python3 -c "import sys; d=open(sys.argv[1],'rb').read(); print(d.count(b'/Type /Page') - d.count(b'/Type /Pages'))" "$tiny_pdf")
+pages=$(pdfinfo "$tiny_pdf" | sed -n 's/^Pages: *//p')
 [ "$pages" = "1" ] || echec "partition modele : 1 page attendue, obtenu $pages"
 
 # Aperçu du document entier depuis une partie : PDF, repères et liens.
