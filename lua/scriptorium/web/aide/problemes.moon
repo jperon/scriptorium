@@ -1,38 +1,35 @@
 -- Guide : que faire quand quelque chose ne va pas.
 
-return function (c)
-  local h, E = c.h, c.E
-  local k = function (texte)
-    return h.code(E(texte))
-  end
-  local function ligne (vu, pourquoi, faire)
-    return h.tr({
+(c) ->
+  h, E = c.h, c.E
+  k = (texte) ->
+    h.code(E(texte))
+  ligne = (vu, pourquoi, faire) ->
+    h.tr({
       h.td(h.code(E(vu))),
       h.td(pourquoi),
       h.td(faire),
     })
-  end
-  local function tableau (lignes)
-    return h.table({ class = "aide-problemes" },
+  tableau = (lignes) ->
+    h.table({ class: "aide-problemes" },
       h.thead(h.tr({
-        h.th({ scope = "col" }, "Ce que vous voyez"),
-        h.th({ scope = "col" }, "Pourquoi"),
-        h.th({ scope = "col" }, "Que faire"),
+        h.th({ scope: "col" }, "Ce que vous voyez"),
+        h.th({ scope: "col" }, "Pourquoi"),
+        h.th({ scope: "col" }, "Que faire"),
       })),
       h.tbody(lignes))
-  end
-  return {
+  {
     {
-      id = "lire", titre = "Lire un message d’erreur",
-      blocs = {
+      id: "lire", titre: "Lire un message d’erreur",
+      blocs: {
         h.p("Quand une gravure échoue, le bloc « Gravure » affiche « La gravure a échoué. », le message en français, et un lien « Que faire ? » qui mène à cette page. Le lien « Aller à la ligne N » place le curseur sur la ligne à corriger ; si l’erreur se trouve dans un chant, il ouvre le chant à cette ligne. Le bloc « Journal » montre le message d’origine."),
         h.p("Après une correction, cliquez de nouveau sur « Enregistrer et graver ». Le PDF réussi précédent reste visible dans l’aperçu avec la mention « Aperçu de la gravure précédente » pendant qu’une nouvelle gravure échoue ou tourne."),
         c.figure("erreur.webp", "Un message d’erreur de gravure, avec « Aller à la ligne » et le lien « Que faire ? »."),
       },
     },
     {
-      id = "demarrage", titre = "Au démarrage de Scriptorium",
-      blocs = {
+      id: "demarrage", titre: "Au démarrage de Scriptorium",
+      blocs: {
         tableau {
           ligne("Exec format error",
             "Vous avez double-cliqué sur scriptorium.com sous Linux : le format portable n’est pas toujours reconnu pour un lancement direct.",
@@ -40,11 +37,11 @@ return function (c)
           ligne("Les données du modele n'ont pas été trouvées : le modele n’est pas proposé.",
             "Les dossiers cache/, ordo/, profils/ ou ressources/ manquent dans le dossier de données.",
             "Placez ces dossiers dans le dossier de données indiqué sous « Détail », ou lancez avec " .. k("--donnees DOSSIER") .. " ; voyez " ..
-              h.a({ href = c.lien_page("modele") .. "#donnees" }, "Composer un modele") .. "."),
+              h.a({ href: c.lien_page("modele") .. "#donnees" }, "Composer un modele") .. "."),
           ligne("Les données du modele sont abîmées (…) : recopiez le dossier de données d’origine, puis rechargez la page.",
             "Un fichier du modele est illisible ou mal formé.",
             "Remettez en place la copie de sauvegarde du dossier de données ; voyez « Faire une copie de sauvegarde » dans " ..
-              h.a({ href = c.lien_page("ranger") }, "Retrouver, copier, sauvegarder") .. "."),
+              h.a({ href: c.lien_page("ranger") }, "Retrouver, copier, sauvegarder") .. "."),
           ligne("Les chants du modele sont illisibles : recopiez le dossier de données d’origine, puis rechargez la page.",
             "Le fichier des chants du modele est absent ou abîmé.",
             "Remettez en place la copie de sauvegarde du dossier de données, puis rechargez la page."),
@@ -54,12 +51,12 @@ return function (c)
       },
     },
     {
-      id = "creation", titre = "Créer un document ou un modele",
-      blocs = {
+      id: "creation", titre: "Créer un document ou un modele",
+      blocs: {
         tableau {
           ligne("Le modele ne peut pas être composé : données absentes (…). Copiez-les dans le dossier de données, ou choisissez un autre modèle.",
             "Il manque un ou plusieurs dossiers ou fichiers du modele.",
-            "Voyez " .. h.a({ href = c.lien_page("modele") .. "#donnees" },
+            "Voyez " .. h.a({ href: c.lien_page("modele") .. "#donnees" },
               "la section « Si le modèle Modele n’est pas proposé »") ..
               " de la page Composer un modele, ou créez un document libre."),
           ligne("Création du document impossible : …",
@@ -72,8 +69,8 @@ return function (c)
       },
     },
     {
-      id = "fichiers", titre = "Fichiers joints",
-      blocs = {
+      id: "fichiers", titre: "Fichiers joints",
+      blocs: {
         tableau {
           ligne("Fichier introuvable : « … ». Joignez-le au document ou corrigez son nom.",
             "Le texte demande une image, une police ou un fichier qui n’est pas joint ou dont le nom est mal orthographié.",
@@ -82,8 +79,8 @@ return function (c)
       },
     },
     {
-      id = "versions", titre = "Revenir à une version précédente",
-      blocs = {
+      id: "versions", titre: "Revenir à une version précédente",
+      blocs: {
         tableau {
           ligne("J’ai abîmé mon texte et je veux retrouver une version enregistrée avant.",
             "Scriptorium conserve les anciennes versions de chaque fichier modifiable.",
@@ -92,8 +89,8 @@ return function (c)
       },
     },
     {
-      id = "gravure", titre = "Pendant ou après une gravure",
-      blocs = {
+      id: "gravure", titre: "Pendant ou après une gravure",
+      blocs: {
         tableau {
           ligne("Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, puis recommencez.",
             "Une seule gravure peut tourner à la fois, pour ce document ou un autre.",
@@ -124,13 +121,13 @@ return function (c)
             "Ajoutez le " .. k("\\end{...}") .. " correspondant ou retirez l’accolade en trop."),
           ligne("Erreur dans un chant grégorien : ….",
             "Le texte GABC d’un chant est mal formé (lettre de note inconnue, parenthèse manquante…).",
-            "Ouvrez le chant par le crayon dans le plan, ou par « Aller à la ligne N » ; comparez son texte à la page " .. h.a({ href = c.lien_page("gregorien") }, "Saisir un chant grégorien") .. " et corrigez les notes ou les parenthèses."),
+            "Ouvrez le chant par le crayon dans le plan, ou par « Aller à la ligne N » ; comparez son texte à la page " .. h.a({ href: c.lien_page("gregorien") }, "Saisir un chant grégorien") .. " et corrigez les notes ou les parenthèses."),
           ligne("La partition LilyPond est refusée : ….",
             "Le code de la partition contient une erreur ou une commande non prise en charge.",
             "Lisez la raison après les deux-points, corrigez la partition, et vérifiez le bloc " .. k("\\begin[type=lilypond]{raw}") .. " … " .. k("\\end{raw}") .. "."),
           ligne("police introuvable : famille « … » absente du dossier des polices du document. Polices disponibles : …",
             "Le nom de famille de la police est mal orthographié, ou la police n’est pas jointe au document.",
-            "Choisissez un nom dans la liste après « Polices disponibles », ou joignez un fichier .otf ou .ttf (voir « Ajouter une police à un document » dans " .. h.a({ href = c.lien_page("ranger") }, "Retrouver, copier, sauvegarder") .. ")."),
+            "Choisissez un nom dans la liste après « Polices disponibles », ou joignez un fichier .otf ou .ttf (voir « Ajouter une police à un document » dans " .. h.a({ href: c.lien_page("ranger") }, "Retrouver, copier, sauvegarder") .. ")."),
           ligne("Une erreur inattendue s’est produite : rechargez la page ; si elle se répète, fermez Scriptorium et relancez-le.",
             "Une panne interne est survenue.",
             "Rechargez la page ; si le message revient, cliquez sur « Quitter », relancez Scriptorium et recommencez."),
@@ -141,8 +138,8 @@ return function (c)
       },
     },
     {
-      id = "options", titre = "Si vous lancez Scriptorium avec des options",
-      blocs = {
+      id: "options", titre: "Si vous lancez Scriptorium avec des options",
+      blocs: {
         tableau {
           ligne("web : aucun port libre de 8080 à 8099",
             "Tous les ports de 8080 à 8099 sont déjà utilisés par d’autres programmes.",
@@ -170,4 +167,3 @@ return function (c)
       },
     },
   }
-end

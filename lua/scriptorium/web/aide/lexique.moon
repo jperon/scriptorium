@@ -1,23 +1,20 @@
 -- Guide : lexique des mots employés dans Scriptorium.
 
-return function (c)
-  local h, E = c.h, c.E
-  local function terme (mot, definition)
-    return { h.dt(h.strong(E(mot))), h.dd(definition) }
-  end
-  local function liste (termes)
-    local elements = {}
-    for _, t in ipairs(termes) do
+(c) ->
+  h, E = c.h, c.E
+  terme = (mot, definition) ->
+    { h.dt(h.strong(E(mot))), h.dd(definition) }
+  liste = (termes) ->
+    elements = {}
+    for _, t in ipairs(termes)
       elements[#elements + 1] = t[1]
       elements[#elements + 1] = t[2]
-    end
-    return h.dl({ class = "aide-lexique" }, elements)
-  end
-  return {
+    h.dl({ class: "aide-lexique" }, elements)
+  {
     {
-      id = "ecran", titre = "Les mots de l’écran",
-      blocs = {
-        liste {
+      id: "ecran", titre: "Les mots de l’écran",
+      blocs: {
+        liste({
           terme("Document libre", "Document dont vous écrivez vous-même le texte (feuille de chants, partition, feuille de messe, page blanche)."),
           terme("Modele", "Livre de chants grégoriens de la messe, créé par Scriptorium à partir des données du modele (jours, périodes ou parties), puis modifiable comme un document libre."),
           terme("Modèle", "Texte de départ proposé à la création d’un document (Feuille de chants, Partition…). Le titre que vous donnez remplace celui du modèle."),
@@ -31,13 +28,13 @@ return function (c)
           terme("Grandeur", "Profil de départ d’un modele (par exemple lutrin ou manuel) : il fixe le format, les marges et les tailles de texte et de notes. La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
           terme("Fichier joint", "Fichier envoyé avec un document libre ou un modele créé (image, police, chant GABC, partition) pour être utilisé par le texte."),
           terme("PDF", "Fichier du document prêt à lire et à imprimer, produit par la gravure."),
-        },
+        }),
       },
     },
     {
-      id = "papier", titre = "Les mots du papier et du chant",
-      blocs = {
-        liste {
+      id: "papier", titre: "Les mots du papier et du chant",
+      blocs: {
+        liste({
           terme("GABC", "Écriture du chant grégorien : le texte des syllabes et les notes en lettres entre parenthèses, par exemple (c4) Al(g)le(gh)."),
           terme("Neume", "Groupe de notes chantées sur une même syllabe : punctum, podatus, clivis, torculus, porrectus, scandicus, quilisma, liquescente…"),
           terme("Portée", "Les quatre lignes sur lesquelles les notes grégoriennes sont placées."),
@@ -48,8 +45,7 @@ return function (c)
           terme("LilyPond", "Langage de partition moderne utilisé dans le bloc créé par le bouton « Musique » ; il écrit notes, durées, altérations, mesures et paroles."),
           terme("Lettres de note", "En GABC, les lettres a à m donnent la hauteur des notes ; a est la plus basse et m la plus haute."),
           terme("Syllabe", "Partie d’un mot imprimée sous une note ou un neume. En GABC, elle s’écrit juste avant ses notes entre parenthèses."),
-        },
+        }),
       },
     },
   }
-end

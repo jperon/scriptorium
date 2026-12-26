@@ -6,7 +6,7 @@
 Lance EXECUTABLE (scriptorium.com) sur un dossier de données temporaire, copie
 des seules données du modele (cache/, ordo/, profils/, ressources/, polices/)
 depuis DONNEES_MODELE, grave tous les exemples de
-lua/scriptorium/web/aide/exemples.lua et refait les captures d'écran dans
+lua/scriptorium/web/aide/exemples.moon et refait les captures d'écran dans
 web/aide/. Le serveur est arrêté par POST /quitter et le dossier temporaire
 est supprimé.
 """
@@ -278,15 +278,15 @@ end
 
 
 def ecrire_dimensions(dims):
-    """Écrit la table lue par lua/scriptorium/web/aide.lua."""
-    fichier = RACINE / "lua" / "scriptorium" / "web" / "aide" / "dimensions.lua"
+    Écrit la table lue par lua/scriptorium/web/aide.moon.
+    fichier = RACINE / "lua" / "scriptorium" / "web" / "aide" / "dimensions.moon"
     lignes = [
         "-- Généré par scripts/captures-aide.py : ne pas modifier à la main.",
-        "return {",
+        "{",
     ]
     for nom in sorted(dims):
         largeur, hauteur = dims[nom]
-        lignes.append('  ["%s"] = { %d, %d },' % (nom, largeur, hauteur))
+        lignes.append('  "%s": { %d, %d }' % (nom, largeur, hauteur))
     lignes.append("}")
     lignes.append("")
     fichier.write_text("\n".join(lignes))

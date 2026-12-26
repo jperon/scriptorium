@@ -67,7 +67,7 @@ install -m644 "$apercu" "$dest/apercu.js"
 install -m644 "$worker" "$dest/pdf.worker.js"
 install -m644 "$confort" "$dest/confort.js"
 
-# Images du guide d'aide (liste blanche dans lua/scriptorium/web/aide.lua).
+# Images du guide d'aide (liste blanche dans lua/scriptorium/web/aide.moon).
 if [ -n "$aide" ] && [ -d "$aide" ]; then
   mkdir -p "$dest/aide"
   cp -r --no-preserve=mode "$aide/." "$dest/aide/"
