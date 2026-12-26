@@ -16,12 +16,9 @@ moteur sont dans `../scriptorium/TODO.md`.
 - Message doublé : « La partition LilyPond est refusée : Erreur : … ».
 - Refaire les images du guide (`scripts/captures-aide.py`).
 
-## Contribuer à GregoBase (après la conversion en MoonScript)
+## Contribuer à GregoBase
 
-- Étape 1, possible dès maintenant : sur une pièce venue de GregoBase, « Comparer avec GregoBase » (lecture de `https://gregobase.net/api/chants/{id}` par le navigateur, CORS ouvert), différences montrées, commentaire, puis « Copier et ouvrir la page de modification » (`/chant/{id}/edit`), où l'utilisateur enregistre avec son compte.
-- Ne proposer que la correction de l'utilisateur : ni l'orthographe de 1962, ni les choix propres au livre (coupes, versets ajoutés) ; signaler si la pièce a changé en amont depuis la copie ; suivre la redirection des doublons (301) ; garder les éléments TeX et les pièces à plusieurs éléments.
-- Envoi toujours demandé explicitement, pièce par pièce ; rien n'est envoyé en arrière-plan. Hors connexion, tout le reste fonctionne comme avant.
-- Étape 2, quand l'API d'écriture sera en service (GregoBase, demande de fusion n° 62, brouillon au 2026-12-26) : jeton personnel gardé hors du document et jamais affiché, essai à blanc (`PATCH /api/chants/{id}?dry_run=1`, avec `revision` et `comment`), puis envoi confirmé. L'écriture n'a pas de CORS : elle doit partir de l'exécutable. L'API refuse toute suppression de signe musical : passer alors par la page de modification.
+- Partition venue de GregoBase ouverte dans l'éditeur (`gabc/<id>.gabc`) : un lien « Corriger sur GregoBase » copie la partition et ouvre `https://gregobase.net/chant/<id>/edit`. Pas de lien pour les pièces locales. Scriptorium n'envoie rien et ne demande aucun mot de passe : la connexion se fait sur le site.
 
 ## Mesures
 
