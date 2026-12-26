@@ -206,13 +206,18 @@ local function installer ()
       local w = nombre(boite.width)
       if not w or w == 0 then
         -- largeur de la ligne : largeur du cadre
-        local ok2, l = pcall(function () return nombre(frame:lineWidth()) end)
+        local ok2, l = pcall(function ()
+          if type(frame.getLineWidth) == "function" then
+            return nombre(frame:getLineWidth())
+          end
+          return nombre(frame:lineWidth())
+        end)
         if ok2 and l and l > 0 then w = l end
       end
       if not w or w <= 0 then
         local ok3, l = pcall(function ()
-          local left = nombre(frame:left())
-          local right = nombre(frame:right())
+          local left = nombre(type(frame.left) == "function" and frame:left() or frame.left)
+          local right = nombre(type(frame.right) == "function" and frame:right() or frame.right)
           if left and right then return right - left end
         end)
         if ok3 and l and l > 0 then w = l end
