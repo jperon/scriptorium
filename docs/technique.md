@@ -608,3 +608,24 @@ positions (`pages.tsv`, `tournes.tsv`, `pieces-pages.tsv`, `livre.aux`,
 scoretk est sous GPL-3.0-only : l'exécutable distribué, qui le contient, est
 donc sous **GPL v3**. Les licences de tout ce qui est embarqué sont dans
 `/zip/LICENCES` (`scoretk/`, `crates/` pour Rust et ses bibliothèques).
+
+## Synchronisation code ↔ aperçu
+
+Le module `lua/scriptorium/sync.lua`, chargé quand `SCRIPTORIUM_SYNC=1` est posé
+(gravures lancées par le serveur web), étiquette les nœuds reçus par le
+compositeur (`pushHorizontal` / `pushVertical`) avec la source courante (fichier
+relatif au document, ligne lue dans la pile de traces et, à défaut, dans l'AST).
+Au dessin d'une boîte verticale (`vbox:outputYourself`) il note la page
+physique, la position en points (origine en haut), la largeur, la hauteur et la
+source du premier nœud étiqueté. Aucune insertion dans le flux, écriture
+atomique dans `<sortie>.pdf.sync.json` à la fin de SILE ; une erreur est
+ignorée (la gravure continue sans repères).
+
+Le serveur copie ces repères avec l'aperçu (`dernier.pdf.sync.json`) et les sert
+par `GET /sync?nom=…&partie=…` (tableau JSON vide sans repères), avec les mêmes
+contrôles de chemin que `/pdf`. Le paramètre `apercu=maitre` (avec `partie`)
+fait servir les repères et le PDF du document entier tout en éditant une partie.
+Côté navigateur, `web/src/sync.js` choisit le repère (point du PDF ou ligne du
+même fichier, premier repère de la ligne) ; le double-clic dans l'aperçu et
+Ctrl+clic (ou « ↔ PDF ») dans l'éditeur utilisent cette correspondance. Les PDF
+gravés avant cette fonction n'ont pas de repères.

@@ -256,6 +256,26 @@ local function pdf_present (nom, etat, reglages, partie)
   return etat.etat == "fini" and chemin ~= nil and unix.stat(chemin) ~= nil
 end
 
+-- Mode d'aperçu demandé : "maitre" (PDF du document entier) ou "partie".
+local function mode_apercu (p, partie, accepte_un)
+  local v = p.apercu[1] or ""
+  if v == "" then return "partie" end
+  if v == "maitre" then
+    if not partie then
+      donnees.refus("Le choix d’aperçu « maitre » ne s’utilise qu’avec une partie.", 400)
+    end
+    return "maitre"
+  end
+  if accepte_un and v == "1" then return "partie" end
+  donnees.refus("Choix d’aperçu invalide.", 400)
+end
+
+-- Partie dont le PDF sert d'aperçu : aucune (document entier) en mode "maitre".
+local function partie_apercu (mode, partie)
+  if mode == "maitre" then return nil end
+  return partie
+end
+
 -- Dernier PDF réussi : la copie faite à la fin de la gravure, ou à défaut le
 -- PDF courant s'il est le document fini.
 local function chemin_apercu (nom, etat, reglages, partie)
@@ -266,6 +286,27 @@ local function chemin_apercu (nom, etat, reglages, partie)
   if pdf_present(nom, etat, reglages, partie) then
     return donnees.pdf(racine, nom, reglages, partie)
   end
+end
+
+-- Repères de synchronisation du PDF affiché : à côté de la copie d'aperçu si
+-- elle existe, sinon à côté du PDF courant fini. nil s'il n'y en a pas.
+local function chemin_sync (nom, etat, reglages, partie)
+  local apercu = donnees.apercu_pdf(racine, nom, partie, reglages)
+  if unix.stat(apercu) then
+    local s = apercu .. ".sync.json"
+    if unix.stat(s) then
+      return s
+    end
+    return nil
+  end
+  if pdf_present(nom, etat, reglages, partie) then
+    local pdf = donnees.pdf(racine, nom, reglages, partie)
+    local s = pdf and (pdf .. ".sync.json")
+    if s and unix.stat(s) then
+      return s
+    end
+  end
+  return nil
 end
 
 local function apercu_est_perime (nom, etat, apercu, reglages, partie)
@@ -440,7 +481,7 @@ local function enregistrer (nom, p)
   donnees.enregistrer(racine, nom, reglages)
 end
 
-local function page_document (nom, erreur, code, partie, fichier, message)
+local function page_document (nom, erreur, code, partie, fichier, message, apercu_mode)
   local reglages = donnees.reglages(racine, nom)
   local piece
   if fichier then
@@ -448,11 +489,27 @@ local function page_document (nom, erreur, code, partie, fichier, message)
   end
   local etat = gravure.etat(racine, nom, partie)
   local e = donnees.editable(reglages)
-  local apercu = chemin_apercu(nom, etat, reglages, partie) ~= nil
+  local apercu_propre = chemin_apercu(nom, etat, reglages, partie) ~= nil
+  local etat_maitre = partie and gravure.etat(racine, nom, nil) or etat
+  local apercu_maitre = partie and (chemin_apercu(nom, etat_maitre, reglages, nil) ~= nil) or false
+  local mode = "partie"
+  if partie then
+    if apercu_mode == "maitre" then
+      mode = "maitre"
+    elseif not apercu_propre and apercu_maitre then
+      mode = "maitre" -- d'office : pas de PDF propre
+    end
+  end
+  local partie_ap = partie_apercu(mode, partie)
+  local etat_ap, apercu = etat, apercu_propre
+  if mode == "maitre" then
+    etat_ap, apercu = etat_maitre, apercu_maitre
+  end
   local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
     etat = etat, pdf = pdf_present(nom, etat, reglages, partie), partie = partie,
     fichier = fichier, piece = piece,
-    apercu = apercu, apercu_perime = apercu_est_perime(nom, etat, apercu, reglages, partie),
+    apercu = apercu, apercu_perime = apercu_est_perime(nom, etat_ap, apercu, reglages, partie_ap),
+    apercu_mode = mode, apercu_propre = apercu_propre, apercu_maitre = apercu_maitre,
     erreur = erreur, message = message }
   if e then
     d.editable = e
@@ -1031,7 +1088,8 @@ local routes = {
       if not message and reparti and reparti:match("^%d+$") then
         message = "Fichier réparti en " .. reparti .. " parties."
       end
-      page_document(nom, nil, nil, partie, fichier, message)
+      local mode = mode_apercu(p, partie, false)
+      page_document(nom, nil, nil, partie, fichier, message, mode)
     end,
     ["/versions"] = function (nom, p)
       local reglages = exiger_editable(nom)
@@ -1179,20 +1237,53 @@ local routes = {
       })
       reponse_json(corps)
     end,
+    ["/sync"] = function (nom, p)
+      local reglages = donnees.reglages(racine, nom)
+      local partie = valider_partie(nom, reglages, p)
+      local mode = mode_apercu(p, partie, false)
+      local partie_ap = partie_apercu(mode, partie)
+      local etat = gravure.etat(racine, nom, partie_ap)
+      local chemin = chemin_sync(nom, etat, reglages, partie_ap)
+      if not chemin then
+        SetStatus(200)
+        SetHeader("Content-Type", "application/json; charset=utf-8")
+        SetHeader("Cache-Control", "no-store")
+        SetHeader("X-Content-Type-Options", "nosniff")
+        Write("[]")
+        return
+      end
+      local texte = donnees.lire(chemin)
+      if not texte or texte == "" then
+        texte = "[]"
+      end
+      SetStatus(200)
+      SetHeader("Content-Type", "application/json; charset=utf-8")
+      SetHeader("Cache-Control", "no-store")
+      SetHeader("X-Content-Type-Options", "nosniff")
+      Write(texte)
+    end,
     ["/pdf"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
-      local etat = gravure.etat(racine, nom, partie)
+      local mode = mode_apercu(p, partie, true)
+      local partie_ap = partie_apercu(mode, partie)
+      local etat_ap = gravure.etat(racine, nom, partie_ap)
       local chemin
-      if p.apercu[1] then
-        chemin = chemin_apercu(nom, etat, reglages, partie)
-      elseif pdf_present(nom, etat, reglages, partie) then
-        chemin = donnees.pdf(racine, nom, reglages, partie)
+      local demande_apercu = p.apercu[1] and p.apercu[1] ~= ""
+      if demande_apercu then
+        chemin = chemin_apercu(nom, etat_ap, reglages, partie_ap)
+      else
+        local etat = gravure.etat(racine, nom, partie)
+        if pdf_present(nom, etat, reglages, partie) then
+          chemin = donnees.pdf(racine, nom, reglages, partie)
+        end
       end
       if not chemin then
         donnees.refus(PAS_DE_PDF, 404)
       end
-      local nom_fichier = partie and inclusions.nom_partie(partie) or nom
+      local partie_servie = partie
+      if demande_apercu then partie_servie = partie_ap end
+      local nom_fichier = partie_servie and inclusions.nom_partie(partie_servie) or nom
       servir_pdf(chemin, nom_fichier, p.telecharger[1])
     end,
   },

@@ -483,6 +483,26 @@ function initialiser() {
           estGabc ? langueGabc : langueSile,
           marqueErreur,
           ...(estGabc ? [] : [champChemins, ouvrirChemins(nom, partie)]),
+          EditorView.domEventHandlers({
+            click(evenement, vueClic) {
+              if (!(evenement.ctrlKey || evenement.metaKey) || evenement.altKey || evenement.shiftKey) return false;
+              const pos = vueClic.posAtCoords({ x: evenement.clientX, y: evenement.clientY });
+              if (pos === null) return false;
+              if (!estGabc) {
+                const chemins = vueClic.state.field(champChemins, false);
+                if (chemins && chemins.find((c) => pos >= c.debut && pos < c.fin)) return false;
+              }
+              const ligneObj = vueClic.state.doc.lineAt(pos);
+              const ligne = ligneObj.number;
+              const sync = window.scriptoriumSync;
+              if (sync && typeof sync.allerALigne === "function") {
+                evenement.preventDefault();
+                sync.allerALigne(sourceNom, ligne, ligneObj.text);
+                return true;
+              }
+              return false;
+            },
+          }),
           keymap.of([
             ...raccourcis,
             indentWithTab,
@@ -512,6 +532,22 @@ function initialiser() {
       vue.focus();
     });
     zone.insertBefore(barre, zone.firstChild);
+    const outil = barre.querySelector('[role="toolbar"]');
+    if (outil) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "↔ PDF";
+      b.title = "Montrer cette ligne dans l’aperçu (Ctrl+clic dans le code)";
+      b.setAttribute("aria-label", "Montrer cette ligne dans l’aperçu");
+      b.tabIndex = -1;
+      b.addEventListener("click", () => {
+        const ligneObj = vue.state.doc.lineAt(vue.state.selection.main.head);
+        const sync = window.scriptoriumSync;
+        if (sync && typeof sync.allerALigne === "function") sync.allerALigne(sourceNom, ligneObj.number, ligneObj.text);
+        vue.focus();
+      });
+      outil.appendChild(b);
+    }
   }
 
   const remplacerSource = (texte) => {
@@ -562,6 +598,49 @@ function initialiser() {
       media.addListener(majTheme);
     }
   }
+
+  const allerLigneLocale = (ligne) => {
+    const ou = position(vue.state.doc, ligne);
+    if (ou === null) return false;
+    const agrandi = document.getElementById("agrandir-apercu");
+    if (agrandi && agrandi.getAttribute("aria-pressed") === "true") agrandi.click();
+    const onglet = document.getElementById("onglet-saisie");
+    if (onglet && onglet.offsetParent) onglet.click();
+    vue.dispatch(marquer(vue.state, ligne, "Ligne correspondante depuis l’aperçu."));
+    vue.dispatch({ selection: { anchor: ou }, scrollIntoView: true });
+    vue.focus();
+    return true;
+  };
+
+  document.addEventListener("scriptorium-sync-vers-code", (evenement) => {
+    const r = (evenement && evenement.detail) || {};
+    if (!r.f || !Number.isFinite(r.l)) return;
+    if (r.f === sourceNom) {
+      allerLigneLocale(r.l);
+      return;
+    }
+    // Autre fichier : navigation ; l'avertissement de modifications protège.
+    const sync = window.scriptoriumSync;
+    const modeMaitre = sync && typeof sync.modeMaitre === "function" && sync.modeMaitre();
+    const surMaitre = !partie;
+    if (sync && typeof sync.sauverEtat === "function") sync.sauverEtat();
+    const adresse = new URL("/doc", window.location.origin);
+    if (nom) adresse.searchParams.set("nom", nom);
+    if (/\.gabc$/.test(r.f)) {
+      if (partie) adresse.searchParams.set("partie", partie);
+      adresse.searchParams.set("fichier", r.f);
+    } else {
+      const maitre = (document.getElementById("etat") && document.getElementById("etat").dataset.maitre) || "";
+      if (!(maitre && r.f === maitre)) {
+        adresse.searchParams.set("partie", r.f);
+      }
+    }
+    if ((modeMaitre || surMaitre) && adresse.searchParams.get("partie")) {
+      adresse.searchParams.set("apercu", "maitre");
+    }
+    adresse.hash = "#ligne-" + String(r.l);
+    window.location.href = adresse.pathname + adresse.search + adresse.hash;
+  });
 
   form.addEventListener("submit", () => {
     synchroniser();

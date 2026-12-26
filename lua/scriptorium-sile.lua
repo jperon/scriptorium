@@ -168,6 +168,12 @@ local ok, message = xpcall(function ()
   if defaut then
     SILE.settings:set("font.family", defaut, true)
   end
+  if os.getenv("SCRIPTORIUM_SYNC") == "1" then
+    local ok_sync, sync = pcall(require, "scriptorium.sync")
+    if ok_sync and type(sync.activer) == "function" then
+      pcall(sync.activer)
+    end
+  end
   SILE.input.filenames = entrees
   for _, spec in ipairs(SILE.input.uses) do
     SILE.use(spec.module, spec.options)

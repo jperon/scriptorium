@@ -1310,9 +1310,19 @@ export function initialiserArbre(options = {}) {
     );
   }
 
+  function modeApercuMaitre() {
+    const a = document.getElementById("apercu");
+    if (!a) return false;
+    // depuis une partie déjà en mode maître, ou depuis le document entier
+    if (a.dataset.apercuMode === "maitre" && a.dataset.partie) return true;
+    if (!a.dataset.partie) return true; // document entier
+    return false;
+  }
+
   function adresseNiveau(partie) {
     let url = "/doc?nom=" + encodeURIComponent(nom);
     if (partie) url += "&partie=" + encodeURI(partie);
+    if (partie && modeApercuMaitre()) url += "&apercu=maitre";
     return url;
   }
 

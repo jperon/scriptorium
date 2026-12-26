@@ -265,6 +265,13 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .apercu-lien{position:absolute;display:block;background:transparent;border:0;cursor:pointer}
 .apercu-lien:hover,.apercu-lien:focus-visible{background:var(--accent-fond);outline:2px solid var(--accent)}
 .apercu-mention{padding:.25rem .5rem;margin:0;border-bottom:1px solid var(--accent-bordure);background:var(--accent-fond);color:var(--texte)}
+.choix-apercu{padding:.1rem .5rem;margin:0;font-size:.8rem;border-bottom:1px solid var(--accent-bordure);background:var(--fond-carte);color:var(--texte-doux)}
+.choix-apercu-actif{font-weight:600;color:var(--texte)}
+.choix-apercu-lien{color:var(--accent);text-decoration:none}
+.choix-apercu-lien:hover{text-decoration:underline}
+.choix-apercu-sep{margin:0 .35rem;color:var(--texte-doux)}
+#apercu-avis{padding:.15rem .5rem;margin:0;font-size:.85rem;color:var(--texte);background:var(--accent-fond);border-bottom:1px solid var(--accent-bordure)}
+.sync-surbrillance{position:absolute;background:rgba(255,220,0,.28);border:1px solid rgba(180,140,0,.45);border-radius:2px;pointer-events:none;z-index:2}
 #apercu-message{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;margin:0;max-width:min(80%,24rem);width:max-content;text-align:center;padding:var(--espace-3) var(--espace-4);background:var(--fond-carte);border:1px solid var(--bordure);border-radius:var(--rayon);box-shadow:var(--ombre);pointer-events:none}
 .etat-gravure{flex:none;max-height:50%;overflow:auto;border-top:1px solid var(--bordure);padding:.3rem .6rem;background:var(--fond-carte)}
 .etat-gravure .etat{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem}
@@ -470,13 +477,16 @@ function M.journal_etat (etat)
   end
 end
 
-local function lien (chemin, nom, partie, fichier)
+local function lien (chemin, nom, partie, fichier, apercu)
   local adresse = chemin .. "?nom=" .. E(nom)
   if partie and partie ~= "" then
     adresse = adresse .. "&amp;partie=" .. E(partie)
   end
   if fichier and fichier ~= "" then
     adresse = adresse .. "&amp;fichier=" .. E(fichier)
+  end
+  if apercu and apercu ~= "" and partie and partie ~= "" then
+    adresse = adresse .. "&amp;apercu=" .. E(apercu)
   end
   return adresse
 end
@@ -660,7 +670,7 @@ function M.suivi (nom, titre, etat, pdf, apercu, options)
   }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
 end
 
-local function fil_ariane (fil, nom)
+local function fil_ariane (fil, nom, apercu)
   if not fil or #fil <= 1 then
     return ""
   end
@@ -668,7 +678,7 @@ local function fil_ariane (fil, nom)
   local dernier = #fil
   -- Nom du document : toujours lisible, lien conservé.
   elements[#elements + 1] = h.a {
-    href = lien("/doc", nom, fil[1].partie),
+    href = lien("/doc", nom, fil[1].partie, nil, apercu),
     title = E(fil[1].titre),
     class = "fil-document",
     E(fil[1].titre),
@@ -683,7 +693,7 @@ local function fil_ariane (fil, nom)
         milieu[#milieu + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
       end
       milieu[#milieu + 1] = h.a {
-        href = lien("/doc", nom, fil[i].partie),
+        href = lien("/doc", nom, fil[i].partie, nil, apercu),
         title = E(fil[i].titre),
         E(fil[i].titre),
       }
@@ -700,7 +710,7 @@ end
 
 -- Barre unique en tête de la page d'un document ; « options » ajoute ce qui
 -- suit les boutons d'enregistrement, « fil » le fil d'Ariane d'un niveau.
-local function barre_vue (nom, titre, options, aide_page, fil, avec_plan)
+local function barre_vue (nom, titre, options, aide_page, fil, avec_plan, apercu)
   local actions = { class = "actions-document",
     h.button { type = "submit", form = FORMULAIRE, "Enregistrer" },
     h.button { type = "submit", form = FORMULAIRE, name = "graver", value = "1",
@@ -714,7 +724,7 @@ local function barre_vue (nom, titre, options, aide_page, fil, avec_plan)
   if options then
     actions[#actions + 1] = options
   end
-  local fil_html = fil_ariane(fil or {}, nom)
+  local fil_html = fil_ariane(fil or {}, nom, apercu)
   local titre_barre = fil_html ~= "" and fil_html or h.h1(E(titre))
   return h.header { class = "barre-vue",
     lien_marque(),
@@ -765,8 +775,22 @@ local function barre_apercu ()
   }
 end
 
-local function bloc_apercu (nom, etat, apercu, perime, partie)
+local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele)
   local elements = { barre_apercu() }
+  if partie and apercu_propre and apercu_maitre then
+    local lib_maitre = modele and "Livre entier" or "Document entier"
+    local href_partie = lien("/doc", nom, partie)
+    local href_maitre = lien("/doc", nom, partie, nil, "maitre")
+    elements[#elements + 1] = h.p { class = "choix-apercu", role = "group", ["aria-label"] = "Aperçu affiché",
+      (apercu_mode == "maitre")
+        and h.span { class = "choix-apercu-actif", lib_maitre }
+        or h.a({ href = href_maitre, class = "choix-apercu-lien", ["data-apercu-choix"] = "maitre" }, lib_maitre),
+      h.span({ class = "choix-apercu-sep", ["aria-hidden"] = "true" }, " | "),
+      (apercu_mode ~= "maitre")
+        and h.span { class = "choix-apercu-actif", "Cette partie" }
+        or h.a({ href = href_partie, class = "choix-apercu-lien", ["data-apercu-choix"] = "partie" }, "Cette partie"),
+    }
+  end
   local mention
   if perime then
     mention = "Aperçu antérieur à vos dernières modifications"
@@ -776,6 +800,8 @@ local function bloc_apercu (nom, etat, apercu, perime, partie)
   if mention then
     elements[#elements + 1] = h.p({ id = "apercu-mention", class = "note apercu-mention" }, mention)
   end
+  elements[#elements + 1] = h.p({ id = "apercu-avis", class = "note", role = "status",
+    ["aria-live"] = "polite", hidden = "hidden" }, "")
   elements[#elements + 1] = h.p({ id = "apercu-message", class = "note", role = "status",
     ["aria-live"] = "polite" }, apercu and "" or M.APERCU_VIDE)
   elements[#elements + 1] = h.div { class = "apercu-defilement", id = "apercu-defilement",
@@ -783,6 +809,7 @@ local function bloc_apercu (nom, etat, apercu, perime, partie)
     h.div { class = "apercu-pages", id = "apercu-pages" } }
   return balise("div", { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
     ["data-partie"] = E(partie or ""),
+    ["data-apercu-mode"] = E(apercu_mode or "partie"),
     ["data-apercu"] = apercu and "1" or "0" }, elements)
 end
 
@@ -798,7 +825,8 @@ function M.page_document (titre, saisie, d, tete, options)
   local maitre = d.editable and d.editable.source
   local source = d.source_nom or maitre
   local apercu = {
-    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, d.partie),
+    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, d.partie,
+      d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele),
     bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre),
   }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
@@ -860,7 +888,8 @@ function M.page_document (titre, saisie, d, tete, options)
   local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
     ["data-vue"] = "saisie", ["data-disposition"] = "normal",
     ["data-plan"] = d.avec_plan and "visible" or nil }, {
-    barre_vue(d.nom, titre, options, aide_page, d.fil, d.avec_plan),
+    barre_vue(d.nom, titre, options, aide_page, d.fil, d.avec_plan,
+      (d.apercu_mode == "maitre" and d.partie) and "maitre" or nil),
     balise("div", { class = "panneaux" }, panneaux),
   })
   return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
