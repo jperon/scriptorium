@@ -21,7 +21,7 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
 - `scripts/bibliotheques.sh` : toutes les bibliothèques en `libscriptorium.a` ;
   `scripts/construire.sh` : itération hors `nix build`.
 - `lua/` : lanceurs `scriptorium-document.lua`, `scriptorium-sile.lua`,
-  `scriptorium-grave.lua` et cales ;
+  `scriptorium-grave.moon` et cales ;
   `lua/scriptorium/` : boucle (`grave`), calcul des contrôles (`controles`, sans
   effet), sous-processus (`processus`), accès au système du générateur
   (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
@@ -51,7 +51,7 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
 - `tests/natif.lua`, `tests/document.sh`,
   `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
   `tests/scoretk.sh`, `tests/web.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
-- Guide d'aide (`lua/scriptorium/web/aide.lua`, `lua/scriptorium/web/aide/*.lua`,
+- Guide d'aide (`lua/scriptorium/web/aide.moon`, `lua/scriptorium/web/aide/*.moon`,
   `web/aide/`, `scripts/captures-aide.py`) et partie technique (commandes,
   interface web, sécurité, LilyPond, construction, tests) : lire
   `docs/technique.md` avant d'y toucher.

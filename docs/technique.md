@@ -197,7 +197,7 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   fil d'Ariane et le titre de page ; l'arbre réutilise le contenu déjà lu).
   L'empreinte couvre aussi le
   contenu des GABC cités par les `\cantus` des fichiers atteints, dans
-  `donnees` (état, arbre) comme dans `grave.lua` (état de reprise et
+  `donnees` (état, arbre) comme dans `grave.moon` (état de reprise et
   `texte_sha256`) : modifier un chant marque le jour, ses ancêtres et le livre
   en retard, ainsi que les autres jours qui citent le même GABC et leurs
   ancêtres, pas les jours qui ne le citent pas. Les empreintes enregistrées
