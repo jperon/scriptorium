@@ -12,7 +12,7 @@
     # Code Lua embarqué : mêmes révisions que le flake.lock de scriptorium.
     # Remplaçables par « --override-input ».
     sile-gabc = {
-      url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=0d32322854c8e2482b12dea3e301ab87838bcc98";
+      url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=b6decba1d11ed2e579399e595a4786428188cb8c";
       flake = false;
     };
     sile-lilypond = {
@@ -26,7 +26,7 @@
       flake = false;
     };
     scriptorium-source = {
-      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=78d40bc34066482dd680ca7af930e25326793960";
+      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=40df68843d269d000ec2462d45b3efa00d00d85f";
       flake = false;
     };
   };
