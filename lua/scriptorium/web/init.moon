@@ -194,6 +194,18 @@ partie_demandee = (p) ->
 valider_partie = (nom, reglages, p) ->
   return donnees.valider_partie(racine, nom, reglages, partie_demandee(p))
 
+-- Cible d'une route qui peut viser un fragment ou une partition : le fragment
+-- demandé, ou la partition si son chemin est valide dans le document.
+cible_de = (nom, reglages, p) ->
+  partie = valider_partie(nom, reglages, p)
+  fichier = p.fichier[1]
+  cible = partie
+  if fichier and fichier != "" and inclusions.est_partition_source(fichier) 
+    ext = fichier\match("(%.[^./]+)$")
+    base = donnees.dossier_editable(racine, nom, reglages)
+    if inclusions.chemin_valide(base, fichier, nil, ext) 
+      cible = fichier
+  return partie, fichier, cible
 -- Adresse d'une route du document en conservant le niveau demandé et, pour
 -- l'édition d'un chant, le fichier GABC.
 adresse = (chemin, nom, partie, fichier) ->
@@ -1005,14 +1017,7 @@ routes = {
     ,
     ["/suivi"]: (nom, p) ->
       reglages = donnees.reglages(racine, nom)
-      partie = valider_partie(nom, reglages, p)
-      fichier = p.fichier[1]
-      cible = partie
-      if fichier and fichier != "" and inclusions.est_partition_source(fichier) 
-        ext = fichier\match("(%.[^./]+)$")
-        base = donnees.dossier_editable(racine, nom, reglages)
-        if inclusions.chemin_valide(base, fichier, nil, ext) 
-          cible = fichier
+      partie, fichier, cible = cible_de(nom, reglages, p)
       titre = documents.titre(reglages, nom)
       etat = gravure.etat(racine, nom, cible)
       e = donnees.editable(reglages)
@@ -1024,14 +1029,7 @@ routes = {
     ,
     ["/etat"]: (nom, p) ->
       reglages = donnees.reglages(racine, nom)
-      partie = valider_partie(nom, reglages, p)
-      fichier = p.fichier[1]
-      cible = partie
-      if fichier and fichier != "" and inclusions.est_partition_source(fichier) 
-        ext = fichier\match("(%.[^./]+)$")
-        base = donnees.dossier_editable(racine, nom, reglages)
-        if inclusions.chemin_valide(base, fichier, nil, ext) 
-          cible = fichier
+      partie, fichier, cible = cible_de(nom, reglages, p)
       etat = gravure.etat(racine, nom, cible)
       copie = unix.stat(donnees.apercu_pdf(racine, nom, cible, reglages)) != nil
       courant = pdf_present(nom, etat, reglages, cible)
@@ -1081,14 +1079,7 @@ routes = {
     ,
     ["/pdf"]: (nom, p) ->
       reglages = donnees.reglages(racine, nom)
-      partie = valider_partie(nom, reglages, p)
-      fichier = p.fichier[1]
-      cible = partie
-      if fichier and fichier != "" and inclusions.est_partition_source(fichier) 
-        ext = fichier\match("(%.[^./]+)$")
-        base = donnees.dossier_editable(racine, nom, reglages)
-        if inclusions.chemin_valide(base, fichier, nil, ext) 
-          cible = fichier
+      partie, fichier, cible = cible_de(nom, reglages, p)
       mode = mode_apercu(p, cible, true)
       partie_ap = partie_apercu(mode, cible)
       etat_ap = gravure.etat(racine, nom, partie_ap)
@@ -1524,14 +1515,7 @@ routes = {
     ,
     ["/arreter"]: (nom, p) ->
       reglages = donnees.reglages(racine, nom)
-      partie = valider_partie(nom, reglages, p)
-      fichier = p.fichier[1]
-      cible = partie
-      if fichier and fichier != "" and inclusions.est_partition_source(fichier) 
-        ext = fichier\match("(%.[^./]+)$")
-        base = donnees.dossier_editable(racine, nom, reglages)
-        if inclusions.chemin_valide(base, fichier, nil, ext) 
-          cible = fichier
+      partie, fichier, cible = cible_de(nom, reglages, p)
       gravure.arreter(racine, nom, cible)
       succes_ou_redirection(adresse("/suivi", nom, partie, (fichier and fichier != "" and fichier or nil)))
     ,
