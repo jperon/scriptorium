@@ -25,7 +25,7 @@ local M = {}
 -- Commandes de titre dans l'ordre hiérarchique : classes SILE puis paquet
 -- scriptorium. Ajouter un paquet à la répartition, c'est ajouter une ligne.
 M.NIVEAUX = {
-  { commande = "part" },
+  { commande = "part", decouper_enfants = true },
   { commande = "chapter" },
   { commande = "section" },
   { commande = "subsection" },
@@ -411,22 +411,26 @@ local function divisions_utiles (texte, niveaux, clotures)
   return divisions, debut, fermetures
 end
 
--- Nombre de divisions du premier niveau qui en compte au moins deux, ou
--- nil s'il n'y a rien à répartir.
-function M.compter (texte, niveaux)
-  local divisions, debut = divisions_utiles(texte, niveaux)
-  local comptes = {}
-  for i = debut, #divisions do
-    local rang = divisions[i].rang
-    comptes[rang] = (comptes[rang] or 0) + 1
-  end
-  for rang = 1, #(niveaux or M.NIVEAUX) do
-    if comptes[rang] and comptes[rang] >= 2 then
-      return comptes[rang], rang
+local function debut_fin_document (texte)
+  local position = 1
+  local en_bloc = false
+  while position <= #texte do
+    local fin = texte:find("\n", position, true)
+    local ligne = fin and texte:sub(position, fin - 1) or texte:sub(position)
+    local code
+    code, _, en_bloc = inclusions.decouper_ligne(ligne, en_bloc)
+    if code:match("^%s*\\end%s*%b[]%s*{document}")
+      or code:match("^%s*\\end%s*{document}") then
+      return position
     end
+    if not fin then
+      break
+    end
+    position = fin + 1
   end
   return nil
 end
+
 
 -- Arbre et génération -------------------------------------------------------
 
@@ -583,8 +587,55 @@ local function construire_arbre (texte, divisions, debut_index, proprietaire, re
   return root
 end
 
+local function corps_et_suffixe (texte)
+  local corps, suffixe = texte or "", ""
+  if inclusions.est_document(texte) then
+    local debut_fin = debut_fin_document(texte)
+    if debut_fin then
+      corps = texte:sub(1, debut_fin - 1)
+      suffixe = texte:sub(debut_fin)
+    end
+  end
+  return corps, suffixe
+end
+
+local function preparer (texte, niveaux, options)
+  options = options or {}
+  niveaux = niveaux or M.NIVEAUX
+  local corps, suffixe = corps_et_suffixe(texte)
+  local clotures = nil
+  if inclusions.est_document(texte) then
+    clotures = M.CLOTURES
+  end
+  local divisions, debut_index, fermetures = divisions_utiles(corps, niveaux, clotures)
+  local proprietaire = nil
+  if debut_index > 1 then
+    local d1 = divisions[1]
+    proprietaire = { commande = d1.commande, rang = d1.rang, titre = d1.titre, clef = d1.clef }
+  end
+  local root = construire_arbre(corps, divisions, debut_index, proprietaire, options.regroupement, fermetures)
+  root.racine = true
+  local n = 0
+  for _, enfant in ipairs(root.enfants) do
+    if not enfant.virtuel then
+      n = n + 1
+    end
+  end
+  return { root = root, nombre = n, total = #divisions, corps = corps, suffixe = suffixe, niveaux = niveaux }
+end
+
+-- Nombre de divisions du premier niveau utile (au moins 2), ou nil.
+-- Même règle que la répartition (racine préparée).
+function M.compter (texte, niveaux)
+  local p = preparer(texte, niveaux)
+  if p.nombre >= 2 then
+    return p.nombre, p.total
+  end
+  return nil, p.total
+end
+
 local function generer (noeud, texte, chemin_courant, etat)
-  if noeud.rang > 0 then
+  if not noeud.racine and noeud.rang > 0 then
     local niveau = etat.niveaux[noeud.rang]
     if not (noeud.virtuel or (niveau and niveau.decouper_enfants)) then
       return texte:sub(noeud.debut, noeud.fin)
@@ -622,25 +673,6 @@ local function generer (noeud, texte, chemin_courant, etat)
   return table.concat(morceaux)
 end
 
-local function debut_fin_document (texte)
-  local position = 1
-  local en_bloc = false
-  while position <= #texte do
-    local fin = texte:find("\n", position, true)
-    local ligne = fin and texte:sub(position, fin - 1) or texte:sub(position)
-    local code
-    code, _, en_bloc = inclusions.decouper_ligne(ligne, en_bloc)
-    if code:match("^%s*\\end%s*%b[]%s*{document}")
-      or code:match("^%s*\\end%s*{document}") then
-      return position
-    end
-    if not fin then
-      break
-    end
-    position = fin + 1
-  end
-  return nil
-end
 
 -- Répartit « texte » (contenu du fichier « chemin_source », relatif au
 -- dossier du document). « options » : niveaux (défaut M.NIVEAUX),
@@ -650,39 +682,19 @@ end
 -- { lignes ajoutées }, divisions = nombre } ou nil et un message.
 function M.repartir (texte, chemin_source, options)
   options = options or {}
-  local niveaux = options.niveaux or M.NIVEAUX
   texte = texte or ""
-  local nombre = M.compter(texte, niveaux)
-  if not nombre then
+  local p = preparer(texte, options.niveaux or M.NIVEAUX, options)
+  if p.nombre < 2 then
     return nil, "Ce fichier ne contient pas au moins deux divisions du même "
       .. "niveau : il n’y a rien à répartir."
   end
-  local corps, suffixe = texte, ""
-  if inclusions.est_document(texte) then
-    local debut_fin = debut_fin_document(texte)
-    if debut_fin then
-      corps = texte:sub(1, debut_fin - 1)
-      suffixe = texte:sub(debut_fin)
-    end
-  end
-  local clotures = nil
-  if inclusions.est_document(texte) then
-    clotures = M.CLOTURES
-  end
-  local divisions, debut_index, fermetures = divisions_utiles(corps, niveaux, clotures)
-  local proprietaire = nil
-  if debut_index > 1 then
-    local d1 = divisions[1]
-    proprietaire = { commande = d1.commande, rang = d1.rang, titre = d1.titre, clef = d1.clef }
-  end
-  local root = construire_arbre(corps, divisions, debut_index, proprietaire, options.regroupement, fermetures)
-  local etat = { fichiers = {}, ajouts = {}, pris = {}, existe = options.existe, niveaux = niveaux }
-  local maitre = generer(root, corps, chemin_source, etat) .. suffixe
+  local etat = { fichiers = {}, ajouts = {}, pris = {}, existe = options.existe, niveaux = p.niveaux }
+  local maitre = generer(p.root, p.corps, chemin_source, etat) .. p.suffixe
   return {
     maitre = maitre,
     fichiers = etat.fichiers,
     ajouts = etat.ajouts,
-    divisions = nombre,
+    divisions = p.nombre,
   }
 end
 
