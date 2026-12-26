@@ -623,7 +623,9 @@ ignorée (la gravure continue sans repères).
 
 Le serveur copie ces repères avec l'aperçu (`dernier.pdf.sync.json`) et les sert
 par `GET /sync?nom=…&partie=…` (tableau JSON vide sans repères), avec les mêmes
-contrôles de chemin que `/pdf`. Côté navigateur, `web/src/sync.js` choisit le
-repère le plus proche (point du PDF ou ligne du même fichier) ; le double-clic
-dans l'aperçu et Ctrl+clic (ou « ↔ PDF ») dans l'éditeur utilisent cette
-correspondance. Les PDF gravés avant cette fonction n'ont pas de repères.
+contrôles de chemin que `/pdf`. Le paramètre `apercu=maitre` (avec `partie`)
+fait servir les repères et le PDF du document entier tout en éditant une partie.
+Côté navigateur, `web/src/sync.js` choisit le repère (point du PDF ou ligne du
+même fichier, premier repère de la ligne) ; le double-clic dans l'aperçu et
+Ctrl+clic (ou « ↔ PDF ») dans l'éditeur utilisent cette correspondance. Les PDF
+gravés avant cette fonction n'ont pas de repères.

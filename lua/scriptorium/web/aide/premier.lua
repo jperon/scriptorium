@@ -63,7 +63,7 @@ return function (c)
             "l’état devient « Gravure arrêtée à votre demande. » ; vous pouvez cliquer de nouveau sur « Enregistrer et graver »."),
         },
         h.p({ class = "note", "La case à cocher « Graver automatiquement » (dans la barre du haut, à côté de « Enregistrer et graver ») enregistre et grave tout seul 1,5 seconde après la dernière frappe. Elle est décochée par défaut et son choix est mémorisé pour chaque document." }),
-        h.p("Vous pouvez aussi passer du code à l’aperçu et inversement. Faites un double-clic dans l’aperçu pour aller à l’endroit correspondant dans le texte ; faites Ctrl+clic dans le texte (Cmd+clic sur Mac), ou cliquez sur le bouton « ↔ PDF » au-dessus du texte, pour montrer cet endroit dans l’aperçu."),
+        h.p("Vous pouvez aussi passer du code à l’aperçu et inversement. Faites un double-clic dans l’aperçu pour aller à l’endroit correspondant dans le texte ; faites Ctrl+clic dans le texte (Cmd+clic sur Mac), ou cliquez sur le bouton « ↔ PDF » au-dessus du texte, pour montrer cet endroit dans l’aperçu. Quand vous travaillez sur une partie, le choix au-dessus de l’aperçu permet de garder le livre entier affiché ou de montrer seulement cette partie."),
         c.figure("document-libre.webp", "Après la gravure : le texte à gauche, le PDF dans l’aperçu à droite, et l’état « Gravure terminée. » sous l’aperçu."),
       },
     },
