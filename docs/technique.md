@@ -41,15 +41,20 @@ et des illustrations dont le PDF gravé existe ne sont pas copiés ; les autres
 originaux le sont.
 
 `grave` remplace le script `grave` du dossier de document : mêmes options
-(`--passes-max N`, `--async`, `--sections-paralleles N`, `--help`), messages,
+(`--passes-max N`, `--async`, `--sections-paralleles N|auto`, `--help`), messages,
 codes de sortie, fichiers écrits, contrôles de fin et `SCRIPTORIUM_TRACE`, sans
-shell ni awk/grep/sed. `--sections-paralleles N` (défaut 3, 0 ou 1 désactive)
-amorce les passes après la première passe séquentielle en gravant les sections
-en parallèle (au plus N, jamais plus que le nombre de processeurs moins un ;
-séquentiel si moins de 2 disponibles), puis reprend en séquentiel jusqu'au
-point fixe ; une amorce n'est relancée que si les débuts de section ont changé
-et si elle a duré moins de la moitié de la dernière passe (jamais d'amorce de
-simple confirmation). Un document ancien sans
+shell ni awk/grep/sed. `--sections-paralleles` vaut `auto` par défaut : juste
+avant les amorces, un bref profilage (charge mémoire, ≤ 2 s) mesure les cœurs
+physiques permis et choisit le nombre de processus (au plus le nombre de cœurs,
+de sections et la mémoire disponible / 700 Mo) ; chaque processus est fixé sur
+un cœur. Un nombre N l'impose au plus (affectation si possible) ; 0 ou 1
+désactive. Sans topologie lisible, repli : 3 au plus, sans affectation. Les
+amorces gravent les sections en parallèle après la première passe séquentielle,
+puis la boucle reprend en séquentiel jusqu'au point fixe ; une amorce n'est
+relancée que si les débuts de section ont changé et si elle a duré moins de la
+moitié de la dernière passe. Les passes séquentielles sont fixées au cœur le
+plus rapide quand le cache de gravure est chaud (pas à froid, pour ne pas
+restreindre les processus de préchauffage). Un document ancien sans
 `packages/scriptorium/amorce_sections.lua` reste gravé séquentiellement. Pendant
 les amorces, l'interface web affiche « calcul des sections, N sur M »
 (état `phase = "sections"`). `sile livre.sil` (dans le dossier) fait **une**

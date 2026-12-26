@@ -17,6 +17,7 @@ int luaopen_lxp(lua_State *);
 int luaopen_scoretk(lua_State *);
 int luaopen_svg(lua_State *);
 int luaopen_zlib(lua_State *);
+int luaopen_coeurs(lua_State *);
 
 static const luaL_Reg kModules[] = {
     {"fontmetrics", luaopen_fontmetrics},
@@ -29,6 +30,7 @@ static const luaL_Reg kModules[] = {
     {"scoretk", luaopen_scoretk},
     {"svg", luaopen_svg},
     {"zlib", luaopen_zlib},
+    {"coeurs", luaopen_coeurs},
     {0},
 };
 

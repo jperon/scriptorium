@@ -4,7 +4,7 @@ local aide = [[
 Lanceur de passes d'un document scriptorium autonome.
 
   scriptorium.com grave [chemin/]livre.sil [--passes-max N] [--async]
-      [--sections-paralleles N]
+      [--sections-paralleles N|auto]
   scriptorium.com grave [chemin/]partes/…/Adv1.sil [--maitre MAÎTRE]
       [--passes-max N] [--async]
 
@@ -29,9 +29,10 @@ SCRIPTORIUM_TRACE=<dossier> : copie livre.aux et retournements.tsv dans
 froid (tmp-gabc vide, gravure non reprise), sans écrire son PDF. Les passes
 de la boucle restent synchrones, donc exactes.
 
---sections-paralleles N : nombre maximal de sections gravées en parallèle pour
-amorcer les passes (défaut 3, 0 ou 1 désactive). La première passe reste
-séquentielle ; sans effet sur un fragment ou un document sans sections.
+--sections-paralleles N|auto : nombre maximal de sections gravées en parallèle
+pour amorcer les passes (défaut auto : profilage bref des cœurs). Un nombre N
+l'impose au plus ; 0 ou 1 désactive. La première passe reste séquentielle ;
+sans effet sur un fragment ou un document sans sections.
 
 Contrôles de fin : débordements SILE, glyphes manquants, « ?? »/« ⁇ » (PDF si
 pdftotext est disponible, plus renvois non résolus du rapport), orphelines,
@@ -84,7 +85,7 @@ local function racine_document (fichier)
   end
 end
 
-local passes, async, sil, maitre, sections_paralleles = "6", false, nil, nil, "3"
+local passes, async, sil, maitre, sections_paralleles = "6", false, nil, nil, "auto"
 local i = 1
 while arg[i] do
   local a = arg[i]
@@ -99,7 +100,7 @@ while arg[i] do
   elseif a:match("^%-%-ma[iî]tre=") then
     maitre = a:match("=(.*)$")
   elseif a == "--sections-paralleles" then
-    sections_paralleles = arg[i + 1] or echec("--sections-paralleles attend un nombre")
+    sections_paralleles = arg[i + 1] or echec("--sections-paralleles attend un nombre ou auto")
     i = i + 1
   elseif a:match("^%-%-sections%-paralleles=") then
     sections_paralleles = a:match("=(.*)$")
@@ -123,8 +124,8 @@ end
 if tonumber(passes) < 1 then
   echec("--passes-max doit être au moins 1")
 end
-if not sections_paralleles:match("^%d+$") then
-  echec("--sections-paralleles doit être un entier >= 0")
+if sections_paralleles ~= "auto" and not sections_paralleles:match("^%d+$") then
+  echec("--sections-paralleles doit être un entier >= 0 ou auto")
 end
 if not sil or sil == "" then
   echec("document .sil requis : grave livre.sil [--passes-max N]")
@@ -136,7 +137,8 @@ end
 local inclusions = require("scriptorium.inclusions")
 local contenu = assert(lire(sil))
 local options = { passesMax = math.tointeger(tonumber(passes)) or math.maxinteger, async = async,
-  sectionsParalleles = math.tointeger(tonumber(sections_paralleles)) or 3 }
+  sectionsParalleles = (sections_paralleles == "auto") and "auto"
+    or (math.tointeger(tonumber(sections_paralleles)) or 0) }
 local function verifier_jours_vides (racine, depart)
   local vides = inclusions.jours_sans_contenu(depart, function (rel)
     if not inclusions.chemin_valide(racine, rel) then
