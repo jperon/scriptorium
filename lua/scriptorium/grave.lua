@@ -456,6 +456,8 @@ local function texteDuPdf (ctx, env)
   return table.concat(morceaux)
 end
 
+local ecrire_empreintes_sections
+
 local function controler (ctx, passes)
   local ajouts, renvois, glyphes = controles.ajouts({
     journal = lire(chemin(ctx, JOURNAL)),
@@ -473,6 +475,7 @@ local function controler (ctx, passes)
     dire(("grave : point fixe en %d passe(s), PDF %s"):format(passes, ctx.pdf))
     noter_cache_ok(ctx)
     noter_pointfixe(ctx)
+    if not ctx.partie then ecrire_empreintes_sections(ctx) end
   end
   return reussi and 0 or 1
 end
@@ -559,6 +562,85 @@ local function lister_sections (aux)
   return sections
 end
 
+local EMPREINTES_SECTIONS = "sil.empreintes"
+
+local function empreinte_commune_sections (ctx, ids)
+  local set = {}
+  for _, id in ipairs(ids) do set[id] = true end
+  local function lire_sans_sections (chemin)
+    local idsec = chemin:match("^partes/(.+)%.sil$")
+    if idsec and set[idsec] then
+      return ""
+    end
+    return lire(chemin)
+  end
+  local maitre = inclusions.empreinte(ctx.depart, lire_sans_sections, nil, ctx.preambule)
+  local versions = (type(scriptorium) == "table" and type(scriptorium.versions) == "table")
+    and scriptorium.versions or {}
+  local texte = table.concat({
+    "v1",
+    "maitre=" .. tostring(maitre),
+    "paquets=" .. empreinte_paquets_profils(),
+    "programme=" .. tostring(versions.sile_gabc_rev or "") .. "|" .. tostring(versions.sile or ""),
+    "sile_path=" .. (os.getenv("SILE_PATH") or ""),
+    "luafont_path=" .. (os.getenv("LUAFONT_PATH") or ""),
+  }, "\n")
+  if EncodeHex and Sha256 then
+    return "sha256 " .. EncodeHex(Sha256(texte))
+  end
+  return texte
+end
+
+local function empreinte_une_section (ctx, id)
+  if id == "__tete__" then
+    return "__tete__"
+  end
+  local chemin_section = "partes/" .. id .. ".sil"
+  if not existe(chemin_section) then
+    return "absent:" .. tostring(id)
+  end
+  return inclusions.empreinte(chemin_section, lire, nil, ctx.preambule)
+end
+
+ecrire_empreintes_sections = function (ctx)
+  local aux = chemin(ctx, AUX)
+  local sections = lister_sections(aux)
+  if not sections then return end
+  local ids = {}
+  for _, s in ipairs(sections) do
+    if s.id ~= "__tete__" then ids[#ids + 1] = s.id end
+  end
+  local commun = empreinte_commune_sections(ctx, ids)
+  local lignes = { "return {", "  version = 1,", "  common = " .. string.format("%q", commun) .. ",", "  sections = {" }
+  for _, s in ipairs(sections) do
+    local emp = empreinte_une_section(ctx, s.id)
+    lignes[#lignes + 1] = "    { id = " .. string.format("%q", tostring(s.id)) .. ", empreinte = " .. string.format("%q", tostring(emp)) .. " },"
+  end
+  lignes[#lignes + 1] = "  },"
+  lignes[#lignes + 1] = "}"
+  ecrire(chemin(ctx, EMPREINTES_SECTIONS), table.concat(lignes, "\n") .. "\n")
+end
+
+local function lire_empreintes_sections (ctx)
+  local nom = chemin(ctx, EMPREINTES_SECTIONS)
+  local chunk = loadfile(nom)
+  if not chunk then return nil end
+  local ok, t = pcall(chunk)
+  if not ok or type(t) ~= "table" then return nil end
+  if t.version ~= 1 then return nil end
+  if type(t.common) ~= "string" or type(t.sections) ~= "table" then return nil end
+  return t
+end
+
+local function amorce_sections_supporte_partiel ()
+  local script = "packages/scriptorium/amorce_sections.lua"
+  local f = io.open(script, "r")
+  if not f then return false end
+  local t = f:read("*a") or ""
+  f:close()
+  return t:find("merge%-partiel", 1, false) ~= nil
+end
+
 local function compter_sections (sections)
   local n = 0
   for _, s in ipairs(sections) do
@@ -642,16 +724,21 @@ end
 
 -- Amorçage parallèle des sections. Rend "ok", "interrompu" ou false.
 -- reprise : { globale=..., deja={[id]=true}, n_deja=N } pour reprendre.
-local function amorce_sections (ctx, passe, plan, sections, avancementSections, reprise)
-  if not plan or plan.n < 2 then return false end
+-- a_calculer : sous-ensemble à calculer (fusion partielle) ; nil = toutes.
+local function amorce_sections (ctx, passe, plan, sections, avancementSections, reprise, a_calculer)
+  local calc = a_calculer or sections
+  local partiel = (a_calculer ~= nil)
+  if not plan or plan.n < 1 then return false end
+  if not partiel and plan.n < 2 then return false end
   if ctx.partie then return false end
   local aux = chemin(ctx, AUX)
   if not existe(aux) then return false end
   local script = "packages/scriptorium/amorce_sections.lua"
   if lfs.attributes(script, "mode") ~= "file" then return false end
 
-  local n_sections = compter_sections(sections)
-  if n_sections < 2 then return false end
+  local n_sections = compter_sections(calc)
+  if not partiel and n_sections < 2 then return false end
+  if #calc < 1 then return false end
 
   local document = ctx.racine or assert(unix.getcwd())
   local tmpbase = dossier_reprise_sections(ctx)
@@ -671,10 +758,10 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections, 
 
   local vit = {}
   for i = 1, plan.n do vit[i] = (plan.vitesses and plan.vitesses[i]) or 1 end
-  local total_sections = #sections
+  local total_sections = #calc
   local sections_faites = 0
   -- Valider les sections déjà faites ; nettoyer les incomplètes.
-  for _, sec in ipairs(sections) do
+  for _, sec in ipairs(calc) do
     if deja[sec.id] and section_ok(tmpbase, sec, globale) then
       sections_faites = sections_faites + 1
     else
@@ -685,7 +772,7 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections, 
   end
 
   local restantes = {}
-  for _, sec in ipairs(sections) do
+  for _, sec in ipairs(calc) do
     if not deja[sec.id] then
       restantes[#restantes + 1] = sec
     end
@@ -868,12 +955,17 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections, 
     return false
   end
 
-  local args_merge = { "merge", document }
-  for _, sec in ipairs(sections) do
+  local cmd_merge = partiel and "merge-partiel" or "merge"
+  local args_merge = { cmd_merge, document }
+  for _, sec in ipairs(calc) do
     args_merge[#args_merge + 1] = sec.id
     args_merge[#args_merge + 1] = tmpbase .. "/" .. sec.id
   end
-  local ok_merge = lancer_script_lua(script, args_merge)
+  local ok_merge, res1_merge, res2_merge = lancer_script_lua(script, args_merge)
+  if not ok_merge and partiel then
+    -- ancien amorce_sections.lua sans mode partiel : signaler au code appelant
+    dire("grave : amorce_sections.lua sans fusion partielle, repli séquentiel")
+  end
   supprimer_reprise_sections(ctx)
   if not ok_merge then
     dire("grave : amorçage parallèle : fusion échouée, repli séquentiel")
@@ -936,6 +1028,93 @@ local function tenter_reprise_sections (ctx, sectionsParalleles)
   return res
 end
 
+-- Décision pure (C) : rend la liste des ids de sections réelles modifiées,
+-- ou nil si le chemin A (recalcul complet) s'impose.
+local function sections_modifiees (etat, ids_ordre, commun, empreintes)
+  if type(etat) ~= "table" then return nil end
+  if commun ~= etat.common then return nil end
+  local ancien = {}
+  for _, s in ipairs(etat.sections or {}) do ancien[#ancien + 1] = tostring(s.id) end
+  if #ancien ~= #ids_ordre then return nil end
+  for i, id in ipairs(ancien) do if ids_ordre[i] ~= id then return nil end end
+  local ancien_emp = {}
+  for _, s in ipairs(etat.sections or {}) do ancien_emp[tostring(s.id)] = s.empreinte end
+  local touchees = {}
+  local n_reelles = 0
+  for _, id in ipairs(ids_ordre) do
+    if id ~= "__tete__" then
+      n_reelles = n_reelles + 1
+      if empreintes[id] ~= ancien_emp[id] then touchees[#touchees + 1] = id end
+    end
+  end
+  if #touchees == 0 or #touchees >= n_reelles then return nil end
+  return touchees, n_reelles
+end
+
+-- Reprise C : ne recalculer que les sections modifiées depuis le dernier
+-- point fixe. Rend "ok", "interrompu" ou nil (repli chemin A).
+local function tenter_reprise_sections_modifiees (ctx, sectionsParalleles)
+  if not lire_pointfixe(ctx) then return nil end
+  local aux = chemin(ctx, AUX)
+  if not existe(aux) then return nil end
+  local etat = lire_empreintes_sections(ctx)
+  if not etat then return nil end
+  local sections = lister_sections(aux)
+  if not sections then return nil end
+
+  local ids = {}
+  for _, s in ipairs(sections) do ids[#ids + 1] = tostring(s.id) end
+  local ids_reels = {}
+  for _, s in ipairs(sections) do if s.id ~= "__tete__" then ids_reels[#ids_reels + 1] = s.id end end
+  local commun = empreinte_commune_sections(ctx, ids_reels)
+  local empreintes = {}
+  for _, s in ipairs(sections) do
+    if s.id ~= "__tete__" then empreintes[tostring(s.id)] = empreinte_une_section(ctx, s.id) end
+  end
+  local ids_touchees, n_reelles = sections_modifiees(etat, ids, commun, empreintes)
+  if not ids_touchees then return nil end
+
+  local parallele_demande = sectionsParalleles == "auto"
+    or ((tonumber(sectionsParalleles) or 0) > 1)
+  if not parallele_demande then return nil end
+  if not amorce_sections_supporte_partiel() then return nil end
+
+  local plan = planifier(sections, sectionsParalleles)
+  if not plan then
+    if #ids_touchees <= 2 then
+      plan = { n = 1, cpus = nil, vitesses = nil }
+    else
+      return nil
+    end
+  end
+
+  local a_calculer = {}
+  local tete = nil
+  for _, s in ipairs(sections) do if s.id == "__tete__" then tete = s break end end
+  if tete then a_calculer[#a_calculer + 1] = tete end
+  local set_touchees = {}
+  for _, id in ipairs(ids_touchees) do set_touchees[id] = true end
+  for _, s in ipairs(sections) do
+    if s.id ~= "__tete__" and set_touchees[tostring(s.id)] then a_calculer[#a_calculer + 1] = s end
+  end
+
+  dire(("grave : %d sections modifiées sur %d : %s"):format(#ids_touchees, n_reelles, table.concat(ids_touchees, ", ")))
+  local msg = ("grave : %d processus"):format(plan.n)
+  if plan.cpus then
+    local noms = {}
+    for k = 1, plan.n do noms[#noms + 1] = tostring(plan.cpus[k]) end
+    msg = msg .. " sur les cœurs " .. table.concat(noms, ", ")
+  end
+  if plan.profilage_s then
+    msg = msg .. (" (profilage %.1f s)"):format(plan.profilage_s)
+  end
+  dire(msg)
+
+  local ok_appel, res = pcall(amorce_sections, ctx, 1, plan, sections, ctx.avancementSections, nil, a_calculer)
+  if not ok_appel then return nil end
+  return res
+end
+
 local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
   local duree_passe = nil
   local cpus_chaud = nil
@@ -963,6 +1142,13 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
       if rr == "ok" then
         sauter_premiere_passe = true
         cache_chaud = not cacheVide()
+      else
+        local rc = tenter_reprise_sections_modifiees(ctx, sectionsParalleles)
+        if rc == "interrompu" then return 128 + (processus.interruption() or 15) end
+        if rc == "ok" then
+          sauter_premiere_passe = true
+          cache_chaud = not cacheVide()
+        end
       end
     end
   end
@@ -1228,6 +1414,7 @@ local graver = setmetatable({
   lire_manifeste_reprise = lire_manifeste_reprise,
   section_ok = section_ok,
   marquer_section_ok = marquer_section_ok,
+  sections_modifiees = sections_modifiees,
 }, {
   __call = function (_, options)
     return graver_run(options)
