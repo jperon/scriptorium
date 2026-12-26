@@ -1,6 +1,8 @@
 -- Réponses et lecture de la requête HTTP (redbean).
 donnees = require("scriptorium.web.donnees")
 pages = require("scriptorium.web.pages")
+
+PAS_DE_PDF = "Il n’y a pas encore de PDF : ouvrez le document et cliquez sur "   .. "« Enregistrer et graver »."
 pages_aide = require("scriptorium.web.aide")
 inclusions = require("scriptorium.inclusions")
 
