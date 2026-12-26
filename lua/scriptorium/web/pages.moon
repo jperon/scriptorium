@@ -473,6 +473,12 @@ est_gabc = (chemin) ->
 est_partition_fichier = (chemin) ->
   return type(chemin) == "string" and (chemin\match("%.gabc$") or chemin\match("%.ly$") or chemin\match("%.ily$")) != nil
 
+-- Identifiant GregoBase d'une pièce gabc/<id>.gabc : numérique, sans zéro
+-- initial, avant les pièces locales (à partir de 900000, absentes du site).
+id_gregobase = (fichier) ->
+  id = fichier and fichier\match("^gabc/([1-9]%d*)%.gabc$")
+  return id and tonumber(id) < 900000 and id or nil
+
 -- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
 -- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
 -- page du fragment désigné. Un GABC s'ouvre dans le niveau courant.
@@ -901,6 +907,14 @@ M.libre = (d) ->
       " Graver automatiquement" },
     h.span { id: "explication-auto", class: "masque-visuel", explication },
   }
+  grego_id = id_gregobase(fichier or d.partie)
+  options = case_auto
+  if grego_id
+    options = h.span(case_auto,
+      h.a { href: "https://gregobase.net/chant/" .. grego_id .. "/edit",
+        target: "_blank", rel: "noopener noreferrer", id: "corriger-gregobase",
+        title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site.",
+        "Corriger sur GregoBase" })
   refaire = ""
   if d.modele 
     refaire = h.div({ class: "refaire" },
@@ -947,7 +961,7 @@ M.libre = (d) ->
     titre_page = (d.titre_niveau or fichier or partie) .. " — " .. d.titre
   else
     titre_page = d.titre
-  return M.page_document(titre_page, saisie, d, tete, case_auto)
+  return M.page_document(titre_page, saisie, d, tete, options)
 
 -- Page « Versions précédentes » d'un fichier éditable : liste des versions,
 -- texte en lecture seule de celle choisie avec les lignes changées mises en

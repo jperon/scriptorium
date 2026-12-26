@@ -283,7 +283,12 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   (singulier pour un seul), compté avec le chargeur du livre. Le générateur
   actuel partage `gabc/<id>.gabc` pour toutes les occurrences d'un même
   identifiant : le suffixe `-<n>` n'est pas un autre emplacement et aucune
-  ligne sur d'autres fichiers `-<n>` n'est affichée.
+  ligne sur d'autres fichiers `-<n>` n'est affichée. Quand le fichier ouvert est
+  `gabc/<id>.gabc` avec un identifiant numérique sans zéro initial inférieur à
+  900000, un lien « Corriger sur GregoBase » en haut de la page copie la
+  partition sans son en-tête (jusqu'à la ligne `%%` comprise) et ouvre
+  `https://gregobase.net/chant/<id>/edit` ; la copie échouée ne l'empêche pas
+  et un message le dit.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
   d'un document éditable (libre ou modele créé) : moitié-moitié au départ,
   séparateur déplaçable à la souris et au clavier, double-clic pour rétablir la

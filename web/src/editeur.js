@@ -331,6 +331,11 @@ function ouvrirChemins(nom, partie) {
   });
 }
 
+// La partition sans son en-tête, qui va jusqu’à la ligne %% comprise.
+function sansEntete(texte) {
+  return texte.replace(/^(?:.*\n)*?%%[ \t]*\n/, "");
+}
+
 function initialiser() {
   const textarea = document.getElementById("source");
   if (!textarea || !textarea.form) {
@@ -347,6 +352,28 @@ function initialiser() {
   const estGabc = /\.gabc$/.test(nomSource);
   const estLy = /\.ly$|\.ily$/.test(nomSource);
   const partie = textarea.dataset.partie || "";
+
+  // Copie synchrone : une copie différée échouerait dès que le nouvel onglet
+  // prend la main.
+  const lienGrego = document.getElementById("corriger-gregobase");
+  if (lienGrego) {
+    lienGrego.addEventListener("click", () => {
+      const copie = document.createElement("textarea");
+      copie.value = sansEntete(window.editeurScriptorium.contenu());
+      copie.style.position = "fixed";
+      copie.style.opacity = "0";
+      document.body.appendChild(copie);
+      copie.select();
+      const fait = document.execCommand("copy");
+      copie.remove();
+      const message = document.getElementById("message-document");
+      if (message) {
+        message.textContent = fait
+          ? "Partition copiée : collez-la dans le champ « Score » de GregoBase."
+          : "La copie de la partition a échoué : copiez-la à la main.";
+      }
+    });
+  }
 
   const zone = document.createElement("div");
   zone.className = "zone-editeur";
