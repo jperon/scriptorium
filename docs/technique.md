@@ -582,13 +582,14 @@ Architecture : x86_64-linux seulement.
 ## Tester
 
 ```sh
-nix develop --command result/bin/scriptorium.com -i tests/natif.lua
+moonc -o /tmp/natif.lua tests/natif.moon
+nix develop --command result/bin/scriptorium.com -i /tmp/natif.lua
 ```
 
 Le test charge les dix modules, convertit avec scoretk, mesure « Glória » avec une police OpenType CFF
 (Libertinus Serif) et une TrueType (DejaVu Serif), puis écrit
 `build/natif.pdf`. Hors de `nix develop` :
-`scriptorium.com -i tests/natif.lua police.otf police.ttf [sortie.pdf]`.
+`moonc -o /tmp/natif.lua tests/natif.moon && scriptorium.com -i /tmp/natif.lua police.otf police.ttf [sortie.pdf]`.
 
 Les documents minuscules de `tests/document` (une passe complète) et
 `tests/grave` (boucle, contrôles, erreurs, `--async`) :

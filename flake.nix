@@ -404,13 +404,17 @@ PY
             (
               polices
               // {
-                nativeBuildInputs = [ pkgs.poppler-utils ];
+                nativeBuildInputs = [
+                  pkgs.poppler-utils
+                  pkgs.luajitPackages.moonscript
+                ];
               }
             )
             ''
               # Un APE se lance par le shell et dépose son chargeur dans HOME.
               export HOME=$TMPDIR
-              sh ${scriptorium}/bin/scriptorium.com -i ${./tests/natif.lua} \
+              moonc -o natif.lua ${./tests/natif.moon}
+              sh ${scriptorium}/bin/scriptorium.com -i natif.lua \
                 "$SCRIPTORIUM_POLICE_OTF" "$SCRIPTORIUM_POLICE_TTF" natif.pdf
               test "$(pdftotext natif.pdf - | grep -c 'Glória')" = 2
               test "$(pdffonts natif.pdf | grep -c 'Identity-H *yes yes yes')" = 2
