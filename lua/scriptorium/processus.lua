@@ -2,19 +2,35 @@
 
 local processus = {}
 
-local interruption, cible
+local interruption, cible, suivis = nil, nil, {}
+
+local function tuer (pid, signal)
+  if pid then
+    unix.kill(pid, signal)
+  end
+end
 
 -- SIGINT, SIGTERM, SIGHUP : arrêter le sous-processus en cours et le noter.
 function processus.intercepter ()
   for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP }) do
     unix.sigaction(signal, function ()
       interruption = signal
-      if cible then
-        unix.kill(cible, unix.SIGTERM)
+      tuer(cible, unix.SIGTERM)
+      for pid, _ in pairs(suivis) do
+        tuer(pid, unix.SIGTERM)
       end
     end)
   end
   unix.sigaction(unix.SIGPIPE, unix.SIG_IGN)
+end
+
+-- Suivre/oublier un sous-processus lancé en parallèle : l'interruption le tue.
+function processus.suivre (pid)
+  suivis[pid] = true
+end
+
+function processus.oublier (pid)
+  suivis[pid] = nil
 end
 
 -- Numéro du signal reçu, ou nil.

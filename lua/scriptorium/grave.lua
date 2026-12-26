@@ -91,25 +91,29 @@ end
 
 -- Environnement d'une passe : tout reste dans le dossier du document, l'heure
 -- est universelle.
-local function environnement (document)
+local function environnement (racine, exclure_extra)
   local ajouts = {
-    HOME = document .. "/.home",
-    XDG_DATA_HOME = document,
-    XDG_CONFIG_HOME = document .. "/.config",
-    XDG_CACHE_HOME = document .. "/.cache",
-    TMPDIR = document .. "/.tmp",
+    HOME = racine .. "/.home",
+    XDG_DATA_HOME = racine,
+    XDG_CONFIG_HOME = racine .. "/.config",
+    XDG_CACHE_HOME = racine .. "/.cache",
+    TMPDIR = racine .. "/.tmp",
     TZ = "UTC0",
   }
-  if existe("fonts.conf") then
-    ajouts.FONTCONFIG_FILE = document .. "/fonts.conf"
+  if existe(racine .. "/fonts.conf") then
+    ajouts.FONTCONFIG_FILE = racine .. "/fonts.conf"
   end
   for _, dossier in ipairs({ ajouts.HOME, ajouts.XDG_CACHE_HOME, ajouts.TMPDIR }) do
     assert(unix.makedirs(dossier))
   end
+  local exclure = { GABC_ASYNC = true, SCRIPTORIUM_PASSE = true }
+  for _, nom in ipairs(exclure_extra or {}) do
+    exclure[nom] = true
+  end
   local r = {}
   for _, ligne in ipairs(unix.environ()) do
     local nom = ligne:match("^([^=]*)=")
-    if not ajouts[nom] and nom ~= "GABC_ASYNC" and nom ~= "SCRIPTORIUM_PASSE" then
+    if not ajouts[nom] and not exclure[nom] then
       r[#r + 1] = ligne
     end
   end
@@ -117,6 +121,93 @@ local function environnement (document)
     r[#r + 1] = nom .. "=" .. v
   end
   return r
+end
+
+local function nombre_processeurs ()
+  local f = io.open("/proc/cpuinfo", "rb")
+  if not f then
+    return 1
+  end
+  local n = 0
+  for l in f:lines() do
+    if l:match("^processor%s*:") then
+      n = n + 1
+    end
+  end
+  f:close()
+  if n < 1 then n = 1 end
+  return n
+end
+
+local function supprimer_recursif (chemin)
+  local mode = lfs.symlinkattributes(chemin, "mode")
+  if not mode then
+    return
+  end
+  if mode == "directory" then
+    for nom in lfs.dir(chemin) do
+      if nom ~= "." and nom ~= ".." then
+        supprimer_recursif(chemin .. "/" .. nom)
+      end
+    end
+    unix.rmdir(chemin)
+  else
+    os.remove(chemin)
+  end
+end
+
+-- Exécute amorce_sections.lua dans un fils (fork) : pas de shell ni d'outil
+-- externe. Le script s'appuie sur arg et se termine par os.exit().
+local function lancer_script_lua (script, arguments)
+  local lecture, ecriture = assert(unix.pipe())
+  local pid = assert(unix.fork())
+  if pid == 0 then
+    unix.close(lecture)
+    unix.dup(ecriture, 1)
+    unix.close(ecriture)
+    unix.sigprocmask(unix.SIG_SETMASK, unix.Sigset())
+    for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGPIPE, unix.SIGCHLD }) do
+      unix.sigaction(signal, unix.SIG_DFL)
+    end
+    io.stdout:setvbuf("no")
+    io.stderr:setvbuf("no")
+    os.exit = function (code)
+      io.stdout:flush()
+      io.stderr:flush()
+      unix.exit(code or 0)
+    end
+    local a = { [0] = script }
+    for i, v in ipairs(arguments) do
+      a[i] = v
+    end
+    arg = a
+    local ok, err = pcall(dofile, script)
+    if not ok then
+      io.stderr:write("amorce_sections : " .. tostring(err) .. "\n")
+      io.stderr:flush()
+      unix.exit(1)
+    end
+    io.stdout:flush()
+    unix.exit(0)
+  end
+  unix.close(ecriture)
+  local morceaux = {}
+  while true do
+    local donnees, erreur = unix.read(lecture)
+    if donnees == "" or (not donnees and erreur:errno() ~= unix.EINTR) then
+      break
+    end
+    if donnees then
+      morceaux[#morceaux + 1] = donnees
+    end
+  end
+  unix.close(lecture)
+  local fini, statut
+  repeat
+    fini, statut = unix.wait(pid)
+  until fini or statut:errno() ~= unix.EINTR
+  local reussi = fini ~= nil and unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
+  return reussi, table.concat(morceaux)
 end
 
 -- Une passe : un processus neuf, sa sortie dans le journal et à l'écran.
@@ -155,8 +246,9 @@ local function prechauffer (ctx)
   return reussie
 end
 
-local function identiques (fichier)
-  local avant = lire(fichier .. ".avant")
+local function identiques (fichier, suffixe)
+  suffixe = suffixe or ".avant"
+  local avant = lire(fichier .. suffixe)
   return avant ~= nil and avant == lire(fichier)
 end
 
@@ -165,8 +257,12 @@ local function oublier (ctx)
   os.remove(chemin(ctx, RET) .. ".avant")
 end
 
-local function tracer (ctx, dossier, numero)
-  local cible = dossier .. "/p" .. numero
+local function tracer (ctx, dossier, etiquette)
+  local nom = tostring(etiquette)
+  if type(etiquette) == "number" then
+    nom = "p" .. etiquette
+  end
+  local cible = dossier .. "/" .. nom
   if unix.makedirs(cible) then
     for _, f in ipairs({ AUX, RET }) do
       local donnees = lire(chemin(ctx, f))
@@ -209,7 +305,200 @@ local function controler (ctx, passes)
   return reussi and 0 or 1
 end
 
-local function boucle (ctx, passesMax)
+local function preparer_sdir (document, sdir)
+  assert(unix.makedirs(sdir))
+  for nom in lfs.dir(document) do
+    if nom ~= "." and nom ~= ".." and nom ~= ".tmp" then
+      local src = document .. "/" .. nom
+      local dst = sdir .. "/" .. nom
+      if not lfs.symlinkattributes(dst) then
+        unix.symlink(src, dst)
+      end
+    end
+  end
+  for _, inp in ipairs({ "livre.aux", "pieces-mesures.tsv", "retournements.tsv",
+    "livre-rapport.tsv", "pages.tsv" }) do
+    local cible = sdir .. "/" .. inp
+    local mode = lfs.symlinkattributes(cible, "mode")
+    if mode then
+      os.remove(cible)
+    end
+    local contenu = lire(document .. "/" .. inp)
+    if contenu then
+      ecrire(cible, contenu)
+    end
+  end
+  for _, out in ipairs({ "pieces-pages.tsv", "frises.tsv", "titres.tsv", "tournes.tsv",
+    "dernier-recours.tsv", "livre-sile.log", "livre.pdf", "placement.aux",
+    "placement-plan.tsv", "placement-rapport.tsv", "largeur.tsv", "section-suivante.tsv" }) do
+    local cible = sdir .. "/" .. out
+    if lfs.symlinkattributes(cible) then
+      os.remove(cible)
+    end
+  end
+end
+
+-- Amorçage parallèle des sections (passe 1 séquentielle déjà faite). Rend true
+-- si une amorce fusionnée a été produite, false pour repli séquentiel.
+local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud)
+  if (sections_paralleles or 0) <= 1 then return false end
+  if ctx.partie then return false end
+  local aux = chemin(ctx, AUX)
+  if not existe(aux) then return false end
+  local script = "packages/scriptorium/amorce_sections.lua"
+  if lfs.attributes(script, "mode") ~= "file" then return false end
+  if not cache_chaud then return false end
+
+  local nproc = nombre_processeurs()
+  local nproc_max = sections_paralleles
+  if nproc_max > 3 then nproc_max = 3 end
+  local disponible = nproc - 1
+  if nproc_max > disponible then nproc_max = disponible end
+  if nproc_max < 2 then return false end
+
+  local ok_liste, liste = lancer_script_lua(script, { "list", aux })
+  if not ok_liste or not liste or liste == "" then return false end
+
+  local sections = {}
+  local n_sections = 0
+  for ligne in (liste .. "\n"):gmatch("([^\n]*)\n") do
+    local id, folio, len = ligne:match("^(.-)\t(.-)\t(.*)$")
+    if id and id ~= "" then
+      sections[#sections + 1] = {
+        id = id,
+        folio = tonumber(folio) or 1,
+        len = tonumber(len) or 1,
+      }
+      if id ~= "__tete__" then
+        n_sections = n_sections + 1
+      end
+    end
+  end
+  if n_sections < 2 then return false end
+
+  local document = assert(unix.getcwd())
+  local tmpbase = document .. "/.tmp/amorce-" .. unix.getpid()
+  supprimer_recursif(tmpbase)
+  assert(unix.makedirs(tmpbase))
+
+  dire(("grave : amorçage parallèle (passe %d, %d sections, max %d processus)")
+    :format(passe, n_sections, nproc_max))
+
+  local ordonnees = {}
+  for _, s in ipairs(sections) do ordonnees[#ordonnees + 1] = s end
+  table.sort(ordonnees, function (a, b) return a.len > b.len end)
+
+  local actifs = {}
+  local en_echec = false
+
+  local function recolter ()
+    local restants = {}
+    for _, p in ipairs(actifs) do
+      local fini, statut = unix.wait(p.pid, unix.WNOHANG)
+      if fini == nil then
+        restants[#restants + 1] = p
+      elseif fini == 0 then
+        restants[#restants + 1] = p
+      else
+        processus.oublier(p.pid)
+        local reussi = unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
+        if not reussi then
+          dire("grave : amorçage parallèle : section " .. p.id .. " en échec")
+          local journal = lire(p.sdir .. "/livre-sile.log")
+          if journal then
+            local lignes = {}
+            for l in journal:gmatch("[^\n]+") do lignes[#lignes + 1] = l end
+            local debut = math.max(1, #lignes - 19)
+            for i = debut, #lignes do
+              io.stderr:write(lignes[i], "\n")
+            end
+          end
+          en_echec = true
+        end
+      end
+    end
+    actifs = restants
+  end
+
+  local ok_lancement = pcall(function ()
+    for _, sec in ipairs(ordonnees) do
+      if en_echec or processus.interruption() then break end
+      while #actifs >= nproc_max do
+        unix.nanosleep(1, 0)
+        recolter()
+        if en_echec or processus.interruption() then break end
+      end
+      if en_echec or processus.interruption() then break end
+      local sdir = tmpbase .. "/" .. sec.id
+      preparer_sdir(document, sdir)
+      local env = environnement(sdir, { "SCRIPTORIUM_SYNC", "SCRIPTORIUM_SECTION_CIBLE", "SCRIPTORIUM_SECTION_FOLIO" })
+      local logfd = assert(unix.open(sdir .. "/livre-sile.log",
+        unix.O_WRONLY | unix.O_CREAT | unix.O_TRUNC, 420))
+      local pid = assert(unix.fork())
+      if pid == 0 then
+        unix.chdir(sdir)
+        unix.dup(logfd, 1)
+        unix.dup(logfd, 2)
+        unix.close(logfd)
+        local e = {}
+        for _, v in ipairs(env) do e[#e + 1] = v end
+        e[#e + 1] = "GABC_ASYNC=0"
+        e[#e + 1] = "SCRIPTORIUM_PASSE=" .. tostring(passe)
+        e[#e + 1] = "SCRIPTORIUM_SECTION_CIBLE=" .. sec.id
+        e[#e + 1] = "SCRIPTORIUM_SECTION_FOLIO=" .. tostring(math.floor(sec.folio))
+        local arguments = { SCRIPTORIUM_EXE, "sile", "-o", "/dev/null", ctx.sil }
+        local _, err = unix.execve(SCRIPTORIUM_EXE, arguments, e)
+        unix.write(2, "grave : execve sile : " .. tostring(err) .. "\n")
+        unix.exit(127)
+      end
+      unix.close(logfd)
+      processus.suivre(pid)
+      actifs[#actifs + 1] = { pid = pid, id = sec.id, sdir = sdir }
+    end
+    while #actifs > 0 do
+      unix.nanosleep(0, 200000000)
+      recolter()
+      if (en_echec or processus.interruption()) and #actifs > 0 then
+        for _, p in ipairs(actifs) do unix.kill(p.pid, unix.SIGTERM) end
+      end
+    end
+  end)
+
+  if not ok_lancement then
+    en_echec = true
+    dire("grave : amorçage parallèle : erreur interne")
+  end
+  if #actifs > 0 then
+    for _, p in ipairs(actifs) do unix.kill(p.pid, unix.SIGTERM) end
+    for _, p in ipairs(actifs) do
+      processus.oublier(p.pid)
+      local fini, statut
+      repeat fini, statut = unix.wait(p.pid) until fini or (statut and statut:errno() ~= unix.EINTR)
+    end
+    actifs = {}
+  end
+
+  local reussi = ok_lancement and not en_echec and not processus.interruption()
+  if not reussi then
+    supprimer_recursif(tmpbase)
+    return false
+  end
+
+  local args_merge = { "merge", document }
+  for _, sec in ipairs(sections) do
+    args_merge[#args_merge + 1] = sec.id
+    args_merge[#args_merge + 1] = tmpbase .. "/" .. sec.id
+  end
+  local ok_merge = lancer_script_lua(script, args_merge)
+  supprimer_recursif(tmpbase)
+  if not ok_merge then
+    dire("grave : amorçage parallèle : fusion échouée, repli séquentiel")
+    return false
+  end
+  return true
+end
+
+local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
   for i = 1, passesMax do
     local aux = chemin(ctx, AUX)
     local ret = chemin(ctx, RET)
@@ -224,6 +513,7 @@ local function boucle (ctx, passesMax)
       dire(("grave : SILE a échoué à la passe %d (%s)"):format(i, chemin(ctx, JOURNAL)))
       return 1
     end
+    cache_chaud = true
     local trace = os.getenv("SCRIPTORIUM_TRACE")
     if trace and trace ~= "" then
       tracer(ctx, trace, i)
@@ -232,6 +522,55 @@ local function boucle (ctx, passesMax)
       and (identiques(ret) or (not existe(ret .. ".avant") and not existe(ret))) then
       oublier(ctx)
       return controler(ctx, i)
+    end
+
+    -- Après la première passe séquentielle : amorces parallèles.
+    if i == 1 and (sectionsParalleles or 0) > 1 and not ctx.partie then
+      local amorce_n = 0
+      while amorce_n < passesMax do
+        amorce_n = amorce_n + 1
+        for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
+          copier(f, f .. ".amorce-avant")
+        end
+        local t0 = os.time()
+        local ok = amorce_sections(ctx, i, sectionsParalleles, cache_chaud)
+        if processus.interruption() then
+          for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
+            os.remove(f .. ".amorce-avant")
+          end
+          return 128 + processus.interruption()
+        end
+        if ok then
+          local dt = os.difftime(os.time(), t0)
+          dire(("grave : amorce %d (%d s)"):format(amorce_n, dt))
+          local trace2 = os.getenv("SCRIPTORIUM_TRACE")
+          if trace2 and trace2 ~= "" then
+            tracer(ctx, trace2, "amorce" .. amorce_n)
+          end
+          local stable = identiques(aux, ".amorce-avant")
+            and (identiques(ret, ".amorce-avant")
+              or (not existe(ret .. ".amorce-avant") and not existe(ret)))
+          for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
+            os.remove(f .. ".amorce-avant")
+          end
+          if stable then
+            dire(("grave : amorces stables après %d passe(s) d'amorçage"):format(amorce_n))
+            break
+          end
+        else
+          for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
+            local bak = f .. ".amorce-avant"
+            if existe(bak) then
+              os.rename(bak, f)
+            else
+              os.remove(f)
+            end
+            os.remove(bak)
+          end
+          dire("grave : amorçage abandonné, repli séquentiel")
+          break
+        end
+      end
     end
   end
   dire(("pas de point fixe après %d passes (livre.aux, retournements.tsv)"):format(passesMax))
@@ -300,9 +639,10 @@ return function (options)
     end
     ctx.env = environnement(racine)
     local reprise = preparerEtat(ctx)
+    local cache_chaud = reprise or not cacheVide()
     -- Préchauffage à cache froid seulement : une gravure reprise ou un cache
     -- rempli n'a rien de neuf à graver.
-    if options.async and not reprise and cacheVide() then
+    if options.async and not cache_chaud then
       local reussie = prechauffer(ctx)
       if processus.interruption() then
         return 128 + processus.interruption()
@@ -310,8 +650,13 @@ return function (options)
       if not reussie then
         return 1
       end
+      cache_chaud = not cacheVide()
     end
-    return boucle(ctx, options.passesMax)
+    local sectionsParalleles = options.sectionsParalleles
+    if sectionsParalleles == nil then
+      sectionsParalleles = 3
+    end
+    return boucle(ctx, options.passesMax, sectionsParalleles, cache_chaud)
   end)
   if enveloppe then
     os.remove(enveloppe)
