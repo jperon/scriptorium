@@ -38,7 +38,7 @@ echo 'autre' > "$travail/sil.etat"
 rm -f "$travail/sil.pointfixe"
 attendre 0 'point fixe en 2 passe' "$sil"
 # Préchauffage asynchrone à cache froid.
-rm -r "$travail/tmp-gabc" "$travail/sil.etat"
+rm -r "$travail/tmp-gabc" "$travail/sil.etat" "$travail/sil.pointfixe"
 attendre 0 'async pool: 1 pieces' "$sil" --async
 grep -q 'point fixe en 2 passe' "$travail/sortie"
 
