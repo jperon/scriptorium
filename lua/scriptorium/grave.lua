@@ -935,7 +935,7 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
       if rr == "interrompu" then return 128 + (processus.interruption() or 15) end
       if rr == "ok" then
         sauter_premiere_passe = true
-        cache_chaud = true
+        cache_chaud = not cacheVide()
       end
     end
   end
@@ -1129,7 +1129,7 @@ local function graver_run (options)
       ctx.depart_autre_contenu = depart_autre
       -- Cache tenu pour chaud seulement si la dernière gravure réussie portait
       -- le même contenu et la même version du programme (voir docs/technique.md).
-      local cache_chaud = cache_chaud_marque(ctx)
+      local cache_chaud = cache_chaud_marque(ctx) and not cacheVide()
       if options.async and not cache_chaud then
         local reussie = prechauffer(ctx)
         if processus.interruption() then
