@@ -1,6 +1,6 @@
 -- Routes et aides du plan, de l'arbre et de la répartition.
 contexte = require("scriptorium.web.contexte")
-cible = require("scriptorium.web.cible")
+acces = require("scriptorium.web.cible")
 requete = require("scriptorium.web.requete")
 donnees = require("scriptorium.web.donnees")
 documents = require("scriptorium.web.documents")
@@ -49,7 +49,7 @@ completer_arbre = (noeud, nom, reglages, ctx) ->
     noeud.apercu = "absent"
   noeud._empreinte = nil
   for _, enfant in ipairs(noeud.enfants)
-    completer_arbre(enfant, nom, reglages, contexte)
+    completer_arbre(enfant, nom, reglages, ctx)
 
 
 titre_element_plan = (base, genre, element) ->
@@ -330,157 +330,162 @@ M.jour_demande = jour_demande
 
 M.routes = () ->
   return {
-    ["/arbre"]: (nom, p) ->
-      reglages = cible.exiger_editable(nom)
-      partie = cible.valider_partie(nom, reglages, p)
-      if partie
-        texte = donnees.lire_editable(contexte.racine, nom, reglages, partie)
-        pieces = inclusions.cantus(texte)
-        blocs = inclusions.blocs_cantus(texte)
-        for _, piece in ipairs(pieces)
-          piece.lignes = blocs[piece.ligne] or 1
-        for _, c in ipairs(inclusions.citations_ly(texte))
-          nom_f = c.source\match("([^/]+)$") or c.source
-          pieces[#pieces + 1] = { source: c.source, ligne: c.ligne, lignes: 1,
-            id: nom_f\gsub("%.[^.]+$", ""), titre: nom_f, genre: "LilyPond", type: "ly" }
-        table.sort(pieces, (a, b) -> return (a.ligne or 0) < (b.ligne or 0))
-        if #pieces == 0
-          pieces[0] = false
-        requete.reponse_json(EncodeJson(pieces))
-        return
-      arbre = donnees.arbre_document(contexte.racine, nom, reglages,
-        documents.titre(reglages, nom))
-      completer_arbre(arbre, nom, reglages)
-      autres = donnees.fichiers(contexte.racine, nom, reglages)
-      if #autres == 0
-        autres[0] = false
-      requete.reponse_json(EncodeJson({ arbre: arbre, autres: autres }))
-    ,
-    ["/chants"]: (nom, p) ->
-      reglages = cible.exiger_editable(nom)
-      cible.exiger_libre()
-      requete = p.requete[1] or ""
-      if #requete > 200
-        requete = requete\sub(1, 200)
-      chants = donnees.rechercher_chants(contexte.racine, requete)
-      if chants == nil
-        requete.reponse_json(EncodeJson({ disponibles: false, chants: { [0]: false } }))
-        return
-      if #chants == 0
-        chants[0] = false
-      requete.reponse_json(EncodeJson({ disponibles: true, chants: chants }))
-    ,
-    ["/pieces"]: (nom, p) ->
-      jour = jour_demande(p)
-      reglages = donnees.reglages(contexte.racine, nom)
-      requete.html(contenu_modele.pieces({ nom: nom, titre: documents.titre(reglages, nom), jour: jour,
-        pieces: donnees.pieces(contexte.racine, jour), exclues: reglages.exclues[jour.key] }))
-    ,
-    ["/pieces"]: (nom, p) ->
-      jour = jour_demande(p)
-      reglages = donnees.reglages(contexte.racine, nom)
-      gardees, rangs = {}, {}
-      for _, v in ipairs(p.piece)
-        gardees[v] = true
-      pieces = donnees.pieces(contexte.racine, jour)
-      for _, piece in ipairs(pieces)
-        if not gardees[tostring(piece.rang)]
-          rangs[#rangs + 1] = piece.rang
-      -- Un titre sans pièce fait échouer le contrôle des titres de scriptorium.
-      if #pieces > 0 and #rangs == #pieces
-        donnees.refus("Gardez au moins une pièce ; pour retirer tout le jour, décochez-le dans " .. "la liste des jours.")
-      reglages.exclues[jour.key] = #rangs > 0 and rangs or nil
-      donnees.enregistrer(contexte.racine, nom, reglages)
-      requete.rediriger("/doc?nom=" .. nom)
-    ,
-    ["/plan"]: (nom, p) ->
-      reglages = cible.exiger_editable(nom)
-      cible.exiger_libre()
-      partie = cible.valider_partie(nom, reglages, p)
-      operation = p.operation[1] or ""
-      if operation != "monter" and operation != "descendre" and operation != "retirer" and operation != "annuler" and operation != "ajouter-jour" and operation != "ajouter-chant" then
-        donnees.refus("Action du plan inconnue : rechargez la page.", 400)
-      empreinte = p.empreinte[1]
-      if not empreinte or empreinte == ""
-        donnees.refus("L’empreinte du texte est absente : rechargez la page.", 400)
-      contenu = donnees.lire_editable(contexte.racine, nom, reglages, partie)
-      if empreinte != donnees.empreinte(contenu)
-        donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
-      base = donnees.dossier_editable(contexte.racine, nom, reglages)
-      if operation == "ajouter-jour"
-        corps = ajouter_jour_plan(contexte.racine, nom, reglages, p, partie,
-          contenu, base)
-        requete.reponse_json(EncodeJson(corps))
-        return
-      elseif operation == "ajouter-chant"
-        corps = ajouter_chant_plan(contexte.racine, nom, reglages, p, partie,
-          contenu, base)
-        requete.reponse_json(EncodeJson(corps))
-        return
-      local nouveau, element, message, avant
-      if operation == "annuler"
-        precedent = p.source[1]
-        if precedent == nil
-          donnees.refus("Le texte précédent n’a pas été reçu : rechargez la page.", 400)
-        nouveau = precedent
-        message = "Texte précédent rétabli."
-      else
-        genre = p.genre[1]
-        if genre != "include" and genre != "cantus"
-          donnees.refus("Ce genre de ligne n’est pas reconnu.", 400)
-        ligne_texte = p.ligne[1] or ""
-        local ligne
-        if ligne_texte\match("^%d+$")
-          ligne = tonumber(ligne_texte)
-        if not ligne or ligne < 1
-          donnees.refus("Numéro de ligne invalide.", 400)
-        local titre
-        if operation == "retirer"
-          nouveau, element = inclusions.retirer_ligne(contenu, genre, ligne)
-          if not nouveau
-            donnees.refus(element, 400)
-          avant = contenu
-          titre = titre_element_plan(base, genre, element)
-          message = "« " .. titre .. " » a été retiré."
-        else
-          nouveau, element = inclusions.deplacer_ligne(contenu, genre, ligne, operation)
-          if not nouveau
-            donnees.refus(element, 400)
-          titre = titre_element_plan(base, genre, element)
-          message = "« " .. titre .. " » a été " .. (operation == "monter" and "monté." or "descendu.")
-      donnees.enregistrer_editable(contexte.racine, nom, nouveau, reglages, partie,
-        { forcer: true, brut: true })
-      corps = {
-        message: message,
-        empreinte: donnees.empreinte(nouveau),
-        texte: nouveau,
-      }
-      if avant
-        corps.avant = avant
-      requete.reponse_json(EncodeJson(corps))
-    ,
-    ["/repartir"]: (nom, p) ->
-      reglages = cible.exiger_editable(nom)
-      cible.exiger_libre()
-      partie = cible.valider_partie(nom, reglages, p)
-      empreinte = p.empreinte[1]
-      if not empreinte or empreinte == ""
-        donnees.refus("L’empreinte du texte est absente : rechargez la page.", 400)
-      local nombre
-      gravure.exclusivement(contexte.racine, nom, () ->
-        contenu = donnees.lire_editable(contexte.racine, nom, reglages, partie)
-        if empreinte != donnees.empreinte(contenu)
-          donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
-        nombre = donnees.repartir(contexte.racine, nom, reglages, partie)
-      )
-      if GetHeader("X-Scriptorium") == "1"
-        requete.reponse_json(EncodeJson({
-          message: "Fichier réparti en " .. nombre .. " parties.",
-          parties: nombre,
-        }))
-      else
-        requete.rediriger(cible.adresse("/doc", nom, partie) .. "&reparti=" .. nombre)
-    ,
+    GET: {
+          ["/arbre"]: (nom, p) ->
+            reglages = acces.exiger_editable(nom)
+            partie = acces.valider_partie(nom, reglages, p)
+            if partie
+              texte = donnees.lire_editable(contexte.racine, nom, reglages, partie)
+              pieces = inclusions.cantus(texte)
+              blocs = inclusions.blocs_cantus(texte)
+              for _, piece in ipairs(pieces)
+                piece.lignes = blocs[piece.ligne] or 1
+              for _, c in ipairs(inclusions.citations_ly(texte))
+                nom_f = c.source\match("([^/]+)$") or c.source
+                pieces[#pieces + 1] = { source: c.source, ligne: c.ligne, lignes: 1,
+                  id: nom_f\gsub("%.[^.]+$", ""), titre: nom_f, genre: "LilyPond", type: "ly" }
+              table.sort(pieces, (a, b) -> return (a.ligne or 0) < (b.ligne or 0))
+              if #pieces == 0
+                pieces[0] = false
+              requete.reponse_json(EncodeJson(pieces))
+              return
+            arbre = donnees.arbre_document(contexte.racine, nom, reglages,
+              documents.titre(reglages, nom))
+            completer_arbre(arbre, nom, reglages)
+            autres = donnees.fichiers(contexte.racine, nom, reglages)
+            if #autres == 0
+              autres[0] = false
+            requete.reponse_json(EncodeJson({ arbre: arbre, autres: autres }))
+          ,
+          ["/chants"]: (nom, p) ->
+            reglages = acces.exiger_editable(nom)
+            acces.exiger_libre()
+            requete_recherche = p.requete[1] or ""
+            if #requete_recherche > 200
+              requete_recherche = requete_recherche\sub(1, 200)
+            chants = donnees.rechercher_chants(contexte.racine, requete_recherche)
+            if chants == nil
+              requete.reponse_json(EncodeJson({ disponibles: false, chants: { [0]: false } }))
+              return
+            if #chants == 0
+              chants[0] = false
+            requete.reponse_json(EncodeJson({ disponibles: true, chants: chants }))
+          ,
+          ["/pieces"]: (nom, p) ->
+            jour = jour_demande(p)
+            reglages = donnees.reglages(contexte.racine, nom)
+            requete.html(contenu_modele.pieces({ nom: nom, titre: documents.titre(reglages, nom), jour: jour,
+              pieces: donnees.pieces(contexte.racine, jour), exclues: reglages.exclues[jour.key] }))
+          ,
+    },
+    POST: {
+          ["/pieces"]: (nom, p) ->
+            jour = jour_demande(p)
+            reglages = donnees.reglages(contexte.racine, nom)
+            gardees, rangs = {}, {}
+            for _, v in ipairs(p.piece)
+              gardees[v] = true
+            pieces = donnees.pieces(contexte.racine, jour)
+            for _, piece in ipairs(pieces)
+              if not gardees[tostring(piece.rang)]
+                rangs[#rangs + 1] = piece.rang
+            -- Un titre sans pièce fait échouer le contrôle des titres de scriptorium.
+            if #pieces > 0 and #rangs == #pieces
+              donnees.refus("Gardez au moins une pièce ; pour retirer tout le jour, décochez-le dans " .. "la liste des jours.")
+            reglages.exclues[jour.key] = #rangs > 0 and rangs or nil
+            donnees.enregistrer(contexte.racine, nom, reglages)
+            requete.rediriger("/doc?nom=" .. nom)
+          ,
+          ["/plan"]: (nom, p) ->
+            reglages = acces.exiger_editable(nom)
+            acces.exiger_libre()
+            partie = acces.valider_partie(nom, reglages, p)
+            operation = p.operation[1] or ""
+            if operation != "monter" and operation != "descendre" and operation != "retirer" and operation != "annuler" and operation != "ajouter-jour" and operation != "ajouter-chant" then
+              donnees.refus("Action du plan inconnue : rechargez la page.", 400)
+            empreinte = p.empreinte[1]
+            if not empreinte or empreinte == ""
+              donnees.refus("L’empreinte du texte est absente : rechargez la page.", 400)
+            contenu = donnees.lire_editable(contexte.racine, nom, reglages, partie)
+            if empreinte != donnees.empreinte(contenu)
+              donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
+            base = donnees.dossier_editable(contexte.racine, nom, reglages)
+            if operation == "ajouter-jour"
+              corps = ajouter_jour_plan(contexte.racine, nom, reglages, p, partie,
+                contenu, base)
+              requete.reponse_json(EncodeJson(corps))
+              return
+            elseif operation == "ajouter-chant"
+              corps = ajouter_chant_plan(contexte.racine, nom, reglages, p, partie,
+                contenu, base)
+              requete.reponse_json(EncodeJson(corps))
+              return
+            local nouveau, element, message, avant
+            if operation == "annuler"
+              precedent = p.source[1]
+              if precedent == nil
+                donnees.refus("Le texte précédent n’a pas été reçu : rechargez la page.", 400)
+              nouveau = precedent
+              message = "Texte précédent rétabli."
+            else
+              genre = p.genre[1]
+              if genre != "include" and genre != "cantus"
+                donnees.refus("Ce genre de ligne n’est pas reconnu.", 400)
+              ligne_texte = p.ligne[1] or ""
+              local ligne
+              if ligne_texte\match("^%d+$")
+                ligne = tonumber(ligne_texte)
+              if not ligne or ligne < 1
+                donnees.refus("Numéro de ligne invalide.", 400)
+              local titre
+              if operation == "retirer"
+                nouveau, element = inclusions.retirer_ligne(contenu, genre, ligne)
+                if not nouveau
+                  donnees.refus(element, 400)
+                avant = contenu
+                titre = titre_element_plan(base, genre, element)
+                message = "« " .. titre .. " » a été retiré."
+              else
+                nouveau, element = inclusions.deplacer_ligne(contenu, genre, ligne, operation)
+                if not nouveau
+                  donnees.refus(element, 400)
+                titre = titre_element_plan(base, genre, element)
+                message = "« " .. titre .. " » a été " .. (operation == "monter" and "monté." or "descendu.")
+            donnees.enregistrer_editable(contexte.racine, nom, nouveau, reglages, partie,
+              { forcer: true, brut: true })
+            corps = {
+              message: message,
+              empreinte: donnees.empreinte(nouveau),
+              texte: nouveau,
+            }
+            if avant
+              corps.avant = avant
+            requete.reponse_json(EncodeJson(corps))
+          ,
+          ["/repartir"]: (nom, p) ->
+            reglages = acces.exiger_editable(nom)
+            acces.exiger_libre()
+            partie = acces.valider_partie(nom, reglages, p)
+            empreinte = p.empreinte[1]
+            if not empreinte or empreinte == ""
+              donnees.refus("L’empreinte du texte est absente : rechargez la page.", 400)
+            local nombre
+            gravure.exclusivement(contexte.racine, nom, () ->
+              contenu = donnees.lire_editable(contexte.racine, nom, reglages, partie)
+              if empreinte != donnees.empreinte(contenu)
+                donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
+              nombre = donnees.repartir(contexte.racine, nom, reglages, partie)
+            )
+            if GetHeader("X-Scriptorium") == "1"
+              requete.reponse_json(EncodeJson({
+                message: "Fichier réparti en " .. nombre .. " parties.",
+                parties: nombre,
+              }))
+            else
+              requete.rediriger(acces.adresse("/doc", nom, partie) .. "&reparti=" .. nombre)
+          ,
+    },
+
   }
 
 return M

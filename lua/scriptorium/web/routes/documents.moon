@@ -1,6 +1,6 @@
 -- Routes et pages des documents.
 contexte = require("scriptorium.web.contexte")
-cible = require("scriptorium.web.cible")
+acces = require("scriptorium.web.cible")
 requete = require("scriptorium.web.requete")
 donnees = require("scriptorium.web.donnees")
 documents = require("scriptorium.web.documents")
@@ -52,7 +52,7 @@ creer_par_nom = (p) ->
   nom = p.nom[1] or ""
   genre = p.type[1] or "modele"
   if genre == "libre"
-    cible.exiger_libre()
+    acces.exiger_libre()
   elseif genre != "modele"
     donnees.refus("Ce genre de document n’existe pas : choisissez un modèle dans la liste.")
   donnees.creer(contexte.racine, nom, { profil: p.profil[1], genre: genre })
@@ -62,7 +62,7 @@ creer_depuis_modele = (p) ->
   titre = documents.titre_valide(p.titre[1])
   modele = modeles.trouver(p.modele[1]) or donnees.refus("Choisissez un modèle dans la liste.")
   if modele.genre == "libre"
-    cible.exiger_libre()
+    acces.exiger_libre()
   source = modele.source
   if source
     source = modeles.avec_titre(source, titre)
@@ -77,11 +77,11 @@ accueil = (jete) ->
     reglages = donnees.reglages(contexte.racine, d.nom)
     etat = gravure.etat(contexte.racine, d.nom)
     d.etat = etat.etat
-    d.pdf = cible.chemin_apercu(d.nom, etat, reglages) != nil
+    d.pdf = acces.chemin_apercu(d.nom, etat, reglages) != nil
   requete.html(page_accueil.accueil({
     documents: liste,
     grandeurs: donnees.grandeurs(contexte.racine),
-    local_seul: cible.sur_boucle_locale(),
+    local_seul: acces.sur_boucle_locale(),
     racine: contexte.racine,
     jete: documents.jete(contexte.racine, jete),
   }))
@@ -123,10 +123,10 @@ page_document = (nom, erreur, code, partie, fichier, message, apercu_mode) ->
   cible = (fichier and donnees.extension_fichier(fichier)) and fichier or partie
   etat_cible = gravure.etat(contexte.racine, nom, cible)
   e = donnees.editable(reglages)
-  apercu_propre = cible.chemin_apercu(nom, etat_cible, reglages, cible) != nil
-  apercu_propre_perime = cible.apercu_est_perime(nom, etat_cible, apercu_propre, reglages, cible)
+  apercu_propre = acces.chemin_apercu(nom, etat_cible, reglages, cible) != nil
+  apercu_propre_perime = acces.apercu_est_perime(nom, etat_cible, apercu_propre, reglages, cible)
   etat_maitre = cible and gravure.etat(contexte.racine, nom, nil) or etat_cible
-  apercu_maitre = cible and (cible.chemin_apercu(nom, etat_maitre, reglages, nil) != nil) or false
+  apercu_maitre = cible and (acces.chemin_apercu(nom, etat_maitre, reglages, nil) != nil) or false
   mode = "partie"
   auto_graver_partie = false
   if cible
@@ -148,15 +148,15 @@ page_document = (nom, erreur, code, partie, fichier, message, apercu_mode) ->
         echec_meme_texte = etat_cible.etat == "echec" and etat_cible.texte_sha256 == empreinte
         if not echec_meme_texte
           auto_graver_partie = true
-  partie_ap = cible.partie_apercu(mode, cible)
+  partie_ap = acces.partie_apercu(mode, cible)
   etat_ap, apercu = etat_cible, apercu_propre
   if mode == "maitre"
     etat_ap, apercu = etat_maitre, apercu_maitre
   d = { nom: nom, titre: documents.titre(reglages, nom), reglages: reglages,
-    etat: etat_ap, pdf: cible.pdf_present(nom, etat_ap, reglages, partie_ap), partie: partie,
+    etat: etat_ap, pdf: acces.pdf_present(nom, etat_ap, reglages, partie_ap), partie: partie,
     cible_apercu: cible, partie_doc: partie,
     fichier: fichier, piece: piece,
-    apercu: apercu, apercu_perime: cible.apercu_est_perime(nom, etat_ap, apercu, reglages, partie_ap),
+    apercu: apercu, apercu_perime: acces.apercu_est_perime(nom, etat_ap, apercu, reglages, partie_ap),
     apercu_mode: mode, apercu_propre: apercu_propre, apercu_maitre: apercu_maitre,
     auto_graver_partie: auto_graver_partie,
     erreur: erreur, message: message }
@@ -218,220 +218,225 @@ M.page_document = page_document
 
 M.routes = () ->
   return {
-    ["/doc"]: (nom, p) ->
-      reglages = donnees.reglages(contexte.racine, nom)
-      partie = cible.valider_partie(nom, reglages, p)
-      fichier = p.fichier[1]
-      if fichier == ""
-        fichier = nil
-      local message
-      retablie = p.retablie[1]
-      if retablie and retablie != ""
-        temps = versions.temps(retablie)
-        if not temps
-          donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
-        message = "Version du " .. versions.date_complete(temps) .. " rétablie."
-      reparti = p.reparti[1]
-      if not message and reparti and reparti\match("^%d+$")
-        message = "Fichier réparti en " .. reparti .. " parties."
-      mode = cible.mode_apercu(p, partie, false)
-      page_document(nom, nil, nil, partie, fichier, message, mode)
-    ,
-    ["/versions"]: (nom, p) ->
-      reglages = cible.exiger_editable(nom)
-      cible.exiger_libre()
-      partie = cible.valider_partie(nom, reglages, p)
-      fichier = p.fichier[1]
-      if fichier == ""
-        fichier = nil
-      local piece
-      if fichier
-        piece = donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
-      e = donnees.editable(reglages)
-      rel = fichier or partie or e.source
-      local titre_niveau
-      if fichier
-        titre_niveau = inclusions.titre_cantus(piece, fichier)
-      elseif partie
-        fil = donnees.fil_ariane(contexte.racine, nom, reglages, partie)
-        titre_niveau = fil[#fil] and fil[#fil].titre
-      base = donnees.dossier_editable(contexte.racine, nom, reglages)
-      liste = versions.lister(base, rel)
-      for _, version in ipairs(liste)
-        version.date = versions.date_fr(version.temps)
-      choisi = p.version[1]
-      local selection, lignes, changees, identique
-      if choisi and choisi != ""
-        temps = versions.temps(choisi)
-        if not temps
-          donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
-        texte = versions.lire(base, rel, choisi)
-        if texte == nil
-          donnees.refus("Cette version n’existe plus : choisissez-en une dans la liste.", 404)
-        local actuel
-        if fichier
-          actuel = donnees.lire_fichier(contexte.racine, nom, reglages, fichier)
-        else
-          actuel = donnees.lire_editable(contexte.racine, nom, reglages, partie)
-        identique = actuel == texte
-        if not identique
-          lignes, changees = versions.diff_lignes(actuel, texte)
-        selection = {
-          id: choisi,
-          texte: texte,
-          date_complete: versions.date_complete(temps),
-        }
-      requete.requete.html(pages.versions({
-        nom: nom, titre: documents.titre(reglages, nom), titre_niveau: titre_niveau,
-        partie: partie, fichier: fichier, rel: rel,
-        versions: liste, selection: selection,
-        lignes: lignes, changees: changees, identique: identique,
-      }))
-    ,
-    ["/documents"]: (_, p) ->
-      -- Sans titre : l'ancienne demande, par identifiant.
-      nom = p.titre[1] and creer_depuis_modele(p) or creer_par_nom(p)
-      requete.rediriger("/doc?nom=" .. nom)
-    ,
-    ["/renommer"]: (nom, p) ->
-      documents.renommer(contexte.racine, nom, p.titre[1])
-      requete.rediriger("/")
-    ,
-    ["/dupliquer"]: (nom) ->
-      documents.dupliquer(contexte.racine, nom)
-      requete.rediriger("/")
-    ,
-    ["/corbeille"]: (nom, p) ->
-      reglages = donnees.reglages(contexte.racine, nom)
-      titre = documents.titre(reglages, nom)
-      cible = gravure.exclusivement(contexte.racine, nom, () ->
-        return p.confirme[1] and documents.jeter(contexte.racine, nom)
-      )
-      if not cible
-        requete.requete.html(page_accueil.confirmer_corbeille(nom, titre))
-        return
-      requete.rediriger("/?corbeille=" .. cible)
-    ,
-    ["/versions"]: (nom, p) ->
-      reglages = cible.exiger_editable(nom)
-      cible.exiger_libre()
-      partie = cible.valider_partie(nom, reglages, p)
-      fichier = p.fichier[1]
-      if fichier == ""
-        fichier = nil
-      if fichier
-        donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
-      id = p.version[1]
-      temps = versions.temps(id)
-      if not temps
-        donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
-      e = donnees.editable(reglages)
-      rel = fichier or partie or e.source
-      base = donnees.dossier_editable(contexte.racine, nom, reglages)
-      texte = versions.lire(base, rel, id)
-      if texte == nil
-        donnees.refus("Cette version n’existe plus : choisissez-en une dans la liste.", 404)
-      if fichier
-        donnees.enregistrer_fichier(contexte.racine, nom, texte, reglages, fichier, { forcer: true })
-      else
-        donnees.enregistrer_editable(contexte.racine, nom, texte, reglages, partie, { forcer: true })
-      requete.succes_ou_redirection(cible.adresse("/doc", nom, partie, fichier) .. "&retablie=" .. id)
-    ,
-    ["/doc"]: (nom, p) ->
-      reglages = donnees.reglages(contexte.racine, nom)
-      partie = cible.valider_partie(nom, reglages, p)
-      fichier = p.fichier[1]
-      if fichier == ""
-        fichier = nil
-      if donnees.editable(reglages)
-        if fichier
-          donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
-          source = p.source[1]
-          if source == nil
-            donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
-          donnees.enregistrer_fichier(contexte.racine, nom, source, reglages, fichier)
-          reglages.graver_auto = p.graver_auto[1] != nil
-          donnees.enregistrer(contexte.racine, nom, reglages)
-          if p.graver[1]
-            if inclusions.est_partition_source(fichier)
-              routes_gravure.graver_document(nom, fichier, partie, fichier)
+    GET: {
+          ["/doc"]: (nom, p) ->
+            reglages = donnees.reglages(contexte.racine, nom)
+            partie = acces.valider_partie(nom, reglages, p)
+            fichier = p.fichier[1]
+            if fichier == ""
+              fichier = nil
+            local message
+            retablie = p.retablie[1]
+            if retablie and retablie != ""
+              temps = versions.temps(retablie)
+              if not temps
+                donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
+              message = "Version du " .. versions.date_complete(temps) .. " rétablie."
+            reparti = p.reparti[1]
+            if not message and reparti and reparti\match("^%d+$")
+              message = "Fichier réparti en " .. reparti .. " parties."
+            mode = acces.mode_apercu(p, partie, false)
+            page_document(nom, nil, nil, partie, fichier, message, mode)
+          ,
+          ["/versions"]: (nom, p) ->
+            reglages = acces.exiger_editable(nom)
+            acces.exiger_libre()
+            partie = acces.valider_partie(nom, reglages, p)
+            fichier = p.fichier[1]
+            if fichier == ""
+              fichier = nil
+            local piece
+            if fichier
+              piece = donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
+            e = donnees.editable(reglages)
+            rel = fichier or partie or e.source
+            local titre_niveau
+            if fichier
+              titre_niveau = inclusions.titre_cantus(piece, fichier)
+            elseif partie
+              fil = donnees.fil_ariane(contexte.racine, nom, reglages, partie)
+              titre_niveau = fil[#fil] and fil[#fil].titre
+            base = donnees.dossier_editable(contexte.racine, nom, reglages)
+            liste = versions.lister(base, rel)
+            for _, version in ipairs(liste)
+              version.date = versions.date_fr(version.temps)
+            choisi = p.version[1]
+            local selection, lignes, changees, identique
+            if choisi and choisi != ""
+              temps = versions.temps(choisi)
+              if not temps
+                donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
+              texte = versions.lire(base, rel, choisi)
+              if texte == nil
+                donnees.refus("Cette version n’existe plus : choisissez-en une dans la liste.", 404)
+              local actuel
+              if fichier
+                actuel = donnees.lire_fichier(contexte.racine, nom, reglages, fichier)
+              else
+                actuel = donnees.lire_editable(contexte.racine, nom, reglages, partie)
+              identique = actuel == texte
+              if not identique
+                lignes, changees = versions.diff_lignes(actuel, texte)
+              selection = {
+                id: choisi,
+                texte: texte,
+                date_complete: versions.date_complete(temps),
+              }
+            requete.html(pages.versions({
+              nom: nom, titre: documents.titre(reglages, nom), titre_niveau: titre_niveau,
+              partie: partie, fichier: fichier, rel: rel,
+              versions: liste, selection: selection,
+              lignes: lignes, changees: changees, identique: identique,
+            }))
+          ,
+    },
+    POST: {
+          ["/documents"]: (_, p) ->
+            -- Sans titre : l'ancienne demande, par identifiant.
+            nom = p.titre[1] and creer_depuis_modele(p) or creer_par_nom(p)
+            requete.rediriger("/doc?nom=" .. nom)
+          ,
+          ["/renommer"]: (nom, p) ->
+            documents.renommer(contexte.racine, nom, p.titre[1])
+            requete.rediriger("/")
+          ,
+          ["/dupliquer"]: (nom) ->
+            documents.dupliquer(contexte.racine, nom)
+            requete.rediriger("/")
+          ,
+          ["/corbeille"]: (nom, p) ->
+            reglages = donnees.reglages(contexte.racine, nom)
+            titre = documents.titre(reglages, nom)
+            cible = gravure.exclusivement(contexte.racine, nom, () ->
+              return p.confirme[1] and documents.jeter(contexte.racine, nom)
+            )
+            if not cible
+              requete.html(page_accueil.confirmer_corbeille(nom, titre))
+              return
+            requete.rediriger("/?corbeille=" .. cible)
+          ,
+          ["/versions"]: (nom, p) ->
+            reglages = acces.exiger_editable(nom)
+            acces.exiger_libre()
+            partie = acces.valider_partie(nom, reglages, p)
+            fichier = p.fichier[1]
+            if fichier == ""
+              fichier = nil
+            if fichier
+              donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
+            id = p.version[1]
+            temps = versions.temps(id)
+            if not temps
+              donnees.refus("Identifiant de version invalide : le lien est abîmé ou a été modifié.", 400)
+            e = donnees.editable(reglages)
+            rel = fichier or partie or e.source
+            base = donnees.dossier_editable(contexte.racine, nom, reglages)
+            texte = versions.lire(base, rel, id)
+            if texte == nil
+              donnees.refus("Cette version n’existe plus : choisissez-en une dans la liste.", 404)
+            if fichier
+              donnees.enregistrer_fichier(contexte.racine, nom, texte, reglages, fichier, { forcer: true })
             else
-              routes_gravure.graver_document(nom, partie)
-          else
-            requete.succes_ou_redirection(cible.adresse("/doc", nom, partie, fichier))
-          return
-        source = p.source[1]
-        if source == nil
-          if est_preparation(p)
-            -- Ancien formulaire de préparation renvoyé après la création :
-            -- le document existe déjà, ne rien écrire.
-            requete.succes_ou_redirection(cible.adresse("/doc", nom, partie))
-          else
-            donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
-          return
-        donnees.enregistrer_editable(contexte.racine, nom, source, reglages, partie)
-        reglages.graver_auto = p.graver_auto[1] != nil
-        donnees.enregistrer(contexte.racine, nom, reglages)
-        if p.graver[1]
-          routes_gravure.graver_document(nom, partie)
-        else
-          requete.succes_ou_redirection(cible.adresse("/doc", nom, partie))
-        return
-      if p.creer[1]
-        cible.exiger_libre()
-        ok, resultat, code = pcall(() ->
-          enregistrer(nom, p)
-          choix = donnees.reglages(contexte.racine, nom)
-          -- Un choix vide est refusé avant toute écriture du document.
-          donnees.selection(donnees.ordo(contexte.racine), choix)
-          ok_creation, message = gravure.exclusivement(contexte.racine, nom, () ->
-            return gravure.creer_document(contexte.racine, nom, choix)
-          )
-          if not ok_creation
-            return "Création du document impossible : " .. message, 500
-          choix.cree = true
-          donnees.enregistrer(contexte.racine, nom, choix)
-          donnees.maj_empreinte(contexte.racine, nom, choix)
-          return nil
-        )
-        if not ok
-          if type(resultat) == "table"
-            page_document(nom, resultat.message, 400)
-            return
-          error(resultat, 0)
-        if resultat
-          page_document(nom, resultat, code or 400)
-          return
-        requete.rediriger("/doc?nom=" .. nom)
-        return
-      if p.graver[1]
-        donnees.refus("Ce modele est encore en préparation : cliquez sur « Créer le document ».")
-      enregistrer(nom, p)
-      if p.pieces[1]
-        -- Le choix des pièces d'un jour, après avoir enregistré.
-        jour = plan.jour_demande({ jour: p.pieces })
-        requete.rediriger("/pieces?nom=" .. nom .. "&jour=" .. EscapeParam(jour.key))
-      else
-        requete.succes_ou_redirection("/doc?nom=" .. nom)
-    ,
-    ["/fichier"]: (nom, p) ->
-      reglages = cible.exiger_editable(nom)
-      partie = cible.valider_partie(nom, reglages, p)
-      fichier, contenu = requete.televersement()
-      donnees.ajouter_fichier(contexte.racine, nom, fichier, contenu, reglages)
-      requete.rediriger(cible.adresse("/doc", nom, partie))
-    ,
-    ["/refaire"]: (nom) ->
-      cible.exiger_libre()
-      nouveau = documents.refaire(contexte.racine, nom)
-      requete.rediriger("/doc?nom=" .. nouveau)
-    ,
-    ["/fichier/supprimer"]: (nom, p) ->
-      reglages = cible.exiger_editable(nom)
-      partie = cible.valider_partie(nom, reglages, p)
-      donnees.supprimer_fichier(contexte.racine, nom, p.fichier[1] or "", reglages)
-      requete.rediriger(cible.adresse("/doc", nom, partie))
-    ,
+              donnees.enregistrer_editable(contexte.racine, nom, texte, reglages, partie, { forcer: true })
+            requete.succes_ou_redirection(acces.adresse("/doc", nom, partie, fichier) .. "&retablie=" .. id)
+          ,
+          ["/doc"]: (nom, p) ->
+            reglages = donnees.reglages(contexte.racine, nom)
+            partie = acces.valider_partie(nom, reglages, p)
+            fichier = p.fichier[1]
+            if fichier == ""
+              fichier = nil
+            if donnees.editable(reglages)
+              if fichier
+                donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
+                source = p.source[1]
+                if source == nil
+                  donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
+                donnees.enregistrer_fichier(contexte.racine, nom, source, reglages, fichier)
+                reglages.graver_auto = p.graver_auto[1] != nil
+                donnees.enregistrer(contexte.racine, nom, reglages)
+                if p.graver[1]
+                  if inclusions.est_partition_source(fichier)
+                    routes_gravure.graver_document(nom, fichier, partie, fichier)
+                  else
+                    routes_gravure.graver_document(nom, partie)
+                else
+                  requete.succes_ou_redirection(acces.adresse("/doc", nom, partie, fichier))
+                return
+              source = p.source[1]
+              if source == nil
+                if est_preparation(p)
+                  -- Ancien formulaire de préparation renvoyé après la création :
+                  -- le document existe déjà, ne rien écrire.
+                  requete.succes_ou_redirection(acces.adresse("/doc", nom, partie))
+                else
+                  donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
+                return
+              donnees.enregistrer_editable(contexte.racine, nom, source, reglages, partie)
+              reglages.graver_auto = p.graver_auto[1] != nil
+              donnees.enregistrer(contexte.racine, nom, reglages)
+              if p.graver[1]
+                routes_gravure.graver_document(nom, partie)
+              else
+                requete.succes_ou_redirection(acces.adresse("/doc", nom, partie))
+              return
+            if p.creer[1]
+              acces.exiger_libre()
+              ok, resultat, code = pcall(() ->
+                enregistrer(nom, p)
+                choix = donnees.reglages(contexte.racine, nom)
+                -- Un choix vide est refusé avant toute écriture du document.
+                donnees.selection(donnees.ordo(contexte.racine), choix)
+                ok_creation, message = gravure.exclusivement(contexte.racine, nom, () ->
+                  return gravure.creer_document(contexte.racine, nom, choix)
+                )
+                if not ok_creation
+                  return "Création du document impossible : " .. message, 500
+                choix.cree = true
+                donnees.enregistrer(contexte.racine, nom, choix)
+                donnees.maj_empreinte(contexte.racine, nom, choix)
+                return nil
+              )
+              if not ok
+                if type(resultat) == "table"
+                  page_document(nom, resultat.message, 400)
+                  return
+                error(resultat, 0)
+              if resultat
+                page_document(nom, resultat, code or 400)
+                return
+              requete.rediriger("/doc?nom=" .. nom)
+              return
+            if p.graver[1]
+              donnees.refus("Ce modele est encore en préparation : cliquez sur « Créer le document ».")
+            enregistrer(nom, p)
+            if p.pieces[1]
+              -- Le choix des pièces d'un jour, après avoir enregistré.
+              jour = plan.jour_demande({ jour: p.pieces })
+              requete.rediriger("/pieces?nom=" .. nom .. "&jour=" .. EscapeParam(jour.key))
+            else
+              requete.succes_ou_redirection("/doc?nom=" .. nom)
+          ,
+          ["/fichier"]: (nom, p) ->
+            reglages = acces.exiger_editable(nom)
+            partie = acces.valider_partie(nom, reglages, p)
+            fichier, contenu = requete.televersement()
+            donnees.ajouter_fichier(contexte.racine, nom, fichier, contenu, reglages)
+            requete.rediriger(acces.adresse("/doc", nom, partie))
+          ,
+          ["/refaire"]: (nom) ->
+            acces.exiger_libre()
+            nouveau = documents.refaire(contexte.racine, nom)
+            requete.rediriger("/doc?nom=" .. nouveau)
+          ,
+          ["/fichier/supprimer"]: (nom, p) ->
+            reglages = acces.exiger_editable(nom)
+            partie = acces.valider_partie(nom, reglages, p)
+            donnees.supprimer_fichier(contexte.racine, nom, p.fichier[1] or "", reglages)
+            requete.rediriger(acces.adresse("/doc", nom, partie))
+          ,
+    },
+
   }
 
 return M
