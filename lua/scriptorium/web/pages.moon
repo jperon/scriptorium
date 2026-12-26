@@ -1,18 +1,17 @@
 -- Pages HTML. html.moon n'échappe rien : tout texte venu des données ou de
 -- l'utilisateur passe par E (EscapeHtml), attributs compris.
 
-local h = require("scriptorium.web.html")
+h = require("scriptorium.web.html")
 
-local function E (texte)
+E = (texte) ->
   return EscapeHtml(tostring(texte))
-end
 
-local M = {}
+M = {}
 M.E = E
 
-local styles_pages = require("scriptorium.web.styles")
+styles_pages = require("scriptorium.web.styles")
 
-local style = [[
+style = [[
 :root{
   color-scheme:light dark;
   --police-interface:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -318,273 +317,228 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 -- ouvert au réseau, n'importe quel visiteur pourrait arrêter le serveur.
 M.quitter = false
 
-local function lien_documents (actif)
-  return h.a { href = "/",
-    ["aria-current"] = actif and "page" or nil,
+lien_documents = (actif) ->
+  return h.a { href: "/",
+    ["aria-current"]: actif and "page" or nil,
     "Documents" }
-end
 
 -- Le guide s'ouvre dans un nouvel onglet pour ne pas perdre la saisie.
-local function lien_aide (page, actif)
-  local href = "/aide"
-  if page then
+lien_aide = (page, actif) ->
+  href = "/aide"
+  if page 
     href = "/aide?page=" .. page
-  end
-  return h.a { href = href, target = "_blank", rel = "noopener",
-    ["aria-current"] = actif and "page" or nil,
+  return h.a { href: href, target: "_blank", rel: "noopener",
+    ["aria-current"]: actif and "page" or nil,
     "Aide" }
-end
 
-local function formulaire_quitter ()
-  if not M.quitter then
+formulaire_quitter = () ->
+  if not M.quitter 
     return ""
-  end
-  return h.form { method = "post", action = "/quitter", class = "quitter",
-    h.button { type = "submit", class = "discret", "Quitter" } }
-end
+  return h.form { method: "post", action: "/quitter", class: "quitter",
+    h.button { type: "submit", class: "discret", "Quitter" } }
 
-local function lien_marque ()
-  return h.a { class = "marque", href = "/", "Scriptorium" }
-end
+lien_marque = () ->
+  return h.a { class: "marque", href: "/", "Scriptorium" }
 
-local function liens_entete (actif, page_aide)
-  return h.nav { class = "entete-liens", ["aria-label"] = "Navigation principale",
+liens_entete = (actif, page_aide) ->
+  return h.nav { class: "entete-liens", ["aria-label"]: "Navigation principale",
     lien_documents(actif == "documents"),
     lien_aide(page_aide, actif == "aide"),
   }
-end
 
-local function nav (actif)
-  return h.header { class = "entete",
+nav = (actif) ->
+  return h.header { class: "entete",
     lien_marque(),
     liens_entete(actif),
     formulaire_quitter(),
   }
-end
 
-local function balise (nom, attributs, enfants)
-  local bloc = attributs or {}
-  for _, enfant in ipairs(enfants or {}) do
+balise = (nom, attributs, enfants) ->
+  bloc = attributs or {}
+  for _, enfant in ipairs(enfants or {}) 
     bloc[#bloc + 1] = enfant
-  end
   return h[nom](bloc)
-end
 
-local function page (titre, corps, tete, avec_nav, classe, sans_titre, actif)
-  local contenu = { lang = "fr",
+page = (titre, corps, tete, avec_nav, classe, sans_titre, actif) ->
+  contenu = { lang: "fr",
     h.head {
-      h.meta { charset = "utf-8" },
-      h.meta { name = "viewport", content = "width=device-width, initial-scale=1" },
+      h.meta { charset: "utf-8" },
+      h.meta { name: "viewport", content: "width=device-width, initial-scale=1" },
       h.title(E(titre) .. " — Scriptorium"),
       h.style(style .. styles_pages),
       tete or "",
     },
   }
-  local body = {}
-  if avec_nav then
+  body = {}
+  if avec_nav 
     body[#body + 1] = nav(actif)
-  end
-  if not sans_titre then
+  if not sans_titre 
     body[#body + 1] = h.h1(E(titre))
-  end
-  for _, bloc in ipairs(corps) do
+  for _, bloc in ipairs(corps) 
     body[#body + 1] = bloc
-  end
-  local attributs = {}
-  if classe then
+  attributs = {}
+  if classe 
     attributs.class = classe
-  end
-  for _, bloc in ipairs(body) do
+  for _, bloc in ipairs(body) 
     attributs[#attributs + 1] = bloc
-  end
   contenu[#contenu + 1] = h.body(attributs)
   return "<!DOCTYPE html>\n" .. h.html(contenu)
-end
 
-function M.page (titre, corps, tete, actif)
+M.page = (titre, corps, tete, actif) ->
   return page(titre, corps, tete, true, nil, nil, actif)
-end
 
-function M.arrete ()
+M.arrete = () ->
   return page("Scriptorium est arrêté", { h.p("Vous pouvez fermer cet onglet.") }, nil, false)
-end
 
-function M.confirmer_quitter (noms)
-  local cites = {}
-  for _, nom in ipairs(noms) do
+M.confirmer_quitter = (noms) ->
+  cites = {}
+  for _, nom in ipairs(noms) 
     cites[#cites + 1] = "« " .. E(nom) .. " »"
-  end
-  local pluriel = #noms > 1
-  local texte = (pluriel and "Les gravures de " or "La gravure de ")
-    .. table.concat(cites, ", ")
-    .. (pluriel and " sont en cours." or " est en cours.")
-    .. (pluriel and " Quitter Scriptorium les arrêtera." or " Quitter Scriptorium l'arrêtera.")
+  pluriel = #noms > 1
+  texte = (pluriel and "Les gravures de " or "La gravure de ")     .. table.concat(cites, ", ")     .. (pluriel and " sont en cours." or " est en cours.")     .. (pluriel and " Quitter Scriptorium les arrêtera." or " Quitter Scriptorium l'arrêtera.")
   return M.page("Une gravure est en cours", {
     h.p(texte),
-    h.form { method = "post", action = "/quitter",
-      h.button { type = "submit", name = "confirme", value = "1", class = "danger",
+    h.form { method: "post", action: "/quitter",
+      h.button { type: "submit", name: "confirme", value: "1", class: "danger",
         "Arrêter la gravure et quitter" } },
-    h.p { h.a { href = "/", "Retour à l'accueil" } },
+    h.p { h.a { href: "/", "Retour à l'accueil" } },
   })
-end
 
-function M.erreur (message)
-  return h.p { class = "erreur", role = "alert", E(message) }
-end
+M.erreur = (message) ->
+  return h.p { class: "erreur", role: "alert", E(message) }
 
-function M.case (nom, valeur, coche, texte, genre)
+M.case = (nom, valeur, coche, texte, genre) ->
   return h.label {
-    h.input { type = genre or "checkbox", name = nom, value = E(valeur), checked = coche and "checked" or nil },
+    h.input { type: genre or "checkbox", name: nom, value: E(valeur), checked: coche and "checked" or nil },
     " " .. E(texte),
   }
-end
 
-local BULLE_GRAVER = "Compose le document et crée le PDF"
+BULLE_GRAVER = "Compose le document et crée le PDF"
 M.APERCU_VIDE = "Cliquez sur « Enregistrer et graver » : votre document apparaîtra ici."
 
 -- Identifiant du formulaire de la page d'un document : les boutons de la barre
 -- s'y rattachent par l'attribut « form », avec ou sans script.
-local FORMULAIRE = "formulaire-doc"
+FORMULAIRE = "formulaire-doc"
 M.FORMULAIRE = FORMULAIRE
 
-local etats = {
-  jamais = "Jamais gravé.",
-  ["en-cours"] = "Gravure en cours",
-  fini = "Gravure terminée.",
-  echec = "La gravure a échoué.",
-  arrete = "Gravure arrêtée à votre demande.",
-  interrompu = "Gravure interrompue.",
+etats = {
+  jamais: "Jamais gravé.",
+  ["en-cours"]: "Gravure en cours",
+  fini: "Gravure terminée.",
+  echec: "La gravure a échoué.",
+  arrete: "Gravure arrêtée à votre demande.",
+  interrompu: "Gravure interrompue.",
 }
 
-function M.texte_etat (etat)
-  local texte = etats[etat.etat] or etat.etat
-  if etat.etat == "en-cours" then
+M.texte_etat = (etat) ->
+  texte = etats[etat.etat] or etat.etat
+  if etat.etat == "en-cours" 
     local detail
-    if etat.phase == "sections" then
-      local faites = etat.sections_faites or 0
-      local total = etat.sections_total or 0
+    if etat.phase == "sections" 
+      faites = etat.sections_faites or 0
+      total = etat.sections_total or 0
       detail = "calcul des sections, " .. faites .. " sur " .. total
-    elseif etat.phase == "gravure" then
+    elseif etat.phase == "gravure" 
       detail = "passe " .. (etat.passe or 1)
-      if etat.page then
+      if etat.page 
         detail = detail .. ", page " .. etat.page
-      end
     else
       detail = "écriture du document"
-    end
     texte = texte .. " : " .. detail .. "…"
-  end
   return texte
-end
 
-function M.journal_etat (etat)
-  if etat.journal and etat.journal ~= "" and etat.etat ~= "fini" then
-    local fin = etat.journal:sub(-1500):gsub("^[\128-\191]*", "")
+M.journal_etat = (etat) ->
+  if etat.journal and etat.journal != "" and etat.etat != "fini" 
+    fin = etat.journal\sub(-1500)\gsub("^[\128-\191]*", "")
     -- Le message d'origine d'une erreur traduite, même loin de la fin.
-    if etat.origine then
+    if etat.origine 
       return etat.origine .. "\n\n[…]\n" .. fin
-    end
     return fin
-  end
-end
 
-local function lien (chemin, nom, partie, fichier, apercu)
-  local adresse = chemin .. "?nom=" .. E(nom)
-  if partie and partie ~= "" then
+lien = (chemin, nom, partie, fichier, apercu) ->
+  adresse = chemin .. "?nom=" .. E(nom)
+  if partie and partie != "" 
     adresse = adresse .. "&amp;partie=" .. E(partie)
-  end
-  if fichier and fichier ~= "" then
+  if fichier and fichier != "" 
     adresse = adresse .. "&amp;fichier=" .. E(fichier)
-  end
-  if apercu and apercu ~= "" and partie and partie ~= "" then
+  if apercu and apercu != "" and partie and partie != "" 
     adresse = adresse .. "&amp;apercu=" .. E(apercu)
-  end
   return adresse
-end
 M.lien = lien
 M.etats = etats
 
-local function est_gabc (chemin)
-  return type(chemin) == "string" and chemin:match("%.gabc$") ~= nil
-end
+est_gabc = (chemin) ->
+  return type(chemin) == "string" and chemin\match("%.gabc$") != nil
 
-local function est_partition_fichier (chemin)
-  return type(chemin) == "string" and (chemin:match("%.gabc$") or chemin:match("%.ly$") or chemin:match("%.ily$")) ~= nil
-end
+est_partition_fichier = (chemin) ->
+  return type(chemin) == "string" and (chemin\match("%.gabc$") or chemin\match("%.ly$") or chemin\match("%.ily$")) != nil
 
 -- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
 -- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
 -- page du fragment désigné. Un GABC s'ouvre dans le niveau courant.
-local function cible_erreur (fichier, source, maitre, partie)
-  if not fichier or fichier == "" or fichier == source then
+cible_erreur = (fichier, source, maitre, partie) ->
+  if not fichier or fichier == "" or fichier == source 
     return partie
-  end
-  if maitre and fichier == maitre then
+  if maitre and fichier == maitre 
     return nil
-  end
   return fichier
-end
 
 -- Bloc d'état, mis à jour par le script à partir de GET /etat. partie, source
 -- et maitre désignent le niveau édité et le maître du document.
-function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_ouvert)
-  local en_cours = etat.etat == "en-cours"
-  local journal = M.journal_etat(etat)
+M.bloc_etat = (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_ouvert) ->
+  en_cours = etat.etat == "en-cours"
+  journal = M.journal_etat(etat)
   source = source or maitre or "livre.sil"
-  local cible_partition = fichier_ouvert and est_partition_fichier(fichier_ouvert) and fichier_ouvert or nil
-  local blocs = { id = "etat", class = "etat", ["data-etat"] = E(etat.etat),
-    ["data-nom"] = E(nom), ["data-partie"] = E(partie or ""),
-    ["data-source"] = E(source), ["data-maitre"] = E(maitre or ""),
-    ["data-cible-fichier"] = E(cible_partition or ""),
-    ["data-pdf"] = pdf and "1" or "0",
-    ["data-apercu"] = apercu and "1" or "0" }
-  blocs[#blocs + 1] = h.p({ id = "etat-texte", role = "status" }, E(M.texte_etat(etat)))
-  local erreur = etat.message and etat.message ~= ""
-  blocs[#blocs + 1] = h.div({ id = "etat-erreur", class = "erreur", role = "alert",
-    hidden = not erreur and "hidden" or nil },
-    h.span({ id = "etat-message" }, E(etat.message or "")),
+  cible_partition = fichier_ouvert and est_partition_fichier(fichier_ouvert) and fichier_ouvert or nil
+  blocs = { id: "etat", class: "etat", ["data-etat"]: E(etat.etat),
+    ["data-nom"]: E(nom), ["data-partie"]: E(partie or ""),
+    ["data-source"]: E(source), ["data-maitre"]: E(maitre or ""),
+    ["data-cible-fichier"]: E(cible_partition or ""),
+    ["data-pdf"]: pdf and "1" or "0",
+    ["data-apercu"]: apercu and "1" or "0" }
+  blocs[#blocs + 1] = h.p({ id: "etat-texte", role: "status" }, E(M.texte_etat(etat)))
+  erreur = etat.message and etat.message != ""
+  blocs[#blocs + 1] = h.div({ id: "etat-erreur", class: "erreur", role: "alert",
+    hidden: not erreur and "hidden" or nil },
+    h.span({ id: "etat-message" }, E(etat.message or "")),
     " ",
-    h.a({ href = "/aide?page=problemes", target = "_blank", rel = "noopener", class = "aide-erreur",
+    h.a({ href: "/aide?page=problemes", target: "_blank", rel: "noopener", class: "aide-erreur",
       "Que faire ?" }))
-  local ligne = etat.ligne
-  local fichier = etat.fichier or source
+  ligne = etat.ligne
+  fichier = etat.fichier or source
   local href
-  if est_partition_fichier(fichier) then
+  if est_partition_fichier(fichier) 
     href = lien("/doc", nom, partie, fichier)
   else
     href = lien("/doc", nom, cible_erreur(etat.fichier, source, maitre, partie))
-  end
-  if ligne then
+  if ligne 
     href = href .. "#ligne-" .. ligne
-  end
-  blocs[#blocs + 1] = h.p({ id = "etat-ligne", hidden = not ligne and "hidden" or nil },
-    h.a({ href = href,
-      ["data-ligne"] = ligne and tostring(ligne) or "",
-      ["data-fichier"] = E(fichier) },
+  blocs[#blocs + 1] = h.p({ id: "etat-ligne", hidden: not ligne and "hidden" or nil },
+    h.a({ href: href,
+      ["data-ligne"]: ligne and tostring(ligne) or "",
+      ["data-fichier"]: E(fichier) },
       ligne and ("Aller à la ligne " .. ligne) or ""))
-  local cible_pdf = cible_partition or partie
-  blocs[#blocs + 1] = h.form({ id = "etat-arreter", method = "post",
-    action = lien("/arreter", nom, partie, cible_partition), hidden = not en_cours and "hidden" or nil },
-    h.button { type = "submit", class = "danger", "Arrêter" })
-  local actions = { id = "etat-actions", hidden = en_cours and "hidden" or nil }
-  if graver then
-    actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
-      action = lien("/graver", nom, partie, cible_partition),
-      h.button { type = "submit", title = BULLE_GRAVER, "Graver" } }
-  end
-  actions[#actions + 1] = h.p({ id = "etat-liens", hidden = not pdf and "hidden" or nil },
-    h.a { id = "etat-voir", href = lien("/pdf", nom, partie, cible_partition), "Voir le PDF" }, " · ",
-    h.a { id = "etat-telecharger", href = lien("/pdf", nom, partie, cible_partition) .. "&amp;telecharger=1",
-      "Télécharger" })
+  cible_pdf = cible_partition or partie
+  blocs[#blocs + 1] = h.form({ id: "etat-arreter", method: "post",
+    action: lien("/arreter", nom, partie, cible_partition), hidden: not en_cours and "hidden" or nil },
+    h.button { type: "submit", class: "danger", "Arrêter" })
+  actions = { id: "etat-actions", hidden: en_cours and "hidden" or nil }
+  if graver 
+    actions[#actions + 1] = h.form { id: "etat-graver", method: "post",
+      action: lien("/graver", nom, partie, cible_partition),
+      h.button { type: "submit", title: BULLE_GRAVER, "Graver" } }
+  actions[#actions + 1] = h.p({ id: "etat-liens", hidden: not pdf and "hidden" or nil },
+    h.a({ id: "etat-voir", href: lien("/pdf", nom, partie, cible_partition), "Voir le PDF" }), " · ",
+    h.a({ id: "etat-telecharger", href: lien("/pdf", nom, partie, cible_partition) .. "&amp;telecharger=1",
+      "Télécharger" }))
   blocs[#blocs + 1] = h.div(actions)
-  blocs[#blocs + 1] = h.details({ id = "etat-journal",
-    hidden = (not journal or journal == "") and "hidden" or nil },
-    h.summary("Journal"), h.pre({ id = "etat-journal-texte" }, E(journal or "")))
+  blocs[#blocs + 1] = h.details({ id: "etat-journal",
+    hidden: (not journal or journal == "") and "hidden" or nil },
+    h.summary("Journal"), h.pre({ id: "etat-journal-texte" }, E(journal or "")))
   return h.div(blocs)
-end
 
 -- Sans script, la page se recharge ; avec, l'état vient de GET /etat (JSON).
-local script_etat = [[
+script_etat = [[
 (function () {
   var bloc = document.getElementById("etat");
   if (!bloc) return;
@@ -686,444 +640,390 @@ local script_etat = [[
 })();
 ]]
 
-function M.suivi (nom, titre, etat, pdf, apercu, options)
+M.suivi = (nom, titre, etat, pdf, apercu, options) ->
   options = options or {}
   return M.page("Gravure de " .. titre, {
-    h.p { h.a { href = lien("/doc", nom, options.partie, options.fichier), "Contenu et réglages" } },
+    h.p { h.a { href: lien("/doc", nom, options.partie, options.fichier), "Contenu et réglages" } },
     M.bloc_etat(nom, etat, pdf, apercu, true, options.partie, options.source, options.maitre, options.fichier),
     h.script(script_etat),
-  }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
-end
+  }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"]: "refresh", content: "3" }) or nil)
 
-local function fil_ariane (fil, nom, apercu)
-  if not fil or #fil <= 1 then
+fil_ariane = (fil, nom, apercu) ->
+  if not fil or #fil <= 1 
     return ""
-  end
-  local elements = { class = "fil-ariane", ["aria-label"] = "Fil d’Ariane" }
-  local dernier = #fil
+  elements = { class: "fil-ariane", ["aria-label"]: "Fil d’Ariane" }
+  dernier = #fil
   -- Nom du document : toujours lisible, lien conservé.
   elements[#elements + 1] = h.a {
-    href = lien("/doc", nom, fil[1].partie, nil, apercu),
-    title = E(fil[1].titre),
-    class = "fil-document",
+    href: lien("/doc", nom, fil[1].partie, nil, apercu),
+    title: E(fil[1].titre),
+    class: "fil-document",
     E(fil[1].titre),
   }
   -- Niveaux intermédiaires : un seul bloc, réduit à « … » quand la place manque.
-  if dernier > 2 then
-    local milieu = { class = "fil-milieu" }
-    local titres = {}
-    for i = 2, dernier - 1 do
+  if dernier > 2 
+    milieu = { class: "fil-milieu" }
+    titres = {}
+    for i = 2, dernier - 1 
       titres[#titres + 1] = fil[i].titre
-      if i > 2 then
-        milieu[#milieu + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
-      end
+      if i > 2 
+        milieu[#milieu + 1] = h.span({ class: "separateur-fil", ["aria-hidden"]: "true" }, " › ")
       milieu[#milieu + 1] = h.a {
-        href = lien("/doc", nom, fil[i].partie, nil, apercu),
-        title = E(fil[i].titre),
+        href: lien("/doc", nom, fil[i].partie, nil, apercu),
+        title: E(fil[i].titre),
         E(fil[i].titre),
       }
-    end
     milieu.title = E(table.concat(titres, " › "))
-    elements[#elements + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
+    elements[#elements + 1] = h.span({ class: "separateur-fil", ["aria-hidden"]: "true" }, " › ")
     elements[#elements + 1] = h.span(milieu)
-  end
   -- Dernier élément (partie ouverte), toujours lisible.
-  elements[#elements + 1] = h.span({ class = "separateur-fil", ["aria-hidden"] = "true" }, " › ")
-  elements[#elements + 1] = h.h1({ title = E(fil[dernier].titre) }, E(fil[dernier].titre))
+  elements[#elements + 1] = h.span({ class: "separateur-fil", ["aria-hidden"]: "true" }, " › ")
+  elements[#elements + 1] = h.h1({ title: E(fil[dernier].titre) }, E(fil[dernier].titre))
   return h.nav(elements)
-end
 
 -- Barre unique en tête de la page d'un document ; « options » ajoute ce qui
 -- suit les boutons d'enregistrement, « fil » le fil d'Ariane d'un niveau.
-local function barre_vue (nom, titre, options, aide_page, fil, avec_plan, apercu)
-  local actions = { class = "actions-document",
-    h.button { type = "submit", form = FORMULAIRE, "Enregistrer" },
-    h.button { type = "submit", form = FORMULAIRE, name = "graver", value = "1",
-      class = "principal", title = BULLE_GRAVER, "Enregistrer et graver" },
+barre_vue = (nom, titre, options, aide_page, fil, avec_plan, apercu) ->
+  actions = { class: "actions-document",
+    h.button { type: "submit", form: FORMULAIRE, "Enregistrer" },
+    h.button { type: "submit", form: FORMULAIRE, name: "graver", value: "1",
+      class: "principal", title: BULLE_GRAVER, "Enregistrer et graver" },
   }
-  if avec_plan then
-    actions[#actions + 1] = h.button { type = "button", id = "bascule-plan",
-      ["aria-pressed"] = "true", ["aria-controls"] = "panneau-plan",
-      title = "Afficher ou masquer le plan", "Plan" }
-  end
-  if options then
+  if avec_plan 
+    actions[#actions + 1] = h.button { type: "button", id: "bascule-plan",
+      ["aria-pressed"]: "true", ["aria-controls"]: "panneau-plan",
+      title: "Afficher ou masquer le plan", "Plan" }
+  if options 
     actions[#actions + 1] = options
-  end
-  local fil_html = fil_ariane(fil or {}, nom, apercu)
-  local titre_barre = fil_html ~= "" and fil_html or h.h1(E(titre))
-  return h.header { class = "barre-vue",
+  fil_html = fil_ariane(fil or {}, nom, apercu)
+  titre_barre = fil_html != "" and fil_html or h.h1(E(titre))
+  return h.header { class: "barre-vue",
     lien_marque(),
     liens_entete("document", aide_page),
     titre_barre,
     h.div(actions),
-    h.div { class = "onglets-vue", role = "tablist", ["aria-label"] = "Vue",
-      h.button { type = "button", role = "tab", id = "onglet-saisie",
-        ["aria-controls"] = "panneau-saisie", ["aria-selected"] = "true", "Saisie" },
-      h.button { type = "button", role = "tab", id = "onglet-apercu",
-        ["aria-controls"] = "panneau-apercu", ["aria-selected"] = "false", "Aperçu" },
+    h.div { class: "onglets-vue", role: "tablist", ["aria-label"]: "Vue",
+      h.button { type: "button", role: "tab", id: "onglet-saisie",
+        ["aria-controls"]: "panneau-saisie", ["aria-selected"]: "true", "Saisie" },
+      h.button { type: "button", role: "tab", id: "onglet-apercu",
+        ["aria-controls"]: "panneau-apercu", ["aria-selected"]: "false", "Aperçu" },
     },
-    h.div { class = "controles-large",
-      h.button { type = "button", id = "afficher-apercu", ["aria-pressed"] = "true",
-        ["aria-controls"] = "panneau-apercu", hidden = "hidden", "Afficher l'aperçu" },
+    h.div { class: "controles-large",
+      h.button { type: "button", id: "afficher-apercu", ["aria-pressed"]: "true",
+        ["aria-controls"]: "panneau-apercu", hidden: "hidden", "Afficher l'aperçu" },
     },
     formulaire_quitter(),
   }
-end
 
-local function barre_apercu ()
-  return h.div { class = "barre-apercu", role = "toolbar", ["aria-label"] = "Navigation dans l'aperçu",
-    h.div { class = "groupe-apercu",
-      h.button { type = "button", id = "apercu-precedent", ["aria-label"] = "Page précédente",
-        title = "Page précédente", "‹" },
-      h.label { ["for"] = "apercu-page", class = "masque-visuel", "Page" },
-      h.input { type = "number", id = "apercu-page", min = "1", value = "1", inputmode = "numeric",
-        ["aria-label"] = "Page", title = "Page" },
-      h.span { id = "apercu-total", class = "note", "/ 0" },
-      h.button { type = "button", id = "apercu-suivant", ["aria-label"] = "Page suivante",
-        title = "Page suivante", "›" },
+barre_apercu = () ->
+  return h.div { class: "barre-apercu", role: "toolbar", ["aria-label"]: "Navigation dans l'aperçu",
+    h.div { class: "groupe-apercu",
+      h.button { type: "button", id: "apercu-precedent", ["aria-label"]: "Page précédente",
+        title: "Page précédente", "‹" },
+      h.label { ["for"]: "apercu-page", class: "masque-visuel", "Page" },
+      h.input { type: "number", id: "apercu-page", min: "1", value: "1", inputmode: "numeric",
+        ["aria-label"]: "Page", title: "Page" },
+      h.span { id: "apercu-total", class: "note", "/ 0" },
+      h.button { type: "button", id: "apercu-suivant", ["aria-label"]: "Page suivante",
+        title: "Page suivante", "›" },
     },
-    h.div { class = "groupe-apercu",
-      h.button { type = "button", id = "apercu-zoom-moins", ["aria-label"] = "Zoom arrière",
-        title = "Zoom arrière", "−" },
-      h.button { type = "button", id = "apercu-zoom-plus", ["aria-label"] = "Zoom avant",
-        title = "Zoom avant", "+" },
-      h.button { type = "button", id = "apercu-largeur", "Largeur" },
-      h.button { type = "button", id = "apercu-page-entiere", "Page entière" },
+    h.div { class: "groupe-apercu",
+      h.button { type: "button", id: "apercu-zoom-moins", ["aria-label"]: "Zoom arrière",
+        title: "Zoom arrière", "−" },
+      h.button { type: "button", id: "apercu-zoom-plus", ["aria-label"]: "Zoom avant",
+        title: "Zoom avant", "+" },
+      h.button { type: "button", id: "apercu-largeur", "Largeur" },
+      h.button { type: "button", id: "apercu-page-entiere", "Page entière" },
     },
-    h.div { class = "groupe-apercu groupe-apercu-disposition",
-      h.button { type = "button", id = "bascule-apercu", ["aria-pressed"] = "false",
-        ["aria-controls"] = "panneau-apercu", ["aria-label"] = "Masquer l'aperçu",
-        title = "Masquer l'aperçu", "✕" },
-      h.button { type = "button", id = "agrandir-apercu", ["aria-pressed"] = "false",
-        ["aria-label"] = "Agrandir l'aperçu", title = "Agrandir l'aperçu", "⤢" },
+    h.div { class: "groupe-apercu groupe-apercu-disposition",
+      h.button { type: "button", id: "bascule-apercu", ["aria-pressed"]: "false",
+        ["aria-controls"]: "panneau-apercu", ["aria-label"]: "Masquer l'aperçu",
+        title: "Masquer l'aperçu", "✕" },
+      h.button { type: "button", id: "agrandir-apercu", ["aria-pressed"]: "false",
+        ["aria-label"]: "Agrandir l'aperçu", title: "Agrandir l'aperçu", "⤢" },
     },
   }
-end
 
-local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele, auto_graver, partie_doc, fichier, citations)
-  local elements = { barre_apercu() }
-  if partie and apercu_maitre then
-    local lib_maitre = modele and "Livre entier" or "Document entier"
-    local href_partie = lien("/doc", nom, partie_doc or partie, fichier)
-    local href_maitre = lien("/doc", nom, partie_doc or partie, fichier, "maitre")
-    local lib_partie = fichier and "Cette partition" or "Cette partie"
-    elements[#elements + 1] = h.p { class = "choix-apercu", role = "group", ["aria-label"] = "Aperçu affiché",
-      (apercu_mode == "maitre")
-        and h.span { class = "choix-apercu-actif", lib_maitre }
-        or h.a({ href = href_maitre, class = "choix-apercu-lien", ["data-apercu-choix"] = "maitre" }, lib_maitre),
-      h.span({ class = "choix-apercu-sep", ["aria-hidden"] = "true" }, " | "),
-      (apercu_mode ~= "maitre")
-        and h.span { class = "choix-apercu-actif", lib_partie }
-        or h.a({ href = href_partie, class = "choix-apercu-lien", ["data-apercu-choix"] = "partie" }, lib_partie),
+bloc_apercu = (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele, auto_graver, partie_doc, fichier, citations) ->
+  elements = { barre_apercu() }
+  if partie and apercu_maitre 
+    lib_maitre = modele and "Livre entier" or "Document entier"
+    href_partie = lien("/doc", nom, partie_doc or partie, fichier)
+    href_maitre = lien("/doc", nom, partie_doc or partie, fichier, "maitre")
+    lib_partie = fichier and "Cette partition" or "Cette partie"
+    elements[#elements + 1] = h.p { class: "choix-apercu", role: "group", ["aria-label"]: "Aperçu affiché",
+      (apercu_mode == "maitre") and h.span({ class: "choix-apercu-actif", lib_maitre }) or h.a({ href: href_maitre, class: "choix-apercu-lien", ["data-apercu-choix"]: "maitre" }, lib_maitre),
+      h.span({ class: "choix-apercu-sep", ["aria-hidden"]: "true" }, " | "),
+      (apercu_mode != "maitre") and h.span({ class: "choix-apercu-actif", lib_partie }) or h.a({ href: href_partie, class: "choix-apercu-lien", ["data-apercu-choix"]: "partie" }, lib_partie),
     }
-  end
   local mention
-  if perime then
+  if perime 
     mention = "Aperçu antérieur à vos dernières modifications"
-  elseif apercu and etat.etat ~= "fini" and etat.etat ~= "jamais" then
+  elseif apercu and etat.etat != "fini" and etat.etat != "jamais" 
     mention = "Aperçu de la gravure précédente"
-  end
-  if mention then
-    elements[#elements + 1] = h.p({ id = "apercu-mention", class = "note apercu-mention" }, mention)
-  end
-  elements[#elements + 1] = h.p({ id = "apercu-avis", class = "note", role = "status",
-    ["aria-live"] = "polite", hidden = "hidden" }, "")
-  elements[#elements + 1] = h.p({ id = "apercu-message", class = "note", role = "status",
-    ["aria-live"] = "polite" }, apercu and "" or M.APERCU_VIDE)
-  elements[#elements + 1] = h.div { class = "apercu-defilement", id = "apercu-defilement",
-    tabindex = "0", ["aria-label"] = "Aperçu du PDF",
-    h.div { class = "apercu-pages", id = "apercu-pages" } }
-  local attrs = { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
-    ["data-partie"] = E(partie or ""),
-    ["data-partie-doc"] = E(partie_doc or ""),
-    ["data-fichier"] = E(fichier or ""),
-    ["data-apercu-mode"] = E(apercu_mode or "partie"),
-    ["data-apercu"] = apercu and "1" or "0",
-    ["data-auto-graver"] = auto_graver and "1" or nil }
-  if citations and #citations > 0 then
+  if mention 
+    elements[#elements + 1] = h.p({ id: "apercu-mention", class: "note apercu-mention" }, mention)
+  elements[#elements + 1] = h.p({ id: "apercu-avis", class: "note", role: "status",
+    ["aria-live"]: "polite", hidden: "hidden" }, "")
+  elements[#elements + 1] = h.p({ id: "apercu-message", class: "note", role: "status",
+    ["aria-live"]: "polite" }, apercu and "" or M.APERCU_VIDE)
+  elements[#elements + 1] = h.div { class: "apercu-defilement", id: "apercu-defilement",
+    tabindex: "0", ["aria-label"]: "Aperçu du PDF",
+    h.div { class: "apercu-pages", id: "apercu-pages" } }
+  attrs = { class: "apercu", id: "apercu", ["data-nom"]: E(nom),
+    ["data-partie"]: E(partie or ""),
+    ["data-partie-doc"]: E(partie_doc or ""),
+    ["data-fichier"]: E(fichier or ""),
+    ["data-apercu-mode"]: E(apercu_mode or "partie"),
+    ["data-apercu"]: apercu and "1" or "0",
+    ["data-auto-graver"]: auto_graver and "1" or nil }
+  if citations and #citations > 0 
     attrs["data-citations"] = E(EncodeJson(citations))
-  end
   return balise("div", attrs, elements)
-end
 
-local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre, fichier_ouvert)
-  return h.div { class = "etat-gravure", ["aria-label"] = "Gravure",
+bloc_etat_gravure = (nom, etat, pdf, apercu, partie, source, maitre, fichier_ouvert) ->
+  return h.div { class: "etat-gravure", ["aria-label"]: "Gravure",
     M.bloc_etat(nom, etat, pdf, apercu, false, partie, source, maitre, fichier_ouvert),
   }
-end
 
 -- d : { nom, etat, pdf, apercu, partie, source_nom, fil, avec_plan } ;
 -- saisie : blocs du panneau de gauche.
-function M.page_document (titre, saisie, d, tete, options)
-  local maitre = d.editable and d.editable.source
-  local source = d.source_nom or maitre
-  local cible = d.cible_apercu or d.partie
-  local apercu = {
+M.page_document = (titre, saisie, d, tete, options) ->
+  maitre = d.editable and d.editable.source
+  source = d.source_nom or maitre
+  cible = d.cible_apercu or d.partie
+  apercu = {
     bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, cible,
       d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele, d.auto_graver_partie, d.partie, d.fichier, d.citations_fichier),
     bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre, d.fichier),
   }
-  local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
-    id = "panneau-saisie", ["aria-label"] = "Saisie" }, saisie)
-  local separateur = h.div { class = "separateur", id = "separateur", role = "separator",
-    ["aria-orientation"] = "vertical", ["aria-valuemin"] = "20", ["aria-valuemax"] = "80",
-    ["aria-valuenow"] = "50", tabindex = "0",
-    title = "Glisser pour ajuster la largeur ; double-clic pour rétablir la moitié",
-    ["aria-label"] = "Ajuster la largeur de la saisie et de l'aperçu" }
-  local panneau_apercu = balise("section", { class = "panneau panneau-apercu",
-    id = "panneau-apercu", ["aria-label"] = "Aperçu du PDF et gravure" }, apercu)
-  local panneaux = {}
-  local bloc_repartir = ""
-  if d.repartir_nombre then
-    bloc_repartir = h.div { class = "plan-repartir",
-      h.p({ class = "note" },
-        "Ce fichier contient " .. d.repartir_nombre
-          .. " divisions. Répartissez-le en parties pour naviguer plus vite"
-          .. " et graver une partie seule."),
-      h.form { method = "post", action = lien("/repartir", d.nom, d.partie),
-        id = "formulaire-repartir",
-        h.input { type = "hidden", name = "empreinte",
-          value = E(d.repartir_empreinte or "") },
-        h.button({ type = "submit" }, "Répartir en parties"),
+  panneau_saisie = balise("section", { class: "panneau panneau-saisie",
+    id: "panneau-saisie", ["aria-label"]: "Saisie" }, saisie)
+  separateur = h.div { class: "separateur", id: "separateur", role: "separator",
+    ["aria-orientation"]: "vertical", ["aria-valuemin"]: "20", ["aria-valuemax"]: "80",
+    ["aria-valuenow"]: "50", tabindex: "0",
+    title: "Glisser pour ajuster la largeur ; double-clic pour rétablir la moitié",
+    ["aria-label"]: "Ajuster la largeur de la saisie et de l'aperçu" }
+  panneau_apercu = balise("section", { class: "panneau panneau-apercu",
+    id: "panneau-apercu", ["aria-label"]: "Aperçu du PDF et gravure" }, apercu)
+  panneaux = {}
+  bloc_repartir = ""
+  if d.repartir_nombre 
+    bloc_repartir = h.div { class: "plan-repartir",
+      h.p({ class: "note" },
+        "Ce fichier contient " .. d.repartir_nombre           .. " divisions. Répartissez-le en parties pour naviguer plus vite"           .. " et graver une partie seule."),
+      h.form { method: "post", action: lien("/repartir", d.nom, d.partie),
+        id: "formulaire-repartir",
+        h.input { type: "hidden", name: "empreinte",
+          value: E(d.repartir_empreinte or "") },
+        h.button({ type: "submit" }, "Répartir en parties"),
       },
     }
-  end
-  if d.avec_plan then
-    panneaux[#panneaux + 1] = balise("section", { class = "panneau panneau-plan",
-      id = "panneau-plan", ["aria-label"] = "Plan", ["data-nom"] = E(d.nom),
-      ["data-maitre"] = E(d.editable and d.editable.source or ""),
-      ["data-fichier"] = E(d.fichier or ""),
-      ["data-partie"] = E(d.partie or "") }, {
-      h.div { class = "plan-entete",
-        h.label({ ["for"] = "plan-filtre", class = "masque-visuel" }, "Filtrer le plan"),
-        h.input { type = "search", id = "plan-filtre", placeholder = "Filtrer…",
-          autocomplete = "off", spellcheck = "false" },
+  if d.avec_plan 
+    panneaux[#panneaux + 1] = balise("section", { class: "panneau panneau-plan",
+      id: "panneau-plan", ["aria-label"]: "Plan", ["data-nom"]: E(d.nom),
+      ["data-maitre"]: E(d.editable and d.editable.source or ""),
+      ["data-fichier"]: E(d.fichier or ""),
+      ["data-partie"]: E(d.partie or "") }, {
+      h.div { class: "plan-entete",
+        h.label({ ["for"]: "plan-filtre", class: "masque-visuel" }, "Filtrer le plan"),
+        h.input { type: "search", id: "plan-filtre", placeholder: "Filtrer…",
+          autocomplete: "off", spellcheck: "false" },
       },
-      h.div { id = "plan-message", class = "note plan-message", role = "status",
-        ["aria-live"] = "polite" },
-      h.div { class = "plan-arbre", id = "plan-arbre", role = "tree",
-        ["aria-label"] = "Plan du document" },
+      h.div { id: "plan-message", class: "note plan-message", role: "status",
+        ["aria-live"]: "polite" },
+      h.div { class: "plan-arbre", id: "plan-arbre", role: "tree",
+        ["aria-label"]: "Plan du document" },
       bloc_repartir,
-      h.details { class = "plan-autres", id = "plan-autres",
+      h.details { class: "plan-autres", id: "plan-autres",
         h.summary("Autres fichiers"),
-        h.ul({ id = "plan-autres-liste", class = "plan-niveau" }),
+        h.ul({ id: "plan-autres-liste", class: "plan-niveau" }),
       },
     })
-    panneaux[#panneaux + 1] = h.div { class = "separateur", id = "separateur-plan",
-      role = "separator", ["aria-orientation"] = "vertical",
-      ["aria-valuemin"] = "12", ["aria-valuemax"] = "45", ["aria-valuenow"] = "22",
-      tabindex = "0",
-      title = "Glisser pour ajuster la largeur du plan ; double-clic pour rétablir la largeur par défaut",
-      ["aria-label"] = "Ajuster la largeur du plan" }
-  end
-  panneaux[#panneaux + 1] = balise("div", { class = "panneaux-edition" },
+    panneaux[#panneaux + 1] = h.div { class: "separateur", id: "separateur-plan",
+      role: "separator", ["aria-orientation"]: "vertical",
+      ["aria-valuemin"]: "12", ["aria-valuemax"]: "45", ["aria-valuenow"]: "22",
+      tabindex: "0",
+      title: "Glisser pour ajuster la largeur du plan ; double-clic pour rétablir la largeur par défaut",
+      ["aria-label"]: "Ajuster la largeur du plan" }
+  panneaux[#panneaux + 1] = balise("div", { class: "panneaux-edition" },
     { panneau_saisie, separateur, panneau_apercu })
-  local aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
-  local disposition = balise("div", { class = "disposition-document", id = "disposition-document",
-    ["data-vue"] = "saisie", ["data-disposition"] = "normal",
-    ["data-plan"] = d.avec_plan and "visible" or nil }, {
+  aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
+  disposition = balise("div", { class: "disposition-document", id: "disposition-document",
+    ["data-vue"]: "saisie", ["data-disposition"]: "normal",
+    ["data-plan"]: d.avec_plan and "visible" or nil }, {
     barre_vue(d.nom, titre, options, aide_page, d.fil, d.avec_plan,
       (d.apercu_mode == "maitre" and d.partie) and "maitre" or nil),
-    balise("div", { class = "panneaux" }, panneaux),
+    balise("div", { class: "panneaux" }, panneaux),
   })
   return page(titre, { disposition, h.script(script_etat) }, tete, false, "page-document", true)
-end
 
-function M.erreur_document (erreur)
-  return (erreur and M.erreur(erreur) or "")
-    .. h.p({ id = "erreur-document", class = "erreur", role = "alert", hidden = "hidden" }, "")
-end
+M.erreur_document = (erreur) ->
+  return (erreur and M.erreur(erreur) or "")     .. h.p({ id: "erreur-document", class: "erreur", role: "alert", hidden: "hidden" }, "")
 
 -- Ligne d'état de l'enregistrement, toujours présente pour ne rien déplacer.
-function M.message_document (texte)
-  return h.p({ id = "message-document", class = "note", role = "status",
-    ["aria-live"] = "polite" }, E(texte or ""))
-end
+M.message_document = (texte) ->
+  return h.p({ id: "message-document", class: "note", role: "status",
+    ["aria-live"]: "polite" }, E(texte or ""))
 
-function M.libre (d)
-  local nom, source, fichiers = d.nom, d.source, d.fichiers
-  local polices, etat, erreur = d.polices, d.etat, d.erreur
-  local auto = d.reglages.graver_auto == true
-  local partie = d.partie
-  local fichier = d.fichier
-  local source_nom = d.source_nom or d.editable.source
-  local liste = {}
-  for _, nom_fichier in ipairs(fichiers) do
+M.libre = (d) ->
+  nom, source, fichiers = d.nom, d.source, d.fichiers
+  polices, etat, erreur = d.polices, d.etat, d.erreur
+  auto = d.reglages.graver_auto == true
+  partie = d.partie
+  fichier = d.fichier
+  source_nom = d.source_nom or d.editable.source
+  liste = {}
+  for _, nom_fichier in ipairs(fichiers) 
     liste[#liste + 1] = h.li {
       E(nom_fichier), " ",
-      h.form { method = "post", action = lien("/fichier/supprimer", nom, partie),
-        h.input { type = "hidden", name = "fichier", value = E(nom_fichier) },
-        h.button { type = "submit", class = "danger", "Supprimer" },
+      h.form { method: "post", action: lien("/fichier/supprimer", nom, partie),
+        h.input { type: "hidden", name: "fichier", value: E(nom_fichier) },
+        h.button { type: "submit", class: "danger", "Supprimer" },
       },
     }
-  end
-  local message_autres = ""
-  if fichier and d.autres_jours and d.autres_jours > 0 then
-    if d.autres_jours == 1 then
+  message_autres = ""
+  if fichier and d.autres_jours and d.autres_jours > 0 
+    if d.autres_jours == 1 
       message_autres = "Ce chant figure aussi dans un autre jour : la correction y vaudra aussi."
     else
-      message_autres = "Ce chant figure aussi dans " .. d.autres_jours
-        .. " autres jours : la correction y vaudra aussi."
-    end
-  end
-  local message = message_autres
-  if d.message and d.message ~= "" then
-    message = d.message .. (message ~= "" and (" " .. message) or "")
-  end
-  local explication = "1,5 s après la dernière frappe, enregistre et lance la gravure."
+      message_autres = "Ce chant figure aussi dans " .. d.autres_jours         .. " autres jours : la correction y vaudra aussi."
+  message = message_autres
+  if d.message and d.message != "" 
+    message = d.message .. (message != "" and (" " .. message) or "")
+  explication = "1,5 s après la dernière frappe, enregistre et lance la gravure."
   -- L'explication : au survol, et lue par les lecteurs d'écran.
-  local case_auto = h.span {
-    h.label { class = "case-auto", title = explication,
-      h.input { type = "checkbox", id = "graver_auto", name = "graver_auto", value = "1",
-        form = FORMULAIRE, checked = auto and "checked" or nil,
-        ["aria-describedby"] = "explication-auto" },
+  case_auto = h.span {
+    h.label { class: "case-auto", title: explication,
+      h.input { type: "checkbox", id: "graver_auto", name: "graver_auto", value: "1",
+        form: FORMULAIRE, checked: auto and "checked" or nil,
+        ["aria-describedby"]: "explication-auto" },
       " Graver automatiquement" },
-    h.span { id = "explication-auto", class = "masque-visuel", explication },
+    h.span { id: "explication-auto", class: "masque-visuel", explication },
   }
-  local refaire = ""
-  if d.modele then
-    refaire = h.div({ class = "refaire" },
-      h.p({ class = "note" }, "La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
-      h.form { method = "post", action = lien("/refaire", nom),
-        h.button { type = "submit", "Nouveau modele avec les mêmes choix" },
+  refaire = ""
+  if d.modele 
+    refaire = h.div({ class: "refaire" },
+      h.p({ class: "note" }, "La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
+      h.form { method: "post", action: lien("/refaire", nom),
+        h.button { type: "submit", "Nouveau modele avec les mêmes choix" },
       })
-  end
-  local saisie = {
+  saisie = {
     M.erreur_document(erreur),
-    h.form { method = "post", action = lien("/doc", nom, partie, fichier), id = FORMULAIRE, class = "saisie-source",
-      h.input { type = "hidden", name = "empreinte", id = "empreinte-doc",
-        value = E(d.empreinte or "") },
-      h.label { ["for"] = "source", class = "masque-visuel",
-        fichier and ("Chant GABC (" .. E(d.titre_piece or source_nom) .. ")")
-          or ("Source SILE (" .. E(source_nom) .. ")") },
-      h.textarea({ id = "source", name = "source", rows = "28", cols = "80",
-        spellcheck = "false", ["data-fichiers"] = E(EncodeJson(fichiers)),
-        ["data-polices"] = E(EncodeJson(polices)),
-        ["data-source"] = E(source_nom),
-        ["data-nom"] = E(nom),
-        ["data-partie"] = partie and E(partie) or nil,
-        ["data-fichier"] = fichier and E(fichier) or nil,
-        ["data-gabc"] = fichier and "1" or nil,
-        ["data-modele"] = d.modele and "1" or nil }, E(source)),
+    h.form { method: "post", action: lien("/doc", nom, partie, fichier), id: FORMULAIRE, class: "saisie-source",
+      h.input { type: "hidden", name: "empreinte", id: "empreinte-doc",
+        value: E(d.empreinte or "") },
+      h.label { ["for"]: "source", class: "masque-visuel",
+        fichier and ("Chant GABC (" .. E(d.titre_piece or source_nom) .. ")")           or ("Source SILE (" .. E(source_nom) .. ")") },
+      h.textarea({ id: "source", name: "source", rows: "28", cols: "80",
+        spellcheck: "false", ["data-fichiers"]: E(EncodeJson(fichiers)),
+        ["data-polices"]: E(EncodeJson(polices)),
+        ["data-source"]: E(source_nom),
+        ["data-nom"]: E(nom),
+        ["data-partie"]: partie and E(partie) or nil,
+        ["data-fichier"]: fichier and E(fichier) or nil,
+        ["data-gabc"]: fichier and "1" or nil,
+        ["data-modele"]: d.modele and "1" or nil }, E(source)),
     },
     M.message_document(message),
-    h.details { class = "complements",
+    h.details { class: "complements",
       h.summary("Fichiers joints (" .. #fichiers .. "), versions précédentes, aide"),
-      h.p { h.a { href = lien("/versions", nom, partie, fichier), "Versions précédentes" } },
+      h.p { h.a { href: lien("/versions", nom, partie, fichier), "Versions précédentes" } },
       h.h2("Fichiers joints"),
       #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
-      h.form { method = "post", action = lien("/fichier", nom, partie),
-        enctype = "multipart/form-data",
-        h.label { ["for"] = "fichier", "Ajouter un fichier" },
-        h.input { type = "file", id = "fichier", name = "fichier", required = "required" },
-        h.button { type = "submit", "Envoyer" },
+      h.form { method: "post", action: lien("/fichier", nom, partie),
+        enctype: "multipart/form-data",
+        h.label { ["for"]: "fichier", "Ajouter un fichier" },
+        h.input { type: "file", id: "fichier", name: "fichier", required: "required" },
+        h.button { type: "submit", "Envoyer" },
       },
       refaire,
-      h.div({ id = "aide-saisie" }, ""),
+      h.div({ id: "aide-saisie" }, ""),
     },
   }
-  local tete = h.script({ src = "/editeur.js", defer = "defer" }, "")
-    .. h.script({ src = "/apercu.js", defer = "defer" }, "")
-    .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or "")
+  tete = h.script({ src: "/editeur.js", defer: "defer" }, "")     .. h.script({ src: "/apercu.js", defer: "defer" }, "")     .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"]: "refresh", content: "3" }) or "")
   local titre_page
-  if partie or fichier then
+  if partie or fichier 
     titre_page = (d.titre_niveau or fichier or partie) .. " — " .. d.titre
   else
     titre_page = d.titre
-  end
   return M.page_document(titre_page, saisie, d, tete, case_auto)
-end
 
 -- Page « Versions précédentes » d'un fichier éditable : liste des versions,
 -- texte en lecture seule de celle choisie avec les lignes changées mises en
 -- évidence, et formulaire de rétablissement sans script.
-function M.versions (d)
-  local nom, partie, fichier = d.nom, d.partie, d.fichier
-  local adresse_versions = lien("/versions", nom, partie, fichier)
-  local titre_document = d.titre or nom
-  local titre_fragment = d.titre_niveau
-  local titre_page = "Versions précédentes"
-  if titre_fragment and titre_fragment ~= "" then
+M.versions = (d) ->
+  nom, partie, fichier = d.nom, d.partie, d.fichier
+  adresse_versions = lien("/versions", nom, partie, fichier)
+  titre_document = d.titre or nom
+  titre_fragment = d.titre_niveau
+  titre_page = "Versions précédentes"
+  if titre_fragment and titre_fragment != "" 
     titre_page = titre_page .. " — " .. titre_fragment
-  end
-  if titre_document and titre_document ~= "" then
+  if titre_document and titre_document != "" 
     titre_page = titre_page .. " — " .. titre_document
-  end
-  local elements = {
-    h.p { h.a { href = lien("/doc", nom, partie, fichier), "Retour au document" } },
+  elements = {
+    h.p { h.a { href: lien("/doc", nom, partie, fichier), "Retour au document" } },
   }
-  if d.rel then
-    elements[#elements + 1] = h.p({ class = "note" }, "Fichier : ", h.code(E(d.rel)))
-  end
-  if #(d.versions or {}) == 0 then
+  if d.rel 
+    elements[#elements + 1] = h.p({ class: "note" }, "Fichier : ", h.code(E(d.rel)))
+  if #(d.versions or {}) == 0 
     elements[#elements + 1] = h.p("Aucune version précédente pour ce fichier.")
   else
     elements[#elements + 1] = h.p("Choisissez une version pour afficher son texte :")
-    local items = {}
-    for _, version in ipairs(d.versions) do
-      local courante = d.selection and d.selection.id == version.id
+    items = {}
+    for _, version in ipairs(d.versions) 
+      courante = d.selection and d.selection.id == version.id
       items[#items + 1] = h.li {
         h.a {
-          href = adresse_versions .. "&amp;version=" .. E(version.id),
-          ["aria-current"] = courante and "true" or nil,
+          href: adresse_versions .. "&amp;version=" .. E(version.id),
+          ["aria-current"]: courante and "true" or nil,
           E(version.date),
         },
       }
-    end
-    elements[#elements + 1] = h.ul({ class = "versions-liste" }, items)
-  end
-  if d.selection then
-    local selection = d.selection
+    elements[#elements + 1] = h.ul({ class: "versions-liste" }, items)
+  if d.selection 
+    selection = d.selection
     elements[#elements + 1] = h.h2("Version du " .. E(selection.date_complete))
-    local identique = d.identique == true
+    identique = d.identique == true
     local legende
-    if identique then
+    if identique 
       legende = "Identique au texte actuel."
-    elseif not (d.lignes and d.changees) then
+    elseif not (d.lignes and d.changees) 
       legende = "Texte trop long pour montrer les différences."
     else
-      local changee = false
-      for _, marquee in ipairs(d.changees) do
-        if marquee then
+      changee = false
+      for _, marquee in ipairs(d.changees) 
+        if marquee 
           changee = true
           break
-        end
-      end
-      if not changee then
+      if not changee 
         legende = "Cette version ne contient aucune ligne nouvelle ; le texte actuel en a seulement en plus."
       else
         legende = "Les lignes sur fond coloré diffèrent du texte actuel."
-      end
-    end
-    elements[#elements + 1] = h.p({ class = "note version-legende" }, E(legende))
-    if not identique then
+    elements[#elements + 1] = h.p({ class: "note version-legende" }, E(legende))
+    if not identique 
       elements[#elements + 1] = h.form {
-        method = "post",
-        action = adresse_versions,
-        h.input { type = "hidden", name = "version", value = E(selection.id) },
-        h.button { type = "submit", class = "principal", "Revenir à cette version" },
+        method: "post",
+        action: adresse_versions,
+        h.input { type: "hidden", name: "version", value: E(selection.id) },
+        h.button { type: "submit", class: "principal", "Revenir à cette version" },
       }
-    end
     local contenu
-    if d.lignes and d.changees then
-      local morceaux = {}
-      for i, ligne in ipairs(d.lignes) do
-        local morceau = E(ligne)
-        if d.changees[i] then
+    if d.lignes and d.changees 
+      morceaux = {}
+      for i, ligne in ipairs(d.lignes) 
+        morceau = E(ligne)
+        if d.changees[i] 
           morceau = '<mark class="ligne-changee">' .. morceau .. "</mark>"
-        end
         morceaux[#morceaux + 1] = morceau
-      end
       contenu = table.concat(morceaux, "\n")
     else
       contenu = E(selection.texte)
-    end
     elements[#elements + 1] = h.pre({
-      class = "version-texte",
-      ["aria-label"] = "Texte de la version en lecture seule",
+      class: "version-texte",
+      ["aria-label"]: "Texte de la version en lecture seule",
     }, contenu)
-  end
   return M.page(titre_page, elements, nil)
-end
 
 return M
