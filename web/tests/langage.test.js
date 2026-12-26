@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { StringStream } from "@codemirror/language";
-import { modeSile } from "../src/langage.js";
+import { modeSile, modeLy } from "../src/langage.js";
 
 function tokeniser(texte) {
   const lignes = texte.split("\n");
@@ -289,4 +289,45 @@ test("Les blocs fermés rendent la main au SILE même imbriqués dans une ligne"
   assert.ok(commandes.includes("\\lua"));
   assert.ok(commandes.includes("\\use"));
   modeSileApres(etat);
+});
+
+function tokeniserLy(texte) {
+  const lignes = texte.split("\n");
+  const etat = modeLy.startState(2);
+  const jetons = [];
+  for (const ligne of lignes) {
+    const stream = new StringStream(ligne, 4, 2);
+    if (stream.eol()) {
+      continue;
+    }
+    let garde = 0;
+    while (!stream.eol()) {
+      stream.start = stream.pos;
+      const avant = stream.pos;
+      const jeton = modeLy.token(stream, etat);
+      assert.ok(
+        stream.pos > avant,
+        `le flux doit avancer à « ${ligne.slice(avant)} »`,
+      );
+      if (jeton) {
+        jetons.push({ texte: ligne.slice(avant, stream.pos), jeton });
+      }
+      if (++garde > 10000) {
+        throw new Error("boucle de tokenisation interminable");
+      }
+    }
+  }
+  return { jetons, etat };
+}
+
+test("LilyPond : commentaire %{ %} sur plusieurs lignes puis code", () => {
+  const { jetons, etat } = tokeniserLy("%{ debut\nmilieu\nfin %} c4 d e");
+  assert.equal(etat.commentaireBloc, false);
+  assert.ok(jetons.some((j) => j.jeton === "comment" && j.texte.includes("debut")));
+  assert.ok(jetons.some((j) => j.jeton === "comment" && j.texte.includes("milieu")));
+  const fin = jetons.find((j) => j.jeton === "comment" && j.texte.includes("fin"));
+  assert.ok(fin, "commentaire de fin absent");
+  const note = jetons.find((j) => j.texte === "c4");
+  assert.ok(note, "note après %} absente");
+  assert.notEqual(note.jeton, "comment");
 });

@@ -448,36 +448,51 @@ function M.est_document (texte)
   return false
 end
 
--- Préambule d'un maître : du début jusqu'au dernier \use qui précède le
--- contenu (les lignes vides, commentaires, \begin{document} et \use ne sont
--- pas du contenu). À défaut de \use, jusqu'au \begin{document}.
+-- Préambule d'un maître : du début jusqu'au dernier \use (ou réglage de
+-- préambule) qui précède le contenu réel. Les \use, \script, \set,
+-- \nofolios, \neverindent, \define, \lua, \raw et un \font sans texte
+-- entre accolades sont des réglages ; \font{...} ou \font[...]{...}
+-- porte du contenu. À défaut de \use, jusqu'au \begin{document}.
 function M.preamble (texte)
   local ls = lignes_decodees(texte)
+  local dernier_use
   local debut_contenu
+  local function reglage (cmd, code)
+    if cmd == "use" or cmd == "script" or cmd == "nofolios"
+      or cmd == "neverindent" or cmd == "set"
+      or cmd == "define" or cmd == "lua" or cmd == "raw" then
+      return true
+    end
+    if cmd == "font" then
+      return not (code:match("^%s*\\font%s*%b[]%s*{") or code:match("^%s*\\font%s*{"))
+    end
+    return false
+  end
   for i, l in ipairs(ls) do
-    if not l.code:match("^%s*$") and not est_begin_document(l.code)
-      and commande(l.code) ~= "use" then
-      debut_contenu = i
-      break
+    local code = l.code
+    if not code:match("^%s*$") and not est_begin_document(l.code) then
+      local cmd = commande(code)
+      if cmd == "use" then
+        dernier_use = i
+      elseif not reglage(cmd, code) then
+        debut_contenu = i
+        break
+      end
     end
   end
   local limite = debut_contenu and (debut_contenu - 1) or #ls
-  local dernier_use
-  for i = 1, limite do
-    if commande(ls[i].code) == "use" then
-      dernier_use = i
+  local fin = limite
+  if dernier_use then
+    fin = dernier_use
+    if limite > fin then
+      fin = limite
     end
-  end
-  local fin = dernier_use
-  if not fin then
-    for i = 1, limite do
+  elseif not debut_contenu then
+    for i = 1, #ls do
       if est_begin_document(ls[i].code) then
         fin = i
       end
     end
-  end
-  if not fin then
-    fin = limite
   end
   local morceaux = {}
   for i = 1, fin do
@@ -760,6 +775,158 @@ function M.sources_cantus (texte)
   return r
 end
 
+function M.est_partition_source (chemin)
+  return type(chemin) == "string" and (chemin:match("%.gabc$") ~= nil or chemin:match("%.ly$") ~= nil)
+end
+
+local function citations_commandes (texte, noms, accepter)
+  local r = {}
+  local chercher = {}
+  for _, nom in ipairs(noms) do
+    chercher[nom] = true
+  end
+  for _, l in ipairs(lignes_decodees(texte)) do
+    local code = l.code
+    local pos = 1
+    while pos <= #code do
+      local s = code:find("\\", pos, true)
+      if not s then
+        break
+      end
+      local debut = s + 1
+      local fin = code:find("[^%a]", debut) or (#code + 1)
+      local nom = code:sub(debut, fin - 1)
+      if chercher[nom] then
+        local avant = s > 1 and code:sub(s - 1, s - 1) == "\\"
+        local apres = code:sub(fin, fin)
+        local i = fin
+        while code:sub(i, i):match("%s") do
+          i = i + 1
+        end
+        local options = ""
+        if code:sub(i, i) == "[" then
+          local j = fermer_options(code, i + 1)
+          if j then
+            options = code:sub(i + 1, j - 1)
+            i = j + 1
+            while code:sub(i, i):match("%s") do
+              i = i + 1
+            end
+          end
+        end
+        if not avant and not (apres or ""):match("%a") and code:sub(i, i) == "{" then
+          local j = code:find("}", i + 1, true)
+          if j then
+            local source = code:sub(i + 1, j - 1):match("^%s*(.-)%s*$")
+            if source ~= "" and accepter(source, nom) then
+              r[#r + 1] = { source = source, commande = nom, options = options, ligne = l.numero }
+            end
+            pos = j + 1
+          else
+            pos = fin
+          end
+        else
+          pos = fin
+        end
+      else
+        pos = (fin > debut) and fin or (s + 1)
+      end
+    end
+  end
+  return r
+end
+
+local function accepter_ly (source, nom)
+  local ext = source:match("(%.[^./]+)$")
+  if nom == "musicfile" then
+    return ext == ".ly" or ext == ".ily"
+  end
+  return ext == ".ly" or ext == ".ily"
+end
+
+function M.citations_ly (texte)
+  return citations_commandes(texte, { "lilypondfile", "includely", "musicfile" }, accepter_ly)
+end
+
+function M.sources_ly (texte)
+  local r, vus = {}, {}
+  for _, c in ipairs(M.citations_ly(texte or "")) do
+    if c.source and not vus[c.source] then
+      vus[c.source] = true
+      r[#r + 1] = c.source
+    end
+  end
+  return r
+end
+
+function M.citation_gabc (texte, source)
+  local r = citations_commandes(texte, { "cantus", "gabcfile" }, function (src)
+    return src == source
+  end)
+  return r[1]
+end
+
+function M.citation_partition (texte, fichier)
+  if fichier:match("%.gabc$") then
+    local c = M.citation_gabc(texte, fichier)
+    if c then
+      local opt = c.options ~= "" and ("[" .. c.options .. "]") or ""
+      return "\\" .. c.commande .. opt .. "{" .. c.source .. "}"
+    end
+    return nil
+  end
+  if fichier:match("%.ly$") or fichier:match("%.ily$") then
+    local r = citations_commandes(texte, { "lilypondfile", "includely", "musicfile" }, function (src)
+      return src == fichier
+    end)
+    local c = r[1]
+    if c then
+      local opt = c.options ~= "" and ("[" .. c.options .. "]") or ""
+      return "\\" .. c.commande .. opt .. "{" .. c.source .. "}"
+    end
+  end
+  return nil
+end
+
+function M.commande_partition_defaut (fichier, type_doc)
+  if fichier:match("%.gabc$") then
+    if type_doc == "libre" then
+      return "\\gabcfile{" .. fichier .. "}"
+    end
+    return "\\cantus{" .. fichier .. "}"
+  end
+  if M.est_partition_source(fichier) then
+    return "\\lilypondfile{" .. fichier .. "}"
+  end
+  return nil
+end
+
+function M.trouver_commande_partition (depart, fichier, lire, type_doc)
+  local cite
+  M.parcourir_inspecte(depart, function (rel)
+    local contenu = lire(rel)
+    if contenu == nil then
+      return nil
+    end
+    if not cite then
+      cite = M.citation_partition(contenu, fichier)
+    end
+    return M.lister(contenu)
+  end)
+  return cite or M.commande_partition_defaut(fichier, type_doc)
+end
+
+function M.includes_ly (texte)
+  local r, vus = {}, {}
+  for chemin in (texte or ""):gmatch('\\include%s+"([^"]+)"') do
+    if chemin ~= "" and not chemin:match("^/") and not chemin:match("^%a:") and not vus[chemin] then
+      vus[chemin] = true
+      r[#r + 1] = chemin
+    end
+  end
+  return r
+end
+
 local function module_scriptorium (options)
   return option(options, "module") == "packages.scriptorium"
 end
@@ -790,8 +957,8 @@ end
 
 -- Enveloppe d'un fragment : le préambule du maître avec exitus=dossier ajouté
 -- au \use de packages.scriptorium s'il y est, l'inclusion du fragment et la fin
--- du document.
-function M.enveloppe (preambule, fragment, dossier)
+-- du document. Si « corps » est fourni, il remplace le \include.
+function M.enveloppe (preambule, fragment, dossier, corps)
   local lignes = lignes_de(preambule or "")
   local en_bloc = false
   for i, l in ipairs(lignes) do
@@ -807,20 +974,26 @@ function M.enveloppe (preambule, fragment, dossier)
   if sortie ~= "" and sortie:sub(-1) ~= "\n" then
     sortie = sortie .. "\n"
   end
-  return sortie .. "\\include[src=" .. fragment .. "]\n\\end{document}\n"
+  local fin = corps or ("\\include[src=" .. fragment .. "]")
+  if fin:sub(-1) ~= "\n" then fin = fin .. "\n" end
+  return sortie .. fin .. "\\end{document}\n"
 end
 
--- Chemin de sortie d'un fragment : sous « gravures/ », chemin sans le préfixe
--- partes/ et sans l'extension .sil.
+-- Chemin de sortie d'un fragment : sous « gravures/ ». Les .sil gardent le
+-- chemin historique sans extension ; les partitions gardent l'extension pour
+-- éviter les collisions (x.gabc et x.ly).
 function M.chemin_gravure (partie)
   local chemin = partie:match("^partes/(.*)$") or partie
-  return (chemin:gsub("%.sil$", ""))
+  if M.est_partition_source(chemin) then
+    return chemin
+  end
+  return (chemin:gsub("%.[^./]+$", ""))
 end
 
--- Nom court d'un fragment (son fichier sans .sil).
+-- Nom court d'un fragment (son fichier sans extension).
 function M.nom_partie (partie)
   local base = partie:match("([^/]+)$") or partie
-  return (base:gsub("%.sil$", ""))
+  return (base:gsub("%.[^./]+$", ""))
 end
 
 -- Syntaxe d'un chemin relatif : segments [A-Za-z0-9._-] sans segment

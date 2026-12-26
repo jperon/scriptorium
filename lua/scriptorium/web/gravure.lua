@@ -256,9 +256,12 @@ function M.lancer (racine, nom, serveur, partie)
   if partie then
     partie = donnees.valider_partie(racine, nom, reglages, partie)
   end
-  verifier_jours_vides(racine, nom, reglages, e, partie)
+  local partition = inclusions.est_partition_source(partie)
+  if not partition then
+    verifier_jours_vides(racine, nom, reglages, e, partie)
+  end
   local cible = dossier_cible(racine, nom, partie, reglages)
-  local modele_cree = donnees.type(reglages) ~= "libre"
+  local modele_cree = (not partition) and donnees.type(reglages) ~= "libre"
   local empreinte = donnees.empreinte_editable(racine, nom, reglages, partie)
   local lecture, ecriture = assert(unix.pipe())
   local relais = assert(unix.fork())
@@ -351,8 +354,9 @@ local function nom_enveloppe (base)
   return nom
 end
 
--- Dans le fils du superviseur : grave un fragment de document libre en une
--- seule passe, avec la même enveloppe temporaire que grave.lua.
+
+-- Dans le fils du superviseur : grave un fragment en une seule passe.
+-- Pour une partition (.gabc/.ly), l'enveloppe contient la commande de citation.
 local function graver_sile_partie (racine, nom, dossier, reglages, e, partie)
   local ed = dossier .. "/" .. e.dossier
   donnees.preparer_polices(racine, nom, reglages)
@@ -363,7 +367,14 @@ local function graver_sile_partie (racine, nom, dossier, reglages, e, partie)
   assert(unix.makedirs(ed .. "/" .. sous))
   local contenu_maitre = donnees.lire(ed .. "/" .. e.source) or ""
   local enveloppe = nom_enveloppe(ed)
-  local contenu = inclusions.enveloppe(inclusions.preamble(contenu_maitre), partie, sous)
+  local corps
+  if inclusions.est_partition_source(partie) then
+    local function lire (rel)
+      return donnees.lire(ed .. "/" .. rel)
+    end
+    corps = inclusions.trouver_commande_partition(e.source, partie, lire, donnees.type(reglages))
+  end
+  local contenu = inclusions.enveloppe(inclusions.preamble(contenu_maitre), partie, sous, corps)
   local f = assert(io.open(ed .. "/" .. enveloppe, "wb"))
   assert(f:write(contenu))
   assert(f:close())
@@ -422,6 +433,9 @@ local function graver (racine, nom, dossier, empreinte, partie)
   if not e then
     io.stderr:write("web : ce modele est encore en préparation.\n")
     return 1
+  end
+  if partie and inclusions.est_partition_source(partie) then
+    return graver_sile_partie(racine, nom, dossier, reglages, e, partie)
   end
   if donnees.type(reglages) == "libre" then
     if partie then

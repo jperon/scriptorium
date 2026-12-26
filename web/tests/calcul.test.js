@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   borneLargeur,
+  chargementActuel,
+  commencerChargement,
   decalagePage,
   defilementPourPosition,
   largeurMemorisee,
@@ -81,4 +83,21 @@ test("largeur mémorisée : la moitié sans valeur lisible, bornée sinon", () =
   assert.equal(largeurMemorisee("100"), 80);
   assert.equal(borneLargeur(10), 20);
   assert.equal(borneLargeur(90), 80);
+});
+
+test("chargement d'aperçu : un lent dépassé par un rapide, seul le second s'affiche", () => {
+  let courant = 0;
+  const lent = commencerChargement(courant);
+  courant = lent;
+  const rapide = commencerChargement(courant);
+  courant = rapide;
+  // Le rapide a pris la main.
+  assert.equal(chargementActuel(courant, rapide), true);
+  assert.equal(chargementActuel(courant, lent), false);
+  // Simulation : le lent finit après le rapide => ignoré, le rapide s'applique.
+  let affiche = null;
+  const finir = (id, nom) => { if (chargementActuel(courant, id)) affiche = nom; };
+  finir(rapide, "partition");
+  finir(lent, "livre");
+  assert.equal(affiche, "partition");
 });

@@ -107,3 +107,13 @@ export function largeurMemorisee(texte, bornes = LARGEUR_SAISIE) {
   const valeur = Number(texte);
   return Number.isFinite(valeur) ? borneLargeur(valeur, bornes) : bornes.defaut;
 }
+
+// Identifiant d'un chargement d'aperçu : un nouveau chargement dépasse
+// l'ancien, qui doit alors s'arrêter sans rien modifier.
+export function commencerChargement(courant) {
+  return (courant || 0) + 1;
+}
+
+export function chargementActuel(courant, id) {
+  return courant === id;
+}

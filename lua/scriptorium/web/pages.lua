@@ -233,7 +233,7 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .zone-editeur{flex:1;min-height:0;display:flex;flex-direction:column}
 .zone-editeur .cm-editor{flex:1;min-height:0}
 .barre-insertion{flex:none;position:relative;margin:0 0 2px}
-.barre-insertion [role=toolbar]{display:flex;gap:2px;overflow-x:auto}
+.barre-insertion [role=toolbar]{display:flex;gap:2px;flex-wrap:wrap}
 .disposition-document .barre-insertion button{font-size:.8rem;line-height:1.2;height:26px;padding:0 .4rem;white-space:nowrap}
 .barre-insertion [data-action=gras]{font-weight:700;min-width:1.8rem}
 .barre-insertion [data-action=italique]{font-style:italic;min-width:1.8rem}
@@ -508,6 +508,10 @@ local function est_gabc (chemin)
   return type(chemin) == "string" and chemin:match("%.gabc$") ~= nil
 end
 
+local function est_partition_fichier (chemin)
+  return type(chemin) == "string" and (chemin:match("%.gabc$") or chemin:match("%.ly$") or chemin:match("%.ily$")) ~= nil
+end
+
 -- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
 -- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
 -- page du fragment désigné. Un GABC s'ouvre dans le niveau courant.
@@ -523,13 +527,15 @@ end
 
 -- Bloc d'état, mis à jour par le script à partir de GET /etat. partie, source
 -- et maitre désignent le niveau édité et le maître du document.
-function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
+function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_ouvert)
   local en_cours = etat.etat == "en-cours"
   local journal = M.journal_etat(etat)
   source = source or maitre or "livre.sil"
+  local cible_partition = fichier_ouvert and est_partition_fichier(fichier_ouvert) and fichier_ouvert or nil
   local blocs = { id = "etat", class = "etat", ["data-etat"] = E(etat.etat),
     ["data-nom"] = E(nom), ["data-partie"] = E(partie or ""),
     ["data-source"] = E(source), ["data-maitre"] = E(maitre or ""),
+    ["data-cible-fichier"] = E(cible_partition or ""),
     ["data-pdf"] = pdf and "1" or "0",
     ["data-apercu"] = apercu and "1" or "0" }
   blocs[#blocs + 1] = h.p({ id = "etat-texte", role = "status" }, E(M.texte_etat(etat)))
@@ -543,7 +549,7 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
   local ligne = etat.ligne
   local fichier = etat.fichier or source
   local href
-  if est_gabc(fichier) then
+  if est_partition_fichier(fichier) then
     href = lien("/doc", nom, partie, fichier)
   else
     href = lien("/doc", nom, cible_erreur(etat.fichier, source, maitre, partie))
@@ -556,18 +562,19 @@ function M.bloc_etat (nom, etat, pdf, apercu, graver, partie, source, maitre)
       ["data-ligne"] = ligne and tostring(ligne) or "",
       ["data-fichier"] = E(fichier) },
       ligne and ("Aller à la ligne " .. ligne) or ""))
+  local cible_pdf = cible_partition or partie
   blocs[#blocs + 1] = h.form({ id = "etat-arreter", method = "post",
-    action = lien("/arreter", nom, partie), hidden = not en_cours and "hidden" or nil },
+    action = lien("/arreter", nom, partie, cible_partition), hidden = not en_cours and "hidden" or nil },
     h.button { type = "submit", class = "danger", "Arrêter" })
   local actions = { id = "etat-actions", hidden = en_cours and "hidden" or nil }
   if graver then
     actions[#actions + 1] = h.form { id = "etat-graver", method = "post",
-      action = lien("/graver", nom, partie),
+      action = lien("/graver", nom, partie, cible_partition),
       h.button { type = "submit", title = BULLE_GRAVER, "Graver" } }
   end
   actions[#actions + 1] = h.p({ id = "etat-liens", hidden = not pdf and "hidden" or nil },
-    h.a { id = "etat-voir", href = lien("/pdf", nom, partie), "Voir le PDF" }, " · ",
-    h.a { id = "etat-telecharger", href = lien("/pdf", nom, partie) .. "&amp;telecharger=1",
+    h.a { id = "etat-voir", href = lien("/pdf", nom, partie, cible_partition), "Voir le PDF" }, " · ",
+    h.a { id = "etat-telecharger", href = lien("/pdf", nom, partie, cible_partition) .. "&amp;telecharger=1",
       "Télécharger" })
   blocs[#blocs + 1] = h.div(actions)
   blocs[#blocs + 1] = h.details({ id = "etat-journal",
@@ -583,23 +590,30 @@ local script_etat = [[
   if (!bloc) return;
   var nom = bloc.dataset.nom;
   var partie = bloc.dataset.partie || "";
+  var partieDoc = bloc.dataset.partieDoc || partie;
   var source = bloc.dataset.source || "";
   var maitre = bloc.dataset.maitre || "";
+  var cibleFichier = bloc.dataset.cibleFichier || "";
   var minuterie = null;
   function suffixePartie(p) {
     return p ? "&partie=" + encodeURIComponent(p) : "";
+  }
+  function suffixeCible() {
+    var s = suffixePartie(partie);
+    if (cibleFichier) s += "&fichier=" + encodeURIComponent(cibleFichier);
+    return s;
   }
   function montrer(el, visible) {
     if (el) el.hidden = !visible;
   }
   function lienDoc(fichier, ligne) {
     var href;
-    if (fichier && /\.gabc$/.test(fichier)) {
-      href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(partie)
+    if (fichier && (/\.gabc$/.test(fichier) || /\.ly$|\.ily$/.test(fichier))) {
+      href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(partieDoc)
         + "&fichier=" + encodeURIComponent(fichier);
     } else {
       var cible;
-      if (!fichier || fichier === source) cible = partie;
+      if (!fichier || fichier === source) cible = partieDoc;
       else if (maitre && fichier === maitre) cible = "";
       else cible = fichier;
       href = "/doc?nom=" + encodeURIComponent(nom) + suffixePartie(cible);
@@ -649,7 +663,7 @@ local script_etat = [[
     }
   }
   function rafraichir() {
-    return fetch("/etat?nom=" + encodeURIComponent(nom) + suffixePartie(partie), {
+    return fetch("/etat?nom=" + encodeURIComponent(nom) + suffixeCible(), {
       headers: { Accept: "application/json" },
       credentials: "same-origin",
     })
@@ -675,8 +689,8 @@ local script_etat = [[
 function M.suivi (nom, titre, etat, pdf, apercu, options)
   options = options or {}
   return M.page("Gravure de " .. titre, {
-    h.p { h.a { href = lien("/doc", nom, options.partie), "Contenu et réglages" } },
-    M.bloc_etat(nom, etat, pdf, apercu, true, options.partie, options.source, options.maitre),
+    h.p { h.a { href = lien("/doc", nom, options.partie, options.fichier), "Contenu et réglages" } },
+    M.bloc_etat(nom, etat, pdf, apercu, true, options.partie, options.source, options.maitre, options.fichier),
     h.script(script_etat),
   }, etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"] = "refresh", content = "3" }) or nil)
 end
@@ -786,20 +800,21 @@ local function barre_apercu ()
   }
 end
 
-local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele, auto_graver)
+local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele, auto_graver, partie_doc, fichier, citations)
   local elements = { barre_apercu() }
   if partie and apercu_maitre then
     local lib_maitre = modele and "Livre entier" or "Document entier"
-    local href_partie = lien("/doc", nom, partie)
-    local href_maitre = lien("/doc", nom, partie, nil, "maitre")
+    local href_partie = lien("/doc", nom, partie_doc or partie, fichier)
+    local href_maitre = lien("/doc", nom, partie_doc or partie, fichier, "maitre")
+    local lib_partie = fichier and "Cette partition" or "Cette partie"
     elements[#elements + 1] = h.p { class = "choix-apercu", role = "group", ["aria-label"] = "Aperçu affiché",
       (apercu_mode == "maitre")
         and h.span { class = "choix-apercu-actif", lib_maitre }
         or h.a({ href = href_maitre, class = "choix-apercu-lien", ["data-apercu-choix"] = "maitre" }, lib_maitre),
       h.span({ class = "choix-apercu-sep", ["aria-hidden"] = "true" }, " | "),
       (apercu_mode ~= "maitre")
-        and h.span { class = "choix-apercu-actif", "Cette partie" }
-        or h.a({ href = href_partie, class = "choix-apercu-lien", ["data-apercu-choix"] = "partie" }, "Cette partie"),
+        and h.span { class = "choix-apercu-actif", lib_partie }
+        or h.a({ href = href_partie, class = "choix-apercu-lien", ["data-apercu-choix"] = "partie" }, lib_partie),
     }
   end
   local mention
@@ -818,16 +833,22 @@ local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, aper
   elements[#elements + 1] = h.div { class = "apercu-defilement", id = "apercu-defilement",
     tabindex = "0", ["aria-label"] = "Aperçu du PDF",
     h.div { class = "apercu-pages", id = "apercu-pages" } }
-  return balise("div", { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
+  local attrs = { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
     ["data-partie"] = E(partie or ""),
+    ["data-partie-doc"] = E(partie_doc or ""),
+    ["data-fichier"] = E(fichier or ""),
     ["data-apercu-mode"] = E(apercu_mode or "partie"),
     ["data-apercu"] = apercu and "1" or "0",
-    ["data-auto-graver"] = auto_graver and "1" or nil }, elements)
+    ["data-auto-graver"] = auto_graver and "1" or nil }
+  if citations and #citations > 0 then
+    attrs["data-citations"] = E(EncodeJson(citations))
+  end
+  return balise("div", attrs, elements)
 end
 
-local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre)
+local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre, fichier_ouvert)
   return h.div { class = "etat-gravure", ["aria-label"] = "Gravure",
-    M.bloc_etat(nom, etat, pdf, apercu, false, partie, source, maitre),
+    M.bloc_etat(nom, etat, pdf, apercu, false, partie, source, maitre, fichier_ouvert),
   }
 end
 
@@ -836,10 +857,11 @@ end
 function M.page_document (titre, saisie, d, tete, options)
   local maitre = d.editable and d.editable.source
   local source = d.source_nom or maitre
+  local cible = d.cible_apercu or d.partie
   local apercu = {
-    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, d.partie,
-      d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele, d.auto_graver_partie),
-    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre),
+    bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, cible,
+      d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele, d.auto_graver_partie, d.partie, d.fichier, d.citations_fichier),
+    bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre, d.fichier),
   }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",
     id = "panneau-saisie", ["aria-label"] = "Saisie" }, saisie)
@@ -969,6 +991,8 @@ function M.libre (d)
   local saisie = {
     M.erreur_document(erreur),
     h.form { method = "post", action = lien("/doc", nom, partie, fichier), id = FORMULAIRE, class = "saisie-source",
+      h.input { type = "hidden", name = "empreinte", id = "empreinte-doc",
+        value = E(d.empreinte or "") },
       h.label { ["for"] = "source", class = "masque-visuel",
         fichier and ("Chant GABC (" .. E(d.titre_piece or source_nom) .. ")")
           or ("Source SILE (" .. E(source_nom) .. ")") },

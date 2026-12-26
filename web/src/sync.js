@@ -85,6 +85,35 @@ export function reperePourClic(reperes, fichier, ligne, texteLigne) {
   return premierRepereDescendants(reperes, fichier);
 }
 
+// Repère d'une partition ouverte : parmi les citations {f,l} du document entier,
+// garde la citation dont le repère a la plus grande hauteur (pièce gravée, pas
+// un renvoi) ; à égalité, la première page.
+export function reperePourPartition(reperes, citations) {
+  if (!Array.isArray(reperes) || !Array.isArray(citations)) return null;
+  let meilleur = null;
+  let meilleurH = -Infinity;
+  let meilleurP = Infinity;
+  for (const c of citations) {
+    if (!c || typeof c.f !== "string" || !Number.isFinite(c.l)) continue;
+    let rep = null;
+    let maxH = 0;
+    for (const r of reperes) {
+      if (!r || r.f !== c.f || r.l !== c.l || !Number.isFinite(r.p)) continue;
+      if (!rep || avant(r, rep)) rep = r;
+      const h = Number.isFinite(r.h) ? r.h : 0;
+      if (h > maxH) maxH = h;
+    }
+    if (!rep) continue;
+    const p = rep.p;
+    if (!meilleur || maxH > meilleurH || (maxH === meilleurH && p < meilleurP)) {
+      meilleur = rep;
+      meilleurH = maxH;
+      meilleurP = p;
+    }
+  }
+  return meilleur;
+}
+
 // Repère sous un point du PDF (page 1-based, coordonnées en points, origine en haut).
 // Prend le repère dont le rectangle contient le point ; à défaut le plus proche
 // sur la même page par distance verticale au centre.

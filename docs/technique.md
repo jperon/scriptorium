@@ -449,6 +449,18 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   dossier du document (`packages/`, `grave`, `vendor/`) sont remises à jour par
   `scriptorium.depot` quand elles existent : la gravure par Scriptorium lit le Lua
   de l'exécutable, mais le lanceur autonome `grave` du dossier lit ces copies.
+- Aperçu d'une partition (`.gabc` ou `.ly`) : la cible d'aperçu est le fichier
+  cité (`fichier`/`partie`), gravé seul dans une enveloppe SILE réutilisant le
+  préambule du maître (`inclusions.preamble`) et la commande de citation trouvée
+  dans le document (`inclusions.trouver_commande_partition`, parcours du maître
+  et des inclusions). L'empreinte d'une partition inclut le préambule, le
+  contenu du fichier (et les `\include` LilyPond locaux normalisés), et la
+  commande de citation. Les sorties vont sous `gravures/<chemin>.gabc/` ou
+  `gravures/<chemin>.ly/` (l'extension est gardée pour éviter les collisions ;
+  les `.sil` gardent le chemin historique). `POST /partition` crée un fichier
+  modèle (nom tiré du titre) et insère la commande de citation dans le source,
+  sans écrire avant `\begin{document}` ni après `\end{document}` ; en cas
+  d'échec d'enregistrement du source, le fichier créé est retiré.
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
