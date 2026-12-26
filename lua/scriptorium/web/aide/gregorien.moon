@@ -1,37 +1,36 @@
 -- Guide : saisir un chant grégorien en GABC.
 
-return function (c)
-  local h, E = c.h, c.E
-  local k = function (texte)
-    return h.code(E(texte))
-  end
-  local function ligne_neume (nom, ecriture, id, description)
-    local e = c.ex.par_id[id]
-    local attributs = {}
-    if nom == "Note liquescente" then
+(c) ->
+  h, E = c.h, c.E
+  k = (texte) ->
+    h.code(E(texte))
+  ligne_neume = (nom, ecriture, id, description) ->
+    e = c.ex.par_id[id]
+    attributs = {}
+    if nom == "Note liquescente" 
       attributs.class = "nom-long"
-    end
+
     return h.tr({
       h.td(attributs, h.strong(E(nom))),
       h.td(k(ecriture)),
       h.td(c.img(e.image, e.alt)),
       h.td(E(description)),
     })
-  end
-  local hauteurs = {
+
+  hauteurs = {
     { "a", "la" }, { "b", "si" }, { "c", "do" }, { "d", "ré" },
     { "e", "mi" }, { "f", "fa" }, { "g", "sol" }, { "h", "la" },
     { "i", "si" }, { "j", "do" }, { "k", "ré" }, { "l", "mi" }, { "m", "fa" },
   }
-  local lettres_hauteurs, notes_hauteurs = {}, {}
-  for _, ligne in ipairs(hauteurs) do
-    lettres_hauteurs[#lettres_hauteurs + 1] = h.th({ scope = "col" }, E(ligne[1]))
+  lettres_hauteurs,notes_hauteurs = {}, {}
+  for _, ligne in ipairs(hauteurs) 
+    lettres_hauteurs[#lettres_hauteurs + 1] = h.th({ scope: "col" }, E(ligne[1]))
     notes_hauteurs[#notes_hauteurs + 1] = h.td(E(ligne[2]))
-  end
+
   return {
     {
-      id = "principe", titre = "Le principe du GABC",
-      blocs = {
+      id: "principe", titre: "Le principe du GABC",
+      blocs: {
         h.p("Un chant grégorien s’écrit avec un texte et des notes en lettres, dans un bloc créé par le bouton « Chant » de la barre. Le bouton ajoute la ligne " ..
           k("\\use[module=packages.gabc]") .. " en tête du document si elle manque, puis ouvre le bloc par " ..
           k("\\begin[initial=none]{gabc}") .. " et le ferme par " .. k("\\end{gabc}") .. "."),
@@ -42,8 +41,8 @@ return function (c)
       },
     },
     {
-      id = "cle", titre = "La clé",
-      blocs = {
+      id: "cle", titre: "La clé",
+      blocs: {
         h.p("Au début du chant, une clé entre parenthèses indique comment lire les lettres : " ..
           k("(c4)") .. " est une clé de do placée sur la quatrième ligne de la portée. " ..
           k("(c3)") .. " la place sur la troisième ligne, et " .. k("(f3)") ..
@@ -55,13 +54,13 @@ return function (c)
       },
     },
     {
-      id = "hauteurs", titre = "Les hauteurs a à m",
-      blocs = {
+      id: "hauteurs", titre: "Les hauteurs a à m",
+      blocs: {
         h.p("Les notes s’écrivent avec les lettres de " .. k("a") .. " à " .. k("m") ..
           ". " .. k("a") .. " est la plus basse et " .. k("m") .. " la plus haute ; chaque lettre monte d’un cran sur la portée. En clé " ..
           k("(c4)") .. ", elles valent :"),
-        h.div({ class = "table-defilement" },
-          h.table({ class = "aide-hauteurs" },
+        h.div({ class: "table-defilement" },
+          h.table({ class: "aide-hauteurs" },
             h.tbody(
               h.tr(lettres_hauteurs),
               h.tr(notes_hauteurs)))),
@@ -71,16 +70,16 @@ return function (c)
       },
     },
     {
-      id = "neumes", titre = "Les neumes courants",
-      blocs = {
+      id: "neumes", titre: "Les neumes courants",
+      blocs: {
         h.p("Un neume est un groupe de notes chantées sur une même syllabe. Voici les plus fréquents ; la lettre de gauche est la première note chantée."),
-        h.div({ class = "table-defilement" },
-          h.table({ class = "aide-neumes" },
+        h.div({ class: "table-defilement" },
+          h.table({ class: "aide-neumes" },
             h.thead(h.tr({
-              h.th({ scope = "col" }, "Nom"),
-              h.th({ scope = "col" }, "Écriture"),
-              h.th({ scope = "col" }, "Image"),
-              h.th({ scope = "col" }, "Description"),
+              h.th({ scope: "col" }, "Nom"),
+              h.th({ scope: "col" }, "Écriture"),
+              h.th({ scope: "col" }, "Image"),
+              h.th({ scope: "col" }, "Description"),
             })),
             h.tbody({
               ligne_neume("Punctum", "(g)", "gabc-punctum",
@@ -103,8 +102,8 @@ return function (c)
       },
     },
     {
-      id = "barres", titre = "Les barres",
-      blocs = {
+      id: "barres", titre: "Les barres",
+      blocs: {
         h.p("Les barres séparent les phrases du chant. Elles s’écrivent dans leurs propres parenthèses, entre deux mots :"),
         h.ul {
           h.li(k("(,)") .. " : quart de barre."),
@@ -118,8 +117,8 @@ return function (c)
       },
     },
     {
-      id = "point-episeme", titre = "Le point et l’épisème",
-      blocs = {
+      id: "point-episeme", titre: "Le point et l’épisème",
+      blocs: {
         h.p("Le point " .. k(".") .. " placé après une note l’allonge (point d’augmentation) : " ..
           k("(g.)") .. " est un punctum de hauteur g avec un point."),
         h.p("L’épisème " .. k("_") .. " placé après une note trace un petit trait horizontal au-dessus d’elle : " ..
@@ -128,8 +127,8 @@ return function (c)
       },
     },
     {
-      id = "bemol", titre = "Le bémol",
-      blocs = {
+      id: "bemol", titre: "Le bémol",
+      blocs: {
         h.p("En clé " .. k("(c4)") .. ", un bémol se place sur le si, c’est-à-dire la hauteur " .. k("i") ..
           ". Écrivez " .. k("ix") .. " avant la note " .. k("i") .. " : dans " .. k("(ixi)") ..
           ", le bémol précède la note si. Le bémol s’écrit donc avant la note qu’il modifie."),
@@ -137,8 +136,8 @@ return function (c)
       },
     },
     {
-      id = "texte", titre = "Le texte sous la portée",
-      blocs = {
+      id: "texte", titre: "Le texte sous la portée",
+      blocs: {
         h.p("Écrivez le texte juste avant les parenthèses de ses notes. Séparez les syllabes d’un même mot sans espace ; mettez un espace entre deux mots. La ponctuation reste attachée au mot : " ..
           k("Lau(g)dá(h)te(hg) Dó(g)mi(h)num.(g)") .. "."),
         h.p("Le graveur place le texte sous les notes et ajoute les traits d’union seulement si l’espace entre syllabes le demande. Les accents et les lettres latines sont acceptés."),
@@ -146,8 +145,8 @@ return function (c)
       },
     },
     {
-      id = "erreurs", titre = "Erreurs habituelles",
-      blocs = {
+      id: "erreurs", titre: "Erreurs habituelles",
+      blocs: {
         h.ul {
           h.li("Oubli de " .. k("\\use[module=packages.gabc]") ..
             " : le message dit " ..
@@ -169,13 +168,13 @@ return function (c)
           h.li("Une note ou une barre saisie hors des parenthèses reste du texte : elle s’imprime sous la portée au lieu d’être gravée."),
         },
         h.p("Après une erreur, le message s’affiche dans la page ; « Aller à la ligne N » place le curseur sur la ligne à corriger. La page " ..
-          h.a({ href = c.lien_page("problemes") }, "Quand quelque chose ne va pas") ..
+          h.a({ href: c.lien_page("problemes") }, "Quand quelque chose ne va pas") ..
           " reprend les messages fréquents."),
       },
     },
     {
-      id = "complet", titre = "Un exemple complet expliqué mot à mot",
-      blocs = {
+      id: "complet", titre: "Un exemple complet expliqué mot à mot",
+      blocs: {
         h.p("Voici un chant très court, gravé ci-dessous :"),
         c.exemple("gabc-complet"),
         h.ul {
@@ -192,14 +191,13 @@ return function (c)
       },
     },
     {
-      id = "gregobase", titre = "Où trouver d’autres chants",
-      blocs = {
+      id: "gregobase", titre: "Où trouver d’autres chants",
+      blocs: {
         h.p("Le site GregoBase (" ..
-          h.a({ href = "https://gregobase.selapa.net", target = "_blank", rel = "noopener" },
+          h.a({ href: "https://gregobase.selapa.net", target: "_blank", rel: "noopener" },
             "gregobase.selapa.net") ..
           ") offre beaucoup de chants déjà saisis en GABC. Vous pouvez copier le code d’un chant et le coller dans votre document à la place de l’exemple, en gardant la partie qui commence par la clé, comme " ..
           k("(c4)") .. " ou " .. k("(c3)") .. "."),
       },
     },
   }
-end

@@ -2,50 +2,46 @@
 -- guide, par le test web et par le script de captures. Aucun exemple n'est
 -- recopié ailleurs.
 
-local M = {}
+M = {}
 
-local function source_document (corps, modules, options)
+source_document = (corps, modules, options) ->
   options = options or {}
-  local lignes = {
+  lignes = {
     "\\begin[papersize=" .. (options.papersize or "a5") .. ",class=plain]{document}",
   }
-  for _, module in ipairs(modules or {}) do
+  for _, module in ipairs(modules or {}) 
     lignes[#lignes + 1] = "\\use[module=packages." .. module .. "]"
-  end
+
   lignes[#lignes + 1] = "\\nofolios"
-  lignes[#lignes + 1] = "\\font[family=Linux Libertine O,size="
-    .. (options.taille or "11pt") .. ",language=fr]"
+  lignes[#lignes + 1] = "\\font[family=Linux Libertine O,size="     .. (options.taille or "11pt") .. ",language=fr]"
   lignes[#lignes + 1] = ""
   lignes[#lignes + 1] = corps
   lignes[#lignes + 1] = "\\end{document}"
   lignes[#lignes + 1] = ""
   return table.concat(lignes, "\n")
-end
 
-local function exemple (id, corps, affiche, modules, image, alt, extras)
-  local source = source_document(corps, modules, extras and extras.options or nil)
-  local e = {
-    id = id,
-    source = source,
-    affiche = affiche or ((extras and extras.affiche_source) and source or corps),
-    image = image,
-    alt = alt,
+exemple = (id, corps, affiche, modules, image, alt, extras) ->
+  source = source_document(corps, modules, extras and extras.options or nil)
+  e = {
+    id: id,
+    source: source,
+    affiche: affiche or ((extras and extras.affiche_source) and source or corps),
+    image: image,
+    alt: alt,
   }
-  for cle, valeur in pairs(extras or {}) do
-    if cle ~= "options" and cle ~= "affiche_source" then
+  for cle, valeur in pairs(extras or {}) 
+    if cle != "options" and cle != "affiche_source" 
       e[cle] = valeur
-    end
-  end
+
+
   return e
-end
 
-local function gabc (id, code, image, alt, largeur)
-  local options = ",width=" .. (largeur or "3cm")
-  local corps = "\\begin[initial=none" .. options .. "]{gabc}\n" .. code .. "\n\\end{gabc}"
+gabc = (id, code, image, alt, largeur) ->
+  options = ",width=" .. (largeur or "3cm")
+  corps = "\\begin[initial=none" .. options .. "]{gabc}\n" .. code .. "\n\\end{gabc}"
   return exemple(id, corps, code, { "gabc" }, image, alt)
-end
 
-local liste = {
+liste = {
   -- Ecrire et mettre en forme.
   exemple("ecrire-paragraphes", [[
 Premier paragraphe.
@@ -86,7 +82,7 @@ Première page
 Deuxième page
 ]], { "gabc" }, "ecrire-saut.webp",
     "Deux pages encadrées côte à côte : « Première page » et « Deuxième page »",
-    { mode = "deux-pages", options = { taille = "24pt" } }),
+    { mode: "deux-pages", options: { taille: "24pt" } }),
 
   exemple("ecrire-image", [[
 Image jointe :
@@ -94,7 +90,7 @@ Image jointe :
 \bigskip
 \img[src=mon-image.png,width=50%fw]
 ]], nil, { "gabc", "image" }, "ecrire-image.webp",
-    "Une image jointe insérée au milieu du texte", { fichier = "mon-image.png" }),
+    "Une image jointe insérée au milieu du texte", { fichier: "mon-image.png" }),
 
   exemple("ecrire-signes", [[
 Signes : \\ \{ \} \%
@@ -110,7 +106,7 @@ Taille du texte
 Taille du texte
 ]], {}, "ecrire-taille-11.webp",
     "La phrase « Taille du texte » en 11 points",
-    { options = { taille = "11pt" } }),
+    { options: { taille: "11pt" } }),
 
   exemple("ecrire-taille-14", [[
 Taille du texte
@@ -120,7 +116,7 @@ Taille du texte
 Taille du texte
 ]], {}, "ecrire-taille-14.webp",
     "La phrase « Taille du texte » en 14 points",
-    { options = { taille = "14pt" } }),
+    { options: { taille: "14pt" } }),
 
   -- Chant grégorien.
   gabc("gabc-cle", "(c4) Dó(g)mi(h)ne.(g) (::)", "gabc-cle.webp",
@@ -214,9 +210,8 @@ Taille du texte
 M.liste = liste
 
 M.par_id = {}
-for _, e in ipairs(liste) do
+for _, e in ipairs(liste) 
   M.par_id[e.id] = e
-end
 
 M.source_document = source_document
 
