@@ -187,7 +187,7 @@ hote_admis = (hote) ->
     return true
   return adresse_ecoute == "0.0.0.0" and nom\match("^%d+%.%d+%.%d+%.%d+$") != nil
 
-PAS_DE_PDF = "Il n’y a pas encore de PDF : ouvrez le document et cliquez sur "   .. "« Enregistrer et graver »."
+PAS_DE_PDF = "Il n’y a pas encore de PDF : ouvrez le document et cliquez sur " .. "« Enregistrer et graver »."
 
 -- Lit et écrit une plage du fichier par blocs.
 routes = {
@@ -204,32 +204,12 @@ routes = {
     ["/confort.js"]: () -> servir_script("confort.js"),
     ["/pdf.worker.js"]: () -> servir_script("pdf.worker.js"),
     ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
   },
   POST: {
     ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
-    ,
     ["/quitter"]: (_, p) ->
       if not sur_boucle_locale()
-        donnees.refus("Scriptorium ne s’arrête que depuis l’ordinateur où il tourne "           .. "(boucle locale).", 403)
+        donnees.refus("Scriptorium ne s’arrête que depuis l’ordinateur où il tourne " .. "(boucle locale).", 403)
       en_cours, titres = {}, {}
       for _, nom in ipairs(donnees.documents(racine))
         if gravure.en_cours(racine, nom)
@@ -281,7 +261,7 @@ for methode, r in pairs(routes_documents.routes()) do
     routes[methode][chemin] = handler
 
 SANS_DOCUMENT = {}
-for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confort.js "   .. "/pdf.worker.js")\gmatch("%S+") do
+for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confort.js " .. "/pdf.worker.js")\gmatch("%S+") do
   SANS_DOCUMENT[chemin] = true
 
 -- Sert une image du guide contre la liste blanche de aide.lua : aucun chemin
@@ -311,7 +291,7 @@ traiter = () ->
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
   if not SANS_DOCUMENT[chemin] and not est_aide
     dossier = donnees.dossier(racine, nom)
-    if unix.stat(dossier .. "/reglages.json")       and donnees.editable(donnees.reglages(racine, nom)) then
+    if unix.stat(dossier .. "/reglages.json") and donnees.editable(donnees.reglages(racine, nom)) then
       exiger_libre()
   route(nom, p)
 
@@ -324,7 +304,7 @@ M.requete = () ->
     return
   if type(erreur) != "table"
     Log(kLogError, tostring(erreur))
-    erreur = { message: "Une erreur inattendue s’est produite : rechargez la page ; si elle "       .. "se répète, fermez Scriptorium et relancez-le.", code: 500 }
+    erreur = { message: "Une erreur inattendue s’est produite : rechargez la page ; si elle " .. "se répète, fermez Scriptorium et relancez-le.", code: 500 }
   html(pages.page("Action impossible", { pages.erreur(erreur.message) }), erreur.code)
 
 return M

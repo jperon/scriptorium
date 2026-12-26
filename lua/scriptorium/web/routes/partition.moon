@@ -30,7 +30,7 @@ M.routes = () ->
         for ligne in ((texte or "") .. "\n")\gmatch("([^\n]*)\n")
           sans = ligne\gsub("%%.*", "")
           if sans\match("\\use%f[%W]") or sans\match("\\script%f[%W]")
-            if sans\match("module%s*=%s*[\"']*" .. pat)               or sans\match("src%s*=%s*[\"']*" .. pat) then
+            if sans\match("module%s*=%s*[\"']*" .. pat) or sans\match("src%s*=%s*[\"']*" .. pat) then
               return true
         return false
 
@@ -102,7 +102,7 @@ M.routes = () ->
       for i = 1, 1000
         suffixe = i == 1 and "" or ("-" .. i)
         candidat = cfg.dossier .. "/" .. nom_base .. suffixe .. cfg.ext
-        if inclusions.chemin_valide(base, candidat, nil, cfg.ext)           and donnees.ecrire_exclusif(base .. "/" .. candidat, cfg.modele(titre)) then
+        if inclusions.chemin_valide(base, candidat, nil, cfg.ext) and donnees.ecrire_exclusif(base .. "/" .. candidat, cfg.modele(titre)) then
           rel = candidat
           break
       if not rel

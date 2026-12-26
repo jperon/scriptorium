@@ -60,7 +60,7 @@ creer_par_nom = (p) ->
 
 creer_depuis_modele = (p) ->
   titre = documents.titre_valide(p.titre[1])
-  modele = modeles.trouver(p.modele[1])     or donnees.refus("Choisissez un modèle dans la liste.")
+  modele = modeles.trouver(p.modele[1]) or donnees.refus("Choisissez un modèle dans la liste.")
   if modele.genre == "libre"
     cible.exiger_libre()
   source = modele.source
@@ -143,7 +143,7 @@ page_document = (nom, erreur, code, partie, fichier, message, apercu_mode) ->
         mode = "partie" -- PDF propre périmé : l'afficher en attendant
       elseif apercu_maitre
         mode = "maitre"
-      if feuille and apercu_mode != "maitre"         and not gravure.en_cours(contexte.racine, nom) then
+      if feuille and apercu_mode != "maitre" and not gravure.en_cours(contexte.racine, nom) then
         empreinte = donnees.empreinte_editable(contexte.racine, nom, reglages, cible)
         echec_meme_texte = etat_cible.etat == "echec" and etat_cible.texte_sha256 == empreinte
         if not echec_meme_texte

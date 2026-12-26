@@ -85,7 +85,7 @@ module_liturgie = () ->
   if ok
     return module
   ancien = package.path
-  package.path = "/zip/?.lua;/zip/?/init.lua;/zip/sile/?.lua;"     .. "/zip/sile/vendor/gabc/?.lua;" .. ancien
+  package.path = "/zip/?.lua;/zip/?/init.lua;/zip/sile/?.lua;" .. "/zip/sile/vendor/gabc/?.lua;" .. ancien
   trouve, resultat = pcall(require, "liturgie")
   if trouve
     pcall(require, "gabc_ortho")
@@ -139,7 +139,7 @@ dossier_gabc = (base) ->
 
 
 sans_caractere_genant = (texte) ->
-  return not (texte\find("\n", 1, true) or texte\find("\r", 1, true)     or texte\find("\0", 1, true) or texte\find(";", 1, true))
+  return not (texte\find("\n", 1, true) or texte\find("\r", 1, true) or texte\find("\0", 1, true) or texte\find(";", 1, true))
 
 -- Ajoute un chant (choisi dans le cache par « id », ou à saisir par « titre »
 -- et « genre_chant ») : écrit son GABC seulement s'il manque (jamais
@@ -165,7 +165,7 @@ ajouter_chant_plan = (racine, nom, reglages, p, partie, contenu, base) ->
       donnees.refus("Identifiant de chant invalide.", 400)
     chant = donnees.gabc_du_cache(racine, id_cache)
     if not chant
-      donnees.refus("Ce chant n’existe pas dans le cache du modele : "         .. "choisissez-en un autre.", 404)
+      donnees.refus("Ce chant n’existe pas dans le cache du modele : " .. "choisissez-en un autre.", 404)
     gabc = chant.gabc
     source_rel = "gabc/" .. id_cache .. ".gabc"
     genre_brut = chant.usage
@@ -196,13 +196,13 @@ ajouter_chant_plan = (racine, nom, reglages, p, partie, contenu, base) ->
     genre_brut = genre_saisi\match("^%s*(.-)%s*$")
     if not sans_caractere_genant(titre) or not sans_caractere_genant(genre_brut)
       donnees.refus("Le titre et le genre ne peuvent pas contenir ; ni de saut de ligne.", 400)
-    gabc = "name:" .. titre .. ";\noffice-part:" .. genre_brut       .. ";\n%%\n(c4) A(g) (::)\n"
+    gabc = "name:" .. titre .. ";\noffice-part:" .. genre_brut .. ";\n%%\n(c4) A(g) (::)\n"
     dossier_gabc(base)
     local choisi
     for i = 1, 1000
       candidat = i == 1 and "chant" or ("chant-" .. i)
       rel = "gabc/" .. candidat .. ".gabc"
-      if inclusions.chemin_valide(base, rel, nil, ".gabc")         and donnees.enregistrer_fichier(racine, nom, gabc, reglages, rel,
+      if inclusions.chemin_valide(base, rel, nil, ".gabc") and donnees.enregistrer_fichier(racine, nom, gabc, reglages, rel,
           { sans_ecraser: true }) then
         choisi = rel
         break
@@ -239,7 +239,7 @@ ajouter_chant_plan = (racine, nom, reglages, p, partie, contenu, base) ->
       titre_affiche = liturgie.orthographier(t, orthography)
   if titre_affiche == nil or titre_affiche == ""
     titre_affiche = source_rel
-  genre_affiche = (genre_brut and genre_brut != "")     and (genre_brut .. " : " .. titre_affiche) or titre_affiche
+  genre_affiche = (genre_brut and genre_brut != "") and (genre_brut .. " : " .. titre_affiche) or titre_affiche
   corps = {
     message: "« " .. genre_affiche .. " » ajouté.",
     empreinte: donnees.empreinte(nouveau_parent),
@@ -259,7 +259,7 @@ ajouter_jour_plan = (racine, nom, reglages, p, partie, contenu, base) ->
   if titre == nil or titre\match("^%s*$")
     donnees.refus("Indiquez le titre du jour.", 400)
   titre = titre\match("^%s*(.-)%s*$")
-  if titre\find("\\", 1, true) or titre\find("{", 1, true)     or titre\find("}", 1, true) or titre\find("%", 1, true)     or titre\find("\n", 1, true) or titre\find("\r", 1, true)     or titre\find("\0", 1, true) then
+  if titre\find("\\", 1, true) or titre\find("{", 1, true) or titre\find("}", 1, true) or titre\find("%", 1, true) or titre\find("\n", 1, true) or titre\find("\r", 1, true) or titre\find("\0", 1, true) then
     donnees.refus("Le titre ne peut pas contenir \\, {, } ni % : modifiez-le.", 400)
   local ligne_cible
   ligne_texte = p.ligne[1]
@@ -314,7 +314,7 @@ ajouter_jour_plan = (racine, nom, reglages, p, partie, contenu, base) ->
 jour_demande = (p) ->
   ordo = donnees.ordo(contexte.racine)
   _, jours = donnees.index(ordo)
-  j = jours[p.jour[1] or ""]     or donnees.refus("Ce jour n’existe pas : revenez au document.", 404)
+  j = jours[p.jour[1] or ""] or donnees.refus("Ce jour n’existe pas : revenez au document.", 404)
   return j.jour
 
 M.completer_arbre = completer_arbre
@@ -388,7 +388,7 @@ M.routes = () ->
           rangs[#rangs + 1] = piece.rang
       -- Un titre sans pièce fait échouer le contrôle des titres de scriptorium.
       if #pieces > 0 and #rangs == #pieces
-        donnees.refus("Gardez au moins une pièce ; pour retirer tout le jour, décochez-le dans "           .. "la liste des jours.")
+        donnees.refus("Gardez au moins une pièce ; pour retirer tout le jour, décochez-le dans " .. "la liste des jours.")
       reglages.exclues[jour.key] = #rangs > 0 and rangs or nil
       donnees.enregistrer(contexte.racine, nom, reglages)
       requete.rediriger("/doc?nom=" .. nom)
@@ -398,7 +398,7 @@ M.routes = () ->
       cible.exiger_libre()
       partie = cible.valider_partie(nom, reglages, p)
       operation = p.operation[1] or ""
-      if operation != "monter" and operation != "descendre"         and operation != "retirer" and operation != "annuler"         and operation != "ajouter-jour" and operation != "ajouter-chant" then
+      if operation != "monter" and operation != "descendre" and operation != "retirer" and operation != "annuler" and operation != "ajouter-jour" and operation != "ajouter-chant" then
         donnees.refus("Action du plan inconnue : rechargez la page.", 400)
       empreinte = p.empreinte[1]
       if not empreinte or empreinte == ""
@@ -447,7 +447,7 @@ M.routes = () ->
           if not nouveau
             donnees.refus(element, 400)
           titre = titre_element_plan(base, genre, element)
-          message = "« " .. titre .. " » a été "             .. (operation == "monter" and "monté." or "descendu.")
+          message = "« " .. titre .. " » a été " .. (operation == "monter" and "monté." or "descendu.")
       donnees.enregistrer_editable(contexte.racine, nom, nouveau, reglages, partie,
         { forcer: true, brut: true })
       corps = {

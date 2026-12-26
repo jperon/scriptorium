@@ -72,7 +72,7 @@ M.copier_atomique = (source, destination) ->
 table_lua = (chemin) ->
   f = loadfile(chemin)
   if not f 
-    M.refus("Les données du modele sont abîmées (" .. chemin .. ") : "       .. "recopiez le dossier de données d’origine, puis rechargez la page.", 500)
+    M.refus("Les données du modele sont abîmées (" .. chemin .. ") : " .. "recopiez le dossier de données d’origine, puis rechargez la page.", 500)
   return f()
 
 M.ordo = (racine) ->
@@ -133,7 +133,7 @@ M.pieces = (racine, jour) ->
   cache = require("gabc_cache")
   db = sqlite.open(racine .. "/cache/gregobase.sqlite", sqlite.OPEN_READONLY)
   if not db 
-    M.refus("Les chants du modele sont illisibles : recopiez le dossier de "       .. "données d’origine, puis rechargez la page.", 500)
+    M.refus("Les chants du modele sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
   r = {}
   for rang, partie in ipairs(jour.parts or {}) 
     if partie.id 
@@ -153,7 +153,7 @@ M.rechercher_chants = (racine, requete) ->
   cache = require("gabc_cache")
   db = sqlite.open(chemin, sqlite.OPEN_READONLY)
   if not db 
-    M.refus("Les chants du modele sont illisibles : recopiez le dossier de "       .. "données d’origine, puis rechargez la page.", 500)
+    M.refus("Les chants du modele sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
   normaliser = require("scriptorium.web.documents").normaliser_recherche
   requete_normale = normaliser(requete)
   r = {}
@@ -162,7 +162,7 @@ M.rechercher_chants = (racine, requete) ->
     for mot in requete_normale\gmatch("%S+") 
       mots[#mots + 1] = mot
     stmt = assert(db\prepare(
-      "SELECT id, title, usage FROM chants WHERE title IS NOT NULL AND title <> '' "       .. "ORDER BY title COLLATE NOCASE, id"))
+      "SELECT id, title, usage FROM chants WHERE title IS NOT NULL AND title <> '' " .. "ORDER BY title COLLATE NOCASE, id"))
     for row in stmt\nrows() 
       if #r < 50 
         titre = tostring(row.title or "")
@@ -196,7 +196,7 @@ M.gabc_du_cache = (racine, id) ->
   cache = require("gabc_cache")
   db = sqlite.open(chemin, sqlite.OPEN_READONLY)
   if not db 
-    M.refus("Les chants du modele sont illisibles : recopiez le dossier de "       .. "données d’origine, puis rechargez la page.", 500)
+    M.refus("Les chants du modele sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
   id_num = tonumber(id) or id
   trouve = false
   local titre, usage
@@ -296,7 +296,7 @@ M.copier_arbre = (source, cible, ignorer, relatif) ->
 M.sections_defaut = (ordo, profil) ->
   r = {}
   for _, section in ipairs(ordo.sections) 
-    if not section.optional       or (section.id == "toni-communes" and (profil.sections or {}).toni_communes == true) then
+    if not section.optional or (section.id == "toni-communes" and (profil.sections or {}).toni_communes == true) then
       r[#r + 1] = section.id
   return r
 
@@ -312,7 +312,7 @@ M.annexes_defaut = (ordo, profil) ->
 M.reglages = (racine, nom) ->
   texte = lire(M.dossier(racine, nom) .. "/reglages.json")
   if not texte 
-    M.refus("Le document « " .. nom .. " » n’existe pas ou a été mis à la corbeille : "       .. "revenez à l’accueil.", 404)
+    M.refus("Le document « " .. nom .. " » n’existe pas ou a été mis à la corbeille : " .. "revenez à l’accueil.", 404)
   r = assert(DecodeJson(texte))
   for _, cle in ipairs({ "sections", "annexes", "periodes", "jours", "exclues", "options" }) 
     r[cle] = r[cle] or {}
@@ -332,7 +332,7 @@ M.verifier_donnees = (racine) ->
     if not unix.stat(racine .. "/" .. chemin) 
       absentes[#absentes + 1] = chemin
   if #absentes > 0 
-    M.refus("Le modele ne peut pas être composé : données absentes (" .. table.concat(absentes, ", ")       .. "). Copiez-les dans le dossier de données, ou choisissez un autre modèle.")
+    M.refus("Le modele ne peut pas être composé : données absentes (" .. table.concat(absentes, ", ") .. "). Copiez-les dans le dossier de données, ou choisissez un autre modèle.")
 
 M.type = (reglages) ->
   return reglages.type == "libre" and "libre" or "modele"
@@ -418,7 +418,7 @@ M.maj_empreinte = (racine, nom, reglages) ->
 -- Dossier des sorties d'un fragment : gravures/<chemin sous partes/ sans
 -- .sil>/ dans le dossier éditable.
 M.dossier_partie = (racine, nom, reglages, partie) ->
-  return M.dossier_editable(racine, nom, reglages) .. "/gravures/"     .. inclusions.chemin_gravure(partie)
+  return M.dossier_editable(racine, nom, reglages) .. "/gravures/" .. inclusions.chemin_gravure(partie)
 
 -- Dossier de l'état, du journal et de l'aperçu : le document pour le maître,
 -- le dossier gravures/… pour un fragment.
@@ -439,10 +439,10 @@ M.valider_partie = (racine, nom, reglages, partie) ->
   ext = partie\match("(%.[^./]+)$")
   ok_ext = (ext == ".sil" or ext == ".gabc" or ext == ".ly")
   if partie == e.source or not ok_ext or not inclusions.chemin_valide(base, partie, nil, ext) 
-    M.refus("Chemin de fragment invalide : il doit être relatif au document, en segments "       .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par "       .. ".sil, .gabc ou .ly et rester dans le dossier du document.", 400)
+    M.refus("Chemin de fragment invalide : il doit être relatif au document, en segments " .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par " .. ".sil, .gabc ou .ly et rester dans le dossier du document.", 400)
   etat = unix.stat(base .. "/" .. partie)
   if not etat or not unix.S_ISREG(etat\mode()) 
-    M.refus("Ce fragment n’existe plus : « " .. partie .. " ». Revenez au livre en retirant "       .. "« partie » de l’adresse, ou vérifiez que le fichier n’a pas été retiré ou renommé.", 404)
+    M.refus("Ce fragment n’existe plus : « " .. partie .. " ». Revenez au livre en retirant " .. "« partie » de l’adresse, ou vérifiez que le fichier n’a pas été retiré ou renommé.", 404)
   return partie
 
 M.lire_editable = (racine, nom, reglages, partie) ->
@@ -474,7 +474,7 @@ M.valider_fichier = (racine, nom, reglages, partie, fichier) ->
   base = M.dossier_editable(racine, nom, reglages)
   if not inclusions.chemin_valide(base, fichier, nil, ext) 
     nom_type = EXTENSIONS_FICHIERS[ext]
-    M.refus("Chemin de " .. nom_type .. " invalide : il doit être relatif au document, en segments "       .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par "       .. ext .. " et rester dans le dossier du document.", 400)
+    M.refus("Chemin de " .. nom_type .. " invalide : il doit être relatif au document, en segments " .. "de lettres, chiffres, points, tirets et soulignés sans point initial, finir par " .. ext .. " et rester dans le dossier du document.", 400)
   source = M.lire_editable(racine, nom, reglages, partie)
   local trouve
   if ext == ".gabc" 
@@ -577,9 +577,9 @@ chargeur = (base) ->
   if racine_reelle 
     prefixe = racine_reelle\sub(-1) == "/" and racine_reelle or (racine_reelle .. "/")
   dedans = (chemin_reel) ->
-    return racine_reelle != nil       and (chemin_reel == racine_reelle or chemin_reel\sub(1, #prefixe) == prefixe)
+    return racine_reelle != nil and (chemin_reel == racine_reelle or chemin_reel\sub(1, #prefixe) == prefixe)
   autorise = (rel, extension) ->
-    if not racine_reelle       or not inclusions.chemin_relatif_valide(rel, extension) then
+    if not racine_reelle or not inclusions.chemin_relatif_valide(rel, extension) then
       return false
     parent = rel\match("^(.*)/[^/]+$") or ""
     chemin_parent = parent == "" and base or (base .. "/" .. parent)
@@ -655,7 +655,7 @@ chargeur = (base) ->
 -- L'aperçu est en retard quand l'empreinte actuelle diffère de celle que la
 -- gravure a retenue (texte_sha256 dans etat.json).
 M.est_perime = (empreinte, etat) ->
-  return etat != nil and etat.texte_sha256 != nil     and empreinte != etat.texte_sha256
+  return etat != nil and etat.texte_sha256 != nil and empreinte != etat.texte_sha256
 
 normaliser_chemin_rel = (base, rel) ->
   chemin = (base != "" and (base .. "/" .. rel) or rel)
@@ -863,7 +863,7 @@ regroupement_periodes = (racine, reglages) ->
     par_jour, section_periodes = {}, nil
     for _, nom in ipairs(noms) 
       periode = periodes[nom]
-      if type(periode) != "table" or not periode.debut or not periode.fin         or not periode.titre then
+      if type(periode) != "table" or not periode.debut or not periode.fin or not periode.titre then
         error("période " .. nom .. " : debut, fin et titre obligatoires")
       debut, fin = par_cle[periode.debut], par_cle[periode.fin]
       if not debut or not fin or debut.section != fin.section 
@@ -878,7 +878,7 @@ regroupement_periodes = (racine, reglages) ->
             error("périodes de découpage recouvrantes : " .. cle)
           par_jour[cle] = periode.titre
     return (division, parent) ->
-      if division.commande == "dies" and parent         and parent.commande == "sectio" and division.clef then
+      if division.commande == "dies" and parent and parent.commande == "sectio" and division.clef then
         titre = par_jour[division.clef]
         if titre 
           return { titre: titre }
@@ -898,7 +898,7 @@ maj_programme = (base) ->
   est_dossier = (chemin) ->
     etat = unix.stat(chemin)
     return etat != nil and unix.S_ISDIR(etat\mode())
-  if not est_dossier(base .. "/packages/scriptorium")     and not unix.stat(base .. "/grave") then
+  if not est_dossier(base .. "/packages/scriptorium") and not unix.stat(base .. "/grave") then
     return
   ok, depot = pcall(require, "scriptorium.depot")
   if not ok 
@@ -910,7 +910,7 @@ maj_programme = (base) ->
       unix.makedirs(dossier)
   copie_ok, erreur = pcall(d.copier_programme, base)
   if not copie_ok 
-    M.refus("Mise à jour des copies du programme impossible ("       .. tostring(erreur)       .. ") : répartition abandonnée, le texte n’a pas été modifié.", 500)
+    M.refus("Mise à jour des copies du programme impossible (" .. tostring(erreur) .. ") : répartition abandonnée, le texte n’a pas été modifié.", 500)
 
 -- Répartit le fichier ouvert (maître, ou fragment « partie ») en parties :
 -- découpe du texte existant, contrôle par recomposition avant toute
@@ -940,7 +940,7 @@ M.repartir = (racine, nom, reglages, partie) ->
   conforme, ecart = repartir_module.verifier(texte, resultat.maitre,
     resultat.fichiers, resultat.ajouts)
   if not conforme 
-    M.refus("Répartition abandonnée, le document n’a pas été modifié : le "       .. "texte recomposé ne correspond pas à l’original (" .. tostring(ecart)       .. ").", 400)
+    M.refus("Répartition abandonnée, le document n’a pas été modifié : le " .. "texte recomposé ne correspond pas à l’original (" .. tostring(ecart) .. ").", 400)
   if M.type(reglages) != "libre" 
     maj_programme(base)
   tmp = base .. "/.repartir-" .. unix.getpid()
@@ -985,14 +985,14 @@ M.repartir = (racine, nom, reglages, partie) ->
         error("fichier préparé illisible : " .. fichier.chemin, 0)
   )
   if not ok_atomique 
-    abandon("Préparation des parties impossible (" .. tostring(erreur_atomique)       .. ") : répartition abandonnée, le document n’a pas été modifié.", 500)
+    abandon("Préparation des parties impossible (" .. tostring(erreur_atomique) .. ") : répartition abandonnée, le document n’a pas été modifié.", 500)
   for _, fichier in ipairs(resultat.fichiers) 
     destination = base .. "/" .. fichier.chemin
     if unix.stat(destination, unix.AT_SYMLINK_NOFOLLOW) 
-      abandon("Répartition abandonnée, le document n’a pas été modifié : un "         .. "fichier existe déjà à l’emplacement prévu (« " .. fichier.chemin         .. " »).", 409)
+      abandon("Répartition abandonnée, le document n’a pas été modifié : un " .. "fichier existe déjà à l’emplacement prévu (« " .. fichier.chemin .. " »).", 409)
     creer_dossiers(destination\match("^(.*)/[^/]+$") or base)
     if not unix.rename(tmp .. "/" .. fichier.chemin, destination) 
-      abandon("Mise en place des parties impossible (« " .. fichier.chemin         .. " ») : répartition abandonnée, le document n’a pas été modifié.", 500)
+      abandon("Mise en place des parties impossible (« " .. fichier.chemin .. " ») : répartition abandonnée, le document n’a pas été modifié.", 500)
     deplaces[#deplaces + 1] = fichier.chemin
   ok_maitre, erreur_maitre = pcall(() ->
     M.enregistrer_editable(racine, nom, resultat.maitre, reglages, partie,
@@ -1003,14 +1003,14 @@ M.repartir = (racine, nom, reglages, partie) ->
     tout_annuler()
     if type(erreur_maitre) == "table" 
       M.refus(erreur_maitre.message, erreur_maitre.code)
-    M.refus("Écriture du fichier réparti impossible ("       .. tostring(erreur_maitre)       .. ") : répartition abandonnée, le document n’a pas été modifié.", 500)
+    M.refus("Écriture du fichier réparti impossible (" .. tostring(erreur_maitre) .. ") : répartition abandonnée, le document n’a pas été modifié.", 500)
   return #resultat.fichiers
 
 M.TAILLE_TEXTE_MAX = 1024 * 1024
 M.TAILLE_FICHIER_MAX = 16 * 1024 * 1024
 
 extensions = {}
-for extension in ("sil gabc ly ily abc mei musicxml mxl mid midi mscz otf ttf "   .. "png jpg jpeg gif webp pdf svg eps")\gmatch("%S+") do
+for extension in ("sil gabc ly ily abc mei musicxml mxl mid midi mscz otf ttf " .. "png jpg jpeg gif webp pdf svg eps")\gmatch("%S+") do
   extensions[extension] = true
 
 -- Fichiers écrits par le générateur ou le lanceur à la racine de livre/ :
@@ -1043,7 +1043,7 @@ M.nom_fichier_valide = (nom) ->
 
 M.verifier_nom_fichier = (nom) ->
   if not M.nom_fichier_valide(nom) 
-    M.refus("nom de fichier joint refusé : lettres, chiffres, point, tiret et "       .. "souligné seulement, sans point initial ni « .. », extension connue (png, jpg, pdf, gabc, ly…). "       .. "Renommez le fichier sur votre ordinateur, puis envoyez-le de nouveau.")
+    M.refus("nom de fichier joint refusé : lettres, chiffres, point, tiret et " .. "souligné seulement, sans point initial ni « .. », extension connue (png, jpg, pdf, gabc, ly…). " .. "Renommez le fichier sur votre ordinateur, puis envoyez-le de nouveau.")
   return nom
 
 M.fichiers = (racine, nom, reglages) ->
@@ -1062,7 +1062,7 @@ M.ajouter_fichier = (racine, nom, fichier, contenu, reglages) ->
   M.verifier_nom_fichier(fichier)
   if #contenu > M.TAILLE_FICHIER_MAX 
     mo = math.floor(M.TAILLE_FICHIER_MAX / (1024 * 1024))
-    M.refus(("Ce fichier est trop volumineux (%d Mo au plus) : réduisez-le, puis "       .. "envoyez-le de nouveau.")\format(mo))
+    M.refus(("Ce fichier est trop volumineux (%d Mo au plus) : réduisez-le, puis " .. "envoyez-le de nouveau.")\format(mo))
   M.ecrire(M.dossier_editable(racine, nom, reglages) .. "/" .. fichier, contenu)
 
 M.supprimer_fichier = (racine, nom, fichier, reglages) ->
@@ -1111,7 +1111,7 @@ M.pdf = (racine, nom, reglages, partie) ->
   if not e 
     return nil
   if partie and partie != "" 
-    return M.dossier_partie(racine, nom, reglages, partie) .. "/"       .. inclusions.nom_partie(partie) .. ".pdf"
+    return M.dossier_partie(racine, nom, reglages, partie) .. "/" .. inclusions.nom_partie(partie) .. ".pdf"
   return M.dossier(racine, nom) .. "/" .. e.dossier .. "/" .. e.pdf
 
 -- Dernier PDF réussi, copié à part pour rester affichable pendant une gravure.
@@ -1215,9 +1215,9 @@ M.options = (valeurs, profil) ->
   m = profil.margins
   l, h = M.format(r, profil)
   if l - (r.gauche or m.left) - (r.droite or m.right) < 70 
-    M.refus("La page est trop étroite : il reste moins de 70 mm de largeur entre les "       .. "marges. Réduisez les marges ou prenez un format plus grand.")
+    M.refus("La page est trop étroite : il reste moins de 70 mm de largeur entre les " .. "marges. Réduisez les marges ou prenez un format plus grand.")
   if h - (r.haut or m.top) - (r.bas or m.bottom) < 90 
-    M.refus("La page est trop basse : il reste moins de 90 mm de hauteur entre les "       .. "marges. Réduisez les marges ou prenez un format plus grand.")
+    M.refus("La page est trop basse : il reste moins de 90 mm de hauteur entre les " .. "marges. Réduisez les marges ou prenez un format plus grand.")
   return r
 
 -- Réglages de livre.ecrire (sections, jours, periode) pour ce choix.
@@ -1231,7 +1231,7 @@ M.selection = (ordo, reglages) ->
     -- Les sections des jours choisis, optionnelles comprises.
     vues, sections = {}, {}
     for _, cle in ipairs(reglages.jours) 
-      j = jours[cle] or M.refus("Le jour « " .. cle .. " » n’est plus dans le modele : "         .. "décochez-le, puis recommencez.")
+      j = jours[cle] or M.refus("Le jour « " .. cle .. " » n’est plus dans le modele : " .. "décochez-le, puis recommencez.")
       if not vues[j.section.id] 
         vues[j.section.id] = true
         sections[#sections + 1] = j.section.id

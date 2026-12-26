@@ -5,7 +5,7 @@ inclusions = require("scriptorium.inclusions")
 
 M = {}
 
-MESSAGE_LIBRE = "Les documents dont le texte se modifie ne s’ouvrent que sur "   .. "l’ordinateur où tourne Scriptorium (boucle locale) : faites-le depuis cet ordinateur."
+MESSAGE_LIBRE = "Les documents dont le texte se modifie ne s’ouvrent que sur " .. "l’ordinateur où tourne Scriptorium (boucle locale) : faites-le depuis cet ordinateur."
 
 sur_boucle_locale = () ->
   return contexte.adresse_ecoute\match("^127%.") != nil

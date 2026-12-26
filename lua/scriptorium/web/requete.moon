@@ -2,7 +2,7 @@
 donnees = require("scriptorium.web.donnees")
 pages = require("scriptorium.web.pages")
 
-PAS_DE_PDF = "Il n’y a pas encore de PDF : ouvrez le document et cliquez sur "   .. "« Enregistrer et graver »."
+PAS_DE_PDF = "Il n’y a pas encore de PDF : ouvrez le document et cliquez sur " .. "« Enregistrer et graver »."
 pages_aide = require("scriptorium.web.aide")
 inclusions = require("scriptorium.inclusions")
 
@@ -16,7 +16,7 @@ html = (corps, code) ->
   SetHeader("Cache-Control", "no-store")
   SetHeader("X-Content-Type-Options", "nosniff")
   SetHeader("Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "       .. "worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; "       .. "font-src 'self' data: blob:; form-action 'self'; base-uri 'none'")
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; " .. "worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; " .. "font-src 'self' data: blob:; form-action 'self'; base-uri 'none'")
   Write(corps)
 
 
@@ -70,7 +70,7 @@ lire_script = (fichier) ->
   if not cache
     f = io.open("/zip/" .. fichier, "rb")
     if not f
-      donnees.refus("Scriptorium est incomplet (" .. fichier .. " manque) : téléchargez-le "         .. "de nouveau.", 500)
+      donnees.refus("Scriptorium est incomplet (" .. fichier .. " manque) : téléchargez-le " .. "de nouveau.", 500)
     contenu = f\read("a") or ""
     f\close()
     h = 0
@@ -192,5 +192,6 @@ M.servir_script = servir_script
 M.ecrire_plage = ecrire_plage
 M.servir_pdf = servir_pdf
 M.servir_image_aide = servir_image_aide
+M.PAS_DE_PDF = PAS_DE_PDF
 
 return M
