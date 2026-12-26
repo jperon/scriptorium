@@ -55,6 +55,7 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   `web/aide/`, `scripts/captures-aide.py`) et partie technique (commandes,
   interface web, sécurité, LilyPond, construction, tests) : lire
   `docs/technique.md` avant d'y toucher.
+- `TODO.md` : exclusivement ce qui reste à faire, jamais un historique ; le tenir à jour à chaque tâche finie ou découverte.
 
 ## Commandes
 
