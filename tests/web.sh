@@ -3631,7 +3631,7 @@ l_gabc=$(grep -nF '\gabcfile{gabc/nouveau.gabc}' donnees/documents/diesdoc/libre
 
 # La partition créée s'ouvre aussitôt : sa citation \gabcfile est reconnue
 # dans la source enregistrée, dont le texte est conservé.
-page_creee=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' message | sed 's#\\/#/#g')
+page_creee=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' message | sed 's#\\/#/#g; s#\\u0026#\&#g')
 obtenir 200 "$page_creee"
 ! grep -qF "n’est pas cité" message || echec "partition créée non reconnue comme citée"
 grep -qF '\cantus{gabc/existant.gabc}' donnees/documents/diesdoc/libre/document.sil || echec "texte perdu à la création d'une partition"

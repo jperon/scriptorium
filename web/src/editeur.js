@@ -563,6 +563,8 @@ function initialiser() {
           return;
         }
         const data = await reponse.json().catch(() => ({}));
+        // Le serveur vient d'enregistrer cette source.
+        sourceEnregistree = params.get("source");
         if (data.url) window.location.href = data.url;
       } catch (_e) {
         afficherErreur("Impossible de créer la partition.");
