@@ -1431,7 +1431,7 @@ routes = {
           dossier: "partitions",
           ext: ".ly",
           modele: (t) ->
-            entete = t != "" and ('\\header { title: "' .. t\gsub('[\\"]', '') .. '" }\n') or ""
+            entete = t != "" and ('\\header { title = "' .. t\gsub('[\\"]', '') .. '" }\n') or ""
             return '\\version "2.24.0"\n' .. entete .. "\\relative c' {\n  c4 d e f | g2 g |\n}\n"
           ,
           commande: (rel) ->
