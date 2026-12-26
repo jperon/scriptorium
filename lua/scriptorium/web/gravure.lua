@@ -307,7 +307,9 @@ function M.lancer (racine, nom, serveur, partie)
       unix.close(ecriture)
       local arguments = { SCRIPTORIUM_EXE, "web-gravure", racine, nom, tostring(serveur),
         partie or "" }
-      unix.execve(SCRIPTORIUM_EXE, arguments, unix.environ())
+      local env = unix.environ()
+      env[#env + 1] = "SCRIPTORIUM_SYNC=1"
+      unix.execve(SCRIPTORIUM_EXE, arguments, env)
     end)
     unix.write(ecriture, tostring(erreur))
     unix.exit(1)
@@ -539,12 +541,22 @@ function M.superviser (racine, nom, serveur, partie)
   elseif etat.etat == "fini" then
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
     -- relu tout de suite, et reste affiché pendant la gravure suivante.
-    local ok, erreur = pcall(donnees.copier_atomique,
-      donnees.pdf(racine, nom, reglages, partie),
-      donnees.apercu_pdf(racine, nom, partie, reglages))
+    local pdf = donnees.pdf(racine, nom, reglages, partie)
+    local apercu = donnees.apercu_pdf(racine, nom, partie, reglages)
+    local ok, erreur = pcall(donnees.copier_atomique, pdf, apercu)
     if not ok then
       etat = { etat = "echec", message = "copie de l'aperçu impossible : " .. tostring(erreur),
         texte_sha256 = empreinte }
+    else
+      -- Repères de synchronisation (absents sur les anciens PDF) : copie
+      -- best-effort, sans faire échouer la gravure.
+      local sync = pdf .. ".sync.json"
+      local sync_apercu = apercu .. ".sync.json"
+      if unix.stat(sync) then
+        pcall(donnees.copier_atomique, sync, sync_apercu)
+      else
+        pcall(unix.unlink, sync_apercu)
+      end
     end
   end
   noter(cible, etat)
