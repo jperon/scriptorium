@@ -41,9 +41,19 @@ et des illustrations dont le PDF gravé existe ne sont pas copiés ; les autres
 originaux le sont.
 
 `grave` remplace le script `grave` du dossier de document : mêmes options
-(`--passes-max N`, `--async`, `--help`), messages, codes de sortie, fichiers
-écrits, contrôles de fin et `SCRIPTORIUM_TRACE`, sans shell ni awk/grep/sed.
-`sile livre.sil` (dans le dossier) fait **une** seule passe.
+(`--passes-max N`, `--async`, `--sections-paralleles N`, `--help`), messages,
+codes de sortie, fichiers écrits, contrôles de fin et `SCRIPTORIUM_TRACE`, sans
+shell ni awk/grep/sed. `--sections-paralleles N` (défaut 3, 0 ou 1 désactive)
+amorce les passes après la première passe séquentielle en gravant les sections
+en parallèle (au plus N, jamais plus que le nombre de processeurs moins un ;
+séquentiel si moins de 2 disponibles), puis reprend en séquentiel jusqu'au
+point fixe ; une amorce n'est relancée que si les débuts de section ont changé
+et si elle a duré moins de la moitié de la dernière passe (jamais d'amorce de
+simple confirmation). Un document ancien sans
+`packages/scriptorium/amorce_sections.lua` reste gravé séquentiellement. Pendant
+les amorces, l'interface web affiche « calcul des sections, N sur M »
+(état `phase = "sections"`). `sile livre.sil` (dans le dossier) fait **une**
+seule passe.
 
 Un document découpé en fragments (`livre.sil` et ses `\include`, sans
 `\begin{document}` dans les fragments) se grave aussi niveau par niveau :

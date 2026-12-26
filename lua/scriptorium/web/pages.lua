@@ -459,9 +459,20 @@ local etats = {
 function M.texte_etat (etat)
   local texte = etats[etat.etat] or etat.etat
   if etat.etat == "en-cours" then
-    texte = texte .. " : " .. (etat.phase == "gravure"
-      and ("passe " .. (etat.passe or 1) .. (etat.page and (", page " .. etat.page) or ""))
-      or "écriture du document") .. "…"
+    local detail
+    if etat.phase == "sections" then
+      local faites = etat.sections_faites or 0
+      local total = etat.sections_total or 0
+      detail = "calcul des sections, " .. faites .. " sur " .. total
+    elseif etat.phase == "gravure" then
+      detail = "passe " .. (etat.passe or 1)
+      if etat.page then
+        detail = detail .. ", page " .. etat.page
+      end
+    else
+      detail = "écriture du document"
+    end
+    texte = texte .. " : " .. detail .. "…"
   end
   return texte
 end

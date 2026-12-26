@@ -40,6 +40,47 @@ attendre 0 'point fixe en 2 passe' "$sil"
 rm -r "$travail/tmp-gabc" "$travail/sil.etat"
 attendre 0 'async pool: 1 pieces' "$sil" --async
 grep -q 'point fixe en 2 passe' "$travail/sortie"
+
+# --sections-paralleles : option acceptée ; 0/1 désactivent (pas d'amorce).
+attendre 2 'sections-paralleles doit être un entier' "$sil" --sections-paralleles nope
+attendre 0 'point fixe en 1 passe' "$sil" --sections-paralleles 0
+! grep -q 'amorçage parallèle' "$travail/sortie" || { echo "sections-paralleles 0 : amorçage lancé à tort"; exit 1; }
+attendre 0 'point fixe en 1 passe' "$sil" --sections-paralleles 1
+! grep -q 'amorçage parallèle' "$travail/sortie" || { echo "sections-paralleles 1 : amorçage lancé à tort"; exit 1; }
+
+# Ancien document sans amorce_sections.lua : repli séquentiel silencieux.
+mkdir -p "$travail/ancien/packages/scriptorium"
+cp --no-preserve=mode "$sil" "$travail/ancien/livre.sil"
+mkdir "$travail/ancien/fonts"
+find -L "$polices" -name 'LinLibertine_R*.otf' -exec cp --no-preserve=mode {} "$travail/ancien/fonts/" \;
+attendre 0 'point fixe en 2 passe' "$travail/ancien/livre.sil" --sections-paralleles 3
+! grep -q 'amorçage parallèle' "$travail/sortie" || { echo "ancien document : amorçage lancé à tort"; exit 1; }
+test ! -e "$travail/ancien/packages/scriptorium/amorce_sections.lua"
+
+# Texte d'état : phase sections.
+cat > "$travail/test-etat.lua" <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local pages = require("scriptorium.web.pages")
+local function eq(a, b)
+  if a ~= b then error("attendu: " .. tostring(b) .. " obtenu: " .. tostring(a)) end
+end
+eq(pages.texte_etat({ etat = "en-cours", phase = "sections", sections_faites = 3, sections_total = 7, passe = 1 }),
+  "Gravure en cours : calcul des sections, 3 sur 7…")
+eq(pages.texte_etat({ etat = "en-cours", phase = "gravure", passe = 2, page = 5 }),
+  "Gravure en cours : passe 2, page 5…")
+local grave = require("scriptorium.grave")
+local avant = { {id="__tete__", folio="1", len="2"}, {id="A", folio="3", len="4"} }
+local apres = { {id="__tete__", folio="1", len="2"}, {id="A", folio="3", len="4"} }
+eq(grave.amorce_encore_utile(avant, apres, 10, 100), false) -- stable
+local bouge = { {id="__tete__", folio="1", len="2"}, {id="A", folio="5", len="4"} }
+eq(grave.amorce_encore_utile(avant, bouge, 10, 100), true) -- débuts changés, amorce rapide
+eq(grave.amorce_encore_utile(avant, bouge, 60, 100), false) -- amorce trop lente
+eq(grave.amorce_encore_utile(avant, bouge, 50, 100), false) -- moitié: pas strictement inférieur
+eq(grave.amorce_encore_utile(avant, avant, 1, 100), false) -- stable même si rapide
+print("etat : ok")
+FIN
+(cd "$travail" && sh "$exe" -i test-etat.lua)
+
 # Contrôle en échec, puis SILE en échec.
 printf 'controle\ttitres-orphelins\t\t1\n' > "$travail/livre-rapport.tsv"
 attendre 1 'titre(s) orphelin(s)' "$sil"
