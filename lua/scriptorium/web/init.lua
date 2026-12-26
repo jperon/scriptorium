@@ -309,6 +309,23 @@ local function chemin_sync (nom, etat, reglages, partie)
   return nil
 end
 
+-- Une partie gravée seule passe par une enveloppe temporaire
+-- (.partie-<pid>.sil) : ses repères visent l'enveloppe. Les rapporter à la
+-- partie elle-même ; pour un GABC, à la première ligne après l'en-tête.
+local function rapporter_enveloppe (reperes, nom, reglages, partie)
+  if not partie or not reperes:find('"f":".partie-', 1, true) then
+    return reperes
+  end
+  local ligne = 1
+  if partie:match("%.gabc$") then
+    local texte = donnees.lire_editable(racine, nom, reglages, partie) or ""
+    local entete = ("\n" .. texte):match("^(.-\n%%%%[^\n]*\n)")
+    if entete then ligne = select(2, entete:gsub("\n", "")) end
+  end
+  local cible = '"f":"' .. partie .. '","l":' .. ligne
+  return (reperes:gsub('"f":"%.partie%-[%d%-]+%.sil","l":%d+', (cible:gsub("%%", "%%%%"))))
+end
+
 local function apercu_est_perime (nom, etat, apercu, reglages, partie)
   if not apercu or etat.texte_sha256 == nil then
     return false
@@ -1328,6 +1345,7 @@ local routes = {
       if not texte or texte == "" then
         texte = "[]"
       end
+      texte = rapporter_enveloppe(texte, nom, reglages, partie_ap)
       SetStatus(200)
       SetHeader("Content-Type", "application/json; charset=utf-8")
       SetHeader("Cache-Control", "no-store")
