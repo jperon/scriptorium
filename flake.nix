@@ -26,7 +26,7 @@
       flake = false;
     };
     scriptorium-source = {
-      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=8ddde2f7cdeb9d09b5fc4600fff51af9381e891f";
+      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=4eb54e0b6c92bf73f8f0e2401ebbccc4cc9dfe95";
       flake = false;
     };
   };
@@ -451,6 +451,7 @@ PY
           pkgs.runCommand "scriptorium-test-lilypond"
             {
               nativeBuildInputs = [
+                pkgs.curl
                 pkgs.lilypond
                 pkgs.poppler-utils
               ];
