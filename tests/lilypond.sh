@@ -519,4 +519,32 @@ if [ -n "$sortie" ]; then
   cp "$ref/com.pdf" "$sortie/demo.pdf"
   cp "$doc/mixte.pdf" "$sortie/"
 fi
+
+# Erreur dans une partition .ly gravée seule par l'interface : la ligne citée
+# est celle du .ly, pas celle de l'extrait temporaire (scoretk, qui tolère les
+# commandes inconnues, ne permet pas cet essai dans web.sh).
+web=$travail/web libre=$travail/web/documents/faute/libre port=8791
+mkdir -p "$libre/partitions" "$libre/fonts"
+cp --no-preserve=mode "$doc"/fonts/* "$libre/fonts/"
+printf '{"type":"libre","titre":"Faute"}\n' > "$web/documents/faute/reglages.json"
+printf '%s\n' '\version "2.24"' '\score {' "  \\relative c' { c4 d e f }" '  \bidule {}' '}' \
+  > "$libre/partitions/faute.ly"
+printf '%s\n' '\begin[papersize=a5,class=plain]{document}' '\use[module=packages.lilypond]' \
+  '\nofolios' '\lilypondfile{partitions/faute.ly}' '\end{document}' > "$libre/document.sil"
+scriptorium web --sans-navigateur --donnees "$web" --port "$port" > "$travail/journal" 2>&1 &
+url=http://127.0.0.1:$port cible='nom=faute&partie=partitions/faute.ly'
+curl -s -o /dev/null --retry 40 --retry-delay 1 --retry-connrefused "$url/" || echouer "serveur absent"
+curl -sf -o /dev/null -H "Origin: $url" -d '' "$url/graver?$cible" || echouer "gravure refusée"
+for _ in $(seq 240); do
+  curl -s -o "$travail/etat" "$url/etat?$cible"
+  ! grep -q '"etat":"\(echec\|fini\)"' "$travail/etat" || break
+  sleep 0.5
+done
+curl -s -o /dev/null -H "Origin: $url" -d '' "$url/quitter?confirme=1"
+cat "$travail/etat" >> "$travail/journal"
+dire '"etat":"echec"'
+dire '"ligne":4'
+dire '"fichier":"partitions\\\?/faute.ly"'
+! grep -q '\.partie-' "$travail/etat" || echouer "extrait temporaire cité"
+
 echo "lilypond : réussi"

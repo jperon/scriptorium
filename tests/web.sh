@@ -2993,29 +2993,7 @@ attendre_partie_doc lydoc 'partitions/extrait.ly' fini
 ly_pdf="$docs/lydoc/libre/gravures/partitions/extrait.ly/extrait.pdf"
 test -f "$ly_pdf" || echec "PDF de partition LilyPond absent"
 
-# Défaut 1 : erreur de partition .ly gravée seule -> ligne du .ly, pas de l'extrait.
-cat > donnees/documents/lydoc/libre/partitions/bad.ly <<'LYBAD'
-\version "2.24"
-\score {
-  \relative c' { c4 d e f }
-  \bidule {}
-}
-LYBAD
-cat > donnees/documents/lydoc/libre/document.sil <<'SILLYBAD'
-\begin[papersize=a5,class=plain]{document}
-\use[module=packages.lilypond]
-\nofolios
-\lilypondfile{partitions/bad.ly}
-\end{document}
-SILLYBAD
-poster 303 "/graver?nom=lydoc&fichier=partitions/bad.ly" -d ''
-attendre_partie_doc lydoc 'partitions/bad.ly' echec
-obtenir 200 "/etat?nom=lydoc&fichier=partitions/bad.ly"
-grep -q '"ligne":4' message || echec "erreur .ly : ligne 4 attendue"
-grep -q '"fichier":"partitions/bad.ly"' message || echec "erreur .ly : fichier source attendu"
-! grep -q '\.partie-' message || echec "erreur .ly : ligne de l'extrait .sil exposée"
-
-# Défaut 1 (gabc) : erreur de partition .gabc gravée seule -> pas de ligne d'extrait.
+# Erreur de partition .gabc gravée seule -> pas de ligne d'extrait.
 mkdir -p donnees/documents/gabcerr/libre/partitions
 printf '{"type":"libre","titre":"GabcErr"}\n' > donnees/documents/gabcerr/reglages.json
 cat > donnees/documents/gabcerr/libre/document.sil <<'SILGE'
@@ -3047,7 +3025,7 @@ assert(fichier == "partitions/bad.gabc", "fichier attendu partitions/bad.gabc, o
 DIAG
 sh "$exe" -i diagnostic-regression.lua
 
-# Défaut 2 : partition d'un seul système gravée seule depuis un modele -> PDF produit.
+# Partition d'un seul système gravée seule depuis un modele : une seule page.
 mkdir -p donnees/documents/gp1/livre/gabc donnees/documents/gp1/livre/partes donnees/documents/gp1/livre/profils
 cp donnees/profils/manuel.lua donnees/documents/gp1/livre/profils/manuel.lua
 printf '{"type":"modele","titre":"GP1","mode":"jours","jours":["Adv1"],"cree":true,"profil":"manuel"}\n' > donnees/documents/gp1/reglages.json

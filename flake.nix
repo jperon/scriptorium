@@ -451,6 +451,7 @@ PY
           pkgs.runCommand "scriptorium-test-lilypond"
             {
               nativeBuildInputs = [
+                pkgs.curl
                 pkgs.lilypond
                 pkgs.poppler-utils
               ];
