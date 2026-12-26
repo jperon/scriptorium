@@ -37,6 +37,7 @@ function initialiserAfficheur() {
   const boutonPage = document.getElementById("apercu-page-entiere");
 
   let pdf = null;
+  let modeCharge = null;
   let total = 0;
   let dimensions = [];
   let formatoBase = { largeur: 595, hauteur: 842 };
@@ -532,8 +533,10 @@ function initialiserAfficheur() {
     }
     await chargerReperes();
     const sauve = (!pdf && !conserver) ? etatSauve() : null;
+    // La position ne vaut que pour le même PDF : du livre à une partie, on
+    // repart du début.
     const position =
-      pdf && conserver
+      pdf && conserver && modeCharge === modeApercu()
         ? positionDepuisDefilement(hauteurs, defilement.scrollTop)
         : null;
     const zoom =
@@ -561,6 +564,7 @@ function initialiserAfficheur() {
         Promise.resolve(ancien.destroy()).catch(() => {});
       }
       pdf = documentPdf;
+      modeCharge = modeApercu();
       total = documentPdf.numPages;
       formatoBase = { largeur: vp1.width, hauteur: vp1.height };
       dimensions = Array.from({ length: total }, () => ({
