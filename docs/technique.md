@@ -36,7 +36,9 @@ refusé sans rien y toucher.
 Les liens symboliques de `ressources/` (le dossier lui-même ou dedans) sont
 suivis : le document reçoit leur contenu, jamais un lien. Un lien cassé, en
 boucle ou menant dans le dossier de sortie arrête la commande avant toute
-écriture.
+écriture. Les originaux des lettrines dont la paire gravée (PNG et PDF) existe
+et des illustrations dont le PDF gravé existe ne sont pas copiés ; les autres
+originaux le sont.
 
 `grave` remplace le script `grave` du dossier de document : mêmes options
 (`--passes-max N`, `--async`, `--help`), messages, codes de sortie, fichiers

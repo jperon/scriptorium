@@ -56,6 +56,13 @@ test "$(ls -A autre)" = fichier
 # Lettrine dont la gravure est incomplète (PNG sans PDF) : l'original reste dû.
 printf 'original\n' > donnees/ressources/lettrines/sans-paire.png
 printf 'gravure\n' > donnees/ressources/lettrines/gravure/sans-paire.png
+# Illustration dont la version gravée (PDF seul) existe : originaux écartés.
+printf 'original-png\n' > donnees/ressources/illustrations/avec-gravure.png
+printf 'original-webp\n' > donnees/ressources/illustrations/avec-gravure.webp
+printf 'gravure\n' > donnees/ressources/illustrations/gravure/avec-gravure.pdf
+# Illustration sans version gravée : originaux copiés.
+printf 'original-png\n' > donnees/ressources/illustrations/sans-gravure.png
+printf 'original-webp\n' > donnees/ressources/illustrations/sans-gravure.webp
 (cd donnees && find ressources -type f | sort | xargs sha256sum) > donnees-avant
 
 attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
@@ -73,6 +80,15 @@ test -f doc/ressources/lettrines/gravure/LuxFulgebit.pdf
 test -e donnees/ressources/lettrines/LuxFulgebit.png
 test -f doc/ressources/lettrines/sans-paire.png
 test -f doc/ressources/lettrines/gravure/sans-paire.png
+# Illustrations : le PDF gravé suffit à écarter les originaux PNG et WebP ;
+# sans lui, ils restent copiés. Les données ne changent pas.
+test ! -e doc/ressources/illustrations/avec-gravure.png
+test ! -e doc/ressources/illustrations/avec-gravure.webp
+test -f doc/ressources/illustrations/gravure/avec-gravure.pdf
+test -e donnees/ressources/illustrations/avec-gravure.png
+test -e donnees/ressources/illustrations/avec-gravure.webp
+test -f doc/ressources/illustrations/sans-gravure.png
+test -f doc/ressources/illustrations/sans-gravure.webp
 # Un document existant est réécrit à l'identique.
 cp -r doc premier
 attendre 0 'dossier de document' "${essai[@]}" --jours Adv1 -o doc
@@ -91,13 +107,21 @@ test -z "$(find doc -type l)"
 test "$(cat doc/ressources/dossier-lie/f)" = contenu
 test "$(cat doc/ressources/fichier-lie)" = contenu
 # Tout est copié à l'identique, sauf les originaux des lettrines qui ont leur
-# paire gravée.
+# paire gravée et des illustrations qui ont leur PDF gravé.
 cp -rL res attendu
 for f in attendu/lettrines/*.png; do
   nom=${f##*/}
   nom=${nom%.png}
   if [ -f "attendu/lettrines/gravure/$nom.png" ] &&
      [ -f "attendu/lettrines/gravure/$nom.pdf" ]; then
+    rm "$f"
+  fi
+done
+for f in attendu/illustrations/*.png attendu/illustrations/*.webp; do
+  [ -e "$f" ] || continue
+  nom=${f##*/}
+  nom=${nom%.*}
+  if [ -f "attendu/illustrations/gravure/$nom.pdf" ]; then
     rm "$f"
   fi
 done
