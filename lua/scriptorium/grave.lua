@@ -32,6 +32,21 @@ local function lire (chemin)
   return donnees
 end
 
+local function lisible_non_vide (chemin)
+  local d = lire(chemin)
+  return d ~= nil and d ~= ""
+end
+
+-- retournements.tsv peut être absent quand il n'y a pas de tourne.
+local function fichier_passe_ok (nom, chemin_f)
+  if nom == RET then
+    local d = lire(chemin_f)
+    if d == nil then return true end
+    return d ~= ""
+  end
+  return lisible_non_vide(chemin_f)
+end
+
 local function ecrire (chemin, donnees, mode)
   local f = assert(io.open(chemin, mode or "wb"))
   assert(f:write(donnees))
@@ -58,26 +73,122 @@ local function chemin (ctx, nom)
   return ctx.sortie .. nom
 end
 
--- État des passes lié au contenu du document et de tous ses fragments
--- atteints : s'il a changé, les fichiers de passe présents sont ceux d'un
--- autre contenu. L'empreinte n'a pas la forme de celle du lanceur shell
--- (cksum) : un état écrit par lui fait repartir de zéro. Rend true si la
--- gravure reprend celle du même document.
-local function preparerEtat (ctx)
-  local somme = "sha256 " .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule)
+local function sha256_texte (texte)
+  if type(texte) ~= "string" then texte = "" end
+  return EncodeHex(Sha256(texte))
+end
+
+local function revision_gabc ()
+  local ok, v = pcall(require, "scriptorium.versions")
+  if ok and type(v) == "table" and type(v.sile_gabc_rev) == "string" then
+    return v.sile_gabc_rev
+  end
+  return "inconnue"
+end
+
+local function empreinte_arbre (dir, motif)
+  if lfs.attributes(dir, "mode") ~= "directory" then return dir .. "=absent" end
+  local noms = {}
+  for nom in lfs.dir(dir) do
+    if nom ~= "." and nom ~= ".." and (not motif or nom:match(motif)) then
+      noms[#noms + 1] = nom
+    end
+  end
+  table.sort(noms)
+  local h = {}
+  for _, nom in ipairs(noms) do
+    local p = dir .. "/" .. nom
+    local a = lfs.symlinkattributes(p)
+    if a and a.mode == "directory" then
+      h[#h + 1] = empreinte_arbre(p, motif)
+    elseif a then
+      h[#h + 1] = p .. ":" .. tostring(a.size or 0) .. ":" .. tostring(a.modification or 0)
+    end
+  end
+  return table.concat(h, ",")
+end
+
+local function empreinte_paquets_profils ()
+  return empreinte_arbre("packages/scriptorium", "%.lua$") .. "\n"
+    .. empreinte_arbre("profils", "%.lua$") .. "\n"
+    .. empreinte_arbre("ressources", nil)
+end
+
+local function empreinte_contenu (ctx)
+  return "sha256 " .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule)
     .. " " .. ctx.depart .. "\n"
+end
+
+local CACHE_OK = "sil.cache-ok"
+local POINTFIXE = "sil.pointfixe"
+
+local function noter_pointfixe (ctx)
+  ecrire(chemin(ctx, POINTFIXE), empreinte_contenu(ctx))
+end
+
+local function lire_pointfixe (ctx)
+  return lire(chemin(ctx, POINTFIXE))
+end
+
+local function empreinte_cache ()
+  return "sile-gabc " .. revision_gabc() .. "\n"
+end
+
+local function noter_cache_ok (ctx)
+  if ctx.partie then return end
+  ecrire((ctx.racine or ".") .. "/" .. CACHE_OK, empreinte_cache())
+end
+
+local function cache_chaud_marque (ctx)
+  local base = (ctx and ctx.racine) or "."
+  return lire(base .. "/" .. CACHE_OK) == empreinte_cache()
+end
+
+-- État des passes lié au contenu du document et de tous ses fragments
+-- atteints : un contenu modifié garde les fichiers de passe comme point de
+-- départ (mais pas comme reprise du même contenu). Le dernier point fixe
+-- (sil.pointfixe) sert à reconnaître ce cas, même après arrêt puis relance.
+-- Rend (reprise, depart_autre_contenu).
+local function preparerEtat (ctx)
+  local somme = empreinte_contenu(ctx)
   local fichier_etat = chemin(ctx, ETAT)
   local ancien = lire(fichier_etat)
   local aux = chemin(ctx, AUX)
   local ret = chemin(ctx, RET)
-  local reprise = ancien == somme and existe(aux)
-  if ancien ~= somme and (ancien or existe(aux) or existe(ret)) then
-    for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret }) do
-      os.remove(f)
+  local mes = chemin(ctx, "pieces-mesures.tsv")
+  local pointfixe = lire_pointfixe(ctx)
+  local reprise = (pointfixe == somme) and existe(aux)
+  local depart_autre = false
+  if not reprise and (ancien ~= nil or pointfixe ~= nil or existe(aux) or existe(ret) or existe(mes)) then
+    local ancien_depart = nil
+    if ancien then
+      ancien_depart = ancien:match("^sha256 %S+ (.-)\n?$")
+    end
+    local depart_change = ancien_depart ~= nil and ancien_depart ~= ctx.depart
+    local etat_inconnu = ancien == nil or ancien_depart == nil
+    local fichiers = { [AUX] = aux, [RET] = ret, ["pieces-mesures.tsv"] = mes }
+    local fichiers_ok = true
+    for nom, f in pairs(fichiers) do
+      if not fichier_passe_ok(nom, f) then
+        fichiers_ok = false
+        break
+      end
+    end
+    if depart_change or etat_inconnu or not fichiers_ok then
+      for _, f in ipairs({ aux, mes, ret }) do
+        os.remove(f)
+      end
+    else
+      -- Contenu modifié, mêmes maître/fragment et fichiers lisibles.
+      if pointfixe ~= nil then
+        depart_autre = (pointfixe ~= somme)
+      else
+        depart_autre = (ancien ~= somme)
+      end
     end
   end
   ecrire(fichier_etat, somme)
-  return reprise
+  return reprise, depart_autre
 end
 
 local function cacheVide ()
@@ -157,6 +268,62 @@ local function supprimer_recursif (chemin)
   else
     os.remove(chemin)
   end
+end
+
+local function ecrire_atomique (chemin, donnees)
+  local tmp = chemin .. ".tmp-" .. tostring(unix.getpid())
+  ecrire(tmp, donnees)
+  assert(os.rename(tmp, chemin))
+end
+
+local function dossier_reprise_sections (ctx)
+  return (ctx.racine or assert(unix.getcwd())) .. "/.tmp/amorce-sections"
+end
+
+local function empreinte_amorce_globale (ctx)
+  local aux = lire(chemin(ctx, AUX)) or ""
+  local ret = lire(chemin(ctx, RET)) or ""
+  local mes = lire(chemin(ctx, "pieces-mesures.tsv")) or ""
+  return table.concat({
+    "contenu=" .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule),
+    "gabc=" .. revision_gabc(),
+    "paquets=" .. empreinte_paquets_profils(),
+    "aux=" .. sha256_texte(aux),
+    "ret=" .. sha256_texte(ret),
+    "mes=" .. sha256_texte(mes),
+  }, "\n") .. "\n"
+end
+
+local function empreinte_amorce_section (globale, section)
+  return globale .. "id=" .. tostring(section.id)
+    .. "\nfolio=" .. tostring(section.folio)
+    .. "\nlen=" .. tostring(section.len) .. "\n"
+end
+
+local function supprimer_reprise_sections (ctx)
+  supprimer_recursif(dossier_reprise_sections(ctx))
+end
+
+local function ecrire_manifeste_reprise (ctx, globale)
+  local dir = dossier_reprise_sections(ctx)
+  assert(unix.makedirs(dir))
+  ecrire_atomique(dir .. "/manifeste", globale)
+end
+
+local function lire_manifeste_reprise (ctx)
+  return lire(dossier_reprise_sections(ctx) .. "/manifeste")
+end
+
+local function chemin_ok_section (dir, id)
+  return dir .. "/" .. id .. ".ok"
+end
+
+local function marquer_section_ok (dir, section, globale)
+  ecrire_atomique(chemin_ok_section(dir, section.id), empreinte_amorce_section(globale, section))
+end
+
+local function section_ok (dir, section, globale)
+  return lire(chemin_ok_section(dir, section.id)) == empreinte_amorce_section(globale, section)
 end
 
 -- Exécute amorce_sections.lua dans un fils (fork) : pas de shell ni d'outil
@@ -304,6 +471,8 @@ local function controler (ctx, passes)
   end
   if reussi then
     dire(("grave : point fixe en %d passe(s), PDF %s"):format(passes, ctx.pdf))
+    noter_cache_ok(ctx)
+    noter_pointfixe(ctx)
   end
   return reussi and 0 or 1
 end
@@ -471,9 +640,9 @@ local function planifier (sections, sections_paralleles)
   return { n = n, cpus = cpus, vitesses = vitesses_n, profilage_s = duree }
 end
 
--- Amorçage parallèle des sections (passe 1 séquentielle déjà faite). Rend true
--- si une amorce fusionnée a été produite, false pour repli séquentiel.
-local function amorce_sections (ctx, passe, plan, sections, avancementSections)
+-- Amorçage parallèle des sections. Rend "ok", "interrompu" ou false.
+-- reprise : { globale=..., deja={[id]=true}, n_deja=N } pour reprendre.
+local function amorce_sections (ctx, passe, plan, sections, avancementSections, reprise)
   if not plan or plan.n < 2 then return false end
   if ctx.partie then return false end
   local aux = chemin(ctx, AUX)
@@ -484,18 +653,51 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections)
   local n_sections = compter_sections(sections)
   if n_sections < 2 then return false end
 
-  local document = assert(unix.getcwd())
-  local tmpbase = document .. "/.tmp/amorce-" .. unix.getpid()
-  supprimer_recursif(tmpbase)
-  assert(unix.makedirs(tmpbase))
+  local document = ctx.racine or assert(unix.getcwd())
+  local tmpbase = dossier_reprise_sections(ctx)
+  local globale = (reprise and reprise.globale) or empreinte_amorce_globale(ctx)
+  local deja = {}
+  if reprise and reprise.deja then
+    for k, v in pairs(reprise.deja) do deja[k] = v end
+  end
 
-  dire(("grave : amorçage parallèle (passe %d, %d sections, %d processus)"):format(passe, n_sections, plan.n))
+  if not reprise then
+    supprimer_recursif(tmpbase)
+    assert(unix.makedirs(tmpbase))
+    ecrire_manifeste_reprise(ctx, globale)
+  else
+    assert(unix.makedirs(tmpbase))
+  end
 
   local vit = {}
   for i = 1, plan.n do vit[i] = (plan.vitesses and plan.vitesses[i]) or 1 end
-  local files = coeurs.repartir(sections, vit)
   local total_sections = #sections
   local sections_faites = 0
+  -- Valider les sections déjà faites ; nettoyer les incomplètes.
+  for _, sec in ipairs(sections) do
+    if deja[sec.id] and section_ok(tmpbase, sec, globale) then
+      sections_faites = sections_faites + 1
+    else
+      if deja[sec.id] then deja[sec.id] = nil end
+      supprimer_recursif(tmpbase .. "/" .. sec.id)
+      os.remove(chemin_ok_section(tmpbase, sec.id))
+    end
+  end
+
+  local restantes = {}
+  for _, sec in ipairs(sections) do
+    if not deja[sec.id] then
+      restantes[#restantes + 1] = sec
+    end
+  end
+
+  if reprise then
+    dire(("grave : reprise du calcul parallèle, %d sections sur %d déjà faites"):format(sections_faites, total_sections))
+  else
+    dire(("grave : amorçage parallèle (passe %d, %d sections, %d processus)"):format(passe, n_sections, plan.n))
+  end
+
+  local files = coeurs.repartir(restantes, vit)
   local function notifier_avancement ()
     if type(avancementSections) ~= "function" then
       return
@@ -520,7 +722,11 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections)
       else
         processus.oublier(p.pid)
         local reussi = unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
-        if not reussi then
+        if reussi then
+          marquer_section_ok(tmpbase, p.sec, globale)
+          sections_faites = sections_faites + 1
+          notifier_avancement()
+        else
           dire("grave : amorçage parallèle : section " .. p.id .. " en échec")
           local journal = lire(p.sdir .. "/livre-sile.log")
           if journal then
@@ -531,10 +737,12 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections)
               io.stderr:write(lignes[i], "\n")
             end
           end
+          supprimer_recursif(p.sdir)
+          os.remove(chemin_ok_section(tmpbase, p.id))
           en_echec = true
+          sections_faites = sections_faites + 1
+          notifier_avancement()
         end
-        sections_faites = sections_faites + 1
-        notifier_avancement()
       end
     end
     actifs = restants
@@ -600,34 +808,37 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections)
     end
     unix.close(logfd)
     processus.suivre(pid)
-    actifs[#actifs + 1] = { pid = pid, id = sec.id, sdir = sdir, place = place }
+    actifs[#actifs + 1] = { pid = pid, id = sec.id, sdir = sdir, place = place, sec = sec }
     return true
   end
 
-  local ok_lancement = pcall(function ()
-    -- amorcer une tâche par place
-    for place = 1, plan.n do
-      if en_echec or processus.interruption() then break end
-      lancer_place(place)
-    end
-    while #actifs > 0 do
-      unix.nanosleep(0, 100000000)
-      recolter()
-      if (en_echec or processus.interruption()) and #actifs > 0 then
-        for _, p in ipairs(actifs) do unix.kill(p.pid, unix.SIGTERM) end
+  local ok_lancement = true
+  if #restantes > 0 then
+    ok_lancement = pcall(function ()
+      -- amorcer une tâche par place
+      for place = 1, plan.n do
+        if en_echec or processus.interruption() then break end
+        lancer_place(place)
       end
-      if not en_echec and not processus.interruption() then
-        -- relancer sur les places libres
-        local occupe = {}
-        for _, p in ipairs(actifs) do occupe[p.place] = true end
-        for place = 1, plan.n do
-          if not occupe[place] then
-            lancer_place(place)
+      while #actifs > 0 do
+        unix.nanosleep(0, 100000000)
+        recolter()
+        if (en_echec or processus.interruption()) and #actifs > 0 then
+          for _, p in ipairs(actifs) do unix.kill(p.pid, unix.SIGTERM) end
+        end
+        if not en_echec and not processus.interruption() then
+          -- relancer sur les places libres
+          local occupe = {}
+          for _, p in ipairs(actifs) do occupe[p.place] = true end
+          for place = 1, plan.n do
+            if not occupe[place] then
+              lancer_place(place)
+            end
           end
         end
       end
-    end
-  end)
+    end)
+  end
 
   if not ok_lancement then
     en_echec = true
@@ -640,12 +851,20 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections)
       local fini, statut
       repeat fini, statut = unix.wait(p.pid) until fini or (statut and statut:errno() ~= unix.EINTR)
     end
+    -- sections interrompues : incomplètes, ne pas les laisser comme faites
+    for _, p in ipairs(actifs) do
+      supprimer_recursif(p.sdir)
+      os.remove(chemin_ok_section(tmpbase, p.id))
+    end
     actifs = {}
   end
 
-  local reussi = ok_lancement and not en_echec and not processus.interruption()
+  if processus.interruption() then
+    return "interrompu"
+  end
+  local reussi = ok_lancement and not en_echec
   if not reussi then
-    supprimer_recursif(tmpbase)
+    -- garder les sections terminées pour une reprise, mais signaler l'échec
     return false
   end
 
@@ -655,17 +874,72 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections)
     args_merge[#args_merge + 1] = tmpbase .. "/" .. sec.id
   end
   local ok_merge = lancer_script_lua(script, args_merge)
-  supprimer_recursif(tmpbase)
+  supprimer_reprise_sections(ctx)
   if not ok_merge then
     dire("grave : amorçage parallèle : fusion échouée, repli séquentiel")
     return false
   end
-  return true
+  return "ok"
+end
+
+local function tenter_reprise_sections (ctx, sectionsParalleles)
+  local dir = dossier_reprise_sections(ctx)
+  local manifeste = lire_manifeste_reprise(ctx)
+  if not manifeste then return nil end
+  local globale = empreinte_amorce_globale(ctx)
+  if manifeste ~= globale then
+    supprimer_reprise_sections(ctx)
+    return nil
+  end
+  local aux = chemin(ctx, AUX)
+  if not existe(aux) then
+    supprimer_reprise_sections(ctx)
+    return nil
+  end
+  local sections = lister_sections(aux)
+  if not sections then
+    supprimer_reprise_sections(ctx)
+    return nil
+  end
+  local plan = planifier(sections, sectionsParalleles)
+  if not plan then
+    supprimer_reprise_sections(ctx)
+    return nil
+  end
+  local deja = {}
+  local n_deja = 0
+  for _, sec in ipairs(sections) do
+    if section_ok(dir, sec, globale) then
+      deja[sec.id] = true
+      n_deja = n_deja + 1
+    end
+  end
+  if n_deja == 0 then
+    supprimer_reprise_sections(ctx)
+    return nil
+  end
+  local msg = ("grave : %d processus"):format(plan.n)
+  if plan.cpus then
+    local noms = {}
+    for k = 1, plan.n do noms[#noms + 1] = tostring(plan.cpus[k]) end
+    msg = msg .. " sur les cœurs " .. table.concat(noms, ", ")
+  end
+  if plan.profilage_s then
+    msg = msg .. (" (profilage %.1f s)"):format(plan.profilage_s)
+  end
+  dire(msg)
+  local ok_appel, res = pcall(amorce_sections, ctx, 1, plan, sections, ctx.avancementSections,
+    { globale = globale, deja = deja, n_deja = n_deja })
+  if not ok_appel then
+    return nil
+  end
+  return res
 end
 
 local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
   local duree_passe = nil
   local cpus_chaud = nil
+  local sauter_premiere_passe = false
   local function cpus_passe ()
     if not cache_chaud then return nil end
     if cpus_chaud == nil then
@@ -679,7 +953,23 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
     if cpus_chaud == false then return nil end
     return cpus_chaud
   end
-  for i = 1, passesMax do
+
+  if not ctx.partie then
+    local parallele_demande = sectionsParalleles == "auto"
+      or ((tonumber(sectionsParalleles) or 0) > 1)
+    if parallele_demande then
+      local rr = tenter_reprise_sections(ctx, sectionsParalleles)
+      if rr == "interrompu" then return 128 + (processus.interruption() or 15) end
+      if rr == "ok" then
+        sauter_premiere_passe = true
+        cache_chaud = not cacheVide()
+      end
+    end
+  end
+
+  local debut_passe = 1
+  if sauter_premiere_passe then debut_passe = 2 end
+  for i = debut_passe, passesMax do
     local aux = chemin(ctx, AUX)
     local ret = chemin(ctx, RET)
     copier(aux, aux .. ".avant")
@@ -688,14 +978,25 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
     local reussie = passe(ctx, i, false, nil, cpus_passe())
     duree_passe = maintenant() - t_passe
     local signal = processus.interruption()
-    if signal then
-      return 128 + signal
-    end
-    if not reussie then
+    if signal or not reussie then
+      -- ne pas laisser un fichier de passe tronqué
+      for _, nom in ipairs({ AUX, RET }) do
+        local f = chemin(ctx, nom)
+        local bak = f .. ".avant"
+        if existe(bak) then
+          os.remove(f)
+          os.rename(bak, f)
+        end
+      end
+      if signal then
+        return 128 + signal
+      end
       dire(("grave : SILE a échoué à la passe %d (%s)"):format(i, chemin(ctx, JOURNAL)))
+      ctx.echec_gravure = true
       return 1
     end
     cache_chaud = true
+    noter_cache_ok(ctx)
     local trace = os.getenv("SCRIPTORIUM_TRACE")
     if trace and trace ~= "" then
       tracer(ctx, trace, i)
@@ -739,18 +1040,18 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
             debuts_avant = lire_sections(liste_av)
           end
           local t0 = maintenant()
-          local ok_appel, ok = pcall(amorce_sections, ctx, i, plan, sections, ctx.avancementSections)
+          local ok_appel, res_amorce = pcall(amorce_sections, ctx, i, plan, sections, ctx.avancementSections)
           local duree_amorce = maintenant() - t0
           if not ok_appel then
-            ok = false
+            res_amorce = false
           end
-          if processus.interruption() then
+          if res_amorce == "interrompu" or processus.interruption() then
             for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
               os.remove(f .. ".amorce-avant")
             end
-            return 128 + processus.interruption()
+            return 128 + (processus.interruption() or 15)
           end
-          if ok then
+          if res_amorce == "ok" then
             dire(("grave : amorce %d (%d s)"):format(amorce_n, math.floor(duree_amorce)))
             local trace2 = os.getenv("SCRIPTORIUM_TRACE")
             if trace2 and trace2 ~= "" then
@@ -790,6 +1091,7 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
   end
   dire(("pas de point fixe après %d passes (livre.aux, retournements.tsv)"):format(passesMax))
   oublier(ctx)
+  ctx.echec_gravure = true
   return 1
 end
 
@@ -854,25 +1156,58 @@ local function graver_run (options)
       ctx.preambule = preambule
     end
     ctx.env = environnement(racine)
-    local reprise = preparerEtat(ctx)
-    local cache_chaud = reprise or not cacheVide()
-    -- Préchauffage à cache froid seulement : une gravure reprise ou un cache
-    -- rempli n'a rien de neuf à graver.
-    if options.async and not cache_chaud then
-      local reussie = prechauffer(ctx)
-      if processus.interruption() then
-        return 128 + processus.interruption()
+    ctx.racine = racine
+    ctx.echec_gravure = false
+    local function lancer ()
+      ctx.echec_gravure = false
+      local _, depart_autre = preparerEtat(ctx)
+      ctx.depart_autre_contenu = depart_autre
+      -- Cache tenu pour chaud seulement si la dernière gravure réussie portait
+      -- le même contenu et la même version du programme (voir docs/technique.md).
+      local cache_chaud = cache_chaud_marque(ctx) and not cacheVide()
+      if options.async and not cache_chaud then
+        local reussie = prechauffer(ctx)
+        if processus.interruption() then
+          return 128 + processus.interruption()
+        end
+        if not reussie then
+          return 1
+        end
+        noter_cache_ok(ctx)
+        cache_chaud = not cacheVide()
       end
-      if not reussie then
-        return 1
+      local sectionsParalleles = options.sectionsParalleles
+      if sectionsParalleles == nil then
+        sectionsParalleles = "auto"
       end
-      cache_chaud = not cacheVide()
+      return boucle(ctx, options.passesMax, sectionsParalleles, cache_chaud)
     end
-    local sectionsParalleles = options.sectionsParalleles
-    if sectionsParalleles == nil then
-      sectionsParalleles = "auto"
+    local r = lancer()
+    if r == 1 and ctx.depart_autre_contenu and ctx.echec_gravure then
+      dire("grave : échec après reprise d'un contenu différent, nouvelle tentative à froid")
+      local sauvegardes = {}
+      for _, f in ipairs({ chemin(ctx, AUX), chemin(ctx, "pieces-mesures.tsv"), chemin(ctx, RET), chemin(ctx, "pages.tsv") }) do
+        local bak = f .. ".sauvegarde"
+        os.remove(bak)
+        if existe(f) then
+          os.rename(f, bak)
+          sauvegardes[#sauvegardes + 1] = f
+        end
+        os.remove(f .. ".avant")
+      end
+      if not ctx.partie then supprimer_reprise_sections(ctx) end
+      r = lancer()
+      if r == 0 then
+        for _, f in ipairs(sauvegardes) do os.remove(f .. ".sauvegarde") end
+      else
+        for _, f in ipairs(sauvegardes) do
+          os.remove(f)
+          local bak = f .. ".sauvegarde"
+          if existe(bak) then os.rename(bak, f) end
+        end
+      end
     end
-    return boucle(ctx, options.passesMax, sectionsParalleles, cache_chaud)
+    return r
   end)
   if enveloppe then
     os.remove(enveloppe)
@@ -886,6 +1221,13 @@ end
 local graver = setmetatable({
   amorce_encore_utile = amorce_encore_utile,
   lire_sections = lire_sections,
+  preparerEtat = preparerEtat,
+  empreinte_amorce_globale = empreinte_amorce_globale,
+  supprimer_reprise_sections = supprimer_reprise_sections,
+  ecrire_manifeste_reprise = ecrire_manifeste_reprise,
+  lire_manifeste_reprise = lire_manifeste_reprise,
+  section_ok = section_ok,
+  marquer_section_ok = marquer_section_ok,
 }, {
   __call = function (_, options)
     return graver_run(options)

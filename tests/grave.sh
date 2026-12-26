@@ -35,9 +35,10 @@ grep -q "^controle	veuves-tourne		0$" "$travail/livre-rapport.tsv"
 # Reprise d'une gravure terminée ; état d'un autre contenu : remise à zéro.
 attendre 0 'point fixe en 1 passe' "$sil"
 echo 'autre' > "$travail/sil.etat"
+rm -f "$travail/sil.pointfixe"
 attendre 0 'point fixe en 2 passe' "$sil"
 # Préchauffage asynchrone à cache froid.
-rm -r "$travail/tmp-gabc" "$travail/sil.etat"
+rm -r "$travail/tmp-gabc" "$travail/sil.etat" "$travail/sil.pointfixe"
 attendre 0 'async pool: 1 pieces' "$sil" --async
 grep -q 'point fixe en 2 passe' "$travail/sortie"
 
@@ -188,11 +189,201 @@ print("coeurs : ok")
 FIN
 (cd "$travail" && sh "$exe" -i test-coeurs.lua)
 
+# A : faute de saisie -> livre.aux conservé (pas de troncature)
+cp "$travail/livre.aux" "$travail/livre.aux.bon"
+cp "$travail/livre.sil" "$travail/livre.sil.bon"
+sed -i 's/^\\end{document}/\\fauteDeSaisieXYZ\n&/' "$travail/livre.sil"
+attendre 1 'SILE a échoué' "$sil"
+diff -u "$travail/livre.aux.bon" "$travail/livre.aux" >/dev/null || { echo "aux modifié après faute de saisie"; exit 1; }
+cp "$travail/livre.sil.bon" "$travail/livre.sil"
+
 # Contrôle en échec, puis SILE en échec.
 printf 'controle\ttitres-orphelins\t\t1\n' > "$travail/livre-rapport.tsv"
 attendre 1 'titre(s) orphelin(s)' "$sil"
 sed -i 's/^\\end{document}/\\inconnue\n&/' "$sil"
 attendre 1 'SILE a échoué à la passe 1' "$sil"
+
+
+# A/B : reprise de contenu modifié et reprise du calcul parallèle (fonctions pures).
+cat > "$travail/test-reprise.lua" <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local grave = require("scriptorium.grave")
+local function w(p,s) local f=io.open(p,"wb") f:write(s) f:close() end
+local function r(p) local f=io.open(p,"rb") if not f then return nil end local s=f:read("a") f:close() return s end
+local function ok(c,m) if not c then error(m or "echec") end end
+local function eq(a,b,m) if a~=b then error((m or "").." attendu="..tostring(b).." obtenu="..tostring(a)) end end
+
+-- A : document modifié -> fichiers gardés comme point de départ
+assert(unix.makedirs("docA"))
+w("docA/livre.sil", "\\begin{document}\nA\n\\end{document}\n")
+local ctx = { depart = "docA/livre.sil", sortie = "docA/", preambule = nil }
+local rep, autre = grave.preparerEtat(ctx)
+eq(rep, false, "premier: reprise")
+eq(autre, false, "premier: autre")
+w("docA/livre.aux", "AUX1")
+w("docA/pieces-mesures.tsv", "MES1")
+w("docA/retournements.tsv", "RET1")
+w("docA/sil.pointfixe", r("docA/sil.etat"))
+local rep2, autre2 = grave.preparerEtat(ctx)
+eq(rep2, true, "meme contenu: reprise")
+eq(autre2, false, "meme contenu: autre")
+eq(r("docA/livre.aux"), "AUX1", "aux garde")
+w("docA/livre.sil", "\\begin{document}\nB modifié\n\\end{document}\n")
+local rep3, autre3 = grave.preparerEtat(ctx)
+eq(rep3, false, "modifie: reprise")
+eq(autre3, true, "modifie: autre")
+eq(r("docA/livre.aux"), "AUX1", "aux garde apres modif")
+eq(r("docA/pieces-mesures.tsv"), "MES1", "mes garde apres modif")
+eq(r("docA/retournements.tsv"), "RET1", "ret garde apres modif")
+
+-- A : départ différent -> effacé
+assert(unix.makedirs("docA2"))
+w("docA2/livre.sil", "\\begin{document}\nX\n\\end{document}\n")
+local ctx2 = { depart = "docA2/livre.sil", sortie = "docA2/", preambule = nil }
+grave.preparerEtat(ctx2)
+w("docA2/livre.aux","A") w("docA2/pieces-mesures.tsv","M") w("docA2/retournements.tsv","R")
+w("docA2/autre.sil", "\\begin{document}\nX\n\\end{document}\n")
+local ctx2b = { depart = "docA2/autre.sil", sortie = "docA2/", preambule = nil }
+local rep4, autre4 = grave.preparerEtat(ctx2b)
+eq(rep4, false, "depart change: reprise")
+eq(autre4, false, "depart change: autre")
+eq(r("docA2/livre.aux"), nil, "aux efface depart change")
+
+-- A : fichiers vides/illisibles -> effacé
+assert(unix.makedirs("docA3"))
+w("docA3/livre.sil", "\\begin{document}\nY\n\\end{document}\n")
+local ctx3 = { depart = "docA3/livre.sil", sortie = "docA3/", preambule = nil }
+grave.preparerEtat(ctx3)
+w("docA3/livre.aux", "")
+w("docA3/pieces-mesures.tsv", "M")
+w("docA3/retournements.tsv", "R")
+w("docA3/livre.sil", "\\begin{document}\nY2\n\\end{document}\n")
+local rep5, autre5 = grave.preparerEtat(ctx3)
+eq(rep5, false, "vide: reprise")
+eq(autre5, false, "vide: autre")
+eq(r("docA3/livre.aux"), nil, "aux efface si vide")
+
+-- B : empreinte différente -> rien de repris
+assert(unix.makedirs("docB"))
+local ctxB = { depart="docB/livre.sil", sortie="docB/", preambule=nil, racine="docB" }
+w("docB/livre.sil","\\begin{document}\nB\n\\end{document}\n")
+w("docB/livre.aux","aux") w("docB/pieces-mesures.tsv","mes") w("docB/retournements.tsv","ret")
+grave.ecrire_manifeste_reprise(ctxB, "empreinte-bidon")
+eq(grave.lire_manifeste_reprise(ctxB), "empreinte-bidon", "manifeste lu")
+local globale = grave.empreinte_amorce_globale(ctxB)
+ok(globale ~= "empreinte-bidon", "globale différente")
+if grave.lire_manifeste_reprise(ctxB) ~= globale then
+  grave.supprimer_reprise_sections(ctxB)
+end
+eq(grave.lire_manifeste_reprise(ctxB), nil, "manifeste supprimé si différent")
+
+-- B : section incomplète -> refaite ; complète -> réutilisable
+local dir = "docB2/.tmp/amorce-sections"
+assert(unix.makedirs(dir .. "/sec1"))
+assert(unix.makedirs("docB2"))
+local ctxB2 = { depart="docB2/livre.sil", sortie="docB2/", preambule=nil, racine="docB2" }
+w("docB2/livre.sil","\\begin{document}\nB2\n\\end{document}\n")
+w("docB2/livre.aux","aux") w("docB2/pieces-mesures.tsv","mes") w("docB2/retournements.tsv","ret")
+local globale2 = grave.empreinte_amorce_globale(ctxB2)
+local sec = { id="sec1", folio=1, len=2 }
+eq(grave.section_ok(dir, sec, globale2), false, "pas de .ok")
+w(dir .. "/sec1/resultat.txt", "ok")
+grave.marquer_section_ok(dir, sec, globale2)
+eq(grave.section_ok(dir, sec, globale2), true, "section ok")
+eq(grave.section_ok(dir, sec, "autre"), false, "globale différente")
+local sec2b = { id="sec1", folio=2, len=2 }
+eq(grave.section_ok(dir, sec2b, globale2), false, "folio différent")
+assert(unix.makedirs(dir .. "/sec2"))
+w(dir .. "/sec2/partial.txt", "x")
+local sec3 = { id="sec2", folio=1, len=1 }
+eq(grave.section_ok(dir, sec3, globale2), false, "incomplète")
+
+-- arrêt puis relance après modification -> repli à froid encore possible
+assert(unix.makedirs("docA4"))
+w("docA4/livre.sil", "\\begin{document}\nV1\n\\end{document}\n")
+local ctx4 = { depart = "docA4/livre.sil", sortie = "docA4/", preambule = nil }
+grave.preparerEtat(ctx4)
+w("docA4/livre.aux","A1") w("docA4/pieces-mesures.tsv","M1") w("docA4/retournements.tsv","R1")
+w("docA4/sil.pointfixe", r("docA4/sil.etat"))
+w("docA4/livre.sil", "\\begin{document}\nV2\n\\end{document}\n")
+local r1,a1 = grave.preparerEtat(ctx4)
+eq(r1,false,"modif1 reprise") eq(a1,true,"modif1 autre")
+local r2,a2 = grave.preparerEtat(ctx4)
+eq(r2,false,"modif2 reprise") eq(a2,true,"modif2 autre apres arret")
+eq(r("docA4/livre.aux"),"A1","aux garde apres arret")
+
+-- marque de cache indépendante du contenu
+w("docA4/sil.cache-ok", "sile-gabc rev-test\n")
+w("docA4/livre.sil", "\\begin{document}\nV3\n\\end{document}\n")
+eq(r("docA4/sil.cache-ok"), "sile-gabc rev-test\n", "marque stable")
+print("reprise : ok")
+FIN
+(cd "$travail" && sh "$exe" -i test-reprise.lua)
+
+# A : échec après reprise d'un contenu différent -> une seule reprise à froid.
+cat > "$travail/test-reprise-froid.lua" <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local grave = require("scriptorium.grave")
+local function w(p,s) local f=io.open(p,"wb") f:write(s) f:close() end
+local function r(p) local f=io.open(p,"rb") if not f then return nil end local s=f:read("a") f:close() return s end
+local function ok(c,m) if not c then error(m or "echec") end end
+local function eq(a,b,m) if a~=b then error((m or "").." attendu="..tostring(b).." obtenu="..tostring(a)) end end
+
+local dir = unix.getcwd() .. "/doc-reprise"
+assert(unix.makedirs(dir .. "/.home"))
+assert(unix.makedirs(dir .. "/.cache"))
+assert(unix.makedirs(dir .. "/.tmp"))
+w(dir .. "/livre.sil", "\\begin[papersize=a5,class=plain]{document}\nA\n\\end{document}\n")
+w(dir .. "/sil.etat", "sha256 " .. string.rep("0",64) .. " livre.sil\n")
+w(dir .. "/livre.aux", "aux ancien\n")
+w(dir .. "/pieces-mesures.tsv", "mes ancien\n")
+w(dir .. "/retournements.tsv", "ret ancien\n")
+
+local fake = dir .. "/fake.sh"
+w(fake, "#!/bin/sh\necho FAIL >> " .. dir .. "/appels\necho '! erreur' >&2\nexit 1\n")
+unix.chmod(fake, 493)
+
+local cwd = unix.getcwd()
+local old_exe = SCRIPTORIUM_EXE
+SCRIPTORIUM_EXE = fake
+local err_r, err_w = assert(unix.pipe())
+local saved_err = unix.dup(2)
+unix.dup(err_w, 2)
+unix.close(err_w)
+
+local pid = assert(unix.fork())
+if pid == 0 then
+  unix.close(err_r)
+  local code = grave({ sil = dir .. "/livre.sil", passesMax = 2, async = false, sectionsParalleles = 0 })
+  io.stderr:flush()
+  unix.exit(code or 1)
+end
+unix.close(err_w)
+local _, status = unix.wait(pid)
+local code = unix.WIFEXITED(status) and unix.WEXITSTATUS(status) or -1
+unix.dup(saved_err, 2)
+unix.close(saved_err)
+local chunks = {}
+while true do
+  local d = unix.read(err_r)
+  if not d or d == "" then break end
+  chunks[#chunks+1] = d
+end
+unix.close(err_r)
+unix.chdir(cwd)
+SCRIPTORIUM_EXE = old_exe
+
+local err = table.concat(chunks)
+eq(code, 1, "code")
+ok(err:match("nouvelle tentative à froid"), "message reprise à froid: " .. err)
+local _, n = err:gsub("nouvelle tentative à froid", "")
+eq(n, 1, "une seule reprise")
+local appels = r(dir .. "/appels") or ""
+local _, na = appels:gsub("FAIL", "")
+eq(na, 2, "deux appels sile")
+print("reprise-froid : ok")
+FIN
+(cd "$travail" && sh "$exe" -i test-reprise-froid.lua)
 
 # Inclusions : liste, commentaires, guillemets, options, cycle, manquant,
 # préambule, enveloppe et chemins valides (dont lien symbolique sortant).
