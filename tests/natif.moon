@@ -94,15 +94,15 @@ pdf.finish!
 -- Une sortie bien plus longue que le tampon de lauxlib (cas des PNG de
 -- lettrine) : voir scripts/bibliotheques.sh.
 clair = string.rep "scriptorium ", 200000
-comprime = m.zlib.deflate!!(clair, "finish")
-if m.zlib.inflate!!(comprime) != clair
+comprime = m.zlib.deflate!(clair, "finish")
+if m.zlib.inflate!(comprime) != clair
   echec "zlib : aller-retour"
 -- Entrée non compressible : la sortie de deflate dépasse aussi le tampon.
 octets = {}
 for i = 1, 200000
   octets[i] = string.char math.random 0, 255
 clair = table.concat octets
-if m.zlib.inflate!!((m.zlib.deflate!!(clair, "finish"))) != clair
+if m.zlib.inflate!((m.zlib.deflate!(clair, "finish"))) != clair
   echec "zlib : aller-retour incompressible"
 print "zlib : grands aller-retours" 
 
