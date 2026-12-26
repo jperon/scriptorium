@@ -622,6 +622,7 @@ function initialiser() {
     // Autre fichier : navigation ; l'avertissement de modifications protège.
     const sync = window.scriptoriumSync;
     const modeMaitre = sync && typeof sync.modeMaitre === "function" && sync.modeMaitre();
+    const surMaitre = !partie;
     if (sync && typeof sync.sauverEtat === "function") sync.sauverEtat();
     const adresse = new URL("/doc", window.location.origin);
     if (nom) adresse.searchParams.set("nom", nom);
@@ -634,7 +635,7 @@ function initialiser() {
         adresse.searchParams.set("partie", r.f);
       }
     }
-    if (modeMaitre && adresse.searchParams.get("partie")) {
+    if ((modeMaitre || surMaitre) && adresse.searchParams.get("partie")) {
       adresse.searchParams.set("apercu", "maitre");
     }
     adresse.hash = "#ligne-" + String(r.l);

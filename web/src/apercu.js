@@ -502,7 +502,7 @@ function initialiserAfficheur() {
     document.dispatchEvent(new CustomEvent("scriptorium-sync-vers-code", { detail: repere }));
   });
 
-  const cleEtat = () => "sync-apercu:" + nom + ":" + (racine.dataset.partie || "") + ":" + modeApercu();
+  const cleEtat = () => "sync-apercu:" + nom;
   const sauverEtat = () => {
     try {
       sessionStorage.setItem(cleEtat(), JSON.stringify({

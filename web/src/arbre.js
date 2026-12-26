@@ -1312,7 +1312,11 @@ export function initialiserArbre(options = {}) {
 
   function modeApercuMaitre() {
     const a = document.getElementById("apercu");
-    return !!(a && a.dataset.apercuMode === "maitre" && a.dataset.partie);
+    if (!a) return false;
+    // depuis une partie déjà en mode maître, ou depuis le document entier
+    if (a.dataset.apercuMode === "maitre" && a.dataset.partie) return true;
+    if (!a.dataset.partie) return true; // document entier
+    return false;
   }
 
   function adresseNiveau(partie) {
