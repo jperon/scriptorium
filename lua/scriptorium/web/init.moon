@@ -1119,7 +1119,8 @@ routes = {
       rediriger("/")
     ,
     ["/corbeille"]: (nom, p) ->
-      titre = documents.titre(donnees.reglages(racine, nom), nom)
+      reglages = donnees.reglages(racine, nom)
+      titre = documents.titre(reglages, nom)
       cible = gravure.exclusivement(racine, nom, () ->
         return p.confirme[1] and documents.jeter(racine, nom)
       )

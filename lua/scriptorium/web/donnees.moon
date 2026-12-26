@@ -406,9 +406,6 @@ M.ecrire_empreinte = (racine, nom, empreinte) ->
   if empreinte 
     M.ecrire(M.fichier_empreinte(racine, nom), empreinte .. "\n")
 
-M.enregistrer_empreinte = (racine, nom, source) ->
-  M.ecrire_empreinte(racine, nom, M.empreinte(source))
-
 M.lire_empreinte = (racine, nom) ->
   texte = M.lire(M.fichier_empreinte(racine, nom))
   return texte and texte\match("^%x+") or nil
@@ -417,11 +414,6 @@ M.maj_empreinte = (racine, nom, reglages) ->
   e = M.editable(reglages)
   if e 
     M.ecrire_empreinte(racine, nom, M.empreinte_editable(racine, nom, reglages))
-
--- Chemin d'un fragment ou du maître dans le dossier éditable.
-M.chemin_editable = (racine, nom, reglages, partie) ->
-  e = M.editable(reglages)
-  return M.dossier_editable(racine, nom, reglages) .. "/" .. (partie or e.source)
 
 -- Dossier des sorties d'un fragment : gravures/<chemin sous partes/ sans
 -- .sil>/ dans le dossier éditable.
