@@ -3,27 +3,26 @@
 -- (GregoBase, Scriptorium Romanum 1961) : Allelúia n° 378, Kýrie XVIII n° 2522,
 -- Agnus XVIII n° 2412 ; la mélodie de la partition est un exercice.
 
-local PREAMBULE = [=[
+PREAMBULE = [=[
 \begin[papersize=a5,class=plain]{document}
 \use[module=packages.gabc]
 \nofolios
 \font[family=Linux Libertine O,size=11pt,language=fr]
 ]=]
 
-local function document (corps, preambule)
-  return PREAMBULE .. (preambule or "") .. "\n" .. corps .. "\\end{document}\n"
-end
+document = (corps, preambule) ->
+  PREAMBULE .. (preambule or "") .. "\n" .. corps .. "\\end{document}\n"
 
-local VIDE = document([=[
+VIDE = document [=[
 % Remplacez le titre entre les accolades.
 \center{\font[size=16pt,weight=700]{Titre}}
 \medskip
 
 % Écrivez votre texte ici ; une ligne vide commence un nouveau paragraphe.
 Votre texte.
-]=])
+]=]
 
-local CHANTS = document([=[
+CHANTS = document [=[
 % Le titre de la feuille.
 \center{\font[size=16pt,weight=700]{Feuille de chants}}
 \medskip
@@ -40,9 +39,9 @@ local CHANTS = document([=[
 
 % Une traduction, en italique.
 \em{Allelúia : louez Dieu.}
-]=])
+]=]
 
-local PARTITION = document([=[
+PARTITION = document [=[
 % Le titre du morceau.
 \center{\font[size=16pt,weight=700]{Mon chant}}
 \medskip
@@ -55,9 +54,9 @@ local PARTITION = document([=[
   \new Lyrics \lyricsto "chant" { Chan -- tons tous en -- sem -- ble, chan -- tons a -- vec joie. }
 >>
 \end{raw}
-]=], "\\use[module=packages.lilypond]\n")
+]=], "\\use[module=packages.lilypond]\n"
 
-local MESSE = document([=[
+MESSE = document [=[
 % Le titre : remplacez la fête et la date.
 \center{\font[size=16pt,weight=700]{Messe du dimanche}}
 \medskip
@@ -92,10 +91,10 @@ Ký(g!hwi)ri(fg)e(fe) *() e(ih/ijIH)lé(i')i(i)son.(g.) (::)
 (c4) A(g')gnus(g) De(gh)i,(h.) *(,) qui(h') tol(h)lis(h') pec(g)cá(h)ta(f') mun(g)di :(h.) (,) mi(g')se(h)ré(i')re(g) no(hg)bis.(g.) (::)
 A(g')gnus(g) De(gh)i,(h.) *(,) qui(h') tol(h)lis(h') pec(g)cá(h)ta(f') mun(g)di :(h.) (,) do(g')na(h) no(i')bis(g) pa(hg)cem.(g.) (::)
 \end{gabc}
-]=], "\\use[module=packages.color]\n")
+]=], "\\use[module=packages.color]\n"
 
 -- Modèle des anciennes demandes sans choix de modèle.
-local EXEMPLE = [=[\begin[papersize=a5,class=plain]{document}
+EXEMPLE = [=[\begin[papersize=a5,class=plain]{document}
 \use[module=packages.gabc]
 \use[module=packages.lilypond]
 \nofolios
@@ -121,52 +120,46 @@ Fin du document.
 \end{document}
 ]=]
 
-local M = { exemple = EXEMPLE }
+M = { exemple: EXEMPLE }
 
 M.liste = {
-  { id = "vide", genre = "libre", nom = "Page blanche",
-    explication = "Un titre et un paragraphe.", source = VIDE },
-  { id = "chants", genre = "libre", nom = "Feuille de chants",
-    explication = "Un titre, un chant grégorien, un refrain et une traduction.", source = CHANTS },
-  { id = "partition", genre = "libre", nom = "Partition",
-    explication = "Une mélodie en notation moderne, avec ses paroles.", source = PARTITION },
-  { id = "messe", genre = "libre", nom = "Feuille de messe",
-    explication = "Parties de la messe, rubriques en rouge, deux chants grégoriens.", source = MESSE },
-  { id = "modele-jours", genre = "modele", mode = "jours", nom = "Modele : quelques jours",
-    explication = "Les chants des messes que vous choisissez." },
-  { id = "modele-periodes", genre = "modele", mode = "periodes", nom = "Modele : une période",
-    explication = "Les chants de l’Avent, du Carême, du Temps pascal…" },
-  { id = "modele-livre", genre = "modele", mode = "sections", nom = "Modele : livre entier",
-    explication = "Tout le modele ; la composition dure longtemps." },
+  { id: "vide", genre: "libre", nom: "Page blanche",
+    explication: "Un titre et un paragraphe.", source: VIDE },
+  { id: "chants", genre: "libre", nom: "Feuille de chants",
+    explication: "Un titre, un chant grégorien, un refrain et une traduction.", source: CHANTS },
+  { id: "partition", genre: "libre", nom: "Partition",
+    explication: "Une mélodie en notation moderne, avec ses paroles.", source: PARTITION },
+  { id: "messe", genre: "libre", nom: "Feuille de messe",
+    explication: "Parties de la messe, rubriques en rouge, deux chants grégoriens.", source: MESSE },
+  { id: "modele-jours", genre: "modele", mode: "jours", nom: "Modele : quelques jours",
+    explication: "Les chants des messes que vous choisissez." },
+  { id: "modele-periodes", genre: "modele", mode: "periodes", nom: "Modele : une période",
+    explication: "Les chants de l’Avent, du Carême, du Temps pascal…" },
+  { id: "modele-livre", genre: "modele", mode: "sections", nom: "Modele : livre entier",
+    explication: "Tout le modele ; la composition dure longtemps." },
 }
 
 -- Les caractères que SILE prendrait pour de la syntaxe sont précédés d'une
 -- barre oblique inverse, qui les fait afficher tels quels.
-local function echapper_titre (titre)
-  return (titre:gsub("[\\{}%%]", "\\%0"))
-end
+echapper_titre = (titre) ->
+  (titre\gsub "[\\{}%%]", "\\%0")
 
 -- Remplace dans le source le titre du modèle (la première ligne centrée en
 -- gras) par le titre choisi, échappé pour SILE.
-function M.avec_titre (source, titre)
-  local echappe = echapper_titre(titre)
-  local remplace = false
-  local resultat = source:gsub("(\\center{\\font%[size=16pt,weight=700%]{)(.-)(}})", function (avant, contenu, apres)
-    if remplace then
+M.avec_titre = (source, titre) ->
+  echappe = echapper_titre titre
+  remplace = false
+  resultat = source\gsub "(\\center{\\font%[size=16pt,weight=700%]{)(.-)(}})", ((avant, contenu, apres) ->
+    if remplace
       return avant .. contenu .. apres
-    end
     remplace = true
-    return avant .. echappe .. apres
-  end, 1)
-  return resultat
-end
+    avant .. echappe .. apres), 1
+  resultat
 
-function M.trouver (id)
-  for _, modele in ipairs(M.liste) do
-    if modele.id == id then
+M.trouver = (id) ->
+  for _, modele in ipairs M.liste
+    if modele.id == id
       return modele
-    end
-  end
-end
+  nil
 
-return M
+M
