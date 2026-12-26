@@ -82,6 +82,7 @@ M.routes = () ->
             texte = donnees.lire(chemin)
             if not texte or texte == ""
               texte = "[]"
+            texte = acces.rapporter_enveloppe(texte, nom, reglages, partie_ap)
             SetStatus(200)
             SetHeader("Content-Type", "application/json; charset=utf-8")
             SetHeader("Cache-Control", "no-store")

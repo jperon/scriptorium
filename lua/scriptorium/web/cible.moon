@@ -92,6 +92,19 @@ chemin_sync = (nom, etat, reglages, partie) ->
       return s
   return nil
 
+-- Une partie gravée seule passe par une enveloppe temporaire
+-- (.partie-<pid>.sil) : ses repères visent l'enveloppe. Les rapporter à la
+-- partie elle-même ; pour un GABC, à la première ligne après l'en-tête.
+rapporter_enveloppe = (reperes, nom, reglages, partie) ->
+  return reperes if not partie or not reperes\find('"f":".partie-', 1, true)
+  ligne = 1
+  if partie\match("%.gabc$")
+    texte = donnees.lire_editable(contexte.racine, nom, reglages, partie) or ""
+    entete = ("\n" .. texte)\match("^(.-\n%%%%[^\n]*\n)")
+    ligne = select(2, entete\gsub("\n", "")) if entete
+  cible = '"f":"' .. partie .. '","l":' .. ligne
+  (reperes\gsub('"f":"%.partie%-[%d%-]+%.sil","l":%d+', (cible\gsub("%%", "%%%%"))))
+
 apercu_est_perime = (nom, etat, apercu, reglages, partie) ->
   if not apercu or etat.texte_sha256 == nil
     return false
@@ -115,5 +128,5 @@ exiger_editable = (nom) ->
     donnees.refus("Ce document n’a pas encore de texte à modifier : créez d’abord le modele.")
   return reglages
 
-M = { :sur_boucle_locale, :partie_demandee, :valider_partie, :cible_de, :adresse, :pdf_present, :mode_apercu, :partie_apercu, :chemin_apercu, :chemin_sync, :apercu_est_perime, :exiger_libre, :exiger_editable }
+M = { :sur_boucle_locale, :partie_demandee, :valider_partie, :cible_de, :adresse, :pdf_present, :mode_apercu, :partie_apercu, :chemin_apercu, :chemin_sync, :rapporter_enveloppe, :apercu_est_perime, :exiger_libre, :exiger_editable }
 return M

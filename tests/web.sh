@@ -3053,6 +3053,10 @@ tiny_pdf="$docs/gp1/livre/gravures/gabc/tiny.gabc/tiny.pdf"
 test -s "$tiny_pdf" || echec "PDF de partition modele absent"
 pages=$(pdfinfo "$tiny_pdf" | sed -n 's/^Pages: *//p')
 [ "$pages" = "1" ] || echec "partition modele : 1 page attendue, obtenu $pages"
+# Double-clic dans l'aperçu : repères rapportés à la partition, pas à l'enveloppe.
+obtenir 200 "/sync?nom=gp1&partie=gabc/tiny.gabc"
+contient '"f":"gabc/tiny.gabc","l":3'
+grep -q '\.partie-' message && echec "repère visant l'enveloppe temporaire"
 
 # Aperçu du document entier depuis une partie : PDF, repères et liens.
 cmp -s "$docs/gabc-essai/dernier.pdf" "$part_pdf" &&
