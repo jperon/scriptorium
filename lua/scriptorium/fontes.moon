@@ -85,10 +85,10 @@ lire = (chemin) ->
   if os2
     graisse = u16(os2, 5)
     selection = u16(os2, 63)
-    italique, oblique = (selection % 2) != 0, (math.floor(selection / 0x200) % 2) != 0
+    italique, oblique = (selection & 1) != 0, (selection & 0x200) != 0
   elseif tables.head
     style = u16(tables.head, 45)
-    graisse, italique = (style % 2 != 0 and 700 or 400), (math.floor(style / 2) % 2 != 0)
+    graisse, italique = ((style & 1) != 0 and 700 or 400), (style & 2) != 0
   familles = {}
   if n[16]
     familles[#familles + 1] = n[16]

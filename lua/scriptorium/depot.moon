@@ -62,15 +62,13 @@ creer_dossier = (chemin) ->
   if not fait and not est_dossier(chemin)
     verifie(fait, erreur, "création impossible de " .. chemin)
 
-mode_u_rwx = load("return function(mode) return (mode & 4095) | 448 end")()
-
 -- Comme « rm -rf » : un lien symbolique est retiré, jamais suivi.
 effacer = (chemin) ->
   mode = mode_de(chemin, unix.AT_SYMLINK_NOFOLLOW)
   unless mode
     return nil
   if unix.S_ISDIR(mode)
-    unix.chmod(chemin, mode_u_rwx(mode)) -- u+rwx
+    unix.chmod(chemin, (mode & 4095) | 448) -- u+rwx
     for _, nom in ipairs(entrees(chemin))
       effacer(chemin .. "/" .. nom)
     verifie(unix.rmdir(chemin), "dossier non vidé", chemin)
