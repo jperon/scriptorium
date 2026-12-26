@@ -25,6 +25,7 @@ verrouiller = (chemin) ->
   if unix.fcntl(fd, unix.F_SETLK, unix.F_WRLCK) 
     return fd
   unix.close(fd)
+  nil
 
 verrouille = (chemin) ->
   fd = unix.open(chemin, unix.O_RDWR)
@@ -57,6 +58,7 @@ M.etat_fichier = (dossier) ->
 M.etat = (racine, nom, partie) ->
   partie = normaliser_partie(partie)
   document = donnees.dossier(racine, nom)
+  local reglages
   if partie 
     reglages = donnees.reglages(racine, nom)
   dossier = dossier_cible(racine, nom, partie, reglages)
@@ -126,6 +128,7 @@ M.creer_document = (racine, nom, reglages) ->
   if not reussi 
     donnees.supprimer_dossier(tmp)
     texte = table.concat(morceaux)
+    local message
     for ligne in texte\gmatch("[^\n]+") 
       detail = ligne\match("^document : (.*)$")
       if detail 
@@ -140,6 +143,7 @@ M.creer_document = (racine, nom, reglages) ->
   -- lui-même.
   unix.unlink(tmp .. "/occurrences.tsv")
   cible = dossier .. "/livre"
+  local ancien
   if unix.stat(cible, unix.AT_SYMLINK_NOFOLLOW) 
     ancien = dossier .. "/livre.ancien-" .. unix.getpid()
     donnees.supprimer_dossier(ancien)
@@ -301,12 +305,14 @@ graver_sile_partie = (racine, nom, dossier, reglages, e, partie) ->
   assert(unix.makedirs(ed .. "/" .. sous))
   contenu_maitre = donnees.lire(ed .. "/" .. e.source) or ""
   enveloppe = nom_enveloppe(ed)
+  local corps
   if inclusions.est_partition_source(partie) 
     lire = (rel) ->
       return donnees.lire(ed .. "/" .. rel)
     corps = inclusions.trouver_commande_partition(e.source, partie, lire, donnees.type(reglages))
   pre = inclusions.preamble(contenu_maitre)
   if inclusions.est_partition_source(partie) 
+    local module
     if partie\match("%.gabc$") 
       if corps and corps\match("^%s*\\gabcfile") 
         module = "packages.gabc"
@@ -376,6 +382,7 @@ dernier_message = (journal) ->
   lignes = {}
   for ligne in (journal or "")\gmatch("[^\n]+") 
     lignes[#lignes + 1] = ligne
+  local message, message_grave
   for i, ligne in ipairs(lignes) 
     if ligne\match("^! ") or ligne\match("^police introuvable") 
       bloc = { ligne }
@@ -445,6 +452,7 @@ M.superviser = (racine, nom, serveur, partie) ->
     io.stdout\flush()
     unix.exit(code)
   unix.setpgid(fils, fils)
+  local arret, depuis, statut
   while true 
     fini, s = unix.wait(fils, unix.WNOHANG)
     if fini == fils 
