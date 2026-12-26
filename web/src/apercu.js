@@ -127,11 +127,14 @@ function initialiserAfficheur() {
     });
   };
 
+  const modeApercu = () => racine.dataset.apercuMode || "partie";
+
   const chargerReperes = async () => {
     if (!nom) { reperes = []; return; }
     const partie = racine.dataset.partie || "";
     let url = "/sync?nom=" + encodeURIComponent(nom);
     if (partie) url += "&partie=" + encodeURIComponent(partie);
+    if (partie && modeApercu() === "maitre") url += "&apercu=maitre";
     try {
       const r = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" });
       if (!r.ok) { reperes = []; return; }
@@ -499,26 +502,46 @@ function initialiserAfficheur() {
     document.dispatchEvent(new CustomEvent("scriptorium-sync-vers-code", { detail: repere }));
   });
 
+  const cleEtat = () => "sync-apercu:" + nom + ":" + (racine.dataset.partie || "") + ":" + modeApercu();
+  const sauverEtat = () => {
+    try {
+      sessionStorage.setItem(cleEtat(), JSON.stringify({
+        scroll: defilement.scrollTop, mode: modeZoom, echelle,
+      }));
+    } catch (_e) {}
+  };
+  const etatSauve = () => {
+    try {
+      const v = sessionStorage.getItem(cleEtat());
+      if (v) { sessionStorage.removeItem(cleEtat()); return JSON.parse(v); }
+    } catch (_e) {}
+    return null;
+  };
+
   window.scriptoriumSync = window.scriptoriumSync || {};
   window.scriptoriumSync.allerALigne = allerALigne;
   window.scriptoriumSync.reperes = () => reperes;
+  window.scriptoriumSync.sauverEtat = sauverEtat;
+  window.scriptoriumSync.modeMaitre = () => !!(racine.dataset.partie && modeApercu() === "maitre");
 
   const chargerDocument = async (conserver) => {
     if (!nom) return;
     const partie = racine.dataset.partie || "";
+    const maitre = partie && modeApercu() === "maitre";
     let url = "/pdf?nom=" + encodeURIComponent(nom);
     if (partie) url += "&partie=" + encodeURIComponent(partie);
-    url += "&apercu=1";
+    url += maitre ? "&apercu=maitre" : "&apercu=1";
     if (conserver) {
       url += "&v=" + Date.now();
     }
     await chargerReperes();
+    const sauve = (!pdf && !conserver) ? etatSauve() : null;
     const position =
       pdf && conserver
         ? positionDepuisDefilement(hauteurs, defilement.scrollTop)
         : null;
     const zoom =
-      pdf && conserver ? { mode: modeZoom, echelle } : null;
+      pdf && conserver ? { mode: modeZoom, echelle } : (sauve && sauve.mode ? { mode: sauve.mode, echelle: sauve.echelle } : null);
     afficherMessage("Chargement de l'aperçu…");
     let tache = null;
     try {
@@ -559,7 +582,9 @@ function initialiserAfficheur() {
         echelle = calculerEchelle("largeur");
       }
       construirePages();
-      if (position) {
+      if (sauve && Number.isFinite(sauve.scroll)) {
+        defilement.scrollTop = sauve.scroll;
+      } else if (position) {
         const page = Math.max(0, Math.min(total - 1, position.page));
         defilement.scrollTop = defilementPourPosition(
           hauteurs,

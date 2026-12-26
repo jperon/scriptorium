@@ -1310,9 +1310,15 @@ export function initialiserArbre(options = {}) {
     );
   }
 
+  function modeApercuMaitre() {
+    const a = document.getElementById("apercu");
+    return !!(a && a.dataset.apercuMode === "maitre" && a.dataset.partie);
+  }
+
   function adresseNiveau(partie) {
     let url = "/doc?nom=" + encodeURIComponent(nom);
     if (partie) url += "&partie=" + encodeURI(partie);
+    if (partie && modeApercuMaitre()) url += "&apercu=maitre";
     return url;
   }
 

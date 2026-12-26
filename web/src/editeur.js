@@ -620,6 +620,9 @@ function initialiser() {
       return;
     }
     // Autre fichier : navigation ; l'avertissement de modifications protège.
+    const sync = window.scriptoriumSync;
+    const modeMaitre = sync && typeof sync.modeMaitre === "function" && sync.modeMaitre();
+    if (sync && typeof sync.sauverEtat === "function") sync.sauverEtat();
     const adresse = new URL("/doc", window.location.origin);
     if (nom) adresse.searchParams.set("nom", nom);
     if (/\.gabc$/.test(r.f)) {
@@ -630,6 +633,9 @@ function initialiser() {
       if (!(maitre && r.f === maitre)) {
         adresse.searchParams.set("partie", r.f);
       }
+    }
+    if (modeMaitre && adresse.searchParams.get("partie")) {
+      adresse.searchParams.set("apercu", "maitre");
     }
     adresse.hash = "#ligne-" + String(r.l);
     window.location.href = adresse.pathname + adresse.search + adresse.hash;
