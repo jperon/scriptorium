@@ -195,6 +195,7 @@ return function (c)
         },
         h.p("Depuis l’éditeur, Ctrl+clic (ou Cmd+clic) sur le chemin d’une partition, dans une ligne " .. k("\\cantus{…}") .. ", " .. k("\\gabcfile{…}") .. " ou " .. k("\\lilypondfile{…}") .. " (ainsi que " .. k("\\includely{…}") .. " et " .. k("\\musicfile{…}") .. " pour un fichier LilyPond), ouvre cette partition ; une info-bulle le signale au survol."),
         h.p("Si une erreur de gravure se trouve dans un chant, le lien « Aller à la ligne N » ouvre le chant à la ligne à corriger."),
+        h.p("Quand le chant ouvert vient de GregoBase, le lien « Corriger sur GregoBase » en haut de la page copie la partition, même non enregistrée, et ouvre sa page de modification sur le site : connectez-vous là-bas, puis collez la partition dans le champ « Score ». Scriptorium n’envoie rien lui-même."),
         c.figure("chant.webp", "Un chant ouvert : son texte GABC dans l’éditeur, le plan à gauche et l’aperçu du jour à droite."),
       },
     },

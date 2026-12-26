@@ -16,10 +16,6 @@ moteur sont dans `../scriptorium/TODO.md`.
 - Message doublé : « La partition LilyPond est refusée : Erreur : … ».
 - Refaire les images du guide (`scripts/captures-aide.py`).
 
-## Contribuer à GregoBase
-
-- Partition venue de GregoBase ouverte dans l'éditeur (`gabc/<id>.gabc`) : un lien « Corriger sur GregoBase » copie la partition et ouvre `https://gregobase.net/chant/<id>/edit`. Pas de lien pour les pièces locales. Scriptorium n'envoie rien et ne demande aucun mot de passe : la connexion se fait sur le site.
-
 ## Mesures
 
 - Mesurer une gravure entière du livre avec choix automatique des cœurs, puis après la modification d'une seule section.
