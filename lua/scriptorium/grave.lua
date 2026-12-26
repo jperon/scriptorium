@@ -119,6 +119,9 @@ local function empreinte_contenu (ctx)
     .. " " .. ctx.depart .. "\n"
 end
 
+local CACHE_OK = "sil.cache-ok"
+local POINTFIXE = "sil.pointfixe"
+
 local function noter_pointfixe (ctx)
   ecrire(chemin(ctx, POINTFIXE), empreinte_contenu(ctx))
 end
@@ -126,9 +129,6 @@ end
 local function lire_pointfixe (ctx)
   return lire(chemin(ctx, POINTFIXE))
 end
-
-local CACHE_OK = "sil.cache-ok"
-local POINTFIXE = "sil.pointfixe"
 
 local function empreinte_cache ()
   return "sile-gabc " .. revision_gabc() .. "\n"
