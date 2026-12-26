@@ -228,7 +228,7 @@ local function installer ()
         if ok3 and l and l > 0 then w = l end
       end
       if not w then w = 0 end
-      if h < 0 then h = 0 end
+      if h <= 0 then return end
       reperes[#reperes + 1] = {
         p = page,
         x = x,
