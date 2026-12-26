@@ -27,6 +27,12 @@ mkdir -p "$dest/.lua" "$dest/sile/packages/gabc" "$dest/sile/vendor/gabc" "$dest
 # Nos cales.
 cp -r --no-preserve=mode "$notre/." "$dest/.lua/"
 
+# Modules MoonScript : compilés en place, le .moon ne va pas dans /zip.
+while IFS= read -r src; do
+  moonc -o "${src%.moon}.lua" "$src"
+  rm "$src"
+done < <(find "$dest/.lua" -name '*.moon' | sort)
+
 # Fermeture Lua de SILE (relevée par package.loaded sur une gravure).
 for m in pl cassowary cldr fluent vstruct lxp; do
   cp -rL --no-preserve=mode "$luaenv/$m" "$dest/.lua/"
@@ -49,9 +55,7 @@ install -m644 "$gabc/vendor/gabc/LICENSE" "$gabc/vendor/gabc/LICENSE-OFL.txt" \
 cp --no-preserve=mode "$scriptorium"/sile/packages/scriptorium/*.lua \
   "$scriptorium"/sile/packages/scriptorium/grave "$dest/sile/packages/scriptorium/"
 
-# Interface web : html.moon (copie de custos) compilé, /.init.lua à la racine.
-moonc -o "$dest/.lua/scriptorium/web/html.lua" "$notre/scriptorium/web/html.moon"
-rm "$dest/.lua/scriptorium/web/html.moon"
+# /.init.lua à la racine (le serveur web).
 mv "$dest/.lua/web-init.lua" "$dest/.init.lua"
 
 # sile-lilypond (LilyPond lui-même reste un programme de l'hôte).
