@@ -6,6 +6,7 @@ import {
   premierRepereFichier,
   reperePourClic,
   reperePourLigne,
+  reperePourPartition,
   reperePourPoint,
 } from "../src/sync.js";
 
@@ -155,5 +156,62 @@ describe("reperePourClic", () => {
 
   it("renvoie null sans correspondance possible", () => {
     assert.equal(reperePourClic(reperes, "inconnu.sil", 1, "rien"), null);
+  });
+});
+
+describe("reperePourPartition", () => {
+  it("choisit la citation gravée parmi plusieurs", () => {
+    const reperes = [
+      { p: 1, x: 20, y: 30, w: 100, h: 8, f: "a.sil", l: 5 },
+      { p: 3, x: 20, y: 40, w: 100, h: 60, f: "b.sil", l: 2 },
+      { p: 2, x: 20, y: 10, w: 100, h: 8, f: "c.sil", l: 1 },
+    ];
+    const citations = [
+      { f: "a.sil", l: 5 },
+      { f: "b.sil", l: 2 },
+      { f: "c.sil", l: 1 },
+    ];
+    // b.sil l.2 est le plus haut (h=60) : c'est la pièce gravée.
+    assert.deepEqual(reperePourPartition(reperes, citations), reperes[1]);
+  });
+
+  it("une seule citation", () => {
+    const reperes = [
+      { p: 4, x: 20, y: 30, w: 100, h: 40, f: "partie.sil", l: 7 },
+    ];
+    assert.deepEqual(reperePourPartition(reperes, [{ f: "partie.sil", l: 7 }]), reperes[0]);
+  });
+
+  it("pièce absente du PDF", () => {
+    const reperes = [
+      { p: 1, x: 20, y: 30, w: 100, h: 40, f: "autre.sil", l: 1 },
+    ];
+    assert.equal(reperePourPartition(reperes, [{ f: "partie.sil", l: 7 }]), null);
+    assert.equal(reperePourPartition(reperes, []), null);
+    assert.equal(reperePourPartition([], [{ f: "partie.sil", l: 7 }]), null);
+  });
+
+  it("à hauteur égale, prend la première page", () => {
+    const reperes = [
+      { p: 5, x: 20, y: 30, w: 100, h: 12, f: "b.sil", l: 2 },
+      { p: 2, x: 20, y: 80, w: 100, h: 12, f: "a.sil", l: 1 },
+    ];
+    const citations = [
+      { f: "b.sil", l: 2 },
+      { f: "a.sil", l: 1 },
+    ];
+    // même h : la plus petite page gagne (page 2).
+    assert.deepEqual(reperePourPartition(reperes, citations), reperes[1]);
+  });
+
+  it("prend la plus grande hauteur des repères de la citation, mais cible le premier repère", () => {
+    const reperes = [
+      { p: 1, x: 20, y: 10, w: 100, h: 8, f: "a.sil", l: 1 },
+      { p: 1, x: 20, y: 50, w: 100, h: 60, f: "a.sil", l: 1 },
+      { p: 2, x: 20, y: 10, w: 100, h: 40, f: "b.sil", l: 1 },
+    ];
+    const citations = [{ f: "a.sil", l: 1 }, { f: "b.sil", l: 1 }];
+    // a.sil gagne (hauteur max 60 > 40) mais la cible est son premier repère.
+    assert.deepEqual(reperePourPartition(reperes, citations), reperes[0]);
   });
 });

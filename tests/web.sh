@@ -1711,9 +1711,9 @@ obtenir 200 "/versions?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc&ve
 contient 'Lux(g) ful(gh)ge(hi)bit.(i)'
 contient 'Revenir à cette version'
 # Erreur de gravure située dans le chant : le lien ouvre le chant à la ligne.
-mkdir -p "$arbre/gravures/jour"
+mkdir -p "$arbre/gravures/gabc/149.gabc"
 printf '{"etat":"echec","ligne":2,"fichier":"gabc/149.gabc","message":"Erreur dans un chant grégorien."}\n' \
-  > "$arbre/gravures/jour/etat.json"
+  > "$arbre/gravures/gabc/149.gabc/etat.json"
 obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/149.gabc'
 grep -qF 'href="/doc?nom=arbre&amp;partie=partes/jour.sil&amp;fichier=gabc/149.gabc#ligne-2"' message ||
   echec "lien vers le chant et sa ligne absent"
@@ -2939,16 +2939,59 @@ obtenir 200 '/arbre?nom=gabc-essai'
   echec "arbre : jour, ancêtres et livre non marqués en retard"
 poster 303 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel" -D entetes \
   --data-urlencode 'source@gabc-nouveau.gabc' -d graver=1
-grep -qi "^location: /suivi?nom=gabc-essai&partie=$rel_gabc" entetes ||
-  echec "Enregistrer et graver d'un chant ne grave pas le niveau"
-! grep -qi 'fichier=' entetes || echec "fichier= dans la redirection de gravure"
-attendre_partie_doc gabc-essai "$rel_gabc" fini
-cmp -s gabc-partie-avant.pdf "$part_pdf" &&
-  echec "PDF du niveau inchangé après modification du chant"
-obtenir 200 "/etat?nom=gabc-essai&partie=$rel_gabc"
-grep -q '"apercu_perime":false' message ||
-  echec "jour encore signalé en retard après gravure du niveau"
+grep -qi "^location: /suivi?nom=gabc-essai" entetes ||
+  echec "Enregistrer et graver d'un chant ne redirige pas vers le suivi"
+grep -qi 'fichier=' entetes || echec "fichier= absent de la redirection de gravure d'un chant"
+attendre_partie_doc gabc-essai "$gabc_rel" fini
+cmp -s gabc-partie-avant.pdf "$part_pdf" ||
+  echec "PDF du niveau regravé alors que seule la partition devait l'être"
+obtenir 200 "/etat?nom=gabc-essai&fichier=$gabc_rel"
+grep -q '"etat":"fini"' message ||
+  echec "partition non gravée après Enregistrer et graver"
 
+
+# Aperçu/gravure d'une partition .gabc (fragment réutilisé).
+obtenir 200 "/doc?nom=gabc-essai&partie=$rel_gabc&fichier=$gabc_rel"
+contient 'Cette partition'
+contient 'data-partie="'"$gabc_rel"'"'
+contient 'data-citations="'
+grep -Fq "$rel_gabc" message || echec "citations du document absentes sur la page partition"
+poster 303 "/graver?nom=gabc-essai&partie=$gabc_rel" -d ''
+attendre_partie_doc gabc-essai "$gabc_rel" fini
+gabc_pdf="$docs/gabc-essai/livre/gravures/${gabc_rel}/$(basename "${gabc_rel%.gabc}").pdf"
+test -f "$gabc_pdf" || echec "PDF de partition GABC absent"
+obtenir 200 "/arbre?nom=gabc-essai&partie=$rel_gabc"
+grep -q "$(basename "$gabc_rel")" message || echec "GABC absent de l'arbre du niveau"
+
+# Partition LilyPond : création, arbre, aperçu/gravure.
+mkdir -p donnees/documents/lydoc/libre
+printf '{"type":"libre","titre":"Ly"}\n' > donnees/documents/lydoc/reglages.json
+cat > donnees/documents/lydoc/libre/document.sil <<'SILLY'
+\begin[papersize=a5,class=plain]{document}
+\script[src=packages/lilypond]
+\lilypondfile{partitions/extrait.ly}
+\end{document}
+SILLY
+mkdir -p donnees/documents/lydoc/libre/partitions
+cat > donnees/documents/lydoc/libre/partitions/extrait.ly <<'LY'
+\version "2.24.0"
+\relative c' { c4 d e f | g2 g | }
+LY
+poster 200 '/partition?nom=lydoc' --data-urlencode 'source@donnees/documents/lydoc/libre/document.sil' -d type=ly -d titre='Mon Test' -d ligne=4
+grep -q '"url"' message || echec "création partition LY sans url"
+# fichier créé (nom tiré du titre)
+test -f donnees/documents/lydoc/libre/partitions/mon-test.ly || echec "partition LY nommée d'après le titre absente"
+# la partition créée s'ouvre
+url_part=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' message | sed 's/\\u0026/\&/g;s/\\u003d/=/g;s/\\\//\//g')
+obtenir 200 "$url_part"
+contient 'mon-test.ly'
+# Partition LilyPond citée : gravure et PDF.
+obtenir 200 '/doc?nom=lydoc&fichier=partitions/extrait.ly'
+contient 'data-partie="partitions/extrait.ly"'
+poster 303 "/graver?nom=lydoc&partie=partitions/extrait.ly" -d ''
+attendre_partie_doc lydoc 'partitions/extrait.ly' fini
+ly_pdf="$docs/lydoc/libre/gravures/partitions/extrait.ly/extrait.pdf"
+test -f "$ly_pdf" || echec "PDF de partition LilyPond absent"
 # Aperçu du document entier depuis une partie : PDF, repères et liens.
 cmp -s "$docs/gabc-essai/dernier.pdf" "$part_pdf" &&
   echec "le livre et la partie devraient différer"
@@ -3495,6 +3538,58 @@ printf '{"type":"libre","titre":"Un seul"}\n' > donnees/documents/unseul/reglage
 obtenir 200 '/doc?nom=unseul'
 ! grep -q 'Répartir en parties' message || echec "bouton Répartir affiché pour une seule division"
 
+# Titre accentué : nom de fichier normalisé.
+mkdir -p donnees/documents/accentdoc/libre
+printf '{"type":"libre","titre":"Accent"}\n' > donnees/documents/accentdoc/reglages.json
+cat > donnees/documents/accentdoc/libre/document.sil <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\use[module=packages.gabc]
+\begin{document}
+Bonjour
+\end{document}
+SIL
+poster 200 '/partition?nom=accentdoc' --data-urlencode 'source@donnees/documents/accentdoc/libre/document.sil' -d type=gabc -d titre="Élévation du Très-Saint" -d ligne=4
+grep -q '"url"' message || echec "création partition accentuée sans url"
+test -f "donnees/documents/accentdoc/libre/gabc/elevation-du-tres-saint.gabc" || echec "nom de partition accentué mal normalisé"
+
+# Insertion après \dies (curseur ligne 1), pas avant.
+mkdir -p donnees/documents/diesdoc/libre
+printf '{"type":"libre","titre":"Dies"}\n' > donnees/documents/diesdoc/reglages.json
+cat > donnees/documents/diesdoc/libre/document.sil <<'SIL'
+\dies[titre=Test]{Jour de test}
+\cantus{gabc/existant.gabc}
+SIL
+mkdir -p donnees/documents/diesdoc/libre/gabc
+printf 'name:Exist;\n%%%%\n(c4) A(g) (::)\n' > donnees/documents/diesdoc/libre/gabc/existant.gabc
+poster 200 '/partition?nom=diesdoc' --data-urlencode 'source@donnees/documents/diesdoc/libre/document.sil' -d type=gabc -d titre='Nouveau' -d ligne=1
+grep -q '"url"' message || echec "création partition après dies sans url"
+grep -qF '\gabcfile{gabc/nouveau.gabc}' donnees/documents/diesdoc/libre/document.sil || echec "commande partition absente après dies"
+l_dies=$(grep -nF '\dies' donnees/documents/diesdoc/libre/document.sil | head -n1 | cut -d: -f1)
+l_gabc=$(grep -nF '\gabcfile{gabc/nouveau.gabc}' donnees/documents/diesdoc/libre/document.sil | head -n1 | cut -d: -f1)
+[ "$l_dies" -lt "$l_gabc" ] || echec "partition insérée avant \\dies"
+
+# Module LilyPond ajouté une seule fois si absent du maître.
+mkdir -p donnees/documents/ly2doc/libre
+printf '{"type":"libre","titre":"Ly2"}\n' > donnees/documents/ly2doc/reglages.json
+cat > donnees/documents/ly2doc/libre/document.sil <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+Bonjour
+\end{document}
+SIL
+poster 200 '/partition?nom=ly2doc' --data-urlencode 'source@donnees/documents/ly2doc/libre/document.sil' -d type=ly -d titre='A' -d ligne=2
+grep -q '"url"' message || echec "création partition ly sans module : pas d'url"
+grep -qF '\use[module=packages.lilypond]' donnees/documents/ly2doc/libre/document.sil || echec "module lilypond non ajouté"
+n_ly=$(grep -cF '\use[module=packages.lilypond]' donnees/documents/ly2doc/libre/document.sil)
+[ "$n_ly" = "1" ] || echec "module lilypond ajouté $n_ly fois (attendu 1)"
+poster 200 '/partition?nom=ly2doc' --data-urlencode 'source@donnees/documents/ly2doc/libre/document.sil' -d type=ly -d titre='B' -d ligne=2
+grep -q '"url"' message || echec "2e création partition ly sans url"
+n_ly=$(grep -cF '\use[module=packages.lilypond]' donnees/documents/ly2doc/libre/document.sil)
+[ "$n_ly" = "1" ] || echec "module lilypond dupliqué ($n_ly fois)"
+
+# 409 si l'empreinte ne correspond pas.
+poster 409 '/partition?nom=ly2doc' --data-urlencode 'source@donnees/documents/ly2doc/libre/document.sil' -d type=ly -d titre='C' -d ligne=2 -d empreinte=0000
+
+
 arreter_serveur
 
 # Cas 2 : donnees/ dans le dossier courant, lien symbolique suivi.
@@ -3533,6 +3628,55 @@ serveur=$serveur_precedent
 port=$premier_port url=$premier_url
 arreter_serveur
 serveur_precedent=
+
+# Point A2 : citation de partition au 3e niveau (options conservées).
+cat > "$travail/cita.lua" <<'LUA'
+local inc = require('scriptorium.inclusions')
+local fichiers = {
+  ["maitre.sil"] = '\\begin{document}\n\\include[src=chap.sil]\n\\end{document}\n',
+  ["chap.sil"] = '\\include[src=jour.sil]\n',
+  ["jour.sil"] = '\\cantus[extra=1]{gabc/x.gabc}\n',
+}
+local cmd = inc.trouver_commande_partition('maitre.sil', 'gabc/x.gabc', function(r) return fichiers[r] end, 'modele')
+assert(cmd == '\\cantus[extra=1]{gabc/x.gabc}', cmd)
+local cmd2 = inc.trouver_commande_partition('maitre.sil', 'gabc/autre.gabc', function(r) return fichiers[r] end, 'modele')
+assert(cmd2 == '\\cantus{gabc/autre.gabc}', cmd2)
+print('ok')
+LUA
+"$exe" -i "$travail/cita.lua" | grep -q ok || echec "citation partition 3e niveau"
+
+# Point A5 : sortie des partitions garde l'extension (.gabc/.ly), pas .sil.
+cat > "$travail/chemin.lua" <<'LUA'
+local inc = require('scriptorium.inclusions')
+assert(inc.chemin_gravure('partes/x.sil') == 'x', inc.chemin_gravure('partes/x.sil'))
+assert(inc.chemin_gravure('partes/x.gabc') == 'x.gabc', inc.chemin_gravure('partes/x.gabc'))
+assert(inc.chemin_gravure('partes/x.ly') == 'x.ly', inc.chemin_gravure('partes/x.ly'))
+assert(inc.est_partition_source('a.gabc') == true)
+assert(inc.est_partition_source('a.ly') == true)
+assert(inc.est_partition_source('a.ily') == false)
+assert(inc.est_partition_source('a.sil') == false)
+print('ok')
+LUA
+"$exe" -i "$travail/chemin.lua" | grep -q ok || echec "chemin_gravure partitions"
+
+# Point 8 : \font[...] sans argument = réglage, \font[...]{texte} = contenu.
+cat > "$travail/preambule.lua" <<'LUA'
+local inc = require('scriptorium.inclusions')
+local p = inc.preamble([[\begin[class=plain]{document}
+\use[module=packages.scriptorium]
+\font[family=Libertinus Serif,size=11pt]
+\font[size=20pt]{Texte en grand}
+\begin{document}
+Bonjour
+\end{document}
+]])
+assert(p:match("\\font%[family=Libertinus Serif"), "font sans arg manquant du préambule")
+assert(not p:match("Texte en grand"), "font avec texte copié dans le préambule")
+assert(not p:match("Bonjour"), "contenu copié dans le préambule")
+print('ok')
+LUA
+"$exe" -i "$travail/preambule.lua" | grep -q ok || echec "preamble font contenu"
+
 
 empreintes > apres
 diff avant apres || echec "données d'origine modifiées"

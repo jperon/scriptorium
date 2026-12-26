@@ -1327,6 +1327,7 @@ export function initialiserArbre(options = {}) {
   }
 
   function titrePiece(piece) {
+    if (piece.type === "ly") return piece.titre || piece.source || "Partition";
     if (piece.genre && piece.titre) return piece.genre + " : " + piece.titre;
     if (piece.titre) return piece.titre;
     if (piece.genre) return piece.genre;
