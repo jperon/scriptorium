@@ -3017,7 +3017,7 @@ grep -q '"fichier":"partitions/bad.ly"' message || echec "erreur .ly : fichier s
 
 # Défaut 1 (gabc) : erreur de partition .gabc gravée seule -> pas de ligne d'extrait.
 mkdir -p donnees/documents/gabcerr/libre/partitions
-printf '{"type":"libre","titre":"GabcErr"}\\n' > donnees/documents/gabcerr/reglages.json
+printf '{"type":"libre","titre":"GabcErr"}\n' > donnees/documents/gabcerr/reglages.json
 cat > donnees/documents/gabcerr/libre/document.sil <<'SILGE'
 \begin[papersize=a5,class=plain]{document}
 \use[module=packages.gabc]
