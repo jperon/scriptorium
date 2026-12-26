@@ -203,4 +203,15 @@ describe("reperePourPartition", () => {
     // même h : la plus petite page gagne (page 2).
     assert.deepEqual(reperePourPartition(reperes, citations), reperes[1]);
   });
+
+  it("prend la plus grande hauteur des repères de la citation, mais cible le premier repère", () => {
+    const reperes = [
+      { p: 1, x: 20, y: 10, w: 100, h: 8, f: "a.sil", l: 1 },
+      { p: 1, x: 20, y: 50, w: 100, h: 60, f: "a.sil", l: 1 },
+      { p: 2, x: 20, y: 10, w: 100, h: 40, f: "b.sil", l: 1 },
+    ];
+    const citations = [{ f: "a.sil", l: 1 }, { f: "b.sil", l: 1 }];
+    // a.sil gagne (hauteur max 60 > 40) mais la cible est son premier repère.
+    assert.deepEqual(reperePourPartition(reperes, citations), reperes[0]);
+  });
 });

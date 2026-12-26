@@ -47,7 +47,7 @@ end
 
 -- Identifiant de dossier déduit du titre ; 60 caractères pour laisser la
 -- place d'un suffixe « -2 ».
-function M.identifiant (titre)
+function M.identifiant (titre, repli)
   local simple = titre:gsub(utf8.charpattern, function (c)
     local point = utf8.codepoint(c)
     if point >= 0x300 and point <= 0x36F then
@@ -57,7 +57,10 @@ function M.identifiant (titre)
   end)
   simple = simple:gsub("[^a-z0-9]+", "-"):gsub("^%-+", "")
   simple = simple:sub(1, 60):gsub("%-+$", "")
-  return simple == "" and "document" or simple
+  if simple == "" then
+    return repli or "document"
+  end
+  return simple
 end
 
 function M.titre (reglages, nom)

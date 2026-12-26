@@ -534,20 +534,38 @@ function initialiser() {
       params.set("titre", titre || "");
       params.set("ligne", String(ligneObj.number));
       params.set("source", contenu());
+      const champEmpreinte = document.getElementById("empreinte-doc");
+      if (champEmpreinte && champEmpreinte.value) params.set("empreinte", champEmpreinte.value);
+      const erreurDoc = document.getElementById("erreur-document");
+      const messageDoc = document.getElementById("message-document");
+      const afficherErreur = (texte) => {
+        if (!erreurDoc) return;
+        erreurDoc.textContent = texte || "";
+        erreurDoc.hidden = !texte;
+      };
+      if (messageDoc) messageDoc.textContent = "";
+      afficherErreur("");
       try {
         const reponse = await fetch("/partition", {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Scriptorium": "1" },
           body: params.toString(),
         });
-        const data = await reponse.json().catch(() => ({}));
         if (!reponse.ok) {
-          window.alert((data && data.message) || "Impossible de créer la partition.");
+          let message = "Impossible de créer la partition.";
+          try {
+            const texte = await reponse.text();
+            const doc = new DOMParser().parseFromString(texte, "text/html");
+            const err = doc.querySelector(".erreur");
+            if (err && err.textContent.trim()) message = err.textContent.trim();
+          } catch (_ignorer) {}
+          afficherErreur(message);
           return;
         }
-        window.location.href = data.url;
-      } catch (e) {
-        window.alert("Impossible de créer la partition.");
+        const data = await reponse.json().catch(() => ({}));
+        if (data.url) window.location.href = data.url;
+      } catch (_e) {
+        afficherErreur("Impossible de créer la partition.");
       }
     };
     const barre = creerBarre(fichiers, (action, fichier) => {

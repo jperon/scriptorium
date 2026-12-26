@@ -120,7 +120,7 @@ export function creerBarre(fichiers, inserer, options) {
     panneau.append(etiquetteType, type, titre, creer, annuler);
     enveloppe.appendChild(panneau);
 
-    const b = bouton("Nouvelle partition", "Créer une partition et l’insérer");
+    const b = bouton("+ Partition", "Créer une partition et l’insérer");
     b.dataset.action = "partition";
     b.tabIndex = -1;
     b.setAttribute("aria-expanded", "false");

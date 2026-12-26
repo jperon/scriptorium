@@ -564,20 +564,23 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
     -- Le panneau de gauche est disponible pour tout document éditable,
     -- avec ou sans \include : le maître y figure, puis les fichiers.
     d.avec_plan = true
+    d.empreinte = donnees.empreinte(d.source or "")
     if not fichier then
       local nombre = repartir_module.compter(d.source or "")
       if nombre then
         d.repartir_nombre = nombre
-        d.repartir_empreinte = donnees.empreinte(d.source or "")
+        d.repartir_empreinte = d.empreinte
       end
     end
     if fichier then
       local citations = donnees.citations_fichier(racine, nom, reglages, fichier)
       d.citations_fichier = citations
       local courant = partie or d.editable.source
+      local vu = {}
       local n = 0
       for _, c in ipairs(citations) do
-        if c.f ~= courant then
+        if c.f ~= courant and not vu[c.f] then
+          vu[c.f] = true
           n = n + 1
         end
       end
@@ -1640,16 +1643,51 @@ local routes = {
         end
       end
       local base = donnees.dossier_editable(racine, nom, reglages)
-      local function slug (s, repli)
-        s = (s or ""):lower()
-        s = s:gsub("[àáâãäå]", "a"):gsub("[ç]", "c"):gsub("[èéêë]", "e")
-        s = s:gsub("[ìíîï]", "i"):gsub("[ñ]", "n"):gsub("[òóôõö]", "o")
-        s = s:gsub("[ùúûü]", "u"):gsub("[ýÿ]", "y")
-        s = s:gsub("[^%a%d]+", "-"):gsub("^%-+", ""):gsub("%-+$", "")
-        if s == "" then s = repli end
-        return s
+
+      local function module_charge (texte, module)
+        local pat = module:gsub("%.", "%%.")
+        for ligne in ((texte or "") .. "\n"):gmatch("([^\n]*)\n") do
+          local sans = ligne:gsub("%%.*", "")
+          if sans:match("\\use%f[%W]") or sans:match("\\script%f[%W]") then
+            if sans:match("module%s*=%s*[\"']*" .. pat)
+              or sans:match("src%s*=%s*[\"']*" .. pat) then
+              return true
+            end
+          end
+        end
+        return false
       end
-      local nom_base = slug(titre, type_p == "ly" and "partition" or "chant")
+
+      local function ajouter_use (texte, module)
+        local ligne_use = "\\use[module=" .. module .. "]"
+        local ls = {}
+        for l in ((texte or "") .. "\n"):gmatch("([^\n]*)\n") do
+          ls[#ls + 1] = l
+        end
+        local dernier
+        for i, l in ipairs(ls) do
+          local sans = l:gsub("%%.*", "")
+          if sans:match("\\use%f[%W]") then
+            dernier = i
+          end
+        end
+        local pos
+        if dernier then
+          pos = dernier + 1
+        else
+          for i, l in ipairs(ls) do
+            local sans = l:gsub("%%.*", "")
+            if sans:match("\\begin%f[%W]") and sans:match("{document}") then
+              pos = i
+              break
+            end
+          end
+        end
+        if not pos then pos = 1 end
+        table.insert(ls, pos, ligne_use)
+        return table.concat(ls, "\n")
+      end
+
       local types = {
         gabc = {
           dossier = "gabc",
@@ -1664,6 +1702,12 @@ local routes = {
             end
             return "\\cantus{" .. rel .. "}"
           end,
+          module = function ()
+            if donnees.type(reglages) == "libre" then
+              return "packages.gabc"
+            end
+            return nil
+          end,
         },
         ly = {
           dossier = "partitions",
@@ -1675,12 +1719,15 @@ local routes = {
           commande = function (rel)
             return "\\lilypondfile{" .. rel .. "}"
           end,
+          module = function () return "packages.lilypond" end,
         },
       }
       local cfg = types[type_p]
       if not cfg then
         donnees.refus("Type de partition inconnu.", 400)
       end
+      local repli = type_p == "ly" and "partition" or "chant"
+      local nom_base = documents.identifiant(titre, repli)
       local dossier = base .. "/" .. cfg.dossier
       local etatd = unix.stat(dossier, unix.AT_SYMLINK_NOFOLLOW)
       if not etatd then
@@ -1699,54 +1746,67 @@ local routes = {
       if not rel then
         donnees.refus("Impossible de créer la partition.", 500)
       end
-      local ligne = tonumber(p.ligne[1] or "")
-      local ligne_apres
-      if ligne and ligne > 0 then
-        ligne_apres = ligne - 1
-      end
-      local ok_point, point = pcall(inclusions.point_insertion_cantus, source, ligne)
-      if ok_point and type(point) == "number" then
-        ligne_apres = point
-      end
+
       local ls = {}
       for l in (source .. "\n"):gmatch("([^\n]*)\n") do
         ls[#ls + 1] = l
       end
-      if #ls == 0 then
-        ls[1] = ""
-      end
-      local insertion = (ligne_apres or #ls) + 1
-      if insertion < 1 then
-        insertion = 1
-      end
-      if insertion > #ls + 1 then
-        insertion = #ls + 1
-      end
-      local fin_doc
-      for i, l in ipairs(ls) do
-        if l:match("^%s*\\end{document}") then
-          fin_doc = i
-          break
+      if #ls == 0 then ls[1] = "" end
+      local ligne = tonumber(p.ligne[1] or "")
+      local ligne_apres = #ls
+      if ligne and ligne > 0 then
+        ligne_apres = math.max(1, math.min(math.floor(ligne), #ls))
+        local point = inclusions.point_insertion_cantus(source, ligne_apres)
+        if type(point) == "number" then
+          ligne_apres = point
         end
       end
-      if fin_doc and insertion > fin_doc then
-        insertion = fin_doc
-      end
-      local debut_doc
+      local insertion = ligne_apres + 1
+      local debut_doc, fin_doc
       for i, l in ipairs(ls) do
-        if l:match("\\begin%s*%[?[^%]]*%]?%s*{document}") or l:match("\\begin{document}") then
+        local sans = l:gsub("%%.*", "")
+        if not debut_doc and sans:match("\\begin%f[%W]") and sans:match("{document}") then
           debut_doc = i
-          break
+        end
+        if not fin_doc and sans:match("\\end%s*{document}") then
+          fin_doc = i
         end
       end
-      if debut_doc and insertion <= debut_doc then
-        insertion = debut_doc + 1
-      end
+      if debut_doc and insertion <= debut_doc then insertion = debut_doc + 1 end
+      if fin_doc and insertion > fin_doc then insertion = fin_doc end
+      if insertion < 1 then insertion = 1 end
+      if insertion > #ls + 1 then insertion = #ls + 1 end
       table.insert(ls, insertion, cfg.commande(rel))
       local nouveau = table.concat(ls, "\n")
+
+      local module_requis = cfg.module and cfg.module() or nil
+      local e = donnees.editable(reglages)
+      local maitre = e.source
+      local rel_edite = partie or maitre
+      local ancien_maitre
+      if module_requis then
+        local texte_maitre = (rel_edite == maitre) and nouveau or donnees.lire_editable(racine, nom, reglages, nil)
+        if not module_charge(texte_maitre, module_requis) then
+          local avec_use = ajouter_use(texte_maitre, module_requis)
+          if rel_edite == maitre then
+            nouveau = avec_use
+          else
+            ancien_maitre = texte_maitre
+            local ok_m, err_m = pcall(donnees.enregistrer_editable, racine, nom, avec_use, reglages, nil, { forcer = true })
+            if not ok_m then
+              pcall(unix.unlink, base .. "/" .. rel)
+              error(err_m, 0)
+            end
+          end
+        end
+      end
+
       local ok_e, err_e = pcall(donnees.enregistrer_editable, racine, nom, nouveau, reglages, partie)
       if not ok_e then
         pcall(unix.unlink, base .. "/" .. rel)
+        if ancien_maitre then
+          pcall(donnees.enregistrer_editable, racine, nom, ancien_maitre, reglages, nil, { forcer = true })
+        end
         error(err_e, 0)
       end
       local url = adresse("/doc", nom, partie, rel)

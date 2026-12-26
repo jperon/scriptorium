@@ -997,6 +997,15 @@ function initialiserDocument() {
     }, attente);
   }
 
+  async function empreinteTexte(texte) {
+    try {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texte));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch (_e) {
+      return null;
+    }
+  }
+
   async function effectuerEnvoi(graver, options) {
     const instantane = contenuActuel();
     const donnees = new FormData(formDoc);
@@ -1035,6 +1044,11 @@ function initialiserDocument() {
           if (etatServeur === "en-cours") {
             if (window.editeurScriptorium) {
               window.editeurScriptorium.marquerEnregistre(instantane);
+            }
+            const champEmpreinte = document.getElementById("empreinte-doc");
+            if (champEmpreinte) {
+              const h = await empreinteTexte(instantane);
+              if (h) champEmpreinte.value = h;
             }
             const resultat = reduireAuto(etatAuto, {
               type: "gravure-manuelle",
@@ -1075,6 +1089,11 @@ function initialiserDocument() {
       }
       if (window.editeurScriptorium) {
         window.editeurScriptorium.marquerEnregistre(instantane);
+      }
+      const champEmpreinte = document.getElementById("empreinte-doc");
+      if (champEmpreinte) {
+        const h = await empreinteTexte(instantane);
+        if (h) champEmpreinte.value = h;
       }
       if (graver) {
         gravureAttendue = true;

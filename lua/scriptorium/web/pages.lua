@@ -233,7 +233,7 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .zone-editeur{flex:1;min-height:0;display:flex;flex-direction:column}
 .zone-editeur .cm-editor{flex:1;min-height:0}
 .barre-insertion{flex:none;position:relative;margin:0 0 2px}
-.barre-insertion [role=toolbar]{display:flex;gap:2px;overflow-x:auto}
+.barre-insertion [role=toolbar]{display:flex;gap:2px;flex-wrap:wrap}
 .disposition-document .barre-insertion button{font-size:.8rem;line-height:1.2;height:26px;padding:0 .4rem;white-space:nowrap}
 .barre-insertion [data-action=gras]{font-weight:700;min-width:1.8rem}
 .barre-insertion [data-action=italique]{font-style:italic;min-width:1.8rem}
@@ -982,6 +982,8 @@ function M.libre (d)
   local saisie = {
     M.erreur_document(erreur),
     h.form { method = "post", action = lien("/doc", nom, partie, fichier), id = FORMULAIRE, class = "saisie-source",
+      h.input { type = "hidden", name = "empreinte", id = "empreinte-doc",
+        value = E(d.empreinte or "") },
       h.label { ["for"] = "source", class = "masque-visuel",
         fichier and ("Chant GABC (" .. E(d.titre_piece or source_nom) .. ")")
           or ("Source SILE (" .. E(source_nom) .. ")") },

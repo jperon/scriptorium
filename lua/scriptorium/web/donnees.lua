@@ -693,18 +693,6 @@ function M.citations_fichier (racine, nom, reglages, fichier)
   return r
 end
 
-function M.autres_jours_gabc (racine, nom, reglages, partie, fichier)
-  local citations = M.citations_fichier(racine, nom, reglages, fichier)
-  local courant = partie or (M.editable(reglages) or {}).source
-  local n = 0
-  for _, c in ipairs(citations) do
-    if c.f ~= courant then
-      n = n + 1
-    end
-  end
-  return n
-end
-
 function M.lire_fichier (racine, nom, reglages, fichier)
   local base = M.dossier_editable(racine, nom, reglages)
   return M.lire(base .. "/" .. fichier) or ""

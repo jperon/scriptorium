@@ -449,17 +449,24 @@ function M.est_document (texte)
 end
 
 -- Préambule d'un maître : du début jusqu'au dernier \use (ou réglage de
--- préambule) qui précède le contenu réel. Les \use, \script, \set, \font,
--- \nofolios, \neverindent et lignes vides/commentaires/\begin{document} ne
--- comptent pas comme contenu. À défaut de \use, jusqu'au \begin{document}.
+-- préambule) qui précède le contenu réel. Les \use, \script, \set,
+-- \nofolios, \neverindent, \define, \lua, \raw et un \font sans texte
+-- entre accolades sont des réglages ; \font{...} ou \font[...]{...}
+-- porte du contenu. À défaut de \use, jusqu'au \begin{document}.
 function M.preamble (texte)
   local ls = lignes_decodees(texte)
   local dernier_use
   local debut_contenu
-  local function reglage (cmd)
-    return cmd == "use" or cmd == "script" or cmd == "nofolios"
-      or cmd == "neverindent" or cmd == "set" or cmd == "font"
-      or cmd == "define" or cmd == "lua" or cmd == "raw"
+  local function reglage (cmd, code)
+    if cmd == "use" or cmd == "script" or cmd == "nofolios"
+      or cmd == "neverindent" or cmd == "set"
+      or cmd == "define" or cmd == "lua" or cmd == "raw" then
+      return true
+    end
+    if cmd == "font" then
+      return not (code:match("^%s*\\font%s*%b[]%s*{") or code:match("^%s*\\font%s*{"))
+    end
+    return false
   end
   for i, l in ipairs(ls) do
     local code = l.code
@@ -467,7 +474,7 @@ function M.preamble (texte)
       local cmd = commande(code)
       if cmd == "use" then
         dernier_use = i
-      elseif not reglage(cmd) then
+      elseif not reglage(cmd, code) then
         debut_contenu = i
         break
       end

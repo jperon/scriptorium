@@ -96,16 +96,18 @@ export function reperePourPartition(reperes, citations) {
   for (const c of citations) {
     if (!c || typeof c.f !== "string" || !Number.isFinite(c.l)) continue;
     let rep = null;
+    let maxH = 0;
     for (const r of reperes) {
       if (!r || r.f !== c.f || r.l !== c.l || !Number.isFinite(r.p)) continue;
       if (!rep || avant(r, rep)) rep = r;
+      const h = Number.isFinite(r.h) ? r.h : 0;
+      if (h > maxH) maxH = h;
     }
     if (!rep) continue;
-    const h = Number.isFinite(rep.h) ? rep.h : 0;
     const p = rep.p;
-    if (!meilleur || h > meilleurH || (h === meilleurH && p < meilleurP)) {
+    if (!meilleur || maxH > meilleurH || (maxH === meilleurH && p < meilleurP)) {
       meilleur = rep;
-      meilleurH = h;
+      meilleurH = maxH;
       meilleurP = p;
     }
   }
