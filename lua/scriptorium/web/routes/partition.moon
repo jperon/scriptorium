@@ -8,6 +8,71 @@ inclusions = require("scriptorium.inclusions")
 
 M = {}
 
+module_charge = (texte, module) ->
+  pat = module\gsub("%.", "%%.")
+  for ligne in ((texte or "") .. "\n")\gmatch("([^\n]*)\n")
+    sans = ligne\gsub("%%.*", "")
+    if sans\match("\\use%f[%W]") or sans\match("\\script%f[%W]")
+      if sans\match("module%s*=%s*[\"']*" .. pat) or sans\match("src%s*=%s*[\"']*" .. pat) then
+        return true
+  return false
+
+ajouter_use = (texte, module) ->
+  ligne_use = "\\use[module=" .. module .. "]"
+  ls = {}
+  for l in ((texte or "") .. "\n")\gmatch("([^\n]*)\n")
+    ls[#ls + 1] = l
+  local dernier
+  for i, l in ipairs(ls)
+    sans = l\gsub("%%.*", "")
+    if sans\match("\\use%f[%W]")
+      dernier = i
+  local pos
+  if dernier
+    pos = dernier + 1
+  else
+    for i, l in ipairs(ls)
+      sans = l\gsub("%%.*", "")
+      if sans\match("\\begin%f[%W]") and sans\match("{document}")
+        pos = i
+        break
+  if not pos then pos = 1
+  table.insert(ls, pos, ligne_use)
+  return table.concat(ls, "\n")
+
+TYPES = {
+  gabc: {
+    dossier: "gabc",
+    ext: ".gabc",
+    modele: (t) ->
+      nom_chant = t != "" and t or "Chant"
+      return "name:" .. nom_chant\gsub("[;\r\n%%]", " ") .. ";\n%%\n(c4) A(g) (::)\n"
+    ,
+    commande: (rel, reglages) ->
+      if donnees.type(reglages) == "libre"
+        return "\\gabcfile{" .. rel .. "}"
+      return "\\cantus{" .. rel .. "}"
+    ,
+    module: (reglages) ->
+      if donnees.type(reglages) == "libre"
+        return "packages.gabc"
+      return nil
+    ,
+  },
+  ly: {
+    dossier: "partitions",
+    ext: ".ly",
+    modele: (t) ->
+      entete = t != "" and ('\\header { title = "' .. t\gsub('[\\"]', '') .. '" }\n') or ""
+      return '\\version "2.24.0"\n' .. entete .. "\\relative c' {\n  c4 d e f | g2 g |\n}\n"
+    ,
+    commande: (rel, reglages) ->
+      return "\\lilypondfile{" .. rel .. "}"
+    ,
+    module: (reglages) -> return "packages.lilypond",
+  },
+}
+
 M.routes = () ->
   return {
     ["/partition"]: (nom, p) ->
@@ -25,71 +90,7 @@ M.routes = () ->
           donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
       base = donnees.dossier_editable(contexte.racine, nom, reglages)
 
-      module_charge = (texte, module) ->
-        pat = module\gsub("%.", "%%.")
-        for ligne in ((texte or "") .. "\n")\gmatch("([^\n]*)\n")
-          sans = ligne\gsub("%%.*", "")
-          if sans\match("\\use%f[%W]") or sans\match("\\script%f[%W]")
-            if sans\match("module%s*=%s*[\"']*" .. pat) or sans\match("src%s*=%s*[\"']*" .. pat) then
-              return true
-        return false
-
-      ajouter_use = (texte, module) ->
-        ligne_use = "\\use[module=" .. module .. "]"
-        ls = {}
-        for l in ((texte or "") .. "\n")\gmatch("([^\n]*)\n")
-          ls[#ls + 1] = l
-        local dernier
-        for i, l in ipairs(ls)
-          sans = l\gsub("%%.*", "")
-          if sans\match("\\use%f[%W]")
-            dernier = i
-        local pos
-        if dernier
-          pos = dernier + 1
-        else
-          for i, l in ipairs(ls)
-            sans = l\gsub("%%.*", "")
-            if sans\match("\\begin%f[%W]") and sans\match("{document}")
-              pos = i
-              break
-        if not pos then pos = 1
-        table.insert(ls, pos, ligne_use)
-        return table.concat(ls, "\n")
-
-      types = {
-        gabc: {
-          dossier: "gabc",
-          ext: ".gabc",
-          modele: (t) ->
-            nom_chant = t != "" and t or "Chant"
-            return "name:" .. nom_chant\gsub("[;\r\n%%]", " ") .. ";\n%%\n(c4) A(g) (::)\n"
-          ,
-          commande: (rel) ->
-            if donnees.type(reglages) == "libre"
-              return "\\gabcfile{" .. rel .. "}"
-            return "\\cantus{" .. rel .. "}"
-          ,
-          module: () ->
-            if donnees.type(reglages) == "libre"
-              return "packages.gabc"
-            return nil
-          ,
-        },
-        ly: {
-          dossier: "partitions",
-          ext: ".ly",
-          modele: (t) ->
-            entete = t != "" and ('\\header { title = "' .. t\gsub('[\\"]', '') .. '" }\n') or ""
-            return '\\version "2.24.0"\n' .. entete .. "\\relative c' {\n  c4 d e f | g2 g |\n}\n"
-          ,
-          commande: (rel) ->
-            return "\\lilypondfile{" .. rel .. "}"
-          ,
-          module: () -> return "packages.lilypond",
-        },
-      }
-      cfg = types[type_p]
+      cfg = TYPES[type_p]
       if not cfg
         donnees.refus("Type de partition inconnu.", 400)
       repli = type_p == "ly" and "partition" or "chant"
