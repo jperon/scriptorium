@@ -3036,6 +3036,17 @@ obtenir 200 "/etat?nom=gabcerr&fichier=partitions/bad.gabc"
 grep -q '"etat":"echec"' message || echec "erreur .gabc : échec attendu"
 ! grep -q '\.partie-' message || echec "erreur .gabc : ligne de l'extrait .sil exposée"
 
+# Régression diagnostic : erreur dans un .gabc cité par un .sil -> lien vers le .gabc.
+cat > diagnostic-regression.lua <<'DIAG'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local diagnostic = require("scriptorium.web.diagnostic")
+local bloc = "! Erreur\n  at partitions/bad.gabc:3:5: syntaxe\n"
+local trad, ligne, colonne, fichier = diagnostic(bloc, "document.sil")
+assert(ligne == 3, "ligne attendue 3, obtenu " .. tostring(ligne))
+assert(fichier == "partitions/bad.gabc", "fichier attendu partitions/bad.gabc, obtenu " .. tostring(fichier))
+DIAG
+sh "$exe" -i diagnostic-regression.lua
+
 # Défaut 2 : partition d'un seul système gravée seule depuis un modele -> PDF produit.
 mkdir -p donnees/documents/gp1/livre/gabc donnees/documents/gp1/livre/partes donnees/documents/gp1/livre/profils
 cp donnees/profils/manuel.lua donnees/documents/gp1/livre/profils/manuel.lua
@@ -3057,6 +3068,8 @@ poster 303 "/graver?nom=gp1&fichier=gabc/tiny.gabc&partie=partes/jour.sil" -d ''
 attendre_partie_doc gp1 'gabc/tiny.gabc' fini
 tiny_pdf="$docs/gp1/livre/gravures/gabc/tiny.gabc/tiny.pdf"
 test -s "$tiny_pdf" || echec "PDF de partition modele absent"
+pages=$(python3 -c "import sys; d=open(sys.argv[1],'rb').read(); print(d.count(b'/Type /Page') - d.count(b'/Type /Pages'))" "$tiny_pdf")
+[ "$pages" = "1" ] || echec "partition modele : 1 page attendue, obtenu $pages"
 
 # Aperçu du document entier depuis une partie : PDF, repères et liens.
 cmp -s "$docs/gabc-essai/dernier.pdf" "$part_pdf" &&

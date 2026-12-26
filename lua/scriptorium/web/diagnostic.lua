@@ -117,12 +117,15 @@ local function position (bloc, source)
       return c.ligne, c.colonne, source
     end
   end
+  local function temporaire (chemin)
+    return chemin:match("^%.partie%-") ~= nil
+      or chemin:find("%.partie%-", 1, true) ~= nil
+      or chemin:find("tmp-gabc/", 1, true) ~= nil
+      or chemin:find("tmp-ly/", 1, true) ~= nil
+      or chemin:sub(1, 1) == "/"
+  end
   for _, c in ipairs(candidats) do
-    local temp_partition = c.partition and c.chemin ~= source
-      and c.chemin:sub(-(#source + 1)) ~= "/" .. source
-    if not temp_partition
-      and c.chemin:match("^%.partie%-") == nil
-      and c.chemin:find("%.partie%-", 1, true) == nil then
+    if not temporaire(c.chemin) then
       return c.ligne, c.colonne, c.chemin
     end
   end

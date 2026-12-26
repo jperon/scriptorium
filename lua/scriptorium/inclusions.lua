@@ -974,11 +974,6 @@ function M.enveloppe (preambule, fragment, dossier, corps)
   if sortie ~= "" and sortie:sub(-1) ~= "\n" then
     sortie = sortie .. "\n"
   end
-  -- Une gravure d'un fragment seul n'utilise pas la mise en page « en ligne »
-  -- du livre : elle produit des pages vides parasites sur une petite partition.
-  if sortie:find("packages%.scriptorium", 1, false) then
-    sortie = sortie .. "\\lua{local p = SILE.documentState.documentClass.packages.scriptorium; if p then p.placementEnLigne = false end}\n"
-  end
   local fin = corps or ("\\include[src=" .. fragment .. "]")
   if fin:sub(-1) ~= "\n" then fin = fin .. "\n" end
   return sortie .. fin .. "\\end{document}\n"
