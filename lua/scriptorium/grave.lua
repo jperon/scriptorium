@@ -38,13 +38,7 @@ local function ecrire (chemin, donnees, mode)
   assert(f:close())
 end
 
-local function maintenant ()
-  local s, ns = unix.clock_gettime()
-  if ns == nil then
-    return s
-  end
-  return s + ns / 1000000000
-end
+local maintenant = coeurs.maintenant
 
 local function existe (chemin)
   return lfs.attributes(chemin, "mode") == "file"
@@ -314,19 +308,19 @@ local function controler (ctx, passes)
   return reussi and 0 or 1
 end
 
--- Parse la sortie « list » d'amorce_sections.lua en liste de débuts.
-local function lister_debuts (liste)
-  local debuts = {}
+-- Découpe la sortie « list » d'amorce_sections.lua.
+local function lire_sections (liste)
+  local sections = {}
   if type(liste) ~= "string" then
-    return debuts
+    return sections
   end
   for ligne in (liste .. "\n"):gmatch("([^\n]*)\n") do
     local id, folio, len = ligne:match("^(.-)\t(.-)\t(.*)$")
     if id and id ~= "" then
-      debuts[#debuts + 1] = { id = id, folio = folio, len = len }
+      sections[#sections + 1] = { id = id, folio = tonumber(folio) or 1, len = tonumber(len) or 1 }
     end
   end
-  return debuts
+  return sections
 end
 
 -- Décision pure : relancer une amorce seulement si les débuts de section ont
@@ -391,17 +385,7 @@ local function lister_sections (aux)
   if not ok_call or not res1 or type(res2) ~= "string" or res2 == "" then
     return nil
   end
-  local sections = {}
-  for ligne in (res2 .. "\n"):gmatch("([^\n]*)\n") do
-    local id, folio, len = ligne:match("^(.-)\t(.-)\t(.*)$")
-    if id and id ~= "" then
-      sections[#sections + 1] = {
-        id = id,
-        folio = tonumber(folio) or 1,
-        len = tonumber(len) or 1,
-      }
-    end
-  end
+  local sections = lire_sections(res2)
   if #sections == 0 then return nil end
   return sections
 end
@@ -437,84 +421,54 @@ local function planifier (sections, sections_paralleles)
   local permis = coeurs.permis()
   local topo = coeurs.topologie("/sys/devices/system/cpu", permis)
 
+  if not topo then
+    local n = auto and 3 or n_fixe
+    if n > n_sections then n = n_sections end
+    local nproc = nombre_processeurs()
+    local disponible = nproc - 1
+    if n > disponible then n = disponible end
+    if n < 2 then return nil end
+    return { n = n, cpus = nil, vitesses = nil }
+  end
+
+  local nmax = n_max_auto(#topo, n_sections)
+  if not auto and n_fixe < nmax then nmax = n_fixe end
+  local longueurs = {}
+  for _, s in ipairs(sections) do longueurs[#longueurs + 1] = s.len end
+  local t0 = maintenant()
+  local mesures = coeurs.profiler(topo, nmax)
+  local duree = maintenant() - t0
+
+  local n
+  local vitesses_n = nil
   if auto then
-    if not topo then
-      -- repli : comportement actuel (3 au plus, sans affectation)
-      local n = 3
-      if n > n_sections then n = n_sections end
-      local nproc = nombre_processeurs()
-      local disponible = nproc - 1
-      if n > disponible then n = disponible end
-      if n < 2 then return nil end
-      return { n = n, cpus = nil, vitesses = nil }
-    end
-    local nmax = n_max_auto(#topo, n_sections)
-    local longueurs = {}
-    for _, s in ipairs(sections) do longueurs[#longueurs + 1] = s.len end
-    local t0 = maintenant()
-    local mesures = coeurs.profiler(topo, nmax)
-    local duree = maintenant() - t0
-    local n = nil
-    local vitesses_n = nil
+    n = nil
     if mesures then
       n = coeurs.choisir(mesures, longueurs)
       if n and mesures[n] then vitesses_n = mesures[n] end
     end
-    if not n then
-      n = math.min(3, nmax)
-    end
-    if n > n_sections then n = n_sections end
-    if n < 2 then return nil end
-    local cpus = {}
-    for i = 1, n do cpus[i] = topo[i] end
-    return { n = n, cpus = cpus, vitesses = vitesses_n, profilage_s = duree }
-  end
-
-  -- nombre imposé : N au plus, affectation si possible
-  local n = n_fixe
-  if n > n_sections then n = n_sections end
-  if topo and n > #topo then n = #topo end
-  if not topo then
-    local nproc = nombre_processeurs()
-    local disponible = nproc - 1
-    if n > disponible then n = disponible end
-  end
-  if n < 2 then return nil end
-  local cpus = nil
-  if topo then
-    cpus = {}
-    for i = 1, n do cpus[i] = topo[i] end
-  end
-  return { n = n, cpus = cpus, vitesses = nil }
-end
-
-local function repartir_sections (sections, plan)
-  -- LPT : section la plus longue d'abord, à la place qui finira le plus tôt.
-  local n = plan.n
-  local vit = plan.vitesses or {}
-  local fin = {}
-  local files = {}
-  for i = 1, n do fin[i] = 0 files[i] = {} end
-  local ordre = {}
-  for _, s in ipairs(sections) do ordre[#ordre + 1] = s end
-  table.sort(ordre, function (a, b) return a.len > b.len end)
-  for _, s in ipairs(ordre) do
-    local meilleur, meilleur_t = 1, math.huge
-    for i = 1, n do
-      local v = vit[i]
-      if not v or v <= 0 then v = 1 end
-      local t = fin[i] + s.len / v
-      if t < meilleur_t then
-        meilleur_t = t
-        meilleur = i
+    if not n then n = math.min(3, nmax) end
+  else
+    n = n_fixe
+    if n > nmax then n = nmax end
+    if mesures and mesures[n] then
+      vitesses_n = mesures[n]
+    elseif mesures then
+      local meilleur = nil
+      for k, _ in pairs(mesures) do
+        if type(k) == "number" and k <= n and (not meilleur or k > meilleur) then
+          meilleur = k
+        end
       end
+      if meilleur then vitesses_n = mesures[meilleur] end
     end
-    local v = vit[meilleur]
-    if not v or v <= 0 then v = 1 end
-    fin[meilleur] = fin[meilleur] + s.len / v
-    files[meilleur][#files[meilleur] + 1] = s
   end
-  return files
+
+  if n > n_sections then n = n_sections end
+  if n < 2 then return nil end
+  local cpus = {}
+  for i = 1, n do cpus[i] = topo[i] end
+  return { n = n, cpus = cpus, vitesses = vitesses_n, profilage_s = duree }
 end
 
 -- Amorçage parallèle des sections (passe 1 séquentielle déjà faite). Rend true
@@ -537,7 +491,9 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections)
 
   dire(("grave : amorçage parallèle (passe %d, %d sections, %d processus)"):format(passe, n_sections, plan.n))
 
-  local files = repartir_sections(sections, plan)
+  local vit = {}
+  for i = 1, plan.n do vit[i] = (plan.vitesses and plan.vitesses[i]) or 1 end
+  local files = coeurs.repartir(sections, vit)
   local total_sections = #sections
   local sections_faites = 0
   local function notifier_avancement ()
@@ -584,12 +540,37 @@ local function amorce_sections (ctx, passe, plan, sections, avancementSections)
     actifs = restants
   end
 
+  local function voler ()
+    local meilleur, meilleur_reste = nil, -1
+    for i = 1, plan.n do
+      local file = files[i]
+      local reste = 0
+      for j = prochain[i], #file do
+        reste = reste + ((type(file[j]) == "table" and file[j].len) or 1)
+      end
+      if reste > meilleur_reste and prochain[i] <= #file then
+        meilleur_reste = reste
+        meilleur = i
+      end
+    end
+    if not meilleur then return nil end
+    local file = files[meilleur]
+    local idx = #file
+    if idx < prochain[meilleur] then return nil end
+    return table.remove(file, idx)
+  end
+
   local function lancer_place (place)
     local file = files[place]
     local idx = prochain[place]
-    if not file or idx > #file then return false end
-    local sec = file[idx]
-    prochain[place] = idx + 1
+    local sec
+    if file and idx <= #file then
+      sec = file[idx]
+      prochain[place] = idx + 1
+    else
+      sec = voler()
+    end
+    if not sec then return false end
     local sdir = tmpbase .. "/" .. sec.id
     preparer_sdir(document, sdir)
     local env = environnement(sdir, { "SCRIPTORIUM_SYNC", "SCRIPTORIUM_SECTION_CIBLE", "SCRIPTORIUM_SECTION_FOLIO" })
@@ -738,7 +719,7 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
         local msg = ("grave : %d processus"):format(plan.n)
         if plan.cpus then
           local noms = {}
-          for k = 1, plan.n do noms[#k] = tostring(plan.cpus[k]) end
+          for k = 1, plan.n do noms[#noms + 1] = tostring(plan.cpus[k]) end
           msg = msg .. " sur les cœurs " .. table.concat(noms, ", ")
         end
         if plan.profilage_s then
@@ -755,7 +736,7 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
           local debuts_avant = {}
           local ok_av, liste_av = pcall(lancer_script_lua, script, { "list", aux })
           if ok_av and liste_av then
-            debuts_avant = lister_debuts(liste_av)
+            debuts_avant = lire_sections(liste_av)
           end
           local t0 = maintenant()
           local ok_appel, ok = pcall(amorce_sections, ctx, i, plan, sections, ctx.avancementSections)
@@ -781,7 +762,7 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
             local debuts_apres = {}
             local ok_ap, liste_ap = pcall(lancer_script_lua, script, { "list", aux })
             if ok_ap and liste_ap then
-              debuts_apres = lister_debuts(liste_ap)
+              debuts_apres = lire_sections(liste_ap)
             end
             -- relister pour tenir compte des sections (longueurs stables, ids stables)
             if not amorce_encore_utile(debuts_avant, debuts_apres, duree_amorce, duree_passe) then
@@ -904,7 +885,7 @@ end
 
 local graver = setmetatable({
   amorce_encore_utile = amorce_encore_utile,
-  lister_debuts = lister_debuts,
+  lire_sections = lire_sections,
 }, {
   __call = function (_, options)
     return graver_run(options)

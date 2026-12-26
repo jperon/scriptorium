@@ -132,8 +132,6 @@ local function charge (duree_s)
       n = n + 1
     end
   end
-  -- empêcher l'optimisation imaginaire : toucher le sac
-  if #sac < 0 then return 0 end
   return n
 end
 
@@ -252,23 +250,28 @@ function coeurs.profiler (cpus, n_max)
   return vitesses
 end
 
--- Simulation pure : assigne les sections (longueurs) aux places de vitesses
--- données (plus longue d'abord, à la place qui finit le plus tôt). Rend la
--- durée totale (makespan) dans l'unité longueur/vitesse.
-local function simuler (vitesses_place, longueurs)
+-- Répartition LPT (plus longue d'abord, à la place qui finit le plus tôt).
+-- Rend files (liste par place) et la durée totale.
+function coeurs.repartir (elements, vitesses_place)
   local n = #vitesses_place
-  if n == 0 then return math.huge end
   local fin = {}
-  for i = 1, n do fin[i] = 0 end
+  local files = {}
+  for i = 1, n do fin[i] = 0 files[i] = {} end
+  if n == 0 then return files, math.huge end
   local ordre = {}
-  for i, l in ipairs(longueurs) do ordre[i] = { l = l } end
-  table.sort(ordre, function (a, b) return a.l > b.l end)
+  for _, e in ipairs(elements) do ordre[#ordre + 1] = e end
+  table.sort(ordre, function (a, b)
+    local la = type(a) == "number" and a or (a.len or 1)
+    local lb = type(b) == "number" and b or (b.len or 1)
+    return la > lb
+  end)
   for _, item in ipairs(ordre) do
+    local l = type(item) == "number" and item or (item.len or 1)
     local meilleur, meilleur_t = 1, math.huge
     for i = 1, n do
       local v = vitesses_place[i]
       if not v or v <= 0 then v = 1e-9 end
-      local t = fin[i] + item.l / v
+      local t = fin[i] + l / v
       if t < meilleur_t then
         meilleur_t = t
         meilleur = i
@@ -276,15 +279,16 @@ local function simuler (vitesses_place, longueurs)
     end
     local v = vitesses_place[meilleur]
     if not v or v <= 0 then v = 1e-9 end
-    fin[meilleur] = fin[meilleur] + item.l / v
+    fin[meilleur] = fin[meilleur] + l / v
+    files[meilleur][#files[meilleur] + 1] = item
   end
   local m = 0
   for i = 1, n do if fin[i] > m then m = fin[i] end end
-  return m
+  return files, m
 end
 
--- Choisit le nombre de processus : durée totale minimale simulée ; à moins de
--- 5 % d'écart, le plus petit n. vitesses = {[n]={v1,..,vn}}, longueurs = {l1,..}.
+-- Choisit le nombre de processus : durée totale minimale ; à moins de 5 %
+-- d'écart, le plus petit n.
 function coeurs.choisir (vitesses, longueurs)
   if not vitesses or not longueurs or #longueurs == 0 then
     return nil
@@ -297,11 +301,10 @@ function coeurs.choisir (vitesses, longueurs)
   end
   table.sort(ns)
   if #ns == 0 then return nil end
-
   local meilleur_n, meilleur_t = nil, math.huge
   local resultats = {}
   for _, n in ipairs(ns) do
-    local t = simuler(vitesses[n], longueurs)
+    local _, t = coeurs.repartir(longueurs, vitesses[n])
     resultats[#resultats + 1] = { n = n, t = t }
     if t < meilleur_t then
       meilleur_t = t
@@ -309,7 +312,6 @@ function coeurs.choisir (vitesses, longueurs)
     end
   end
   if not meilleur_n then return nil end
-  -- à moins de 5 % d'écart, le plus petit n
   local seuil = meilleur_t * 1.05
   local choix = meilleur_n
   for _, r in ipairs(resultats) do
@@ -374,8 +376,6 @@ function coeurs.coeur_rapide (racine, permis)
   return coeurs.cpus_coeur(racine, topo[1], permis)
 end
 
-coeurs._simuler = simuler
-coeurs._maintenant = maintenant
-coeurs._charge = charge
+coeurs.maintenant = maintenant
 
 return coeurs

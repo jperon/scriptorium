@@ -67,7 +67,7 @@ function processus.executer (programme, arguments, environnement, erreurs, recev
     end
     if cpus then
       pcall(function ()
-        local coeurs = require("coeurs")
+        local coeurs = require("scriptorium.coeurs")
         coeurs.fixer(0, cpus)
       end)
     end
