@@ -35,6 +35,7 @@ grep -q "^controle	veuves-tourne		0$" "$travail/livre-rapport.tsv"
 # Reprise d'une gravure terminée ; état d'un autre contenu : remise à zéro.
 attendre 0 'point fixe en 1 passe' "$sil"
 echo 'autre' > "$travail/sil.etat"
+rm -f "$travail/sil.pointfixe"
 attendre 0 'point fixe en 2 passe' "$sil"
 # Préchauffage asynchrone à cache froid.
 rm -r "$travail/tmp-gabc" "$travail/sil.etat"
@@ -188,6 +189,14 @@ print("coeurs : ok")
 FIN
 (cd "$travail" && sh "$exe" -i test-coeurs.lua)
 
+# A : faute de saisie -> livre.aux conservé (pas de troncature)
+cp "$travail/livre.aux" "$travail/livre.aux.bon"
+cp "$travail/livre.sil" "$travail/livre.sil.bon"
+sed -i 's/^\\end{document}/\\fauteDeSaisieXYZ\n&/' "$travail/livre.sil"
+attendre 1 'SILE a échoué' "$sil"
+diff -u "$travail/livre.aux.bon" "$travail/livre.aux" >/dev/null || { echo "aux modifié après faute de saisie"; exit 1; }
+cp "$travail/livre.sil.bon" "$travail/livre.sil"
+
 # Contrôle en échec, puis SILE en échec.
 printf 'controle\ttitres-orphelins\t\t1\n' > "$travail/livre-rapport.tsv"
 attendre 1 'titre(s) orphelin(s)' "$sil"
@@ -287,6 +296,25 @@ assert(unix.makedirs(dir .. "/sec2"))
 w(dir .. "/sec2/partial.txt", "x")
 local sec3 = { id="sec2", folio=1, len=1 }
 eq(grave.section_ok(dir, sec3, globale2), false, "incomplète")
+
+-- arrêt puis relance après modification -> repli à froid encore possible
+assert(unix.makedirs("docA4"))
+w("docA4/livre.sil", "\\begin{document}\nV1\n\\end{document}\n")
+local ctx4 = { depart = "docA4/livre.sil", sortie = "docA4/", preambule = nil }
+grave.preparerEtat(ctx4)
+w("docA4/livre.aux","A1") w("docA4/pieces-mesures.tsv","M1") w("docA4/retournements.tsv","R1")
+w("docA4/sil.pointfixe", r("docA4/sil.etat"))
+w("docA4/livre.sil", "\\begin{document}\nV2\n\\end{document}\n")
+local r1,a1 = grave.preparerEtat(ctx4)
+eq(r1,false,"modif1 reprise") eq(a1,true,"modif1 autre")
+local r2,a2 = grave.preparerEtat(ctx4)
+eq(r2,false,"modif2 reprise") eq(a2,true,"modif2 autre apres arret")
+eq(r("docA4/livre.aux"),"A1","aux garde apres arret")
+
+-- marque de cache indépendante du contenu
+w("docA4/sil.cache-ok", "sile-gabc rev-test\n")
+w("docA4/livre.sil", "\\begin{document}\nV3\n\\end{document}\n")
+eq(r("docA4/sil.cache-ok"), "sile-gabc rev-test\n", "marque stable")
 print("reprise : ok")
 FIN
 (cd "$travail" && sh "$exe" -i test-reprise.lua)

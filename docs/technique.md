@@ -60,10 +60,10 @@ seules les sections manquantes sont recalculées, puis fusion et passes
 séquentielles (dossier supprimé après fusion ou empreinte différente ; section
 interrompue refaite). Les passes séquentielles sont fixées au cœur le
 plus rapide quand le cache de gravure est chaud. Le cache n'est tenu pour
-chaud que si la dernière gravure réussie portait le même contenu (`sil.etat`)
-et la même version du programme (`sil.cache-ok` : taille et date de
-l'exécutable) ; sinon un préchauffage `--async` le réchauffe en parallèle. Un
-document ancien sans
+chaud que si `sil.cache-ok` porte la révision de sile-gabc embarquée (marque
+écrite après un préchauffage ou une passe entière réussie, jamais par un
+fragment) ; cache non vide sans marque : un seul préchauffage. Un document
+ancien sans
 `packages/scriptorium/amorce_sections.lua` reste gravé séquentiellement. Pendant
 les amorces, l'interface web affiche « calcul des sections, N sur M »
 (état `phase = "sections"`). `sile livre.sil` (dans le dossier) fait **une**
@@ -90,8 +90,8 @@ Différences avec le script :
   `pieces-mesures.tsv` et `retournements.tsv` sont gardés comme point de départ
   (effacés seulement s'ils sont vides/illisibles ou si le fragment change) ; en
   cas d'échec SILE ou de non-point-fixe parti d'un autre contenu, une seule
-  reprise à froid est faite. La dernière gravure réussie est notée dans
-  `sil.cache-ok` (contenu et version du programme).
+  reprise à froid est faite. Le dernier point fixe est noté dans
+  `sil.pointfixe` (sert aussi après arrêt puis relance).
 - Une interruption (SIGINT, SIGTERM, SIGHUP) arrête la passe et ses ouvriers,
   code 128 + signal.
 - `--async` demande `/bin/sh` (bassin d'ouvriers de sile-gabc) ; la page web

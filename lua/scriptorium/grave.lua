@@ -34,18 +34,17 @@ end
 
 local function lisible_non_vide (chemin)
   local d = lire(chemin)
-  if d == nil then return false end
-  return d ~= ""
+  return d ~= nil and d ~= ""
 end
 
 -- retournements.tsv peut être absent quand il n'y a pas de tourne.
-local function fichier_passe_ok (nom, chemin)
+local function fichier_passe_ok (nom, chemin_f)
   if nom == RET then
-    local d = lire(chemin)
+    local d = lire(chemin_f)
     if d == nil then return true end
     return d ~= ""
   end
-  return lisible_non_vide(chemin)
+  return lisible_non_vide(chemin_f)
 end
 
 local function ecrire (chemin, donnees, mode)
@@ -76,33 +75,43 @@ end
 
 local function sha256_texte (texte)
   if type(texte) ~= "string" then texte = "" end
-  if EncodeHex and Sha256 then
-    return EncodeHex(Sha256(texte))
+  return EncodeHex(Sha256(texte))
+end
+
+local function revision_gabc ()
+  local ok, v = pcall(require, "scriptorium.versions")
+  if ok and type(v) == "table" and type(v.sile_gabc_rev) == "string" then
+    return v.sile_gabc_rev
   end
-  return "len:" .. tostring(#texte)
+  return "inconnue"
 end
 
-local function empreinte_programme ()
-  local nom = SCRIPTORIUM_EXE or arg[-1] or ""
-  local a = lfs.attributes(nom)
-  if not a then return "absent" end
-  return tostring(a.size or 0) .. ":" .. tostring(a.modification or 0)
-end
-
-local function empreinte_paquets ()
-  local dir = "packages/scriptorium"
-  if lfs.attributes(dir, "mode") ~= "directory" then return "absent" end
+local function empreinte_arbre (dir, motif)
+  if lfs.attributes(dir, "mode") ~= "directory" then return dir .. "=absent" end
   local noms = {}
   for nom in lfs.dir(dir) do
-    if nom:match("%.lua$") then noms[#noms + 1] = nom end
+    if nom ~= "." and nom ~= ".." and (not motif or nom:match(motif)) then
+      noms[#noms + 1] = nom
+    end
   end
   table.sort(noms)
   local h = {}
   for _, nom in ipairs(noms) do
-    local a = lfs.attributes(dir .. "/" .. nom)
-    h[#h + 1] = nom .. ":" .. tostring(a and a.size or 0) .. ":" .. tostring(a and a.modification or 0)
+    local p = dir .. "/" .. nom
+    local a = lfs.symlinkattributes(p)
+    if a and a.mode == "directory" then
+      h[#h + 1] = empreinte_arbre(p, motif)
+    elseif a then
+      h[#h + 1] = p .. ":" .. tostring(a.size or 0) .. ":" .. tostring(a.modification or 0)
+    end
   end
   return table.concat(h, ",")
+end
+
+local function empreinte_paquets_profils ()
+  return empreinte_arbre("packages/scriptorium", "%.lua$") .. "\n"
+    .. empreinte_arbre("profils", "%.lua$") .. "\n"
+    .. empreinte_arbre("ressources", nil)
 end
 
 local function empreinte_contenu (ctx)
@@ -110,25 +119,36 @@ local function empreinte_contenu (ctx)
     .. " " .. ctx.depart .. "\n"
 end
 
-local CACHE_OK = "sil.cache-ok"
+local function noter_pointfixe (ctx)
+  ecrire(chemin(ctx, POINTFIXE), empreinte_contenu(ctx))
+end
 
-local function empreinte_cache (ctx)
-  return empreinte_contenu(ctx) .. "prog " .. empreinte_programme() .. "\n"
+local function lire_pointfixe (ctx)
+  return lire(chemin(ctx, POINTFIXE))
+end
+
+local CACHE_OK = "sil.cache-ok"
+local POINTFIXE = "sil.pointfixe"
+
+local function empreinte_cache ()
+  return "sile-gabc " .. revision_gabc() .. "\n"
 end
 
 local function noter_cache_ok (ctx)
-  ecrire(chemin(ctx, CACHE_OK), empreinte_cache(ctx))
+  if ctx.partie then return end
+  ecrire((ctx.racine or ".") .. "/" .. CACHE_OK, empreinte_cache())
 end
 
 local function cache_chaud_marque (ctx)
-  return lire(chemin(ctx, CACHE_OK)) == empreinte_cache(ctx)
+  local base = (ctx and ctx.racine) or "."
+  return lire(base .. "/" .. CACHE_OK) == empreinte_cache()
 end
 
 -- État des passes lié au contenu du document et de tous ses fragments
 -- atteints : un contenu modifié garde les fichiers de passe comme point de
--- départ (mais pas comme reprise du même contenu). L'empreinte n'a pas la
--- forme de celle du lanceur shell (cksum) : un état écrit par lui fait
--- repartir de zéro. Rend (reprise, depart_autre_contenu).
+-- départ (mais pas comme reprise du même contenu). Le dernier point fixe
+-- (sil.pointfixe) sert à reconnaître ce cas, même après arrêt puis relance.
+-- Rend (reprise, depart_autre_contenu).
 local function preparerEtat (ctx)
   local somme = empreinte_contenu(ctx)
   local fichier_etat = chemin(ctx, ETAT)
@@ -136,9 +156,10 @@ local function preparerEtat (ctx)
   local aux = chemin(ctx, AUX)
   local ret = chemin(ctx, RET)
   local mes = chemin(ctx, "pieces-mesures.tsv")
-  local reprise = ancien == somme and existe(aux)
+  local pointfixe = lire_pointfixe(ctx)
+  local reprise = (pointfixe == somme) and existe(aux)
   local depart_autre = false
-  if not reprise and (ancien ~= nil or existe(aux) or existe(ret) or existe(mes)) then
+  if not reprise and (ancien ~= nil or pointfixe ~= nil or existe(aux) or existe(ret) or existe(mes)) then
     local ancien_depart = nil
     if ancien then
       ancien_depart = ancien:match("^sha256 %S+ (.-)\n?$")
@@ -158,7 +179,12 @@ local function preparerEtat (ctx)
         os.remove(f)
       end
     else
-      depart_autre = true
+      -- Contenu modifié, mêmes maître/fragment et fichiers lisibles.
+      if pointfixe ~= nil then
+        depart_autre = (pointfixe ~= somme)
+      else
+        depart_autre = (ancien ~= somme)
+      end
     end
   end
   ecrire(fichier_etat, somme)
@@ -260,8 +286,8 @@ local function empreinte_amorce_globale (ctx)
   local mes = lire(chemin(ctx, "pieces-mesures.tsv")) or ""
   return table.concat({
     "contenu=" .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule),
-    "prog=" .. empreinte_programme(),
-    "paquets=" .. empreinte_paquets(),
+    "gabc=" .. revision_gabc(),
+    "paquets=" .. empreinte_paquets_profils(),
     "aux=" .. sha256_texte(aux),
     "ret=" .. sha256_texte(ret),
     "mes=" .. sha256_texte(mes),
@@ -446,6 +472,7 @@ local function controler (ctx, passes)
   if reussi then
     dire(("grave : point fixe en %d passe(s), PDF %s"):format(passes, ctx.pdf))
     noter_cache_ok(ctx)
+    noter_pointfixe(ctx)
   end
   return reussi and 0 or 1
 end
@@ -940,10 +967,9 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
     end
   end
 
-  for i = 1, passesMax do
-    if i == 1 and sauter_premiere_passe then
-      goto fin_passe
-    end
+  local debut_passe = 1
+  if sauter_premiere_passe then debut_passe = 2 end
+  for i = debut_passe, passesMax do
     local aux = chemin(ctx, AUX)
     local ret = chemin(ctx, RET)
     copier(aux, aux .. ".avant")
@@ -952,15 +978,25 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
     local reussie = passe(ctx, i, false, nil, cpus_passe())
     duree_passe = maintenant() - t_passe
     local signal = processus.interruption()
-    if signal then
-      return 128 + signal
-    end
-    if not reussie then
+    if signal or not reussie then
+      -- ne pas laisser un fichier de passe tronqué
+      for _, nom in ipairs({ AUX, RET }) do
+        local f = chemin(ctx, nom)
+        local bak = f .. ".avant"
+        if existe(bak) then
+          os.remove(f)
+          os.rename(bak, f)
+        end
+      end
+      if signal then
+        return 128 + signal
+      end
       dire(("grave : SILE a échoué à la passe %d (%s)"):format(i, chemin(ctx, JOURNAL)))
       ctx.echec_gravure = true
       return 1
     end
     cache_chaud = true
+    noter_cache_ok(ctx)
     local trace = os.getenv("SCRIPTORIUM_TRACE")
     if trace and trace ~= "" then
       tracer(ctx, trace, i)
@@ -1052,7 +1088,6 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
         end
       end
     end
-    ::fin_passe::
   end
   dire(("pas de point fixe après %d passes (livre.aux, retournements.tsv)"):format(passesMax))
   oublier(ctx)
@@ -1138,6 +1173,7 @@ local function graver_run (options)
         if not reussie then
           return 1
         end
+        noter_cache_ok(ctx)
         cache_chaud = not cacheVide()
       end
       local sectionsParalleles = options.sectionsParalleles
@@ -1149,12 +1185,27 @@ local function graver_run (options)
     local r = lancer()
     if r == 1 and ctx.depart_autre_contenu and ctx.echec_gravure then
       dire("grave : échec après reprise d'un contenu différent, nouvelle tentative à froid")
+      local sauvegardes = {}
       for _, f in ipairs({ chemin(ctx, AUX), chemin(ctx, "pieces-mesures.tsv"), chemin(ctx, RET), chemin(ctx, "pages.tsv") }) do
-        os.remove(f)
+        local bak = f .. ".sauvegarde"
+        os.remove(bak)
+        if existe(f) then
+          os.rename(f, bak)
+          sauvegardes[#sauvegardes + 1] = f
+        end
         os.remove(f .. ".avant")
       end
-      supprimer_reprise_sections(ctx)
+      if not ctx.partie then supprimer_reprise_sections(ctx) end
       r = lancer()
+      if r == 0 then
+        for _, f in ipairs(sauvegardes) do os.remove(f .. ".sauvegarde") end
+      else
+        for _, f in ipairs(sauvegardes) do
+          os.remove(f)
+          local bak = f .. ".sauvegarde"
+          if existe(bak) then os.rename(bak, f) end
+        end
+      end
     end
     return r
   end)
@@ -1171,20 +1222,12 @@ local graver = setmetatable({
   amorce_encore_utile = amorce_encore_utile,
   lire_sections = lire_sections,
   preparerEtat = preparerEtat,
-  empreinte_contenu = empreinte_contenu,
-  empreinte_programme = empreinte_programme,
-  cache_chaud_marque = cache_chaud_marque,
-  noter_cache_ok = noter_cache_ok,
   empreinte_amorce_globale = empreinte_amorce_globale,
-  empreinte_amorce_section = empreinte_amorce_section,
-  dossier_reprise_sections = dossier_reprise_sections,
   supprimer_reprise_sections = supprimer_reprise_sections,
   ecrire_manifeste_reprise = ecrire_manifeste_reprise,
   lire_manifeste_reprise = lire_manifeste_reprise,
   section_ok = section_ok,
   marquer_section_ok = marquer_section_ok,
-  sha256_texte = sha256_texte,
-  CACHE_OK = CACHE_OK,
 }, {
   __call = function (_, options)
     return graver_run(options)
