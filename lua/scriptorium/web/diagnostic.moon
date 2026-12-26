@@ -72,10 +72,15 @@ position = (bloc, source) ->
     if colonne == ""
       colonne = nil
     candidats[#candidats + 1] = { chemin: normaliser(chemin), ligne: tonumber(ligne),
-      colonne: tonumber(colonne), gabc: true }
+      colonne: tonumber(colonne), partition: true }
+  for chemin, ligne, colonne in bloc\gmatch "([%w%._/%-]+%.i?ly):(%d+):?(%d*)"
+    if colonne == ""
+      colonne = nil
+    candidats[#candidats + 1] = { chemin: normaliser(chemin), ligne: tonumber(ligne),
+      colonne: tonumber(colonne), partition: true }
   for _, c in ipairs candidats
-    if c.gabc
-      return c.ligne, c.colonne, c.chemin
+    if c.partition and (c.chemin == source or c.chemin\sub(-(#source + 1)) == "/" .. source)
+      return c.ligne, c.colonne, source
   motif = source\gsub "%.", "%%."
   ligne, colonne = bloc\match "\n%s*at " .. motif .. ":(%d+):(%d+)"
   unless ligne
@@ -87,12 +92,13 @@ position = (bloc, source) ->
   for _, c in ipairs candidats
     if c.chemin == source
       return c.ligne, c.colonne, source
+  temporaire = (chemin) ->
+    return chemin\match("^%.partie%-") != nil or chemin\find("%.partie%-", 1, true) != nil or chemin\find("tmp-gabc/", 1, true) != nil or chemin\find("tmp-ly/", 1, true) != nil or chemin\sub(1, 1) == "/"
   for _, c in ipairs candidats
-    if c.chemin\match("^%.partie%-") == nil and c.chemin\find("%.partie%-", 1, true) == nil
+    if not temporaire(c.chemin)
       return c.ligne, c.colonne, c.chemin
-  if #candidats > 0
-    c = candidats[#candidats]
-    return c.ligne, c.colonne, source
+  -- Enveloppe temporaire (.partie-*.sil) : sa ligne ne correspond pas au
+  -- fichier source.
   nil, nil, source
 
 -- « bloc » : le message complet de SILE. « source » : nom du fichier éditable
