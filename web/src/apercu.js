@@ -1071,7 +1071,7 @@ function initialiserDocument() {
             const champEmpreinte = document.getElementById("empreinte-doc");
             if (champEmpreinte) {
               const h = await empreinteTexte(instantane);
-              if (h) champEmpreinte.value = h;
+              champEmpreinte.value = h || "";
             }
             const resultat = reduireAuto(etatAuto, {
               type: "gravure-manuelle",
@@ -1116,7 +1116,7 @@ function initialiserDocument() {
       const champEmpreinte = document.getElementById("empreinte-doc");
       if (champEmpreinte) {
         const h = await empreinteTexte(instantane);
-        if (h) champEmpreinte.value = h;
+        champEmpreinte.value = h || "";
       }
       if (graver) {
         gravureAttendue = true;
