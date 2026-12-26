@@ -988,6 +988,13 @@ contient 'version'
 # Chemin ou identifiant invalide : 400, jamais un chemin.
 obtenir 400 '/versions?nom=document-versions&partie=..%2Fx.sil'
 contient 'invalide'
+# Repères de synchronisation : vide sans repères, chemin interdit refusé.
+obtenir 200 '/sync?nom=document-versions'
+[ "$(cat message)" = "[]" ] || echec "sync sans repères devrait être vide"
+obtenir 400 '/sync?nom=document-versions&partie=..%2Fx.sil'
+contient 'invalide'
+obtenir 404 '/sync?nom=absent-du-tout'
+
 obtenir 400 '/versions?nom=document-versions&fichier=..%2Fx.gabc'
 contient 'chant'
 obtenir 400 '/versions?nom=document-versions&version=..%2F..%2Fx'

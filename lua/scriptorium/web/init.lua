@@ -268,6 +268,27 @@ local function chemin_apercu (nom, etat, reglages, partie)
   end
 end
 
+-- Repères de synchronisation du PDF affiché : à côté de la copie d'aperçu si
+-- elle existe, sinon à côté du PDF courant fini. nil s'il n'y en a pas.
+local function chemin_sync (nom, etat, reglages, partie)
+  local apercu = donnees.apercu_pdf(racine, nom, partie, reglages)
+  if unix.stat(apercu) then
+    local s = apercu .. ".sync.json"
+    if unix.stat(s) then
+      return s
+    end
+    return nil
+  end
+  if pdf_present(nom, etat, reglages, partie) then
+    local pdf = donnees.pdf(racine, nom, reglages, partie)
+    local s = pdf and (pdf .. ".sync.json")
+    if s and unix.stat(s) then
+      return s
+    end
+  end
+  return nil
+end
+
 local function apercu_est_perime (nom, etat, apercu, reglages, partie)
   if not apercu or etat.texte_sha256 == nil then
     return false
@@ -1178,6 +1199,29 @@ local routes = {
         apercu_perime = perime,
       })
       reponse_json(corps)
+    end,
+    ["/sync"] = function (nom, p)
+      local reglages = donnees.reglages(racine, nom)
+      local partie = valider_partie(nom, reglages, p)
+      local etat = gravure.etat(racine, nom, partie)
+      local chemin = chemin_sync(nom, etat, reglages, partie)
+      if not chemin then
+        SetStatus(200)
+        SetHeader("Content-Type", "application/json; charset=utf-8")
+        SetHeader("Cache-Control", "no-store")
+        SetHeader("X-Content-Type-Options", "nosniff")
+        Write("[]")
+        return
+      end
+      local texte = donnees.lire(chemin)
+      if not texte or texte == "" then
+        texte = "[]"
+      end
+      SetStatus(200)
+      SetHeader("Content-Type", "application/json; charset=utf-8")
+      SetHeader("Cache-Control", "no-store")
+      SetHeader("X-Content-Type-Options", "nosniff")
+      Write(texte)
     end,
     ["/pdf"] = function (nom, p)
       local reglages = donnees.reglages(racine, nom)
