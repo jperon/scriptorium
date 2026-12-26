@@ -68,6 +68,15 @@ eq(pages.texte_etat({ etat = "en-cours", phase = "sections", sections_faites = 3
   "Gravure en cours : calcul des sections, 3 sur 7…")
 eq(pages.texte_etat({ etat = "en-cours", phase = "gravure", passe = 2, page = 5 }),
   "Gravure en cours : passe 2, page 5…")
+local grave = require("scriptorium.grave")
+local avant = { {id="__tete__", folio="1", len="2"}, {id="A", folio="3", len="4"} }
+local apres = { {id="__tete__", folio="1", len="2"}, {id="A", folio="3", len="4"} }
+eq(grave.amorce_encore_utile(avant, apres, 10, 100), false) -- stable
+local bouge = { {id="__tete__", folio="1", len="2"}, {id="A", folio="5", len="4"} }
+eq(grave.amorce_encore_utile(avant, bouge, 10, 100), true) -- débuts changés, amorce rapide
+eq(grave.amorce_encore_utile(avant, bouge, 60, 100), false) -- amorce trop lente
+eq(grave.amorce_encore_utile(avant, bouge, 50, 100), false) -- moitié: pas strictement inférieur
+eq(grave.amorce_encore_utile(avant, avant, 1, 100), false) -- stable même si rapide
 print("etat : ok")
 FIN
 (cd "$travail" && sh "$exe" -i test-etat.lua)

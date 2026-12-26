@@ -305,6 +305,43 @@ local function controler (ctx, passes)
   return reussi and 0 or 1
 end
 
+-- Parse la sortie « list » d'amorce_sections.lua en liste de débuts.
+local function lister_debuts (liste)
+  local debuts = {}
+  if type(liste) ~= "string" then
+    return debuts
+  end
+  for ligne in (liste .. "\n"):gmatch("([^\n]*)\n") do
+    local id, folio, len = ligne:match("^(.-)\t(.-)\t(.*)$")
+    if id and id ~= "" then
+      debuts[#debuts + 1] = { id = id, folio = folio, len = len }
+    end
+  end
+  return debuts
+end
+
+-- Décision pure : relancer une amorce seulement si les débuts de section ont
+-- changé et si l'amorce a duré moins de la moitié de la dernière passe
+-- séquentielle.
+local function amorce_encore_utile (debuts_avant, debuts_apres, duree_amorce, duree_passe)
+  if not duree_passe or duree_passe <= 0 then
+    return false
+  end
+  if not duree_amorce or duree_amorce >= duree_passe / 2 then
+    return false
+  end
+  if #debuts_avant ~= #debuts_apres then
+    return true
+  end
+  for i, a in ipairs(debuts_avant) do
+    local b = debuts_apres[i]
+    if not b or a.id ~= b.id or a.folio ~= b.folio or a.len ~= b.len then
+      return true
+    end
+  end
+  return false
+end
+
 local function preparer_sdir (document, sdir)
   assert(unix.makedirs(sdir))
   for nom in lfs.dir(document) do
@@ -361,7 +398,7 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, av
   if ok_call then
     ok_liste, liste = res1, res2
   end
-  if not ok_liste or not liste or liste == "" then return false end
+  if not ok_liste or type(liste) ~= "string" or liste == "" then return false end
 
   local sections = {}
   local n_sections = 0
@@ -440,7 +477,7 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, av
     for _, sec in ipairs(ordonnees) do
       if en_echec or processus.interruption() then break end
       while #actifs >= nproc_max do
-        unix.nanosleep(1, 0)
+        unix.nanosleep(0, 100000000)
         recolter()
         if en_echec or processus.interruption() then break end
       end
@@ -472,7 +509,7 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, av
       actifs[#actifs + 1] = { pid = pid, id = sec.id, sdir = sdir }
     end
     while #actifs > 0 do
-      unix.nanosleep(0, 200000000)
+      unix.nanosleep(0, 100000000)
       recolter()
       if (en_echec or processus.interruption()) and #actifs > 0 then
         for _, p in ipairs(actifs) do unix.kill(p.pid, unix.SIGTERM) end
@@ -515,12 +552,15 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, av
 end
 
 local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
+  local duree_passe = nil
   for i = 1, passesMax do
     local aux = chemin(ctx, AUX)
     local ret = chemin(ctx, RET)
     copier(aux, aux .. ".avant")
     copier(ret, ret .. ".avant")
+    local t_passe = unix.clock_gettime()
     local reussie = passe(ctx, i, false)
+    duree_passe = unix.clock_gettime() - t_passe
     local signal = processus.interruption()
     if signal then
       return 128 + signal
@@ -548,8 +588,18 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
         for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
           copier(f, f .. ".amorce-avant")
         end
-        local t0 = os.time()
-        local ok = amorce_sections(ctx, i, sectionsParalleles, cache_chaud, ctx.avancementSections)
+        local script = "packages/scriptorium/amorce_sections.lua"
+        local debuts_avant = {}
+        local ok_av, liste_av = pcall(lancer_script_lua, script, { "list", aux })
+        if ok_av and liste_av then
+          debuts_avant = lister_debuts(liste_av)
+        end
+        local t0 = unix.clock_gettime()
+        local ok_appel, ok = pcall(amorce_sections, ctx, i, sectionsParalleles, cache_chaud, ctx.avancementSections)
+        local duree_amorce = unix.clock_gettime() - t0
+        if not ok_appel then
+          ok = false
+        end
         if processus.interruption() then
           for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
             os.remove(f .. ".amorce-avant")
@@ -557,20 +607,20 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
           return 128 + processus.interruption()
         end
         if ok then
-          local dt = os.difftime(os.time(), t0)
-          dire(("grave : amorce %d (%d s)"):format(amorce_n, dt))
+          dire(("grave : amorce %d (%d s)"):format(amorce_n, math.floor(duree_amorce)))
           local trace2 = os.getenv("SCRIPTORIUM_TRACE")
           if trace2 and trace2 ~= "" then
             tracer(ctx, trace2, "amorce" .. amorce_n)
           end
-          local stable = identiques(aux, ".amorce-avant")
-            and (identiques(ret, ".amorce-avant")
-              or (not existe(ret .. ".amorce-avant") and not existe(ret)))
           for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
             os.remove(f .. ".amorce-avant")
           end
-          if stable then
-            dire(("grave : amorces stables après %d passe(s) d'amorçage"):format(amorce_n))
+          local debuts_apres = {}
+          local ok_ap, liste_ap = pcall(lancer_script_lua, script, { "list", aux })
+          if ok_ap and liste_ap then
+            debuts_apres = lister_debuts(liste_ap)
+          end
+          if not amorce_encore_utile(debuts_avant, debuts_apres, duree_amorce, duree_passe) then
             break
           end
         else
@@ -610,7 +660,7 @@ end
 -- passesMax, async, progression(passe, pid) facultatif. Le processus se place
 -- dans le dossier du document et intercepte les signaux : à appeler dans un
 -- processus à lui ; SIGTERM l'arrête avec ses passes.
-return function (options)
+local function graver_run (options)
   local dossier, sil = options.sil:match("^(.*/)([^/]*)$")
   if dossier then
     assert(unix.chdir(dossier))
@@ -683,3 +733,13 @@ return function (options)
   end
   return code
 end
+
+local graver = setmetatable({
+  amorce_encore_utile = amorce_encore_utile,
+  lister_debuts = lister_debuts,
+}, {
+  __call = function (_, options)
+    return graver_run(options)
+  end,
+})
+return graver
