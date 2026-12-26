@@ -6,8 +6,6 @@ PAS_DE_PDF = "Il n’y a pas encore de PDF : ouvrez le document et cliquez sur "
 pages_aide = require("scriptorium.web.aide")
 inclusions = require("scriptorium.inclusions")
 
-M = {}
-
 scripts_contenus = {}
 
 html = (corps, code) ->
@@ -18,7 +16,6 @@ html = (corps, code) ->
   SetHeader("Content-Security-Policy",
     "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; " .. "worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; " .. "font-src 'self' data: blob:; form-action 'self'; base-uri 'none'")
   Write(corps)
-
 
 rediriger = (chemin) ->
   SetStatus(303)
@@ -41,7 +38,6 @@ parametres = () ->
     table.insert(r[p[1]], p[2] or "")
   return setmetatable(r, { __index: () -> {} })
 
-
 televersement = () ->
   type_contenu = GetHeader("Content-Type") or ""
   frontiere = type_contenu\match('^multipart/form%-data;%s*boundary="?([^";]+)"?')
@@ -56,14 +52,12 @@ televersement = () ->
     donnees.refus("Aucun fichier reçu : choisissez un fichier, puis « Envoyer ».")
   return nom_fichier, contenu
 
-
 reponse_json = (corps) ->
   SetStatus(200)
   SetHeader("Content-Type", "application/json; charset=utf-8")
   SetHeader("Cache-Control", "no-store")
   SetHeader("X-Content-Type-Options", "nosniff")
   Write(corps)
-
 
 lire_script = (fichier) ->
   cache = scripts_contenus[fichier]
@@ -80,7 +74,6 @@ lire_script = (fichier) ->
     scripts_contenus[fichier] = cache
   return cache.contenu, cache.etag
 
-
 servir_script = (fichier) ->
   contenu, etag = lire_script(fichier)
   if GetHeader("If-None-Match") == etag
@@ -95,7 +88,6 @@ servir_script = (fichier) ->
   SetHeader("Cache-Control", "no-cache")
   SetHeader("ETag", etag)
   Write(contenu)
-
 
 ecrire_plage = (fd, debut, longueur) ->
   position, reste = debut, longueur
@@ -164,7 +156,6 @@ servir_pdf = (chemin, nom, telecharger) ->
     ecrire_plage(fd, debut, fin - debut + 1)
   unix.close(fd)
 
-
 servir_image_aide = (nom) ->
   type_image = pages_aide.image(nom)
   if not type_image
@@ -180,18 +171,5 @@ servir_image_aide = (nom) ->
   SetHeader("X-Content-Type-Options", "nosniff")
   Write(contenu)
 
-
-M.html = html
-M.rediriger = rediriger
-M.succes_ou_redirection = succes_ou_redirection
-M.parametres = parametres
-M.televersement = televersement
-M.reponse_json = reponse_json
-M.lire_script = lire_script
-M.servir_script = servir_script
-M.ecrire_plage = ecrire_plage
-M.servir_pdf = servir_pdf
-M.servir_image_aide = servir_image_aide
-M.PAS_DE_PDF = PAS_DE_PDF
-
+M = { :html, :rediriger, :succes_ou_redirection, :parametres, :televersement, :reponse_json, :lire_script, :servir_script, :ecrire_plage, :servir_pdf, :servir_image_aide, :PAS_DE_PDF }
 return M

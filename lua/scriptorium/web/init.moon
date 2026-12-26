@@ -1,13 +1,13 @@
--- « scriptorium.com web » et « scriptorium.com » sans argument : serveur redbean de
+-- « scriptorium.com web » et « scriptorium.com » sans argument : contexte.serveur redbean de
 -- l'interface.
 --
 -- N'écoute que 127.0.0.1 sans --adresse. Tout ce qui écrit ou lance est un
 -- POST ; les en-têtes Host (toujours) et Origin (POST) doivent désigner ce
--- serveur, pour qu'aucune autre page du navigateur ne puisse s'en servir.
+-- contexte.serveur, pour qu'aucune autre page du navigateur ne puisse s'en servir.
 
 contexte = require("scriptorium.web.contexte")
 requete = require("scriptorium.web.requete")
-cible = require("scriptorium.web.cible")
+acces = require("scriptorium.web.cible")
 plan = require("scriptorium.web.routes.plan")
 routes_documents = require("scriptorium.web.routes.documents")
 accueil = routes_documents.accueil
@@ -25,19 +25,19 @@ sans_caractere_genant = plan.sans_caractere_genant
 ajouter_chant_plan = plan.ajouter_chant_plan
 ajouter_jour_plan = plan.ajouter_jour_plan
 jour_demande = plan.jour_demande
-sur_boucle_locale = cible.sur_boucle_locale
-partie_demandee = cible.partie_demandee
-valider_partie = cible.valider_partie
-cible_de = cible.cible_de
-adresse = cible.adresse
-pdf_present = cible.pdf_present
-mode_apercu = cible.mode_apercu
-partie_apercu = cible.partie_apercu
-chemin_apercu = cible.chemin_apercu
-chemin_sync = cible.chemin_sync
-apercu_est_perime = cible.apercu_est_perime
-exiger_libre = cible.exiger_libre
-exiger_editable = cible.exiger_editable
+sur_boucle_locale = acces.sur_boucle_locale
+partie_demandee = acces.partie_demandee
+valider_partie = acces.valider_partie
+cible_de = acces.cible_de
+adresse = acces.adresse
+pdf_present = acces.pdf_present
+mode_apercu = acces.mode_apercu
+partie_apercu = acces.partie_apercu
+chemin_apercu = acces.chemin_apercu
+chemin_sync = acces.chemin_sync
+apercu_est_perime = acces.apercu_est_perime
+exiger_libre = acces.exiger_libre
+exiger_editable = acces.exiger_editable
 html = requete.html
 rediriger = requete.rediriger
 succes_ou_redirection = requete.succes_ou_redirection
@@ -78,8 +78,6 @@ pris. --adresse : 127.0.0.1 par défaut ; toute autre adresse ouvre l'interface,
 sans mot de passe, à qui peut la joindre. --sans-navigateur : ne pas ouvrir le
 navigateur.
 ]]
-
-local racine, port, adresse_ecoute, serveur
 
 echec = (message) ->
   io.stderr\write("web : ", message, "\n")
@@ -127,17 +125,17 @@ choisir_port = (ip) ->
 
 M.demarrer = (args) ->
   r = lire_arguments(args)
-  adresse_ecoute = r["--adresse"]
+  contexte.adresse_ecoute = r["--adresse"]
   pages.quitter = sur_boucle_locale()
-  ip = ParseIp and ParseIp(adresse_ecoute)
+  ip = ParseIp and ParseIp(contexte.adresse_ecoute)
   if not ip or ip == -1
     echec("--adresse attend une adresse IPv4")
   if r["--port"]
-    port = math.tointeger(tonumber(r["--port"]))
-    if not port or port < 1 or port > 65535
+    contexte.port = math.tointeger(tonumber(r["--port"]))
+    if not contexte.port or contexte.port < 1 or contexte.port > 65535
       echec("--port attend un nombre de 1 à 65535")
   else
-    port = choisir_port(ip)
+    contexte.port = choisir_port(ip)
   dossier = r["--donnees"]
   if not dossier
     etat_courant = unix.stat("donnees")
@@ -151,17 +149,13 @@ M.demarrer = (args) ->
           echec("création impossible du dossier de données " .. dossier .. " : " ..
             tostring(erreur) ..
             " (créez « donnees/ » dans le dossier courant ou passez --donnees DOSSIER)")
-  racine = unix.realpath(dossier) or echec("dossier de données absent : " .. dossier)
-  etat_racine = unix.stat(racine)
+  contexte.racine = unix.realpath(dossier) or echec("dossier de données absent : " .. dossier)
+  etat_racine = unix.stat(contexte.racine)
   if not etat_racine or not unix.S_ISDIR(etat_racine\mode()) 
     echec("dossier de données absent : " .. dossier)
-  serveur = unix.getpid()
-  contexte.racine = racine
-  contexte.port = port
-  contexte.adresse_ecoute = adresse_ecoute
-  contexte.serveur = serveur
-  ProgramAddr(adresse_ecoute)
-  ProgramPort(port)
+  contexte.serveur = unix.getpid()
+  ProgramAddr(contexte.adresse_ecoute)
+  ProgramPort(contexte.port)
   if not r["--sans-navigateur"]
     LaunchBrowser("/")
   ProgramMaxPayloadSize(donnees.TAILLE_FICHIER_MAX + 4 * 1024 * 1024)
@@ -169,27 +163,25 @@ M.demarrer = (args) ->
   ProgramTimeout(5000)
   ProgramBrand("scriptorium")
   _G.OnServerStart = () ->
-    io.write("scriptorium : http://", adresse_ecoute == "0.0.0.0" and "127.0.0.1" or adresse_ecoute, ":", port,
-      "/ (données : ", racine, ")\n")
+    io.write("scriptorium : http://", contexte.adresse_ecoute == "0.0.0.0" and "127.0.0.1" or contexte.adresse_ecoute, ":", contexte.port,
+      "/ (données : ", contexte.racine, ")\n")
     io.stdout\flush()
   _G.OnHttpRequest = () ->
     M.requete()
 
--- L'en-tête Host désigne-t-il ce serveur ? Un nom quelconque est refusé (un
+-- L'en-tête Host désigne-t-il ce contexte.serveur ? Un nom quelconque est refusé (un
 -- domaine étranger peut se résoudre en 127.0.0.1).
 hote_admis = (hote) ->
   nom, p = (hote or "")\match("^([^:]+):(%d+)$")
   if not nom
     nom, p = hote, "80"
-  if tonumber(p) != port
+  if tonumber(p) != contexte.port
     return false
-  if nom == adresse_ecoute or (nom == "localhost" and (adresse_ecoute == "127.0.0.1" or adresse_ecoute == "0.0.0.0"))
+  if nom == contexte.adresse_ecoute or (nom == "localhost" and (contexte.adresse_ecoute == "127.0.0.1" or contexte.adresse_ecoute == "0.0.0.0"))
     return true
-  return adresse_ecoute == "0.0.0.0" and nom\match("^%d+%.%d+%.%d+%.%d+$") != nil
+  return contexte.adresse_ecoute == "0.0.0.0" and nom\match("^%d+%.%d+%.%d+%.%d+$") != nil
 
-PAS_DE_PDF = "Il n’y a pas encore de PDF : ouvrez le document et cliquez sur " .. "« Enregistrer et graver »."
 
--- Lit et écrit une plage du fichier par blocs.
 routes = {
   GET: {
     ["/"]: (_, p) -> accueil(p.corbeille[1]),
@@ -211,68 +203,45 @@ routes = {
       if not sur_boucle_locale()
         donnees.refus("Scriptorium ne s’arrête que depuis l’ordinateur où il tourne " .. "(boucle locale).", 403)
       en_cours, titres = {}, {}
-      for _, nom in ipairs(donnees.documents(racine))
-        if gravure.en_cours(racine, nom)
+      for _, nom in ipairs(donnees.documents(contexte.racine))
+        if gravure.en_cours(contexte.racine, nom)
           en_cours[#en_cours + 1] = nom
-          titres[#titres + 1] = documents.titre(donnees.reglages(racine, nom), nom)
+          titres[#titres + 1] = documents.titre(donnees.reglages(contexte.racine, nom), nom)
       if #en_cours > 0 and not p.confirme[1]
         html(pages.confirmer_quitter(titres))
         return
       for _, nom in ipairs(en_cours)
-        gravure.arreter(racine, nom)
+        gravure.arreter(contexte.racine, nom)
       html(pages.arrete())
-      unix.kill(serveur, unix.SIGINT)
+      unix.kill(contexte.serveur, unix.SIGINT)
     ,
   },
 }
 
 -- Réunion des tables de routes rendues par les modules.
-partition_module = require("scriptorium.web.routes.partition")
-for methode, r in pairs(partition_module.routes()) do
-  for chemin, handler in pairs(r) do
-    if routes[methode] == nil
-      routes[methode] = {}
-    if routes[methode][chemin] != nil
-      error("route définie deux fois : " .. methode .. " " .. chemin)
-    routes[methode][chemin] = handler
-
-for methode, r in pairs(plan.routes()) do
-  for chemin, handler in pairs(r) do
-    if routes[methode] == nil
-      routes[methode] = {}
-    if routes[methode][chemin] != nil
-      error("route définie deux fois : " .. methode .. " " .. chemin)
-    routes[methode][chemin] = handler
-
-for methode, r in pairs(routes_gravure.routes()) do
-  for chemin, handler in pairs(r) do
-    if routes[methode] == nil
-      routes[methode] = {}
-    if routes[methode][chemin] != nil
-      error("route définie deux fois : " .. methode .. " " .. chemin)
-    routes[methode][chemin] = handler
-
-for methode, r in pairs(routes_documents.routes()) do
-  for chemin, handler in pairs(r) do
-    if routes[methode] == nil
-      routes[methode] = {}
-    if routes[methode][chemin] != nil
-      error("route définie deux fois : " .. methode .. " " .. chemin)
-    routes[methode][chemin] = handler
+for _, module_route in ipairs({ require("scriptorium.web.routes.partition"),
+    require("scriptorium.web.routes.plan"),
+    require("scriptorium.web.routes.gravure"),
+    require("scriptorium.web.routes.documents") }) do
+  for methode, r in pairs(module_route.routes()) do
+    for chemin, handler in pairs(r) do
+      if routes[methode] == nil
+        routes[methode] = {}
+      if routes[methode][chemin] != nil
+        error("route définie deux fois : " .. methode .. " " .. chemin)
+      routes[methode][chemin] = handler
 
 SANS_DOCUMENT = {}
 for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confort.js " .. "/pdf.worker.js")\gmatch("%S+") do
   SANS_DOCUMENT[chemin] = true
 
--- Sert une image du guide contre la liste blanche de aide.lua : aucun chemin
--- libre n'est accepté.
 traiter = () ->
   methode, chemin = GetMethod(), GetPath()
   if methode == "HEAD"
     methode = "GET"
   hote = GetHeader("Host")
   if not hote_admis(hote)
-    donnees.refus("en-tête Host étranger à ce serveur.", 403)
+    donnees.refus("en-tête Host étranger à ce contexte.serveur.", 403)
   if methode == "POST" and GetHeader("Origin") != "http://" .. hote
     donnees.refus("requête d'une autre origine refusée.", 403)
   if methode != "GET" and methode != "POST"
@@ -290,8 +259,8 @@ traiter = () ->
   est_aide = chemin == "/aide" or chemin\match("^/aide/") != nil
   -- Le nom est vérifié avant tout usage dans un chemin ou une redirection.
   if not SANS_DOCUMENT[chemin] and not est_aide
-    dossier = donnees.dossier(racine, nom)
-    if unix.stat(dossier .. "/reglages.json") and donnees.editable(donnees.reglages(racine, nom)) then
+    dossier = donnees.dossier(contexte.racine, nom)
+    if unix.stat(dossier .. "/reglages.json") and donnees.editable(donnees.reglages(contexte.racine, nom)) then
       exiger_libre()
   route(nom, p)
 

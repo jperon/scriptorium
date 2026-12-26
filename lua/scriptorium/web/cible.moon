@@ -3,8 +3,6 @@ contexte = require("scriptorium.web.contexte")
 donnees = require("scriptorium.web.donnees")
 inclusions = require("scriptorium.inclusions")
 
-M = {}
-
 MESSAGE_LIBRE = "Les documents dont le texte se modifie ne s’ouvrent que sur " .. "l’ordinateur où tourne Scriptorium (boucle locale) : faites-le depuis cet ordinateur."
 
 sur_boucle_locale = () ->
@@ -15,7 +13,6 @@ partie_demandee = (p) ->
   if partie == nil or partie == ""
     return nil
   return partie
-
 
 valider_partie = (nom, reglages, p) ->
   return donnees.valider_partie(contexte.racine, nom, reglages, partie_demandee(p))
@@ -44,7 +41,6 @@ adresse = (chemin, nom, partie, fichier) ->
   if fichier
     r = r .. "&fichier=" .. fichier
   return r
-
 
 pdf_present = (nom, etat, reglages, partie) ->
   -- Après un échec ou un arrêt, le PDF d'une passe n'est pas le document.
@@ -96,7 +92,6 @@ chemin_sync = (nom, etat, reglages, partie) ->
       return s
   return nil
 
-
 apercu_est_perime = (nom, etat, apercu, reglages, partie) ->
   if not apercu or etat.texte_sha256 == nil
     return false
@@ -120,20 +115,5 @@ exiger_editable = (nom) ->
     donnees.refus("Ce document n’a pas encore de texte à modifier : créez d’abord le modele.")
   return reglages
 
--- Ne retient d'une liste reçue que les valeurs connues, dans l'ordre connu.
-
-M.sur_boucle_locale = sur_boucle_locale
-M.partie_demandee = partie_demandee
-M.valider_partie = valider_partie
-M.cible_de = cible_de
-M.adresse = adresse
-M.pdf_present = pdf_present
-M.mode_apercu = mode_apercu
-M.partie_apercu = partie_apercu
-M.chemin_apercu = chemin_apercu
-M.chemin_sync = chemin_sync
-M.apercu_est_perime = apercu_est_perime
-M.exiger_libre = exiger_libre
-M.exiger_editable = exiger_editable
-
+M = { :sur_boucle_locale, :partie_demandee, :valider_partie, :cible_de, :adresse, :pdf_present, :mode_apercu, :partie_apercu, :chemin_apercu, :chemin_sync, :apercu_est_perime, :exiger_libre, :exiger_editable }
 return M

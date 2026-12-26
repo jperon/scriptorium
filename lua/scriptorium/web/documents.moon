@@ -154,7 +154,7 @@ M.dupliquer = (racine, nom) ->
         if relatif == "" 
           return false
         if est_dossier 
-          return relatif == "tmp-gabc" or relatif == "gravures" or relatif == ".cache"             or relatif == ".home" or relatif == ".tmp" or relatif == "versions"
+          return relatif == "tmp-gabc" or relatif == "gravures" or relatif == ".cache" or relatif == ".home" or relatif == ".tmp" or relatif == "versions"
         racine_relatif = not relatif\find("/", 1, true)
         if racine_relatif and (relatif == e.pdf or relatif == "livre-sile.log") 
           return true
