@@ -85,11 +85,19 @@ local function position (bloc, source)
       colonne = nil
     end
     candidats[#candidats + 1] = { chemin = normaliser(chemin), ligne = tonumber(ligne),
-      colonne = tonumber(colonne), gabc = true }
+      colonne = tonumber(colonne), partition = true }
+  end
+  for chemin, ligne, colonne in
+    bloc:gmatch("([%w%._/%-]+%.i?ly):(%d+):?(%d*)") do
+    if colonne == "" then
+      colonne = nil
+    end
+    candidats[#candidats + 1] = { chemin = normaliser(chemin), ligne = tonumber(ligne),
+      colonne = tonumber(colonne), partition = true }
   end
   for _, c in ipairs(candidats) do
-    if c.gabc then
-      return c.ligne, c.colonne, c.chemin
+    if c.partition and (c.chemin == source or c.chemin:sub(-(#source + 1)) == "/" .. source) then
+      return c.ligne, c.colonne, source
     end
   end
   local motif = source:gsub("%.", "%%.")
@@ -110,15 +118,16 @@ local function position (bloc, source)
     end
   end
   for _, c in ipairs(candidats) do
-    if c.chemin:match("^%.partie%-") == nil
+    local temp_partition = c.partition and c.chemin ~= source
+      and c.chemin:sub(-(#source + 1)) ~= "/" .. source
+    if not temp_partition
+      and c.chemin:match("^%.partie%-") == nil
       and c.chemin:find("%.partie%-", 1, true) == nil then
       return c.ligne, c.colonne, c.chemin
     end
   end
-  if #candidats > 0 then
-    local c = candidats[#candidats]
-    return c.ligne, c.colonne, source
-  end
+  -- Enveloppe temporaire (.partie-*.sil) : sa ligne ne correspond pas au
+  -- fichier source.
   return nil, nil, source
 end
 

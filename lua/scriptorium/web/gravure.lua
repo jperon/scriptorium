@@ -489,6 +489,42 @@ local function abreger (message)
   return message
 end
 
+-- Ligne de la commande citée dans un message d'erreur, seulement si elle
+-- est unique dans le fichier (sinon nil : pas de lien faux).
+local function ligne_commande_unique (texte, ...)
+  if not texte then return nil end
+  local cmd
+  for _, msg in ipairs({ ... }) do
+    if type(msg) == "string" then
+      cmd = msg:match("commande inconnue[^\n]*«[^%a\\\n]*\\([%a@]+)")
+        or msg:match("Unknown command%s+\\?([%a@]+)")
+        or msg:match("unknown escaped string:%s*\\([%a@]+)")
+      if cmd then break end
+    end
+  end
+  if not cmd then return nil end
+  local needle = "\\" .. cmd
+  local n, ligne = 0, nil
+  local i = 0
+  for l in (texte .. "\n"):gmatch("([^\n]*)\n") do
+    i = i + 1
+    local p = 1
+    while true do
+      local s = l:find(needle, p, true)
+      if not s then break end
+      local after = l:sub(s + #needle, s + #needle)
+      if after == "" or not after:match("[%a@]") then
+        n = n + 1
+        ligne = i
+        break
+      end
+      p = s + 1
+    end
+  end
+  if n == 1 then return ligne end
+  return nil
+end
+
 function M.superviser (racine, nom, serveur, partie)
   partie = normaliser_partie(partie)
   local dossier = donnees.dossier(racine, nom)
@@ -550,6 +586,14 @@ function M.superviser (racine, nom, serveur, partie)
       local source = partie or e.source
       local traduction, ligne, colonne, fichier = diagnostiquer(message, source)
       etat.ligne, etat.colonne, etat.fichier = ligne, colonne, fichier
+      if not ligne and partie and inclusions.est_partition_source(partie) then
+        local base = donnees.dossier_editable(racine, nom, reglages)
+        local texte = donnees.lire(base .. "/" .. partie)
+        local l = ligne_commande_unique(texte, message, traduction)
+        if l then
+          etat.ligne, etat.colonne, etat.fichier = l, nil, partie
+        end
+      end
       if traduction then
         etat.message, etat.origine = abreger(traduction), abreger(message)
       end
