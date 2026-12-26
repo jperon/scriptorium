@@ -83,6 +83,38 @@ print("etat : ok")
 FIN
 (cd "$travail" && sh "$exe" -i test-etat.lua)
 
+# Décision C (pure) : sections modifiées -> calcul partiel, sinon chemin A.
+cat > "$travail/test-sections-modifiees.lua" <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local grave = require("scriptorium.grave")
+local function eq(a,b) if a~=b then error(tostring(a).." ~= "..tostring(b)) end end
+local function nul(a) if a ~= nil then error("attendu nil, obtenu "..type(a)) end end
+local etat = {
+  version = 1,
+  common = "C",
+  sections = {
+    { id = "__tete__", empreinte = "__tete__" },
+    { id = "s1", empreinte = "e1" },
+    { id = "s2", empreinte = "e2" },
+  },
+}
+local ids = { "__tete__", "s1", "s2" }
+-- une section modifiée -> elle seule
+local t, n = grave.sections_modifiees(etat, ids, "C", { s1 = "e1x", s2 = "e2" })
+eq(type(t), "table")
+eq(#t, 1); eq(t[1], "s1"); eq(n, 2)
+-- commun changé -> chemin A
+nul(grave.sections_modifiees(etat, ids, "C2", { s1 = "e1x", s2 = "e2" }))
+-- section renommée -> chemin A
+nul(grave.sections_modifiees(etat, { "__tete__", "s1", "s2b" }, "C", { s1 = "e1x", s2b = "e2" }))
+-- toutes touchées -> chemin A
+nul(grave.sections_modifiees(etat, ids, "C", { s1 = "e1x", s2 = "e2x" }))
+-- aucune touchée -> chemin A
+nul(grave.sections_modifiees(etat, ids, "C", { s1 = "e1", s2 = "e2" }))
+print("sections-modifiees : ok")
+FIN
+(cd "$travail" && sh "$exe" -i test-sections-modifiees.lua)
+
 
 # Cœurs : fixer/permis tolérants à l'échec, topologie sur faux sysfs, choisir.
 cat > "$travail/test-coeurs.lua" <<'FIN'
