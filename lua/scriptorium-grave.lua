@@ -25,9 +25,10 @@ SCRIPTORIUM_TRACE=<dossier> : copie livre.aux et retournements.tsv dans
 <dossier>/p<N> après chaque passe (diagnostic d'une oscillation).
 
 --async : une passe de préchauffage du cache de gravure sile-gabc
-(GABC_ASYNC=1) dont les fichiers de passe sont jetés ; seulement à cache
-froid (tmp-gabc vide, gravure non reprise), sans écrire son PDF. Les passes
-de la boucle restent synchrones, donc exactes.
+(GABC_ASYNC=1) dont les fichiers de passe sont jetés ; seulement quand le
+cache n'est pas tenu pour chaud (dernière gravure réussie sur le même contenu
+et la même version du programme), sans écrire son PDF. Les passes de la
+boucle restent synchrones, donc exactes.
 
 --sections-paralleles N|auto : nombre maximal de sections gravées en parallèle
 pour amorcer les passes (défaut auto : profilage bref des cœurs). Un nombre N
