@@ -176,6 +176,49 @@ local function installer ()
   local reperes = {}
   local page = 1
 
+  local cadres_contenu
+  local cadres_contenu_verifie = false
+
+  local function cadre_de_contenu (frame)
+    if not frame then return true end
+    if not cadres_contenu_verifie then
+      cadres_contenu_verifie = true
+      local ok_c, res = pcall(function ()
+        local classe = SILE.documentState and SILE.documentState.documentClass
+        local pt = classe and classe.pageTemplate
+        local premier = pt and pt.firstContentFrame
+        if type(premier) == "string" then
+          premier = pt.frames and pt.frames[premier] or nil
+        end
+        if type(premier) ~= "table" then return nil end
+        local ensemble = {}
+        local courant = premier
+        local vu = {}
+        while type(courant) == "table" do
+          local id = courant.id
+          if type(id) ~= "string" or vu[id] then break end
+          vu[id] = true
+          ensemble[id] = true
+          local suivant = courant.next
+          if type(suivant) == "string" then
+            courant = pt.frames and pt.frames[suivant] or nil
+          elseif type(suivant) == "table" then
+            courant = suivant
+          else
+            courant = nil
+          end
+        end
+        if next(ensemble) == nil then return nil end
+        return ensemble
+      end)
+      if ok_c then cadres_contenu = res end
+    end
+    if not cadres_contenu then return true end
+    local id = frame.id
+    if type(id) ~= "string" then return true end
+    return cadres_contenu[id] == true
+  end
+
   local function enregistrer (typesetter, boite)
     local ok, err = pcall(function ()
       if not boite or type(boite) ~= "table" then return end
@@ -183,6 +226,7 @@ local function installer ()
       if not src then return end
       local frame = typesetter and typesetter.frame
       if not frame or not frame.state then return end
+      if not cadre_de_contenu(frame) then return end
       local x = nombre(frame.state.cursorX)
       local y = nombre(frame.state.cursorY)
       if not x or not y then return end
