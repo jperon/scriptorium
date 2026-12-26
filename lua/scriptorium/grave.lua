@@ -340,7 +340,7 @@ end
 
 -- Amorçage parallèle des sections (passe 1 séquentielle déjà faite). Rend true
 -- si une amorce fusionnée a été produite, false pour repli séquentiel.
-local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud)
+local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, avancementSections)
   if (sections_paralleles or 0) <= 1 then return false end
   if ctx.partie then return false end
   local aux = chemin(ctx, AUX)
@@ -356,7 +356,11 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud)
   if nproc_max > disponible then nproc_max = disponible end
   if nproc_max < 2 then return false end
 
-  local ok_liste, liste = lancer_script_lua(script, { "list", aux })
+  local ok_liste, liste = false, ""
+  local ok_call, res1, res2 = pcall(lancer_script_lua, script, { "list", aux })
+  if ok_call then
+    ok_liste, liste = res1, res2
+  end
   if not ok_liste or not liste or liste == "" then return false end
 
   local sections = {}
@@ -388,6 +392,16 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud)
   for _, s in ipairs(sections) do ordonnees[#ordonnees + 1] = s end
   table.sort(ordonnees, function (a, b) return a.len > b.len end)
 
+  local total_sections = #ordonnees
+  local sections_faites = 0
+  local function notifier_avancement ()
+    if type(avancementSections) ~= "function" then
+      return
+    end
+    pcall(avancementSections, sections_faites, total_sections)
+  end
+  notifier_avancement()
+
   local actifs = {}
   local en_echec = false
 
@@ -415,6 +429,8 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud)
           end
           en_echec = true
         end
+        sections_faites = sections_faites + 1
+        notifier_avancement()
       end
     end
     actifs = restants
@@ -533,7 +549,7 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
           copier(f, f .. ".amorce-avant")
         end
         local t0 = os.time()
-        local ok = amorce_sections(ctx, i, sectionsParalleles, cache_chaud)
+        local ok = amorce_sections(ctx, i, sectionsParalleles, cache_chaud, ctx.avancementSections)
         if processus.interruption() then
           for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
             os.remove(f .. ".amorce-avant")
@@ -614,6 +630,7 @@ return function (options)
     pdf = "livre.pdf",
     options_sile = {},
     progression = options.progression or function () end,
+    avancementSections = options.avancementSections,
   }
   local enveloppe
   local ok, code = pcall(function ()

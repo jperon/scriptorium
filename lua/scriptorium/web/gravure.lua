@@ -409,6 +409,12 @@ local function graver_modele (racine, nom, dossier, reglages, e, empreinte, part
       noter(cible, { etat = "en-cours", phase = "gravure", passe = passe,
         texte_sha256 = empreinte })
     end,
+    avancementSections = function (faites, total)
+      local ok = pcall(noter, cible, { etat = "en-cours", phase = "sections",
+        passe = 1, sections_faites = faites, sections_total = total,
+        texte_sha256 = empreinte })
+      if not ok then end
+    end,
   })
 end
 

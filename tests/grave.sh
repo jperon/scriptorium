@@ -57,6 +57,21 @@ attendre 0 'point fixe en 2 passe' "$travail/ancien/livre.sil" --sections-parall
 ! grep -q 'amorçage parallèle' "$travail/sortie" || { echo "ancien document : amorçage lancé à tort"; exit 1; }
 test ! -e "$travail/ancien/packages/scriptorium/amorce_sections.lua"
 
+# Texte d'état : phase sections.
+cat > "$travail/test-etat.lua" <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local pages = require("scriptorium.web.pages")
+local function eq(a, b)
+  if a ~= b then error("attendu: " .. tostring(b) .. " obtenu: " .. tostring(a)) end
+end
+eq(pages.texte_etat({ etat = "en-cours", phase = "sections", sections_faites = 3, sections_total = 7, passe = 1 }),
+  "Gravure en cours : calcul des sections, 3 sur 7…")
+eq(pages.texte_etat({ etat = "en-cours", phase = "gravure", passe = 2, page = 5 }),
+  "Gravure en cours : passe 2, page 5…")
+print("etat : ok")
+FIN
+(cd "$travail" && sh "$exe" -i test-etat.lua)
+
 # Contrôle en échec, puis SILE en échec.
 printf 'controle\ttitres-orphelins\t\t1\n' > "$travail/livre-rapport.tsv"
 attendre 1 'titre(s) orphelin(s)' "$sil"

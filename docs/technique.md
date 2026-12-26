@@ -48,7 +48,8 @@ amorce les passes après la première passe séquentielle en gravant les section
 en parallèle (au plus N, jamais plus que le nombre de processeurs moins un ;
 séquentiel si moins de 2 disponibles), puis reprend en séquentiel jusqu'au
 point fixe ; un document ancien sans `packages/scriptorium/amorce_sections.lua`
-reste gravé séquentiellement. `sile livre.sil` (dans le dossier) fait **une**
+reste gravé séquentiellement. Pendant les amorces, l'interface web affiche
+« calcul des sections, N sur M » (état `phase = "sections"`). `sile livre.sil` (dans le dossier) fait **une**
 seule passe.
 
 Un document découpé en fragments (`livre.sil` et ses `\include`, sans
