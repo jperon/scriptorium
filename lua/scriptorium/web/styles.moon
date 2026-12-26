@@ -1,5 +1,5 @@
 -- Styles de l'accueil et de la page d'un modele, à la suite de ceux de pages.
-return [[
+[[
 input[type=search]{font:inherit;max-width:100%;box-sizing:border-box}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .documents{list-style:none;padding:0;margin:0}
