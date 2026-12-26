@@ -5,6 +5,8 @@
 #
 #   web.sh scriptorium.com DEPOT_SCRIPTORIUM LIBERTINE EB_GARAMOND
 set -euo pipefail
+set -E
+trap 'echo "web : ligne $LINENO : $BASH_COMMAND" >&2' ERR
 
 exe=$(realpath "$1") depot=$(realpath "$2") polices=$3 garamond=$4
 
@@ -800,7 +802,7 @@ fautive '\\gabc{abc}' 3 'Erreur dans un chant grégorien'
 fautive '\\use[module=packages.lilypond]\n\\begin[type=lilypond]{raw}\n\\relative { \\zorglub }\n\\end{raw}' 4 'La partition LilyPond est refusée'
 printf 'Un {texte.\n' > inclus.sil
 poster 303 '/fichier?nom=libre' -F 'fichier=@inclus.sil;filename=inclus.sil'
-fautive '\\include[src=inclus.sil]' 3 'Une accolade « { »'
+fautive '\include[src=inclus.sil]' 3 'Une accolade « { »'
 poster 303 '/fichier/supprimer?nom=libre' -d fichier=inclus.sil
 
 printf '\\begin{document}\n\\inconnue\n\\end{document}\n' > fautif.sil
@@ -1416,10 +1418,13 @@ cp essai-avant.pdf donnees/documents/ancien-libre/dernier.pdf
 obtenir 200 '/doc?nom=ancien-libre'
 ! grep -q 'Aperçu antérieur à vos dernières modifications' message ||
   echec "mention d'aperçu périmé sur un ancien document"
-! grep -q 'id="panneau-plan"' message ||
-  echec "panneau Plan présent sans \\include"
-! grep -q 'id="bascule-plan"' message ||
-  echec "bouton Plan présent sans \\include"
+# Le plan est disponible pour tout document, même sans \include.
+grep -q 'id="panneau-plan"' message ||
+  echec "panneau Plan absent sur un document sans \\include"
+grep -q 'id="bascule-plan"' message ||
+  echec "bouton Plan absent sur un document sans \\include"
+grep -q 'Autres fichiers' message ||
+  echec "rubrique Autres fichiers absente sur un document sans \\include"
 obtenir 200 '/etat?nom=ancien-libre'
 grep -q '"apercu_perime":false' message || echec "ancien document signalé périmé"
 
@@ -3114,6 +3119,308 @@ demarrer_sans_donnees () {
   [ "$(cat "$adresse_ouverte" 2>/dev/null)" = "$url/" ] ||
     echec "adresse ouverte : $(cat "$adresse_ouverte" 2>/dev/null) (attendu $url/)"
 }
+
+
+# Répartition en parties (document en un fichier, ligne modifiée à la main).
+demarrer
+mkdir -p donnees/documents/monolivre/libre
+cat > donnees/documents/monolivre/libre/document.sil <<'SIL'
+\begin[papersize=6in x 9in,class=book]{document}
+\use[module=packages.retrograde,target=v0.15.13]
+\nofolios
+\neverindent
+\language[main=fr]
+\font[family=Libertinus Serif,size=11pt]
+
+Avant le premier chapitre.
+
+\chapter{Premier chapitre}
+
+Texte du premier chapitre.
+LIGNE MODIFIEE A LA MAIN
+
+\chapter{Second chapitre}
+
+Texte du second chapitre.
+
+\end{document}
+SIL
+printf '{"type":"libre","titre":"Monolivre"}\n' > donnees/documents/monolivre/reglages.json
+
+obtenir 200 '/doc?nom=monolivre'
+contient 'id="panneau-plan"'
+contient 'Autres fichiers'
+contient 'Répartir en parties'
+contient 'Ce fichier contient 2 divisions.'
+empreinte_mono=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+[ -n "$empreinte_mono" ] || echec "empreinte de répartition absente"
+
+# Cas d'échec : empreinte périmée, document intact.
+poster 409 '/repartir?nom=monolivre' -d empreinte=perimee
+contient 'Le texte a changé entre-temps'
+test ! -e donnees/documents/monolivre/libre/partes || echec "partes créées malgré empreinte périmée"
+grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/document.sil ||
+  echec "document modifié malgré empreinte périmée"
+
+# Répartition réussie.
+poster 200 '/repartir?nom=monolivre' -d "empreinte=$empreinte_mono" \
+  -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+contient 'parti en 2 parties'
+test -f donnees/documents/monolivre/libre/partes/premier-chapitre.sil ||
+  echec "partie premier-chapitre absente"
+test -f donnees/documents/monolivre/libre/partes/second-chapitre.sil ||
+  echec "partie second-chapitre absente"
+grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/partes/premier-chapitre.sil ||
+  echec "ligne modifiée perdue après répartition"
+grep -Fq '\include[src=partes/premier-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
+  echec "include du premier chapitre absent du maître"
+grep -Fq '\include[src=partes/second-chapitre.sil]' donnees/documents/monolivre/libre/document.sil ||
+  echec "include du second chapitre absent du maître"
+grep -q 'Avant le premier chapitre' donnees/documents/monolivre/libre/document.sil ||
+  echec "texte avant la première division perdu"
+# Version précédente du maître conservée.
+test -d donnees/documents/monolivre/libre/versions/document.sil ||
+  echec "version précédente du maître absente après répartition"
+nb_versions=$(ls donnees/documents/monolivre/libre/versions/document.sil | wc -l)
+[ "$nb_versions" -ge 1 ] || echec "aucune version précédente conservée"
+grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/versions/document.sil/*.txt ||
+  echec "version précédente sans la ligne modifiée"
+
+# Recomposition : le texte d'origine (lignes non vides) se retrouve
+# octet pour octet en développant les \include du maître.
+cat > recompose.lua <<'FIN'
+local base = "donnees/documents/monolivre/libre"
+local function lire(p) local f=assert(io.open(p,"rb")); local c=f:read("a"); f:close(); return c end
+local p = io.popen('ls "'..base..'/versions/document.sil/"*.txt 2>/dev/null')
+local nom = p:read("*l"); p:close(); assert(nom, "version absente")
+local original = lire(nom)
+local maitre = lire(base .. "/document.sil")
+local function lignes_non_vides(t)
+  local r = {}
+  for l in (t:gsub("\r\n","\n") .. "\n"):gmatch("(.-)\n") do
+    if l:match("%S") then r[#r+1] = l end
+  end
+  return r
+end
+local function expand(texte, vu)
+  vu = vu or {}
+  local out = {}
+  for l in (texte:gsub("\r\n","\n") .. "\n"):gmatch("(.-)\n") do
+    local code = l:gsub("%%.*$","")
+    local src = code:match("^%s*\\include%s*%[src=([^%]]+)%]%s*$")
+    if src and not vu[src] then
+      local ok, c = pcall(lire, base .. "/" .. src)
+      if ok then vu[src]=true; for _,x in ipairs(expand(c, vu)) do out[#out+1]=x end; vu[src]=nil
+      else out[#out+1]=l end
+    else out[#out+1]=l end
+  end
+  return out
+end
+local orig = lignes_non_vides(original)
+local got = {}
+for _,l in ipairs(expand(maitre)) do if l:match("%S") then got[#got+1]=l end end
+if #orig ~= #got then error("taille "..#orig.."~="..#got) end
+for i=1,#orig do if orig[i]~=got[i] then error("ligne "..i..": "..tostring(orig[i]).." ~= "..tostring(got[i])) end end
+print("recompose-ok")
+FIN
+sh "$exe" -i recompose.lua | grep -q 'recompose-ok' || echec "recomposition du monolivre différente de l'original"
+
+
+# Retour sur la page avec message.
+obtenir 200 '/doc?nom=monolivre&reparti=2'
+contient 'parti en 2 parties'
+contient 'id="panneau-plan"'
+
+# Document sans division : pas de bouton de répartition.
+mkdir -p donnees/documents/sansdiv/libre
+printf '\\begin{document}\nJuste un texte.\n\\end{document}\n' > donnees/documents/sansdiv/libre/document.sil
+printf '{"type":"libre","titre":"Sans division"}\n' > donnees/documents/sansdiv/reglages.json
+obtenir 200 '/doc?nom=sansdiv'
+contient 'id="panneau-plan"'
+! grep -q 'Répartir en parties' message || echec "bouton Répartir affiché sans division"
+
+# Un document libre à chapitres/sections se répartit aussi.
+mkdir -p donnees/documents/livre2/libre
+cat > donnees/documents/livre2/libre/document.sil <<'SIL2'
+\begin[papersize=6in x 9in,class=book]{document}
+\use[module=packages.retrograde,target=v0.15.13]
+\nofolios
+\neverindent
+\begin{document}
+\chapter{Un}
+Texte un.
+\section{Section A}
+Texte A.
+\section{Section A}
+Texte A bis.
+\chapter{Deux}
+Texte deux.
+\end{document}
+SIL2
+printf '{"type":"libre","titre":"Livre 2"}\n' > donnees/documents/livre2/reglages.json
+obtenir 200 '/doc?nom=livre2'
+contient 'Répartir en parties'
+empreinte2=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=livre2' -d "empreinte=$empreinte2" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/livre2/libre/partes/un.sil || echec "chapitre Un absent"
+test -f donnees/documents/livre2/libre/partes/deux.sil || echec "chapitre Deux absent"
+# Les sections (même niveau, mais sous le chapitre) sont dans le fichier du chapitre, pas au niveau racine.
+grep -q '\\section' donnees/documents/livre2/libre/partes/un.sil || echec "section absente du chapitre réparti"
+
+# Trois sections sans rien avant : les trois sont réparties (A n'est pas un titre propre).
+mkdir -p donnees/documents/trois/libre
+cat > donnees/documents/trois/libre/document.sil <<'SIL3'
+\begin{document}
+\section{A}
+Texte A.
+\section{B}
+Texte B.
+\section{C}
+Texte C.
+\end{document}
+SIL3
+printf '{"type":"libre","titre":"Trois"}\n' > donnees/documents/trois/reglages.json
+obtenir 200 '/doc?nom=trois'
+contient 'Répartir en parties'
+empreinte3=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=trois' -d "empreinte=$empreinte3" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":3'
+test -f donnees/documents/trois/libre/partes/a.sil || echec "section A non répartie"
+test -f donnees/documents/trois/libre/partes/b.sil || echec "section B non répartie"
+test -f donnees/documents/trois/libre/partes/c.sil || echec "section C non répartie"
+
+# Deux sections sans rien avant : les deux sont réparties.
+mkdir -p donnees/documents/deux/libre
+cat > donnees/documents/deux/libre/document.sil <<'SIL4'
+\begin{document}
+\section{A}
+Texte A.
+\section{B}
+Texte B.
+\end{document}
+SIL4
+printf '{"type":"libre","titre":"Deux"}\n' > donnees/documents/deux/reglages.json
+obtenir 200 '/doc?nom=deux'
+contient 'Répartir en parties'
+empreinte4=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=deux' -d "empreinte=$empreinte4" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/deux/libre/partes/a.sil || echec "section A absente (deux)"
+test -f donnees/documents/deux/libre/partes/b.sil || echec "section B absente (deux)"
+
+# Clôture : \index reste dans le maître, pas dans la dernière partie.
+mkdir -p donnees/documents/cloture/libre
+cat > donnees/documents/cloture/libre/document.sil <<'SILC'
+\begin[papersize=a5,class=book]{document}
+\chapter{Un}
+Texte un.
+\chapter{Deux}
+Texte deux.
+\index[genus=generalis]{Index}
+\end{document}
+SILC
+printf '{"type":"libre","titre":"Cloture"}\n' > donnees/documents/cloture/reglages.json
+obtenir 200 '/doc?nom=cloture'
+empreintec=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=cloture' -d "empreinte=$empreintec" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+grep -q '\\index' donnees/documents/cloture/libre/document.sil || echec "index perdu du maître"
+! grep -q '\\index' donnees/documents/cloture/libre/partes/deux.sil || echec "index parti dans la dernière section"
+
+# Commande de titre avec suffixe (\section-x) : pas reconnue comme division.
+mkdir -p donnees/documents/suffixe/libre
+cat > donnees/documents/suffixe/libre/document.sil <<'SILX'
+\begin[papersize=a5,class=book]{document}
+\section-x{A}
+A
+\section-x{B}
+B
+\end{document}
+SILX
+printf '{"type":"libre","titre":"Suffixe"}\n' > donnees/documents/suffixe/reglages.json
+obtenir 200 '/doc?nom=suffixe'
+! grep -q 'Répartir en parties' message || echec "bouton Répartir affiché pour section-x"
+
+# Cas 1 : \part seul avec deux \chapter => les chapitres sont répartis.
+mkdir -p donnees/documents/partseule/libre
+cat > donnees/documents/partseule/libre/document.sil <<'SILP'
+\begin{document}
+\part{Partie}
+\chapter{Alpha}
+Texte alpha.
+\chapter{Beta}
+Texte beta.
+\end{document}
+SILP
+printf '{"type":"libre","titre":"Part seule"}\n' > donnees/documents/partseule/reglages.json
+obtenir 200 '/doc?nom=partseule'
+contient 'Répartir en parties'
+empreintep=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=partseule' -d "empreinte=$empreintep" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/partseule/libre/partes/alpha.sil || echec "chapitre alpha absent (part seule)"
+test -f donnees/documents/partseule/libre/partes/beta.sil || echec "chapitre beta absent (part seule)"
+grep -Fq '\part{Partie}' donnees/documents/partseule/libre/document.sil || echec "part perdue du maître"
+
+# Cas 2 : fichier commençant par \chapter avec deux \section => sections réparties.
+mkdir -p donnees/documents/chapitre/libre
+cat > donnees/documents/chapitre/libre/document.sil <<'SILCH'
+\chapter{Introduction}
+\section{Un}
+Texte un.
+\section{Deux}
+Texte deux.
+SILCH
+printf '{"type":"libre","titre":"Chapitre"}\n' > donnees/documents/chapitre/reglages.json
+obtenir 200 '/doc?nom=chapitre'
+contient 'Répartir en parties'
+empreinteh=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=chapitre' -d "empreinte=$empreinteh" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/chapitre/libre/partes/un.sil || echec "section un absente (fichier chapitre)"
+test -f donnees/documents/chapitre/libre/partes/deux.sil || echec "section deux absente (fichier chapitre)"
+
+# Cas 3 : \part + \chapter + \section => un fichier par chapitre, sections gardées.
+mkdir -p donnees/documents/partchap/libre
+cat > donnees/documents/partchap/libre/document.sil <<'SILPC'
+\begin{document}
+\part{P1}
+\chapter{C1}
+\section{S1}
+S1
+\section{S2}
+S2
+\chapter{C2}
+\section{S3}
+S3
+\end{document}
+SILPC
+printf '{"type":"libre","titre":"Part chap"}\n' > donnees/documents/partchap/reglages.json
+obtenir 200 '/doc?nom=partchap'
+contient 'Répartir en parties'
+empreintepc=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=partchap' -d "empreinte=$empreintepc" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/partchap/libre/partes/c1.sil || echec "chapitre C1 absent (part/chapitre)"
+test -f donnees/documents/partchap/libre/partes/c2.sil || echec "chapitre C2 absent (part/chapitre)"
+grep -q '\\section' donnees/documents/partchap/libre/partes/c1.sil || echec "sections perdues du chapitre C1"
+grep -Fq '\part{P1}' donnees/documents/partchap/libre/document.sil || echec "part perdue du maître (part/chapitre)"
+
+# Cas 4 : une seule division => pas de bouton (invariant compter < 2).
+mkdir -p donnees/documents/unseul/libre
+cat > donnees/documents/unseul/libre/document.sil <<'SIL1'
+\begin{document}
+\chapter{Unique}
+Texte.
+\end{document}
+SIL1
+printf '{"type":"libre","titre":"Un seul"}\n' > donnees/documents/unseul/reglages.json
+obtenir 200 '/doc?nom=unseul'
+! grep -q 'Répartir en parties' message || echec "bouton Répartir affiché pour une seule division"
+
+arreter_serveur
 
 # Cas 2 : donnees/ dans le dossier courant, lien symbolique suivi.
 ln -s ../donnees courant-lien/donnees

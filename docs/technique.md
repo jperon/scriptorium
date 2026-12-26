@@ -372,6 +372,31 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   nommant les jours vides pour le document entier. Après l'ajout d'un jour,
   l'adresse du nouveau jour porte `ajouter-chant=1`, retiré par
   `history.replaceState`, et la fenêtre « Ajouter un chant » s'ouvre.
+- Répartition en parties : `POST /repartir` (champs `partie`, `empreinte`
+  du fichier ouvert) découpe le texte existant du maître ou d'un fragment en
+  fichiers plus petits, sous le verrou de gravure du document. Le module pur
+  `lua/scriptorium/repartir.lua` reçoit le texte et une table de niveaux
+  (commandes de titre dans l'ordre hiérarchique, avec l'option qui donne le
+  nom : `part`, `chapter`, `section`, `subsection`, puis `sectio`/`id`,
+  `mensis`, `dies`/`clavis` du paquet scriptorium) ; il ne connaît ni le nom du
+  document, ni son type, ni son profil. Il ne coupe qu'au corps du document, à
+  profondeur d'accolades nulle, hors environnement ouvert, commentaire (ligne ou
+  bloc) et bloc brut ; le préambule, `\begin{document}` et `\end{document}`
+  restent dans le fichier d'origine. Le nom d'un fichier vient de l'option, sinon
+  du titre normalisé, rendu unique dans son dossier. Pour un modele, l'appelant
+  fournit un regroupement facultatif (clé du jour -> titre de période) calculé
+  depuis `ordo/periodes.lua`, sans commande dans le texte ; une clé inconnue
+  reste directement sous sa section. Avant toute écriture, la recomposition
+  récursive des `\include` doit redonner exactement les lignes non vides de
+  l'original, sauf les lignes de commentaire ajoutées pour les groupes virtuels ;
+  sinon la répartition est abandonnée avec un message clair. Les nouveaux
+  fichiers sont préparés dans un dossier temporaire puis déplacés ; le fichier
+  d'origine est enregistré en dernier (`enregistrer_editable`, version précédente
+  gardée, empreinte du maître recalculée) ; en cas d'échec, les fichiers déjà
+  déplacés et les dossiers créés sont retirés. Les copies du programme dans le
+  dossier du document (`packages/`, `grave`, `vendor/`) sont remises à jour par
+  `scriptorium.depot` quand elles existent : la gravure par Scriptorium lit le Lua
+  de l'exécutable, mais le lanceur autonome `grave` du dossier lit ces copies.
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
   `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et

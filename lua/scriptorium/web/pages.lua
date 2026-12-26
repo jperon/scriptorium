@@ -218,6 +218,8 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .plan-marque[data-etat=en-retard]{color:var(--orange)}
 .plan-marque[data-etat=absent]{color:var(--texte-doux)}
 [role=treeitem][aria-current=page]>.plan-ligne .plan-marque{color:inherit;opacity:1}
+.plan-repartir{margin-top:.6rem;font-size:.85rem}
+.plan-repartir p{margin:.2rem 0 .4rem}
 .plan-autres{margin-top:.6rem;font-size:.85rem}
 .plan-autres summary{cursor:pointer}
 .plan-autres ul{list-style:none;margin:.2rem 0;padding-left:.8rem}
@@ -809,6 +811,21 @@ function M.page_document (titre, saisie, d, tete, options)
   local panneau_apercu = balise("section", { class = "panneau panneau-apercu",
     id = "panneau-apercu", ["aria-label"] = "Aperçu du PDF et gravure" }, apercu)
   local panneaux = {}
+  local bloc_repartir = ""
+  if d.repartir_nombre then
+    bloc_repartir = h.div { class = "plan-repartir",
+      h.p({ class = "note" },
+        "Ce fichier contient " .. d.repartir_nombre
+          .. " divisions. Répartissez-le en parties pour naviguer plus vite"
+          .. " et graver une partie seule."),
+      h.form { method = "post", action = lien("/repartir", d.nom, d.partie),
+        id = "formulaire-repartir",
+        h.input { type = "hidden", name = "empreinte",
+          value = E(d.repartir_empreinte or "") },
+        h.button({ type = "submit" }, "Répartir en parties"),
+      },
+    }
+  end
   if d.avec_plan then
     panneaux[#panneaux + 1] = balise("section", { class = "panneau panneau-plan",
       id = "panneau-plan", ["aria-label"] = "Plan", ["data-nom"] = E(d.nom),
@@ -824,6 +841,7 @@ function M.page_document (titre, saisie, d, tete, options)
         ["aria-live"] = "polite" },
       h.div { class = "plan-arbre", id = "plan-arbre", role = "tree",
         ["aria-label"] = "Plan du document" },
+      bloc_repartir,
       h.details { class = "plan-autres", id = "plan-autres",
         h.summary("Autres fichiers"),
         h.ul({ id = "plan-autres-liste", class = "plan-niveau" }),
