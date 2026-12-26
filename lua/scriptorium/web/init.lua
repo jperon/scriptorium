@@ -485,19 +485,14 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
   local reglages = donnees.reglages(racine, nom)
   local piece
   if fichier then
-    piece = donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+    piece = donnees.valider_fichier(racine, nom, reglages, partie, fichier)
   end
   local cible = (fichier and donnees.extension_fichier(fichier)) and fichier or partie
   local etat_cible = gravure.etat(racine, nom, cible)
-  local etat = etat_cible
-  if fichier and partie and cible == fichier and etat_cible.etat == "jamais" then
-    local etat_partie = gravure.etat(racine, nom, partie)
-    if etat_partie.etat ~= "jamais" then etat = etat_partie end
-  end
   local e = donnees.editable(reglages)
   local apercu_propre = chemin_apercu(nom, etat_cible, reglages, cible) ~= nil
   local apercu_propre_perime = apercu_est_perime(nom, etat_cible, apercu_propre, reglages, cible)
-  local etat_maitre = cible and gravure.etat(racine, nom, nil) or etat
+  local etat_maitre = cible and gravure.etat(racine, nom, nil) or etat_cible
   local apercu_maitre = cible and (chemin_apercu(nom, etat_maitre, reglages, nil) ~= nil) or false
   local mode = "partie"
   local auto_graver_partie = false
@@ -533,7 +528,7 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
     etat_ap, apercu = etat_maitre, apercu_maitre
   end
   local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
-    etat = etat, pdf = pdf_present(nom, etat_cible, reglages, cible), partie = partie,
+    etat = etat_ap, pdf = pdf_present(nom, etat_ap, reglages, partie_ap), partie = partie,
     cible_apercu = cible, partie_doc = partie,
     fichier = fichier, piece = piece,
     apercu = apercu, apercu_perime = apercu_est_perime(nom, etat_ap, apercu, reglages, partie_ap),
@@ -920,7 +915,7 @@ local function ajouter_chant_plan (racine, nom, reglages, p, partie, contenu, ba
     local chemin = base .. "/" .. source_rel
     if not unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW) then
       dossier_gabc(base)
-      if donnees.enregistrer_gabc(racine, nom, gabc, reglages, source_rel,
+      if donnees.enregistrer_fichier(racine, nom, gabc, reglages, source_rel,
         { brut = true, sans_ecraser = true }) then
         gabc_cree = true
       elseif not unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW) then
@@ -950,7 +945,7 @@ local function ajouter_chant_plan (racine, nom, reglages, p, partie, contenu, ba
       local candidat = i == 1 and "chant" or ("chant-" .. i)
       local rel = "gabc/" .. candidat .. ".gabc"
       if inclusions.chemin_valide(base, rel, nil, ".gabc")
-        and donnees.enregistrer_gabc(racine, nom, gabc, reglages, rel,
+        and donnees.enregistrer_fichier(racine, nom, gabc, reglages, rel,
           { sans_ecraser = true }) then
         choisi = rel
         break
@@ -1136,7 +1131,7 @@ local routes = {
       end
       local piece
       if fichier then
-        piece = donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+        piece = donnees.valider_fichier(racine, nom, reglages, partie, fichier)
       end
       local e = donnees.editable(reglages)
       local rel = fichier or partie or e.source
@@ -1165,7 +1160,7 @@ local routes = {
         end
         local actuel
         if fichier then
-          actuel = donnees.lire_gabc(racine, nom, reglages, fichier)
+          actuel = donnees.lire_fichier(racine, nom, reglages, fichier)
         else
           actuel = donnees.lire_editable(racine, nom, reglages, partie)
         end
@@ -1362,7 +1357,7 @@ local routes = {
         fichier = nil
       end
       if fichier then
-        donnees.valider_gabc(racine, nom, reglages, partie, fichier)
+        donnees.valider_fichier(racine, nom, reglages, partie, fichier)
       end
       local id = p.version[1]
       local temps = versions.temps(id)
@@ -1377,7 +1372,7 @@ local routes = {
         donnees.refus("Cette version n’existe plus : choisissez-en une dans la liste.", 404)
       end
       if fichier then
-        donnees.enregistrer_gabc(racine, nom, texte, reglages, fichier, { forcer = true })
+        donnees.enregistrer_fichier(racine, nom, texte, reglages, fichier, { forcer = true })
       else
         donnees.enregistrer_editable(racine, nom, texte, reglages, partie, { forcer = true })
       end
@@ -1623,66 +1618,128 @@ local routes = {
       local reglages = exiger_editable(nom)
       local partie = valider_partie(nom, reglages, p)
       local type_p = p.type[1] or "gabc"
-      local titre = (p.titre[1] or ""):gsub("[\r\n%z;\\{}%%]", " "):match("^%s*(.-)%s*$")
-      if titre == "" then titre = (type_p == "ly") and "Partition" or "Chant" end
+      local titre = (p.titre[1] or ""):gsub("[\r\n%z]", " "):match("^%s*(.-)%s*$")
       local source = p.source[1]
       if source == nil then
         donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
       end
-      local ligne = tonumber(p.ligne[1] or "") or 1
+      local empreinte = p.empreinte[1]
+      if empreinte and empreinte ~= "" then
+        local actuel = donnees.lire_editable(racine, nom, reglages, partie)
+        if empreinte ~= donnees.empreinte(actuel) then
+          donnees.refus("Le texte a changé entre-temps : rechargez la page.", 409)
+        end
+      end
       local base = donnees.dossier_editable(racine, nom, reglages)
-      local rel, contenu, commande
-      if type_p == "ly" then
-        local dossier = base .. "/partitions"
-        local etatd = unix.stat(dossier, unix.AT_SYMLINK_NOFOLLOW)
-        if not etatd then assert(unix.makedirs(dossier)) end
-        local modele = '\\version "2.24.0"\n\\relative c\' {\n  c4 d e f | g2 g |\n}\n'
-        for i = 1, 1000 do
-          local nomf = i == 1 and "partition.ly" or ("partition-" .. i .. ".ly")
-          local candidat = "partitions/" .. nomf
-          if inclusions.chemin_valide(base, candidat, nil, ".ly")
-            and donnees.ecrire_exclusif(base .. "/" .. candidat, modele) then
-            rel = candidat
-            break
-          end
-        end
-        if not rel then donnees.refus("Impossible de créer la partition.", 500) end
-        commande = "\\lilypondfile{" .. rel .. "}"
-      else
-        local dossier = base .. "/gabc"
-        local etatd = unix.stat(dossier, unix.AT_SYMLINK_NOFOLLOW)
-        if not etatd then assert(unix.makedirs(dossier)) end
-        local modele = "name:" .. titre .. ";\n%%\n(c4) A(g) (::)\n"
-        for i = 1, 1000 do
-          local nomf = i == 1 and "chant.gabc" or ("chant-" .. i .. ".gabc")
-          local candidat = "gabc/" .. nomf
-          if inclusions.chemin_valide(base, candidat, nil, ".gabc")
-            and donnees.ecrire_exclusif(base .. "/" .. candidat, modele) then
-            rel = candidat
-            break
-          end
-        end
-        if not rel then donnees.refus("Impossible de créer le chant.", 500) end
-        if donnees.type(reglages) == "libre" then
-          commande = "\\gabcfile{" .. rel .. "}"
-        else
-          commande = "\\cantus{" .. rel .. "}"
+      local function slug (s, repli)
+        s = (s or ""):lower()
+        s = s:gsub("[àáâãäå]", "a"):gsub("[ç]", "c"):gsub("[èéêë]", "e")
+        s = s:gsub("[ìíîï]", "i"):gsub("[ñ]", "n"):gsub("[òóôõö]", "o")
+        s = s:gsub("[ùúûü]", "u"):gsub("[ýÿ]", "y")
+        s = s:gsub("[^%a%d]+", "-"):gsub("^%-+", ""):gsub("%-+$", "")
+        if s == "" then s = repli end
+        return s
+      end
+      local nom_base = slug(titre, type_p == "ly" and "partition" or "chant")
+      local types = {
+        gabc = {
+          dossier = "gabc",
+          ext = ".gabc",
+          modele = function (t)
+            local nom_chant = t ~= "" and t or "Chant"
+            return "name:" .. nom_chant:gsub("[;\r\n%%]", " ") .. ";\n%%\n(c4) A(g) (::)\n"
+          end,
+          commande = function (rel)
+            if donnees.type(reglages) == "libre" then
+              return "\\gabcfile{" .. rel .. "}"
+            end
+            return "\\cantus{" .. rel .. "}"
+          end,
+        },
+        ly = {
+          dossier = "partitions",
+          ext = ".ly",
+          modele = function (t)
+            local entete = t ~= "" and ('\\header { title = "' .. t:gsub('[\\"]', '') .. '" }\n') or ""
+            return '\\version "2.24.0"\n' .. entete .. "\\relative c' {\n  c4 d e f | g2 g |\n}\n"
+          end,
+          commande = function (rel)
+            return "\\lilypondfile{" .. rel .. "}"
+          end,
+        },
+      }
+      local cfg = types[type_p]
+      if not cfg then
+        donnees.refus("Type de partition inconnu.", 400)
+      end
+      local dossier = base .. "/" .. cfg.dossier
+      local etatd = unix.stat(dossier, unix.AT_SYMLINK_NOFOLLOW)
+      if not etatd then
+        assert(unix.makedirs(dossier))
+      end
+      local rel
+      for i = 1, 1000 do
+        local suffixe = i == 1 and "" or ("-" .. i)
+        local candidat = cfg.dossier .. "/" .. nom_base .. suffixe .. cfg.ext
+        if inclusions.chemin_valide(base, candidat, nil, cfg.ext)
+          and donnees.ecrire_exclusif(base .. "/" .. candidat, cfg.modele(titre)) then
+          rel = candidat
+          break
         end
       end
-      -- Insérer la commande à la ligne demandée.
+      if not rel then
+        donnees.refus("Impossible de créer la partition.", 500)
+      end
+      local ligne = tonumber(p.ligne[1] or "")
+      local ligne_apres
+      if ligne and ligne > 0 then
+        ligne_apres = ligne - 1
+      end
+      local ok_point, point = pcall(inclusions.point_insertion_cantus, source, ligne)
+      if ok_point and type(point) == "number" then
+        ligne_apres = point
+      end
       local ls = {}
-      for l in (source .. "\n"):gmatch("([^\n]*)\n") do ls[#ls+1] = l end
-      if #ls == 0 then ls[1] = "" end
-      if ligne < 1 then ligne = 1 end
-      if ligne > #ls + 1 then ligne = #ls + 1 end
-      table.insert(ls, ligne, commande)
-      local nouveau = table.concat(ls, "\n")
-      -- retirer le \n final ajouté par le gmatch si source n'en avait pas
-      if source:sub(-1) ~= "\n" and nouveau:sub(-1) == "\n" then
-        -- keep as-is; editor normalizes
+      for l in (source .. "\n"):gmatch("([^\n]*)\n") do
+        ls[#ls + 1] = l
       end
-      donnees.enregistrer_editable(racine, nom, nouveau, reglages, partie, { forcer = true })
-      donnees.maj_empreinte(racine, nom, reglages)
+      if #ls == 0 then
+        ls[1] = ""
+      end
+      local insertion = (ligne_apres or #ls) + 1
+      if insertion < 1 then
+        insertion = 1
+      end
+      if insertion > #ls + 1 then
+        insertion = #ls + 1
+      end
+      local fin_doc
+      for i, l in ipairs(ls) do
+        if l:match("^%s*\\end{document}") then
+          fin_doc = i
+          break
+        end
+      end
+      if fin_doc and insertion > fin_doc then
+        insertion = fin_doc
+      end
+      local debut_doc
+      for i, l in ipairs(ls) do
+        if l:match("\\begin%s*%[?[^%]]*%]?%s*{document}") or l:match("\\begin{document}") then
+          debut_doc = i
+          break
+        end
+      end
+      if debut_doc and insertion <= debut_doc then
+        insertion = debut_doc + 1
+      end
+      table.insert(ls, insertion, cfg.commande(rel))
+      local nouveau = table.concat(ls, "\n")
+      local ok_e, err_e = pcall(donnees.enregistrer_editable, racine, nom, nouveau, reglages, partie)
+      if not ok_e then
+        pcall(unix.unlink, base .. "/" .. rel)
+        error(err_e, 0)
+      end
       local url = adresse("/doc", nom, partie, rel)
       reponse_json(EncodeJson({ url = url, fichier = rel }))
     end,

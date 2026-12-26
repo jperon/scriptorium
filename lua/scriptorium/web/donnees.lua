@@ -648,14 +648,10 @@ function M.valider_fichier (racine, nom, reglages, partie, fichier)
   end
   local etat = unix.stat(base .. "/" .. fichier)
   if not etat or not unix.S_ISREG(etat:mode()) then
-    local nom_type = EXTENSIONS_FICHIERS[ext]
-    M.refus("Cette " .. nom_type .. " n’existe plus : « " .. fichier .. " ». Revenez au niveau qui la cite.", 404)
+    local article = (ext == ".gabc") and "Ce chant" or "Cette partition"
+    M.refus(article .. " n’existe plus : « " .. fichier .. " ». Revenez au niveau qui la cite.", 404)
   end
   return trouve
-end
-
-function M.valider_gabc (racine, nom, reglages, partie, fichier)
-  return M.valider_fichier(racine, nom, reglages, partie, fichier)
 end
 
 -- Nombre de parties (fichiers du livre) autres que le niveau ouvert qui citent
@@ -728,14 +724,6 @@ function M.enregistrer_fichier (racine, nom, source, reglages, fichier, options)
   end
   M.maj_empreinte(racine, nom, reglages)
   return true
-end
-
-function M.lire_gabc (racine, nom, reglages, fichier)
-  return M.lire_fichier(racine, nom, reglages, fichier)
-end
-
-function M.enregistrer_gabc (racine, nom, source, reglages, fichier, options)
-  return M.enregistrer_fichier(racine, nom, source, reglages, fichier, options)
 end
 
 -- Redbean traite chaque connexion dans un processus fils : un cache Lua
@@ -868,6 +856,22 @@ function M.est_perime (empreinte, etat)
     and empreinte ~= etat.texte_sha256
 end
 
+local function normaliser_chemin_rel (base, rel)
+  local chemin = (base ~= "" and (base .. "/" .. rel) or rel)
+  local parts = {}
+  for seg in chemin:gmatch("[^/]+") do
+    if seg == ".." then
+      if #parts == 0 then
+        return nil
+      end
+      table.remove(parts)
+    elseif seg ~= "." and seg ~= "" then
+      parts[#parts + 1] = seg
+    end
+  end
+  return table.concat(parts, "/")
+end
+
 -- Empreinte d'un niveau : le fichier lui-même et tous les fragments qu'il
 -- atteint ; pour une partie, le préambule du maître compte aussi. Sans
 -- inclusion, c'est le SHA-256 du fichier seul.
@@ -884,30 +888,45 @@ function M.empreinte_editable (racine, nom, reglages, partie)
       preambule = inclusions.preamble(maitre.contenu)
     end
   end
-  local ext = depart:match("(%.[^./]+)$")
-  if ext == ".gabc" then
-    local info = lire_gabc(depart)
-    if info then hashs[depart] = info.sha end
-    return M.empreinte((preambule or "") .. "\0gabc\0" .. depart .. "\0" .. (hashs[depart] or ""))
-  elseif ext == ".ly" or ext == ".ily" then
-    local pile = {}
-    local function collecter_ly (rel)
-      local info = lire_ly(rel)
-      if not info or pile[rel] then return end
-      pile[rel] = true
-      hashs[rel] = info.sha
-      local dir = rel:match("^(.*)/[^/]+$") or ""
-      for _, inc in ipairs(info.includes or {}) do
-        local cible = (dir ~= "" and (dir .. "/" .. inc) or inc)
-        collecter_ly(cible)
+  local function lire_texte (rel)
+    local info = lire_info(rel)
+    return info and info.contenu or nil
+  end
+  local function collecter_ly (rel, vus)
+    local info = lire_ly(rel)
+    if not info or vus[rel] then
+      return
+    end
+    vus[rel] = true
+    hashs[rel] = info.sha
+    local dir = rel:match("^(.*)/[^/]+$") or ""
+    for _, inc in ipairs(info.includes or {}) do
+      local cible = normaliser_chemin_rel(dir, inc)
+      if cible and inclusions.chemin_valide(base, cible, nil, "." .. (cible:match("%.([^./]+)$") or "")) then
+        collecter_ly(cible, vus)
       end
     end
-    collecter_ly(depart)
-    local morceaux = { preambule or "", "\0ly\0", depart }
+  end
+  if inclusions.est_partition_source(depart) then
+    local info = depart:match("%.gabc$") and lire_gabc(depart) or lire_ly(depart)
+    if info then
+      hashs[depart] = info.sha
+    end
+    if depart:match("%.ly$") then
+      collecter_ly(depart, {})
+    end
+    local commande = inclusions.trouver_commande_partition(e.source, depart, lire_texte, M.type(reglages))
+    local morceaux = { preambule or "", "\0partition\0", depart, "\0", (hashs[depart] or ""), "\0cmd\0", (commande or "") }
     local noms = {}
-    for k in pairs(hashs) do noms[#noms+1] = k end
+    for k in pairs(hashs) do
+      noms[#noms + 1] = k
+    end
     table.sort(noms)
-    for _, k in ipairs(noms) do morceaux[#morceaux+1] = "\0" .. k .. "\0" .. hashs[k] end
+    for _, k in ipairs(noms) do
+      if k ~= depart then
+        morceaux[#morceaux + 1] = "\0" .. k .. "\0" .. hashs[k]
+      end
+    end
     return M.empreinte(table.concat(morceaux))
   end
   local analyse = inclusions.parcourir_inspecte(depart, function (rel)
@@ -928,25 +947,12 @@ function M.empreinte_editable (racine, nom, reglages, partie)
       hashs[source] = info.sha
     end
   end
-  -- .ly cités (et leurs includes locaux)
   local ly_vus = {}
-  local function collecter_ly (rel)
-    if ly_vus[rel] then return end
-    local info = lire_ly(rel)
-    if not info then return end
-    ly_vus[rel] = true
-    hashs[rel] = info.sha
-    local dir = rel:match("^(.*)/[^/]+$") or ""
-    for _, inc in ipairs(info.includes or {}) do
-      local cible = (dir ~= "" and (dir .. "/" .. inc) or inc)
-      collecter_ly(cible)
-    end
-  end
   for _, rel in ipairs(analyse.ordre) do
     local info = lire_info(rel)
     if info then
       for _, src in ipairs(inclusions.sources_ly(info.contenu)) do
-        collecter_ly(src)
+        collecter_ly(src, ly_vus)
       end
     end
   end

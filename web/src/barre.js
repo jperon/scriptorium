@@ -64,10 +64,13 @@ export function creerBarre(fichiers, inserer, options) {
     b.addEventListener("click", () => {
       if (action !== "image") {
         fermer();
+        fermerPartition();
         inserer(action);
       } else if (!images.length) {
+        fermerPartition();
         inviter();
       } else if (choix.hidden) {
+        fermerPartition();
         choix.hidden = false;
         b.setAttribute("aria-expanded", "true");
         choix.firstChild.focus();
@@ -90,11 +93,72 @@ export function creerBarre(fichiers, inserer, options) {
     choix.appendChild(b);
   }
 
-  if (opt.partition) {
+  let fermerPartition = () => {};
+  if (opt.creerPartition) {
+    const panneau = document.createElement("div");
+    panneau.className = "choix-image";
+    panneau.hidden = true;
+    panneau.setAttribute("role", "group");
+    panneau.setAttribute("aria-label", "Nouvelle partition");
+    const etiquetteType = document.createElement("span");
+    etiquetteType.textContent = "Type : ";
+    const type = document.createElement("select");
+    type.setAttribute("aria-label", "Type de partition");
+    const optG = document.createElement("option");
+    optG.value = "gabc";
+    optG.textContent = "Chant grégorien";
+    const optL = document.createElement("option");
+    optL.value = "ly";
+    optL.textContent = "Notation moderne";
+    type.append(optG, optL);
+    const titre = document.createElement("input");
+    titre.type = "text";
+    titre.placeholder = "Titre (optionnel)";
+    titre.setAttribute("aria-label", "Titre de la partition");
+    const creer = bouton("Créer", "Créer la partition");
+    const annuler = bouton("Annuler", "Annuler");
+    panneau.append(etiquetteType, type, titre, creer, annuler);
+    enveloppe.appendChild(panneau);
+
     const b = bouton("Nouvelle partition", "Créer une partition et l’insérer");
     b.dataset.action = "partition";
     b.tabIndex = -1;
-    b.addEventListener("click", () => { fermer(); opt.partition(); });
+    b.setAttribute("aria-expanded", "false");
+    fermerPartition = () => {
+      panneau.hidden = true;
+      b.setAttribute("aria-expanded", "false");
+    };
+    b.addEventListener("click", () => {
+      fermer();
+      if (panneau.hidden) {
+        panneau.hidden = false;
+        b.setAttribute("aria-expanded", "true");
+        type.focus();
+      } else {
+        fermerPartition();
+      }
+    });
+    const lancer = () => {
+      const valeurType = type.value;
+      const valeurTitre = titre.value;
+      fermerPartition();
+      opt.creerPartition({ type: valeurType, titre: valeurTitre });
+    };
+    creer.addEventListener("click", lancer);
+    annuler.addEventListener("click", () => {
+      fermerPartition();
+      b.focus();
+    });
+    panneau.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        fermerPartition();
+        b.focus();
+      } else if (e.key === "Enter" && e.target !== annuler) {
+        e.preventDefault();
+        lancer();
+      }
+    });
     barre.appendChild(b);
     boutons.push(b);
   }
@@ -127,6 +191,7 @@ export function creerBarre(fichiers, inserer, options) {
   enveloppe.addEventListener("focusout", (e) => {
     if (!enveloppe.contains(e.relatedTarget)) {
       fermer();
+      fermerPartition();
     }
   });
   return enveloppe;

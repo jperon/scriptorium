@@ -525,18 +525,13 @@ function initialiser() {
   }
 
   if (!estGabc && !estLy) {
-    const creerPartition = async () => {
-      const genre = window.prompt("Type de partition : g = chant grégorien (GABC), l = notation moderne (LilyPond)", "g");
-      if (!genre) return;
-      const g = genre.trim().toLowerCase();
-      const type = (g === "l" || g === "ly" || g === "lilypond" || g === "moderne") ? "ly" : "gabc";
-      const titre = window.prompt("Titre de la partition (optionnel)", "") || "";
+    const creerPartition = async ({ type, titre }) => {
       const ligneObj = vue.state.doc.lineAt(vue.state.selection.main.head);
       const params = new URLSearchParams();
       params.set("nom", nom);
       if (partie) params.set("partie", partie);
-      params.set("type", type);
-      params.set("titre", titre);
+      params.set("type", type || "gabc");
+      params.set("titre", titre || "");
       params.set("ligne", String(ligneObj.number));
       params.set("source", contenu());
       try {
@@ -564,7 +559,7 @@ function initialiser() {
         userEvent: "input",
       });
       vue.focus();
-    }, { partition: creerPartition });
+    }, { creerPartition });
     zone.insertBefore(barre, zone.firstChild);
     const outil = barre.querySelector('[role="toolbar"]');
     if (outil) {

@@ -242,9 +242,6 @@ local function verifier_jours_vides (racine, nom, reglages, e, partie)
     .. "ajoutez-en un depuis le plan (menu ⋯), puis gravez.", 400)
 end
 
-local function est_partition (partie)
-  return type(partie) == "string" and (partie:match("%.gabc$") or partie:match("%.ly$") or partie:match("%.ily$"))
-end
 -- Détache la gravure du document (ou du fragment partie). Refus si une
 -- gravure est déjà en cours.
 function M.lancer (racine, nom, serveur, partie)
@@ -259,7 +256,7 @@ function M.lancer (racine, nom, serveur, partie)
   if partie then
     partie = donnees.valider_partie(racine, nom, reglages, partie)
   end
-  local partition = est_partition(partie)
+  local partition = inclusions.est_partition_source(partie)
   if not partition then
     verifier_jours_vides(racine, nom, reglages, e, partie)
   end
@@ -371,65 +368,13 @@ local function graver_sile_partie (racine, nom, dossier, reglages, e, partie)
   local contenu_maitre = donnees.lire(ed .. "/" .. e.source) or ""
   local enveloppe = nom_enveloppe(ed)
   local corps
-  local preambule = inclusions.preamble(contenu_maitre)
-  if est_partition(partie) then
-    local source_partie = donnees.lire(ed .. "/" .. partie) or ""
-    -- chercher la commande de citation dans le maître (et les fragments ?)
-    local commande = inclusions.commande_pour_fichier(contenu_maitre, partie, donnees.type(reglages))
-    if not commande then
-      -- chercher dans les fichiers inclus du maître
-      for _, inc in ipairs(inclusions.lister(contenu_maitre)) do
-        local f = donnees.lire(ed .. "/" .. inc.chemin)
-        if f then
-          commande = inclusions.commande_pour_fichier(f, partie, donnees.type(reglages))
-          if commande then break end
-        end
-      end
+  if inclusions.est_partition_source(partie) then
+    local function lire (rel)
+      return donnees.lire(ed .. "/" .. rel)
     end
-    if not commande then
-      commande = inclusions.commande_pour_fichier("", partie, donnees.type(reglages))
-    end
-    corps = commande
-    -- Préambule élargi : garder tous les \use/script avant le corps.
-    local lignes = {}
-    local en_bloc = false
-    for ligne in ((contenu_maitre or "") .. "\n"):gmatch("([^\n]*)\n") do
-      local code = ligne
-      if en_bloc then
-        local finb = code:find("%}", 1, true)
-        if finb then en_bloc = false; code = code:sub(finb+2) else code = "" end
-      end
-      if not en_bloc then
-        local pos = 1
-        while true do
-          local p = code:find("%%", pos, true)
-          if not p then break end
-          local nbs = 0; local j = p-1; while j>=1 and code:sub(j,j)=="\\" do nbs=nbs+1; j=j-1 end
-          if nbs % 2 == 0 then
-            if code:sub(p+1,p+1) == "{" then en_bloc = code:sub(p+2):find("%}",1,true) == nil; code = code:sub(1,p-1); break
-            else code = code:sub(1,p-1); break end
-          end
-          pos = p+1
-        end
-      end
-      if code:match("^%s*\\include") or code:match("^%s*\\cantus") or code:match("^%s*\\gabcfile")
-        or code:match("^%s*\\lilypondfile") or code:match("^%s*\\includely") or code:match("^%s*\\musicfile")
-        or code:match("^%s*\\end{document}") then
-        -- stop before body
-      else
-        lignes[#lignes+1] = ligne
-        -- keep going? we should stop at real body; but safe to keep until content markers
-      end
-      if code:match("^%s*\\include") or code:match("^%s*\\cantus") or code:match("^%s*\\gabcfile")
-        or code:match("^%s*\\lilypondfile") or code:match("^%s*\\includely") or code:match("^%s*\\musicfile")
-        or code:match("^%s*\\end{document}") then
-        break
-      end
-    end
-    local pre2 = table.concat(lignes, "\n")
-    if pre2:match("\\use") or pre2:match("\\script") then preambule = pre2 end
+    corps = inclusions.trouver_commande_partition(e.source, partie, lire, donnees.type(reglages))
   end
-  local contenu = inclusions.enveloppe(preambule, partie, sous, corps)
+  local contenu = inclusions.enveloppe(inclusions.preamble(contenu_maitre), partie, sous, corps)
   local f = assert(io.open(ed .. "/" .. enveloppe, "wb"))
   assert(f:write(contenu))
   assert(f:close())
@@ -489,7 +434,7 @@ local function graver (racine, nom, dossier, empreinte, partie)
     io.stderr:write("web : ce modele est encore en préparation.\n")
     return 1
   end
-  if partie and est_partition(partie) then
+  if partie and inclusions.est_partition_source(partie) then
     return graver_sile_partie(racine, nom, dossier, reglages, e, partie)
   end
   if donnees.type(reglages) == "libre" then
