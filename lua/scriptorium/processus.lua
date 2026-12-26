@@ -53,8 +53,9 @@ end
 -- l'eau ; erreurs comprises si « erreurs ». demarrage(pid) est appelé après le
 -- lancement. Avec « groupe », le sous-processus mène un groupe de processus et
 -- l'interruption les arrête tous (les tâches de fond d'un shell ignorent le
--- SIGINT du terminal). Rend true s'il sort avec le code 0.
-function processus.executer (programme, arguments, environnement, erreurs, recevoir, demarrage, groupe)
+-- SIGINT du terminal). cpus : liste optionnelle de CPU pour l'affinité du fils.
+-- Rend true s'il sort avec le code 0.
+function processus.executer (programme, arguments, environnement, erreurs, recevoir, demarrage, groupe, cpus)
   if interruption then
     return false
   end
@@ -63,6 +64,12 @@ function processus.executer (programme, arguments, environnement, erreurs, recev
   if pid == 0 then
     if groupe then
       unix.setpgid(0, 0)
+    end
+    if cpus then
+      pcall(function ()
+        local coeurs = require("coeurs")
+        coeurs.fixer(0, cpus)
+      end)
     end
     unix.dup(ecriture, 1)
     if erreurs then

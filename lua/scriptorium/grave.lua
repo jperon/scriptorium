@@ -10,6 +10,7 @@
 local controles = require("scriptorium.controles")
 local inclusions = require("scriptorium.inclusions")
 local processus = require("scriptorium.processus")
+local coeurs = require("scriptorium.coeurs")
 local lfs = require("lfs")
 
 local AUX, RET, JOURNAL = "livre.aux", "retournements.tsv", "livre-sile.log"
@@ -35,6 +36,14 @@ local function ecrire (chemin, donnees, mode)
   local f = assert(io.open(chemin, mode or "wb"))
   assert(f:write(donnees))
   assert(f:close())
+end
+
+local function maintenant ()
+  local s, ns = unix.clock_gettime()
+  if ns == nil then
+    return s
+  end
+  return s + ns / 1000000000
 end
 
 local function existe (chemin)
@@ -211,7 +220,7 @@ local function lancer_script_lua (script, arguments)
 end
 
 -- Une passe : un processus neuf, sa sortie dans le journal et à l'écran.
-local function passe (ctx, numero, asynchrone, options)
+local function passe (ctx, numero, asynchrone, options, cpus)
   local env = { table.unpack(ctx.env) }
   env[#env + 1] = "GABC_ASYNC=" .. (asynchrone and "1" or "0")
   env[#env + 1] = "SCRIPTORIUM_PASSE=" .. numero
@@ -226,7 +235,7 @@ local function passe (ctx, numero, asynchrone, options)
     processus.ecrire(1, donnees)
   end, function (pid)
     ctx.progression(numero, pid)
-  end, asynchrone)
+  end, asynchrone, cpus)
   journal:close()
   return reussie
 end
@@ -375,34 +384,15 @@ local function preparer_sdir (document, sdir)
   end
 end
 
--- Amorçage parallèle des sections (passe 1 séquentielle déjà faite). Rend true
--- si une amorce fusionnée a été produite, false pour repli séquentiel.
-local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, avancementSections)
-  if (sections_paralleles or 0) <= 1 then return false end
-  if ctx.partie then return false end
-  local aux = chemin(ctx, AUX)
-  if not existe(aux) then return false end
+local function lister_sections (aux)
   local script = "packages/scriptorium/amorce_sections.lua"
-  if lfs.attributes(script, "mode") ~= "file" then return false end
-  if not cache_chaud then return false end
-
-  local nproc = nombre_processeurs()
-  local nproc_max = sections_paralleles
-  if nproc_max > 3 then nproc_max = 3 end
-  local disponible = nproc - 1
-  if nproc_max > disponible then nproc_max = disponible end
-  if nproc_max < 2 then return false end
-
-  local ok_liste, liste = false, ""
+  if lfs.attributes(script, "mode") ~= "file" then return nil end
   local ok_call, res1, res2 = pcall(lancer_script_lua, script, { "list", aux })
-  if ok_call then
-    ok_liste, liste = res1, res2
+  if not ok_call or not res1 or type(res2) ~= "string" or res2 == "" then
+    return nil
   end
-  if not ok_liste or type(liste) ~= "string" or liste == "" then return false end
-
   local sections = {}
-  local n_sections = 0
-  for ligne in (liste .. "\n"):gmatch("([^\n]*)\n") do
+  for ligne in (res2 .. "\n"):gmatch("([^\n]*)\n") do
     local id, folio, len = ligne:match("^(.-)\t(.-)\t(.*)$")
     if id and id ~= "" then
       sections[#sections + 1] = {
@@ -410,11 +400,134 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, av
         folio = tonumber(folio) or 1,
         len = tonumber(len) or 1,
       }
-      if id ~= "__tete__" then
-        n_sections = n_sections + 1
-      end
     end
   end
+  if #sections == 0 then return nil end
+  return sections
+end
+
+local function compter_sections (sections)
+  local n = 0
+  for _, s in ipairs(sections) do
+    if s.id ~= "__tete__" then n = n + 1 end
+  end
+  return n
+end
+
+local function n_max_auto (n_coeurs, n_sections)
+  local n = n_coeurs
+  if n_sections < n then n = n_sections end
+  local mem = coeurs.max_par_memoire("/proc/meminfo")
+  if mem and mem < n then n = mem end
+  if n < 1 then n = 1 end
+  return n
+end
+
+local function planifier (sections, sections_paralleles)
+  local n_sections = compter_sections(sections)
+  if n_sections < 2 then return nil end
+
+  local auto = (sections_paralleles == "auto")
+  local n_fixe = nil
+  if not auto then
+    n_fixe = tonumber(sections_paralleles) or 0
+    if n_fixe <= 1 then return nil end
+  end
+
+  local permis = coeurs.permis()
+  local topo = coeurs.topologie("/sys/devices/system/cpu", permis)
+
+  if auto then
+    if not topo then
+      -- repli : comportement actuel (3 au plus, sans affectation)
+      local n = 3
+      if n > n_sections then n = n_sections end
+      local nproc = nombre_processeurs()
+      local disponible = nproc - 1
+      if n > disponible then n = disponible end
+      if n < 2 then return nil end
+      return { n = n, cpus = nil, vitesses = nil }
+    end
+    local nmax = n_max_auto(#topo, n_sections)
+    local longueurs = {}
+    for _, s in ipairs(sections) do longueurs[#longueurs + 1] = s.len end
+    local t0 = maintenant()
+    local mesures = coeurs.profiler(topo, nmax)
+    local duree = maintenant() - t0
+    local n = nil
+    local vitesses_n = nil
+    if mesures then
+      n = coeurs.choisir(mesures, longueurs)
+      if n and mesures[n] then vitesses_n = mesures[n] end
+    end
+    if not n then
+      n = math.min(3, nmax)
+    end
+    if n > n_sections then n = n_sections end
+    if n < 2 then return nil end
+    local cpus = {}
+    for i = 1, n do cpus[i] = topo[i] end
+    return { n = n, cpus = cpus, vitesses = vitesses_n, profilage_s = duree }
+  end
+
+  -- nombre imposé : N au plus, affectation si possible
+  local n = n_fixe
+  if n > n_sections then n = n_sections end
+  if topo and n > #topo then n = #topo end
+  if not topo then
+    local nproc = nombre_processeurs()
+    local disponible = nproc - 1
+    if n > disponible then n = disponible end
+  end
+  if n < 2 then return nil end
+  local cpus = nil
+  if topo then
+    cpus = {}
+    for i = 1, n do cpus[i] = topo[i] end
+  end
+  return { n = n, cpus = cpus, vitesses = nil }
+end
+
+local function repartir_sections (sections, plan)
+  -- LPT : section la plus longue d'abord, à la place qui finira le plus tôt.
+  local n = plan.n
+  local vit = plan.vitesses or {}
+  local fin = {}
+  local files = {}
+  for i = 1, n do fin[i] = 0 files[i] = {} end
+  local ordre = {}
+  for _, s in ipairs(sections) do ordre[#ordre + 1] = s end
+  table.sort(ordre, function (a, b) return a.len > b.len end)
+  for _, s in ipairs(ordre) do
+    local meilleur, meilleur_t = 1, math.huge
+    for i = 1, n do
+      local v = vit[i]
+      if not v or v <= 0 then v = 1 end
+      local t = fin[i] + s.len / v
+      if t < meilleur_t then
+        meilleur_t = t
+        meilleur = i
+      end
+    end
+    local v = vit[meilleur]
+    if not v or v <= 0 then v = 1 end
+    fin[meilleur] = fin[meilleur] + s.len / v
+    files[meilleur][#files[meilleur] + 1] = s
+  end
+  return files
+end
+
+-- Amorçage parallèle des sections (passe 1 séquentielle déjà faite). Rend true
+-- si une amorce fusionnée a été produite, false pour repli séquentiel.
+local function amorce_sections (ctx, passe, plan, sections, avancementSections)
+  if not plan or plan.n < 2 then return false end
+  if ctx.partie then return false end
+  local aux = chemin(ctx, AUX)
+  if not existe(aux) then return false end
+  local script = "packages/scriptorium/amorce_sections.lua"
+  if lfs.attributes(script, "mode") ~= "file" then return false end
+
+  local n_sections = compter_sections(sections)
   if n_sections < 2 then return false end
 
   local document = assert(unix.getcwd())
@@ -422,14 +535,10 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, av
   supprimer_recursif(tmpbase)
   assert(unix.makedirs(tmpbase))
 
-  dire(("grave : amorçage parallèle (passe %d, %d sections, max %d processus)")
-    :format(passe, n_sections, nproc_max))
+  dire(("grave : amorçage parallèle (passe %d, %d sections, %d processus)"):format(passe, n_sections, plan.n))
 
-  local ordonnees = {}
-  for _, s in ipairs(sections) do ordonnees[#ordonnees + 1] = s end
-  table.sort(ordonnees, function (a, b) return a.len > b.len end)
-
-  local total_sections = #ordonnees
+  local files = repartir_sections(sections, plan)
+  local total_sections = #sections
   local sections_faites = 0
   local function notifier_avancement ()
     if type(avancementSections) ~= "function" then
@@ -439,7 +548,9 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, av
   end
   notifier_avancement()
 
-  local actifs = {}
+  local actifs = {} -- {pid, id, sdir, place}
+  local prochain = {}
+  for i = 1, plan.n do prochain[i] = 1 end
   local en_echec = false
 
   local function recolter ()
@@ -473,46 +584,66 @@ local function amorce_sections (ctx, passe, sections_paralleles, cache_chaud, av
     actifs = restants
   end
 
-  local ok_lancement = pcall(function ()
-    for _, sec in ipairs(ordonnees) do
-      if en_echec or processus.interruption() then break end
-      while #actifs >= nproc_max do
-        unix.nanosleep(0, 100000000)
-        recolter()
-        if en_echec or processus.interruption() then break end
-      end
-      if en_echec or processus.interruption() then break end
-      local sdir = tmpbase .. "/" .. sec.id
-      preparer_sdir(document, sdir)
-      local env = environnement(sdir, { "SCRIPTORIUM_SYNC", "SCRIPTORIUM_SECTION_CIBLE", "SCRIPTORIUM_SECTION_FOLIO" })
-      local logfd = assert(unix.open(sdir .. "/livre-sile.log",
-        unix.O_WRONLY | unix.O_CREAT | unix.O_TRUNC, 420))
-      local pid = assert(unix.fork())
-      if pid == 0 then
-        unix.chdir(sdir)
-        unix.dup(logfd, 1)
-        unix.dup(logfd, 2)
-        unix.close(logfd)
-        local e = {}
-        for _, v in ipairs(env) do e[#e + 1] = v end
-        e[#e + 1] = "GABC_ASYNC=0"
-        e[#e + 1] = "SCRIPTORIUM_PASSE=" .. tostring(passe)
-        e[#e + 1] = "SCRIPTORIUM_SECTION_CIBLE=" .. sec.id
-        e[#e + 1] = "SCRIPTORIUM_SECTION_FOLIO=" .. tostring(math.floor(sec.folio))
-        local arguments = { SCRIPTORIUM_EXE, "sile", "-o", "/dev/null", ctx.sil }
-        local _, err = unix.execve(SCRIPTORIUM_EXE, arguments, e)
-        unix.write(2, "grave : execve sile : " .. tostring(err) .. "\n")
-        unix.exit(127)
-      end
+  local function lancer_place (place)
+    local file = files[place]
+    local idx = prochain[place]
+    if not file or idx > #file then return false end
+    local sec = file[idx]
+    prochain[place] = idx + 1
+    local sdir = tmpbase .. "/" .. sec.id
+    preparer_sdir(document, sdir)
+    local env = environnement(sdir, { "SCRIPTORIUM_SYNC", "SCRIPTORIUM_SECTION_CIBLE", "SCRIPTORIUM_SECTION_FOLIO" })
+    local logfd = assert(unix.open(sdir .. "/livre-sile.log",
+      unix.O_WRONLY | unix.O_CREAT | unix.O_TRUNC, 420))
+    local pid = assert(unix.fork())
+    if pid == 0 then
+      pcall(function ()
+        if plan.cpus and plan.cpus[place] then
+          coeurs.fixer(0, { plan.cpus[place] })
+        end
+      end)
+      unix.chdir(sdir)
+      unix.dup(logfd, 1)
+      unix.dup(logfd, 2)
       unix.close(logfd)
-      processus.suivre(pid)
-      actifs[#actifs + 1] = { pid = pid, id = sec.id, sdir = sdir }
+      local e = {}
+      for _, v in ipairs(env) do e[#e + 1] = v end
+      e[#e + 1] = "GABC_ASYNC=0"
+      e[#e + 1] = "SCRIPTORIUM_PASSE=" .. tostring(passe)
+      e[#e + 1] = "SCRIPTORIUM_SECTION_CIBLE=" .. sec.id
+      e[#e + 1] = "SCRIPTORIUM_SECTION_FOLIO=" .. tostring(math.floor(sec.folio))
+      local arguments = { SCRIPTORIUM_EXE, "sile", "-o", "/dev/null", ctx.sil }
+      local _, err = unix.execve(SCRIPTORIUM_EXE, arguments, e)
+      unix.write(2, "grave : execve sile : " .. tostring(err) .. "\n")
+      unix.exit(127)
+    end
+    unix.close(logfd)
+    processus.suivre(pid)
+    actifs[#actifs + 1] = { pid = pid, id = sec.id, sdir = sdir, place = place }
+    return true
+  end
+
+  local ok_lancement = pcall(function ()
+    -- amorcer une tâche par place
+    for place = 1, plan.n do
+      if en_echec or processus.interruption() then break end
+      lancer_place(place)
     end
     while #actifs > 0 do
       unix.nanosleep(0, 100000000)
       recolter()
       if (en_echec or processus.interruption()) and #actifs > 0 then
         for _, p in ipairs(actifs) do unix.kill(p.pid, unix.SIGTERM) end
+      end
+      if not en_echec and not processus.interruption() then
+        -- relancer sur les places libres
+        local occupe = {}
+        for _, p in ipairs(actifs) do occupe[p.place] = true end
+        for place = 1, plan.n do
+          if not occupe[place] then
+            lancer_place(place)
+          end
+        end
       end
     end
   end)
@@ -553,14 +684,28 @@ end
 
 local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
   local duree_passe = nil
+  local cpus_chaud = nil
+  local function cpus_passe ()
+    if not cache_chaud then return nil end
+    if cpus_chaud == nil then
+      local ok, r = pcall(coeurs.coeur_rapide, "/sys/devices/system/cpu")
+      if ok and r then
+        cpus_chaud = r
+      else
+        cpus_chaud = false
+      end
+    end
+    if cpus_chaud == false then return nil end
+    return cpus_chaud
+  end
   for i = 1, passesMax do
     local aux = chemin(ctx, AUX)
     local ret = chemin(ctx, RET)
     copier(aux, aux .. ".avant")
     copier(ret, ret .. ".avant")
-    local t_passe = unix.clock_gettime()
-    local reussie = passe(ctx, i, false)
-    duree_passe = unix.clock_gettime() - t_passe
+    local t_passe = maintenant()
+    local reussie = passe(ctx, i, false, nil, cpus_passe())
+    duree_passe = maintenant() - t_passe
     local signal = processus.interruption()
     if signal then
       return 128 + signal
@@ -581,60 +726,83 @@ local function boucle (ctx, passesMax, sectionsParalleles, cache_chaud)
     end
 
     -- Après la première passe séquentielle : amorces parallèles.
-    if i == 1 and (sectionsParalleles or 0) > 1 and not ctx.partie then
-      local amorce_n = 0
-      while amorce_n < passesMax do
-        amorce_n = amorce_n + 1
-        for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
-          copier(f, f .. ".amorce-avant")
+    local parallele_demande = sectionsParalleles == "auto"
+      or ((tonumber(sectionsParalleles) or 0) > 1)
+    if i == 1 and parallele_demande and not ctx.partie and cache_chaud then
+      local sections = lister_sections(aux)
+      local plan = nil
+      if sections then
+        plan = planifier(sections, sectionsParalleles)
+      end
+      if plan then
+        local msg = ("grave : %d processus"):format(plan.n)
+        if plan.cpus then
+          local noms = {}
+          for k = 1, plan.n do noms[#k] = tostring(plan.cpus[k]) end
+          msg = msg .. " sur les cœurs " .. table.concat(noms, ", ")
         end
-        local script = "packages/scriptorium/amorce_sections.lua"
-        local debuts_avant = {}
-        local ok_av, liste_av = pcall(lancer_script_lua, script, { "list", aux })
-        if ok_av and liste_av then
-          debuts_avant = lister_debuts(liste_av)
+        if plan.profilage_s then
+          msg = msg .. (" (profilage %.1f s)"):format(plan.profilage_s)
         end
-        local t0 = unix.clock_gettime()
-        local ok_appel, ok = pcall(amorce_sections, ctx, i, sectionsParalleles, cache_chaud, ctx.avancementSections)
-        local duree_amorce = unix.clock_gettime() - t0
-        if not ok_appel then
-          ok = false
-        end
-        if processus.interruption() then
+        dire(msg)
+        local amorce_n = 0
+        while amorce_n < passesMax do
+          amorce_n = amorce_n + 1
           for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
-            os.remove(f .. ".amorce-avant")
+            copier(f, f .. ".amorce-avant")
           end
-          return 128 + processus.interruption()
-        end
-        if ok then
-          dire(("grave : amorce %d (%d s)"):format(amorce_n, math.floor(duree_amorce)))
-          local trace2 = os.getenv("SCRIPTORIUM_TRACE")
-          if trace2 and trace2 ~= "" then
-            tracer(ctx, trace2, "amorce" .. amorce_n)
+          local script = "packages/scriptorium/amorce_sections.lua"
+          local debuts_avant = {}
+          local ok_av, liste_av = pcall(lancer_script_lua, script, { "list", aux })
+          if ok_av and liste_av then
+            debuts_avant = lister_debuts(liste_av)
           end
-          for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
-            os.remove(f .. ".amorce-avant")
+          local t0 = maintenant()
+          local ok_appel, ok = pcall(amorce_sections, ctx, i, plan, sections, ctx.avancementSections)
+          local duree_amorce = maintenant() - t0
+          if not ok_appel then
+            ok = false
           end
-          local debuts_apres = {}
-          local ok_ap, liste_ap = pcall(lancer_script_lua, script, { "list", aux })
-          if ok_ap and liste_ap then
-            debuts_apres = lister_debuts(liste_ap)
+          if processus.interruption() then
+            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
+              os.remove(f .. ".amorce-avant")
+            end
+            return 128 + processus.interruption()
           end
-          if not amorce_encore_utile(debuts_avant, debuts_apres, duree_amorce, duree_passe) then
+          if ok then
+            dire(("grave : amorce %d (%d s)"):format(amorce_n, math.floor(duree_amorce)))
+            local trace2 = os.getenv("SCRIPTORIUM_TRACE")
+            if trace2 and trace2 ~= "" then
+              tracer(ctx, trace2, "amorce" .. amorce_n)
+            end
+            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
+              os.remove(f .. ".amorce-avant")
+            end
+            local debuts_apres = {}
+            local ok_ap, liste_ap = pcall(lancer_script_lua, script, { "list", aux })
+            if ok_ap and liste_ap then
+              debuts_apres = lister_debuts(liste_ap)
+            end
+            -- relister pour tenir compte des sections (longueurs stables, ids stables)
+            if not amorce_encore_utile(debuts_avant, debuts_apres, duree_amorce, duree_passe) then
+              break
+            end
+            -- mise à jour des sections pour la répartition suivante
+            local sections2 = lister_sections(aux)
+            if sections2 then sections = sections2 end
+          else
+            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
+              local bak = f .. ".amorce-avant"
+              if existe(bak) then
+                os.rename(bak, f)
+              else
+                os.remove(f)
+              end
+              os.remove(bak)
+            end
+            dire("grave : amorçage abandonné, repli séquentiel")
             break
           end
-        else
-          for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) do
-            local bak = f .. ".amorce-avant"
-            if existe(bak) then
-              os.rename(bak, f)
-            else
-              os.remove(f)
-            end
-            os.remove(bak)
-          end
-          dire("grave : amorçage abandonné, repli séquentiel")
-          break
         end
       end
     end
@@ -721,7 +889,7 @@ local function graver_run (options)
     end
     local sectionsParalleles = options.sectionsParalleles
     if sectionsParalleles == nil then
-      sectionsParalleles = 3
+      sectionsParalleles = "auto"
     end
     return boucle(ctx, options.passesMax, sectionsParalleles, cache_chaud)
   end)

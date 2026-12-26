@@ -10,6 +10,7 @@
 SCRIPTORIUM_O =								\
 	o/$(MODE)/tool/scriptorium/scriptorium.o				\
 	o/$(MODE)/tool/scriptorium/scoretk.o				\
+	o/$(MODE)/tool/scriptorium/coeurs.o				\
 	o/$(MODE)/tool/scriptorium/emutls.o
 
 $(SCRIPTORIUM_O): private CFLAGS += -Wno-error

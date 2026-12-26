@@ -365,6 +365,7 @@ PY
           fileset = lib.fileset.unions [
             ./cosmo/BUILD.mk
             ./cosmo/scriptorium.c
+            ./cosmo/coeurs.c
             ./cosmo/scoretk/module.c
             ./cosmo/scoretk/emutls.c
           ];
@@ -378,7 +379,7 @@ PY
           cp -a ${arbre} ../arbre
           chmod -R u+w ../arbre
           mkdir -p ../arbre/tool/scriptorium/lib
-          cp BUILD.mk scriptorium.c ../arbre/tool/scriptorium/
+          cp BUILD.mk scriptorium.c coeurs.c ../arbre/tool/scriptorium/
           cp scoretk/module.c ../arbre/tool/scriptorium/scoretk.c
           cp scoretk/emutls.c ../arbre/tool/scriptorium/
           cp ${scoretk-lib}/libscoretk.a ../arbre/tool/scriptorium/lib/

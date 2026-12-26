@@ -47,6 +47,7 @@ attendre 0 'point fixe en 1 passe' "$sil" --sections-paralleles 0
 ! grep -q 'amorçage parallèle' "$travail/sortie" || { echo "sections-paralleles 0 : amorçage lancé à tort"; exit 1; }
 attendre 0 'point fixe en 1 passe' "$sil" --sections-paralleles 1
 ! grep -q 'amorçage parallèle' "$travail/sortie" || { echo "sections-paralleles 1 : amorçage lancé à tort"; exit 1; }
+attendre 0 'point fixe en 1 passe' "$sil" --sections-paralleles auto
 
 # Ancien document sans amorce_sections.lua : repli séquentiel silencieux.
 mkdir -p "$travail/ancien/packages/scriptorium"
@@ -80,6 +81,112 @@ eq(grave.amorce_encore_utile(avant, avant, 1, 100), false) -- stable même si ra
 print("etat : ok")
 FIN
 (cd "$travail" && sh "$exe" -i test-etat.lua)
+
+
+# Cœurs : fixer/permis tolérants à l'échec, topologie sur faux sysfs, choisir.
+cat > "$travail/test-coeurs.lua" <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local coeurs = require("scriptorium.coeurs")
+local function eq(a, b, msg)
+  if a ~= b then error((msg or "") .. " : attendu " .. tostring(b) .. " obtenu " .. tostring(a)) end
+end
+local function ok(cond, msg)
+  if not cond then error(msg or "échec") end
+end
+
+-- permis/fixer : tolérants à l'échec (bac à sable).
+local permis, err = coeurs.permis()
+if permis then
+  ok(type(permis) == "table", "permis rend une table")
+  -- fixer pid 0 sur les CPU permis (no-op effectif) ne doit pas planter
+  local r, e = coeurs.fixer(0, permis)
+  ok(r == true or r == nil, "fixer rend true ou nil")
+  if r == nil then ok(type(e) == "string", "fixer en échec rend un message") end
+  -- fixer un pid impossible : nil, message (ou true selon le système)
+  local r2, e2 = coeurs.fixer(999999999, {0})
+  ok(r2 == nil or r2 == true, "fixer pid absent tolérant")
+  if r2 == nil then ok(type(e2) == "string") end
+end
+-- fixer avec mauvais argument : nil, message
+local r3, e3 = coeurs.fixer(0, {"x"})
+ok(r3 == nil and type(e3) == "string", "fixer refuse un cpu non entier")
+
+-- topologie sur un faux sysfs
+local base = "fake-sys"
+local function mkdirp(p) assert(unix.makedirs(p)) end
+local function w(p, s) local f=io.open(p,"wb") f:write(s) f:close() end
+mkdirp(base.."/cpu0/topology"); w(base.."/cpu0/topology/thread_siblings_list", "0,1\n")
+mkdirp(base.."/cpu1/topology"); w(base.."/cpu1/topology/thread_siblings_list", "0,1\n")
+mkdirp(base.."/cpu2/topology"); w(base.."/cpu2/topology/thread_siblings_list", "2\n")
+mkdirp(base.."/cpu3/topology"); w(base.."/cpu3/topology/thread_siblings_list", "3\n")
+mkdirp(base.."/cpu4/topology"); w(base.."/cpu4/topology/thread_siblings_list", "4\n")
+mkdirp(base.."/cpu5/topology"); w(base.."/cpu5/topology/thread_siblings_list", "5\n")
+mkdirp(base.."/cpu0/cpufreq"); w(base.."/cpu0/cpufreq/cpuinfo_max_freq", "4400000\n")
+mkdirp(base.."/cpu1/cpufreq"); w(base.."/cpu1/cpufreq/cpuinfo_max_freq", "4400000\n")
+mkdirp(base.."/cpu2/cpufreq"); w(base.."/cpu2/cpufreq/cpuinfo_max_freq", "3300000\n")
+mkdirp(base.."/cpu3/cpufreq"); w(base.."/cpu3/cpufreq/cpuinfo_max_freq", "3300000\n")
+mkdirp(base.."/cpu4/cpufreq"); w(base.."/cpu4/cpufreq/cpuinfo_max_freq", "3300000\n")
+mkdirp(base.."/cpu5/cpufreq"); w(base.."/cpu5/cpufreq/cpuinfo_max_freq", "3300000\n")
+local topo = coeurs.topologie(base, {0,1,2,3,4,5})
+ok(type(topo) == "table", "topologie rend une table")
+eq(#topo, 5, "un cpu par cœur physique")
+eq(topo[1], 0, "cœur rapide en premier")
+local vus = {}
+for _, c in ipairs(topo) do vus[c] = true end
+ok(vus[0] and vus[2] and vus[3] and vus[4] and vus[5], "un représentant par cœur")
+ok(not vus[1], "hyperthread frère exclu")
+
+local topo2 = coeurs.topologie(base, {2,3})
+eq(#topo2, 2, "permis restreint")
+eq(topo2[1], 2, "ordre stable")
+
+eq(coeurs.topologie("inexistant", {0,1}), nil, "topologie illisible => nil")
+
+-- choisir : cas purs (mesures U300, vitesses relatives, 1.0 = cpu0 seul)
+local sections = {}
+for i=1,8 do sections[i]=100 end
+local v = {
+  [1] = {14/14},
+  [2] = {14/26, 14/26},        -- même cœur physique
+  [3] = {14/28, 14/28, 14/28}, -- rapide + 2 économes, contention
+}
+eq(coeurs.choisir(v, sections), 3, "contention: 3 meilleur que 1 ou 2")
+
+local v2 = {
+  [1] = {1.0},
+  [2] = {14/15.5, 14/25}, -- rapide + économe
+}
+eq(coeurs.choisir(v2, sections), 2, "rapide+économe")
+
+-- à moins de 5 %, plus petit n
+local v3 = {
+  [1] = {1.0},
+  [2] = {0.52, 0.52}, -- ~3.9 % d'écart
+}
+eq(coeurs.choisir(v3, sections), 1, "5% garde le plus petit")
+
+local v4 = {
+  [1] = {1.0},
+  [2] = {0.60, 0.60}, -- net
+}
+eq(coeurs.choisir(v4, sections), 2, "écart net")
+
+eq(coeurs.choisir(nil, sections), nil, "nil")
+eq(coeurs.choisir({}, sections), nil, "vide")
+
+-- max_par_memoire sur faux /proc/meminfo
+local memf = "fake-meminfo"
+w(memf, "MemTotal: 16000000 kB\nMemAvailable: 4900000 kB\n")
+eq(coeurs.max_par_memoire(memf), 6, "memoire => 6")
+w(memf, "MemAvailable: 700000 kB\n")
+eq(coeurs.max_par_memoire(memf), 1, "memoire juste => 1")
+w(memf, "MemAvailable: 100000 kB\n")
+eq(coeurs.max_par_memoire(memf), 1, "memoire basse => 1")
+eq(coeurs.max_par_memoire("absent"), nil, "meminfo absent")
+
+print("coeurs : ok")
+FIN
+(cd "$travail" && sh "$exe" -i test-coeurs.lua)
 
 # Contrôle en échec, puis SILE en échec.
 printf 'controle\ttitres-orphelins\t\t1\n' > "$travail/livre-rapport.tsv"
