@@ -29,24 +29,35 @@ local function reel (chemin)
   return chemin
 end
 
-local function relatif (fichier, base)
-  if not fichier or fichier == "" then return nil end
-  -- ignorer les sources internes à l'exécutable
-  if fichier:match("^/zip/") then return nil end
-  local f = reel(fichier) or fichier
-  if base and base ~= "" then
-    local b = reel(base) or base
-    if b:sub(-1) ~= "/" then b = b .. "/" end
-    if f:sub(1, #b) == b then
-      return f:sub(#b + 1)
+local function preparer_base (base)
+  local b = reel(base) or base or ""
+  if b ~= "" and b:sub(-1) ~= "/" then b = b .. "/" end
+  return b
+end
+
+local function nouveau_relatif (base)
+  local b = preparer_base(base)
+  local cache = {}
+  return function (fichier)
+    if not fichier or fichier == "" then return nil end
+    local c = cache[fichier]
+    if c ~= nil then return c or nil end
+    local r
+    if fichier:match("^/zip/") then
+      r = false
+    else
+      local f = reel(fichier) or fichier
+      if b ~= "" and f:sub(1, #b) == b then
+        r = f:sub(#b + 1)
+      elseif not fichier:match("^/") and not fichier:match("^%.%.") then
+        r = fichier
+      else
+        r = false
+      end
     end
+    cache[fichier] = r
+    return r or nil
   end
-  -- chemin relatif : le garder s'il ne remonte pas
-  if not fichier:match("^/") and not fichier:match("^%.%.") then
-    return fichier
-  end
-  -- hors du document : pas de repère (évite les fichiers de SILE /nix/store)
-  return nil
 end
 
 -- Dernière position vue dans l'AST (le texte nu n'a pas de lno dans la pile).
@@ -60,7 +71,7 @@ local function noter_derniere (fichier, lno)
   derniere.l = lno
 end
 
-local function source_courante (base)
+local function source_courante (relatif)
   if not SILE then return nil end
   local cpf = SILE.currentlyProcessingFile
   if SILE.traceStack then
@@ -71,7 +82,7 @@ local function source_courante (base)
       local lno = cadre.lno
       local fichier = cadre.file or cpf
       if lno and fichier and fichier ~= "" then
-        local f = relatif(fichier, base)
+        local f = relatif(fichier)
         if f and f ~= "" then
           return { f = f, l = lno }
         end
@@ -79,14 +90,14 @@ local function source_courante (base)
     end
     -- Sinon prendre le dernier lno AST connu.
     if derniere.l and derniere.f then
-      local f = relatif(derniere.f, base)
+      local f = relatif(derniere.f)
       if f and f ~= "" then
         return { f = f, l = derniere.l }
       end
     end
     -- Fichier en cours connu mais sans lno : début du fichier.
     if cpf then
-      local f = relatif(cpf, base)
+      local f = relatif(cpf)
       if f and f ~= "" then
         return { f = f, l = 1 }
       end
@@ -97,7 +108,7 @@ local function source_courante (base)
       local lno = cadre.lno
       local fichier = cadre.file or cpf
       if lno and fichier and fichier ~= "" then
-        local f = relatif(fichier, base)
+        local f = relatif(fichier)
         if f and f ~= "" then
           return { f = f, l = lno }
         end
@@ -105,14 +116,14 @@ local function source_courante (base)
     end
   end
   if derniere.l and derniere.f then
-    local f = relatif(derniere.f, base)
+    local f = relatif(derniere.f)
     if f and f ~= "" then
       return { f = f, l = derniere.l }
     end
   end
   local fichier = cpf
   if fichier and fichier ~= "" then
-    local f = relatif(fichier, base)
+    local f = relatif(fichier)
     if f and f ~= "" then return { f = f, l = 1 } end
   end
   return nil
@@ -177,7 +188,7 @@ local function installer ()
   if actif then return end
   actif = true
 
-  local base = reel((lfs and lfs.currentdir and lfs.currentdir()) or ".") or "."
+  local relatif = nouveau_relatif((lfs and lfs.currentdir and lfs.currentdir()) or ".")
   local reperes = {}
   local page = 1
   local fichier_page = nil
@@ -277,7 +288,7 @@ local function installer ()
     if proto["_sync_wrapped_" .. nom] then return end
     local ancien = proto[nom]
     proto[nom] = function (self, noeud, ...)
-      local ok, src = pcall(source_courante, base)
+      local ok, src = pcall(source_courante, relatif)
       if ok and src and type(noeud) == "table" and noeud._sync == nil then
         noeud._sync = src
       end
