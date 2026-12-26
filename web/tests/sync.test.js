@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   fichierInclus,
   premierRepereFichier,
+  reperePourClic,
   reperePourLigne,
   reperePourPoint,
 } from "../src/sync.js";
@@ -96,5 +97,63 @@ describe("reperePourPoint", () => {
 
   it("ignore les autres pages", () => {
     assert.equal(reperePourPoint(reperes, 3, 40, 55), null);
+  });
+});
+
+describe("reperePourClic", () => {
+  const reperes = [
+    { p: 1, x: 20, y: 30, w: 100, h: 12, f: "livre.sil", l: 3 },
+    { p: 1, x: 20, y: 50, w: 100, h: 12, f: "livre.sil", l: 10 },
+    { p: 5, x: 20, y: 80, w: 100, h: 12, f: "partes/messe.sil", l: 1 },
+    { p: 5, x: 20, y: 100, w: 100, h: 12, f: "partes/messe.sil", l: 8 },
+    { p: 12, x: 20, y: 30, w: 100, h: 12, f: "partes/temps/avent/jour.sil", l: 2 },
+    { p: 12, x: 20, y: 60, w: 100, h: 12, f: "partes/temps/avent/jour.sil", l: 9 },
+  ];
+
+  it("une ligne d'inclusion vise le premier repère du fichier inclus, pas la ligne précédente", () => {
+    // ligne 10 du livre a un repère propre (reperes[1]) mais c'est un include :
+    // on doit aller au premier repère de la messe.
+    assert.deepEqual(
+      reperePourClic(reperes, "livre.sil", 10, "\\include[src=partes/messe.sil]"),
+      reperes[2],
+    );
+  });
+
+  it("une ligne d'inclusion sans repère du fichier inclus tombe sur ses descendants", () => {
+    // parties/temps/avent.sil n'a pas de repère propre, mais son dossier a un jour.
+    const r = [
+      { p: 1, x: 20, y: 30, w: 100, h: 12, f: "livre.sil", l: 1 },
+      { p: 9, x: 20, y: 10, w: 100, h: 12, f: "partes/temps/avent/j1.sil", l: 1 },
+      { p: 10, x: 20, y: 10, w: 100, h: 12, f: "partes/temps/avent/j2.sil", l: 1 },
+    ];
+    assert.deepEqual(
+      reperePourClic(r, "livre.sil", 5, "\\include[src=partes/temps/avent.sil]"),
+      r[1],
+    );
+  });
+
+  it("une ligne d'inclusion sans repère du fichier ni descendant garde le comportement habituel", () => {
+    // l'include pointe vers un fichier absent des repères : repli sur la ligne précédente.
+    assert.deepEqual(
+      reperePourClic(reperes, "livre.sil", 10, "\\include[src=partes/absent.sil]"),
+      reperes[1],
+    );
+  });
+
+  it("une ligne sans repère d'un fichier sans repère propre vise le premier descendant", () => {
+    const r = [
+      { p: 1, x: 20, y: 30, w: 100, h: 12, f: "livre.sil", l: 1 },
+      { p: 12, x: 20, y: 30, w: 100, h: 12, f: "partes/temps/avent/jour.sil", l: 2 },
+    ];
+    // commentaire en tête de partes/temps/avent.sil (aucun repère propre)
+    assert.deepEqual(reperePourClic(r, "partes/temps/avent.sil", 1, "% commentaire"), r[1]);
+  });
+
+  it("une ligne ordinaire garde le comportement habituel", () => {
+    assert.deepEqual(reperePourClic(reperes, "partes/messe.sil", 5, "texte"), reperes[2]);
+  });
+
+  it("renvoie null sans correspondance possible", () => {
+    assert.equal(reperePourClic(reperes, "inconnu.sil", 1, "rien"), null);
   });
 });

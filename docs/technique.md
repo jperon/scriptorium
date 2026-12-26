@@ -286,7 +286,16 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   rend les liens internes cliquables. `GET /pdf` accepte `Range` (206, 416 si
   plage invalide) ; `GET /pdf?nom=…&apercu=1` sert la copie `dernier.pdf` du
   dernier PDF réussi, conservée pendant et après une gravure ou un échec, avec
-  la mention « Aperçu de la gravure précédente ». À la fin d'une gravure,
+  la mention « Aperçu de la gravure précédente ». Ouverture d'une partie sans
+  `apercu=maitre` : PDF propre à jour affiché ; sinon, si la partie ne
+  contient aucun `\include`, le navigateur lance une fois la gravure (POST
+  `/graver`) et affiche en attendant le PDF propre périmé ou le PDF du maître
+  placé au premier repère de la partie, puis bascule sur la partie à la fin ;
+  une partie contenant des `\include` affiche le maître au premier repère sans
+  lancement. Pas de lancement si une gravure est en cours, si le dernier échec
+  porte sur la même empreinte (`texte_sha256`) ou si un fichier GABC est
+  ouvert. Le choix « Livre entier » / « Document entier » est proposé dès qu'un
+  PDF maître existe. À la fin d'une gravure,
   l'aperçu se recharge en gardant page, position et zoom. « Enregistrer »,
   « Enregistrer et graver » et Ctrl+Entrée agissent par `fetch` sans quitter
   la page ; l'état suit par `GET /etat?nom=…` (JSON), qui signale aussi

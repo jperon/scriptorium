@@ -490,14 +490,32 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
   local etat = gravure.etat(racine, nom, partie)
   local e = donnees.editable(reglages)
   local apercu_propre = chemin_apercu(nom, etat, reglages, partie) ~= nil
+  local apercu_propre_perime = apercu_est_perime(nom, etat, apercu_propre, reglages, partie)
   local etat_maitre = partie and gravure.etat(racine, nom, nil) or etat
   local apercu_maitre = partie and (chemin_apercu(nom, etat_maitre, reglages, nil) ~= nil) or false
   local mode = "partie"
+  local auto_graver_partie = false
   if partie then
     if apercu_mode == "maitre" then
       mode = "maitre"
-    elseif not apercu_propre and apercu_maitre then
-      mode = "maitre" -- d'office : pas de PDF propre
+    elseif apercu_propre and not apercu_propre_perime then
+      mode = "partie"
+    else
+      local source_partie = donnees.lire_editable(racine, nom, reglages, partie) or ""
+      local feuille = #inclusions.lister(source_partie) == 0
+      if apercu_propre then
+        mode = "partie" -- PDF propre périmé : l'afficher en attendant
+      elseif apercu_maitre then
+        mode = "maitre"
+      end
+      if feuille and not fichier and apercu_mode ~= "maitre"
+        and not gravure.en_cours(racine, nom) then
+        local empreinte = donnees.empreinte(source_partie)
+        local echec_meme_texte = etat.etat == "echec" and etat.texte_sha256 == empreinte
+        if not echec_meme_texte then
+          auto_graver_partie = true
+        end
+      end
     end
   end
   local partie_ap = partie_apercu(mode, partie)
@@ -510,6 +528,7 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
     fichier = fichier, piece = piece,
     apercu = apercu, apercu_perime = apercu_est_perime(nom, etat_ap, apercu, reglages, partie_ap),
     apercu_mode = mode, apercu_propre = apercu_propre, apercu_maitre = apercu_maitre,
+    auto_graver_partie = auto_graver_partie,
     erreur = erreur, message = message }
   if e then
     d.editable = e

@@ -2813,6 +2813,56 @@ grep -q '"apercu_perime":true' message ||
   echec "préambule du maître non pris en compte pour une partie"
 cp maitre-avant.sil "$split/document.sil"
 
+# Aperçu d'une partie : mode d'office et lancement automatique.
+bauto=$docs/bauto/libre
+mkdir -p "$bauto/partes/section"
+printf '{"type":"libre","titre":"Bauto"}\n' > "$docs/bauto/reglages.json"
+cat > "$bauto/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\include[src=partes/jour.sil]% Jour
+\include[src=partes/section.sil]% Section
+\end{document}
+FIN
+printf 'Texte du jour.\n' > "$bauto/partes/jour.sil"
+cat > "$bauto/partes/section.sil" <<'FIN'
+\include[src=partes/section/j1.sil]% J1
+FIN
+printf 'Texte j1.\n' > "$bauto/partes/section/j1.sil"
+# Grave le maître pour avoir un PDF du livre.
+poster 303 '/graver?nom=bauto' -d ''
+attendre bauto fini
+# Feuille sans PDF propre : maître affiché d'office, choix proposé, lancement auto.
+obtenir 200 '/doc?nom=bauto&partie=partes/jour.sil'
+contient 'data-apercu-mode="maitre"'
+contient 'data-auto-graver="1"'
+contient 'Document entier'
+contient 'Cette partie'
+# Partie avec includes, sans PDF propre : maître d'office, pas de lancement auto.
+obtenir 200 '/doc?nom=bauto&partie=partes/section.sil'
+contient 'data-apercu-mode="maitre"'
+! grep -q 'data-auto-graver="1"' message || echec "auto-gravure sur une partie avec includes"
+contient 'Document entier'
+# Choix explicite maître : pas de lancement auto.
+obtenir 200 '/doc?nom=bauto&partie=partes/jour.sil&apercu=maitre'
+contient 'data-apercu-mode="maitre"'
+! grep -q 'data-auto-graver="1"' message || echec "auto-gravure alors que le maître est demandé"
+# Grave la feuille : PDF propre à jour => pas de lancement, mode partie.
+poster 303 '/graver?nom=bauto&partie=partes/jour.sil' -d ''
+attendre_partie bauto partes/jour.sil fini
+obtenir 200 '/doc?nom=bauto&partie=partes/jour.sil'
+contient 'data-apercu-mode="partie"'
+! grep -q 'data-auto-graver="1"' message || echec "auto-gravure alors que le PDF est à jour"
+# Échec sur le même texte : pas de lancement (pas de boucle).
+printf '\\commandeQuiNExistePas\n' > "$bauto/partes/jour.sil"
+poster 303 '/graver?nom=bauto&partie=partes/jour.sil' -d ''
+attendre_partie bauto partes/jour.sil echec
+obtenir 200 '/doc?nom=bauto&partie=partes/jour.sil'
+! grep -q 'data-auto-graver="1"' message || echec "auto-gravure après échec sur le même texte"
+# Après correction (texte différent), le lancement redevient possible.
+printf 'Texte corrigé.\n' > "$bauto/partes/jour.sil"
+obtenir 200 '/doc?nom=bauto&partie=partes/jour.sil'
+contient 'data-auto-graver="1"'
+
 # Erreur de SILE dans un autre fichier du document : le lien « Aller à la
 # ligne » ouvre ce fichier.
 mkdir -p "$docs/erreur-niveau/libre/partes"

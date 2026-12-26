@@ -50,6 +50,41 @@ export function reperePourLigne(reperes, fichier, ligne) {
   return meilleur;
 }
 
+export function premierRepereDescendants(reperes, fichier) {
+  if (!Array.isArray(reperes) || typeof fichier !== "string") return null;
+  const m = fichier.match(/^(.*)\.sil$/);
+  if (!m) return null;
+  const prefixe = m[1] + "/";
+  let meilleur = null;
+  for (const r of reperes) {
+    if (!r || typeof r.f !== "string" || !r.f.startsWith(prefixe) || !Number.isFinite(r.p)) continue;
+    if (!meilleur || avant(r, meilleur)) meilleur = r;
+  }
+  return meilleur;
+}
+
+// Repère visé par un clic sur une ligne de source.
+// Une ligne d'inclusion vise d'abord le premier repère du fichier inclus, puis
+// le premier repère de ses descendants (dossier de même nom), puis à défaut le
+// comportement habituel. Une ligne sans repère d'un fichier qui n'en a aucun
+// en propre vise le premier repère de ses descendants.
+export function reperePourClic(reperes, fichier, ligne, texteLigne) {
+  if (!Array.isArray(reperes) || !fichier || !Number.isFinite(ligne)) return null;
+  if (texteLigne) {
+    const inclus = fichierInclus(texteLigne);
+    if (inclus) {
+      return (
+        premierRepereFichier(reperes, inclus) ||
+        premierRepereDescendants(reperes, inclus) ||
+        reperePourLigne(reperes, fichier, ligne)
+      );
+    }
+  }
+  const repere = reperePourLigne(reperes, fichier, ligne);
+  if (repere) return repere;
+  return premierRepereDescendants(reperes, fichier);
+}
+
 // Repère sous un point du PDF (page 1-based, coordonnées en points, origine en haut).
 // Prend le repère dont le rectangle contient le point ; à défaut le plus proche
 // sur la même page par distance verticale au centre.
