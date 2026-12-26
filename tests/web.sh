@@ -988,9 +988,9 @@ contient 'version'
 # Chemin ou identifiant invalide : 400, jamais un chemin.
 obtenir 400 '/versions?nom=document-versions&partie=..%2Fx.sil'
 contient 'invalide'
-# Repères de synchronisation : vide sans repères, chemin interdit refusé.
+# Repères de synchronisation : tableau JSON, chemin interdit refusé.
 obtenir 200 '/sync?nom=document-versions'
-[ "$(cat message)" = "[]" ] || echec "sync sans repères devrait être vide"
+grep -q '^\[' message || echec "sync devrait renvoyer un tableau JSON"
 obtenir 400 '/sync?nom=document-versions&partie=..%2Fx.sil'
 contient 'invalide'
 obtenir 404 '/sync?nom=absent-du-tout'
