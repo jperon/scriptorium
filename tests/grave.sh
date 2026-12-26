@@ -207,7 +207,7 @@ local function eq(a,b,m) if a~=b then error((m or "").." attendu="..tostring(b).
 -- A : document modifié -> fichiers gardés comme point de départ
 assert(unix.makedirs("docA"))
 w("docA/livre.sil", "\\begin{document}\nA\n\\end{document}\n")
-local ctx = { depart = "livre.sil", sortie = "docA/", preambule = nil }
+local ctx = { depart = "docA/livre.sil", sortie = "docA/", preambule = nil }
 local rep, autre = grave.preparerEtat(ctx)
 eq(rep, false, "premier: reprise")
 eq(autre, false, "premier: autre")
@@ -229,11 +229,11 @@ eq(r("docA/retournements.tsv"), "RET1", "ret garde apres modif")
 -- A : départ différent -> effacé
 assert(unix.makedirs("docA2"))
 w("docA2/livre.sil", "\\begin{document}\nX\n\\end{document}\n")
-local ctx2 = { depart = "livre.sil", sortie = "docA2/", preambule = nil }
+local ctx2 = { depart = "docA2/livre.sil", sortie = "docA2/", preambule = nil }
 grave.preparerEtat(ctx2)
 w("docA2/livre.aux","A") w("docA2/pieces-mesures.tsv","M") w("docA2/retournements.tsv","R")
 w("docA2/autre.sil", "\\begin{document}\nX\n\\end{document}\n")
-local ctx2b = { depart = "autre.sil", sortie = "docA2/", preambule = nil }
+local ctx2b = { depart = "docA2/autre.sil", sortie = "docA2/", preambule = nil }
 local rep4, autre4 = grave.preparerEtat(ctx2b)
 eq(rep4, false, "depart change: reprise")
 eq(autre4, false, "depart change: autre")
@@ -242,7 +242,7 @@ eq(r("docA2/livre.aux"), nil, "aux efface depart change")
 -- A : fichiers vides/illisibles -> effacé
 assert(unix.makedirs("docA3"))
 w("docA3/livre.sil", "\\begin{document}\nY\n\\end{document}\n")
-local ctx3 = { depart = "livre.sil", sortie = "docA3/", preambule = nil }
+local ctx3 = { depart = "docA3/livre.sil", sortie = "docA3/", preambule = nil }
 grave.preparerEtat(ctx3)
 w("docA3/livre.aux", "")
 w("docA3/pieces-mesures.tsv", "M")
@@ -255,7 +255,7 @@ eq(r("docA3/livre.aux"), nil, "aux efface si vide")
 
 -- B : empreinte différente -> rien de repris
 assert(unix.makedirs("docB"))
-local ctxB = { depart="livre.sil", sortie="docB/", preambule=nil, racine="docB" }
+local ctxB = { depart="docB/livre.sil", sortie="docB/", preambule=nil, racine="docB" }
 w("docB/livre.sil","\\begin{document}\nB\n\\end{document}\n")
 w("docB/livre.aux","aux") w("docB/pieces-mesures.tsv","mes") w("docB/retournements.tsv","ret")
 grave.ecrire_manifeste_reprise(ctxB, "empreinte-bidon")
@@ -271,7 +271,7 @@ eq(grave.lire_manifeste_reprise(ctxB), nil, "manifeste supprimé si différent")
 local dir = "docB2/.tmp/amorce-sections"
 assert(unix.makedirs(dir .. "/sec1"))
 assert(unix.makedirs("docB2"))
-local ctxB2 = { depart="livre.sil", sortie="docB2/", preambule=nil, racine="docB2" }
+local ctxB2 = { depart="docB2/livre.sil", sortie="docB2/", preambule=nil, racine="docB2" }
 w("docB2/livre.sil","\\begin{document}\nB2\n\\end{document}\n")
 w("docB2/livre.aux","aux") w("docB2/pieces-mesures.tsv","mes") w("docB2/retournements.tsv","ret")
 local globale2 = grave.empreinte_amorce_globale(ctxB2)
