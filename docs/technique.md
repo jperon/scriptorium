@@ -58,7 +58,19 @@ fichiers de passe du lancement, folio), écriture atomique du marqueur en
 dernier ; à la relance, si l'empreinte correspond, la passe 1 est sautée et
 seules les sections manquantes sont recalculées, puis fusion et passes
 séquentielles (dossier supprimé après fusion ou empreinte différente ; section
-interrompue refaite). Les passes séquentielles sont fixées au cœur le
+interrompue refaite). Au redémarrage après point fixe (`sil.pointfixe` et
+`livre.aux` présents), `sil.empreintes` (écrit au point fixe) garde une
+empreinte commune (maître hors sections `partes/<id>.sil`, préambule,
+profils/paquets/ressources, version, polices) et une empreinte par section
+(`partes/<id>.sil`, fragments et GABC atteints). Si l'empreinte commune
+change, si la liste/l'ordre des sections change, si toutes les sections
+réelles sont touchées, si les empreintes manquent ou si `amorce_sections.lua`
+n'a pas la fusion partielle, repli chemin A (passe 1 séquentielle). Sinon la
+première passe est sautée : seules les sections réelles modifiées (et
+`__tete__`) sont recalculées puis fusion partielle (sections absentes
+conservées, pages décalées), avant les passes séquentielles jusqu'au point
+fixe. Règle prudente : en cas de doute sur la pagination conservée, pas de
+calcul partiel. Les passes séquentielles sont fixées au cœur le
 plus rapide quand le cache de gravure est chaud. Le cache n'est tenu pour
 chaud que si `sil.cache-ok` porte la révision de sile-gabc embarquée (marque
 écrite après un préchauffage ou une passe entière réussie, jamais par un
