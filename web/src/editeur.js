@@ -492,11 +492,12 @@ function initialiser() {
                 const chemins = vueClic.state.field(champChemins, false);
                 if (chemins && chemins.find((c) => pos >= c.debut && pos < c.fin)) return false;
               }
-              const ligne = vueClic.state.doc.lineAt(pos).number;
+              const ligneObj = vueClic.state.doc.lineAt(pos);
+              const ligne = ligneObj.number;
               const sync = window.scriptoriumSync;
               if (sync && typeof sync.allerALigne === "function") {
                 evenement.preventDefault();
-                sync.allerALigne(sourceNom, ligne);
+                sync.allerALigne(sourceNom, ligne, ligneObj.text);
                 return true;
               }
               return false;
@@ -540,9 +541,9 @@ function initialiser() {
       b.setAttribute("aria-label", "Montrer cette ligne dans l’aperçu");
       b.tabIndex = -1;
       b.addEventListener("click", () => {
-        const ligne = vue.state.doc.lineAt(vue.state.selection.main.head).number;
+        const ligneObj = vue.state.doc.lineAt(vue.state.selection.main.head);
         const sync = window.scriptoriumSync;
-        if (sync && typeof sync.allerALigne === "function") sync.allerALigne(sourceNom, ligne);
+        if (sync && typeof sync.allerALigne === "function") sync.allerALigne(sourceNom, ligneObj.number, ligneObj.text);
         vue.focus();
       });
       outil.appendChild(b);

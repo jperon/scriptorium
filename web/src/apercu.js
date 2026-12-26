@@ -10,7 +10,7 @@ import {
   pagesVisibles,
   positionDepuisDefilement,
 } from "./calcul.js";
-import { reperePourLigne, reperePourPoint } from "./sync.js";
+import { fichierInclus, premierRepereFichier, reperePourLigne, reperePourPoint } from "./sync.js";
 import { initialiserSeparateur } from "./arbre.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.js";
@@ -465,10 +465,14 @@ function initialiserAfficheur() {
     mettreAJour(false);
   };
 
-  const allerALigne = (fichier, ligne) => {
+  const allerALigne = (fichier, ligne, texteLigne) => {
     if (!pdf) { montrerAvis("L’aperçu n’est pas encore prêt."); return false; }
     if (!reperes || reperes.length === 0) { montrerAvis("Aucune correspondance disponible pour ce PDF."); return false; }
-    const repere = reperePourLigne(reperes, fichier, ligne);
+    let repere = reperePourLigne(reperes, fichier, ligne);
+    if (!repere && texteLigne) {
+      const inclus = fichierInclus(texteLigne);
+      if (inclus) repere = premierRepereFichier(reperes, inclus);
+    }
     if (!repere) { montrerAvis("Aucune correspondance trouvée pour cette ligne."); return false; }
     montrerAvis("");
     return allerAuRepere(repere);

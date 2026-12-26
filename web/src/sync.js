@@ -1,17 +1,51 @@
 // Recherche de repères de synchronisation source ↔ PDF (fonctions pures).
 
-// Repère le plus proche avant (ou sur) une ligne, dans le même fichier.
-// repères : [{p,x,y,w,h,f,l}]  — renvoie le repère ou null.
+function avant(a, b) {
+  if (a.p !== b.p) return a.p < b.p;
+  if (a.y !== b.y) return a.y < b.y;
+  return (a.x || 0) < (b.x || 0);
+}
+
+// Premier repère d'un fichier (ordre de lecture : page, puis y, puis x).
+export function premierRepereFichier(reperes, fichier) {
+  if (!Array.isArray(reperes) || !fichier) return null;
+  let meilleur = null;
+  for (const r of reperes) {
+    if (!r || r.f !== fichier || !Number.isFinite(r.p)) continue;
+    if (!meilleur || avant(r, meilleur)) meilleur = r;
+  }
+  return meilleur;
+}
+
+// Nom du fichier inclus sur une ligne de source SILE (\include[src=...]), ou null.
+export function fichierInclus(ligneTexte) {
+  if (typeof ligneTexte !== "string") return null;
+  const m = ligneTexte.match(/\\include\b[^\]]*\bsrc\s*=\s*["']?([^"'\],\s}]+)/);
+  return m ? m[1] : null;
+}
+
+// Repère le plus proche d'une ligne dans le même fichier.
+// Prend le premier repère (page puis y) de la plus grande ligne <= ligne
+// demandée ; si aucune n'est avant, le premier repère de la plus petite ligne
+// suivante.
 export function reperePourLigne(reperes, fichier, ligne) {
   if (!Array.isArray(reperes) || !fichier || !Number.isFinite(ligne)) return null;
-  let meilleur = null;
+  let cible = null;
+  let suivante = null;
   for (const r of reperes) {
     if (!r || r.f !== fichier || !Number.isFinite(r.l)) continue;
     if (r.l <= ligne) {
-      if (!meilleur || r.l > meilleur.l || (r.l === meilleur.l && r.p >= meilleur.p && r.y >= meilleur.y)) {
-        meilleur = r;
-      }
+      if (cible === null || r.l > cible) cible = r.l;
+    } else if (suivante === null || r.l < suivante) {
+      suivante = r.l;
     }
+  }
+  const ligneCible = cible !== null ? cible : suivante;
+  if (ligneCible === null) return null;
+  let meilleur = null;
+  for (const r of reperes) {
+    if (!r || r.f !== fichier || r.l !== ligneCible) continue;
+    if (!meilleur || avant(r, meilleur)) meilleur = r;
   }
   return meilleur;
 }
