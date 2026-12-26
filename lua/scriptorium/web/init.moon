@@ -151,7 +151,7 @@ M.demarrer = (args) ->
             " (créez « donnees/ » dans le dossier courant ou passez --donnees DOSSIER)")
   contexte.racine = unix.realpath(dossier) or echec("dossier de données absent : " .. dossier)
   etat_racine = unix.stat(contexte.racine)
-  if not etat_racine or not unix.S_ISDIR(etat_racine\mode()) 
+  if not etat_racine or not unix.S_ISDIR(etat_racine\mode())
     echec("dossier de données absent : " .. dossier)
   contexte.serveur = unix.getpid()
   ProgramAddr(contexte.adresse_ecoute)

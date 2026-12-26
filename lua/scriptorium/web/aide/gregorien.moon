@@ -7,7 +7,7 @@
   ligne_neume = (nom, ecriture, id, description) ->
     e = c.ex.par_id[id]
     attributs = {}
-    if nom == "Note liquescente" 
+    if nom == "Note liquescente"
       attributs.class = "nom-long"
 
     return h.tr({
@@ -23,7 +23,7 @@
     { "i", "si" }, { "j", "do" }, { "k", "ré" }, { "l", "mi" }, { "m", "fa" },
   }
   lettres_hauteurs,notes_hauteurs = {}, {}
-  for _, ligne in ipairs(hauteurs) 
+  for _, ligne in ipairs(hauteurs)
     lettres_hauteurs[#lettres_hauteurs + 1] = h.th({ scope: "col" }, E(ligne[1]))
     notes_hauteurs[#notes_hauteurs + 1] = h.td(E(ligne[2]))
 

@@ -61,8 +61,8 @@ images = {
   },
 }
 
-for _, e in ipairs(exemples.liste) 
-  if e.image 
+for _, e in ipairs(exemples.liste)
+  if e.image
     images[e.image] = { alt: e.alt }
 
 
@@ -118,11 +118,11 @@ body:has(.aide-page){max-width:54rem;line-height:1.6}
 
 img = (nom, alt) ->
   meta = images[nom]
-  if not meta 
+  if not meta
     return ""
 
   d = dimensions[nom]
-  if not d 
+  if not d
     error("dimensions absentes pour l’image du guide : " .. tostring(nom))
 
   return h.img({
@@ -135,7 +135,7 @@ img = (nom, alt) ->
 
 figure = (nom, legende) ->
   contenu = { img(nom) }
-  if legende and legende != "" 
+  if legende and legende != ""
     contenu[#contenu + 1] = h.figcaption(E(legende))
 
   return h.figure({ class: "aide-figure" }, contenu)
@@ -145,7 +145,7 @@ code = (texte) ->
 
 exemple = (id) ->
   e = exemples.par_id[id]
-  if not e 
+  if not e
     return ""
 
   return h.div({ class: "exemple", id: "ex-" .. id },
@@ -156,7 +156,7 @@ etape = (...) ->
   args = { ... }
   faire, voir = args[1], args[2]
   li = { h.p(faire) }
-  if voir 
+  if voir
     li[#li + 1] = h.p({ class: "note" }, "Vous voyez : ", voir)
 
   return h.li(li)
@@ -169,11 +169,11 @@ navigation = (rang) ->
   elements = { h.a({ href: "/aide", class: "sommaire", "Sommaire de l’aide" }) }
   precedent = rang > 1 and PAGES[rang - 1] or nil
   suivant = rang < #PAGES and PAGES[rang + 1] or nil
-  if precedent 
+  if precedent
     elements[#elements + 1] = h.a({ href: lien_page(precedent.id), rel: "prev" },
       "Précédent : " .. E(precedent.titre))
 
-  if suivant 
+  if suivant
     elements[#elements + 1] = h.a({ href: lien_page(suivant.id), rel: "next" },
       "Suivant : " .. E(suivant.titre))
 
@@ -181,7 +181,7 @@ navigation = (rang) ->
 
 sommaire_page = (titre) ->
   elements = {}
-  for _, p in ipairs(PAGES) 
+  for _, p in ipairs(PAGES)
     elements[#elements + 1] = h.li(
       h.a({ href: lien_page(p.id) }, E(p.titre)) .. " — " ..
       h.span({ class: "note", E(p.resume) }))
@@ -197,15 +197,15 @@ sommaire_page = (titre) ->
 contenu_page = (rang, sections) ->
   corps = {}
   toc_items = {}
-  for _, s in ipairs(sections) 
+  for _, s in ipairs(sections)
     corps[#corps + 1] = h.h2({ id: s.id }, E(s.titre))
-    for _, b in ipairs(s.blocs or {}) 
+    for _, b in ipairs(s.blocs or {})
       corps[#corps + 1] = b
 
     sous_items = {}
-    for _, sous in ipairs(s.sous or {}) 
+    for _, sous in ipairs(s.sous or {})
       corps[#corps + 1] = h.h3({ id: sous.id }, E(sous.titre))
-      for _, b in ipairs(sous.blocs or {}) 
+      for _, b in ipairs(sous.blocs or {})
         corps[#corps + 1] = b
 
       sous_items[#sous_items + 1] = h.li({
@@ -213,7 +213,7 @@ contenu_page = (rang, sections) ->
       })
 
     item = { h.a({ href: "#" .. s.id }, E(s.titre)) }
-    if #sous_items > 0 
+    if #sous_items > 0
       item[#item + 1] = h.ul(sous_items)
 
     toc_items[#toc_items + 1] = h.li(item)
@@ -223,11 +223,11 @@ contenu_page = (rang, sections) ->
     h.ul(toc_items))
   debut = { navigation(rang) }
   resultat = {}
-  for _, b in ipairs(debut) 
+  for _, b in ipairs(debut)
     resultat[#resultat + 1] = b
 
   resultat[#resultat + 1] = toc
-  for _, b in ipairs(corps) 
+  for _, b in ipairs(corps)
     resultat[#resultat + 1] = b
 
   resultat[#resultat + 1] = navigation(rang)
@@ -238,38 +238,38 @@ espaces_insecables = (html) ->
   morceaux = {}
   i, n = 1, #html
   dans_code, dans_pre, dans_muet = 0, 0, 0
-  while i <= n 
+  while i <= n
     debut = html\find("<", i, true)
     fin_texte = (debut and debut - 1) or n
-    if fin_texte >= i 
+    if fin_texte >= i
       texte = html\sub(i, fin_texte)
-      if dans_code == 0 and dans_pre == 0 and dans_muet == 0 
+      if dans_code == 0 and dans_pre == 0 and dans_muet == 0
         texte = texte\gsub("«([ \t\n]+)", "«\194\160")
         texte = texte\gsub("([ \t\n]+)»", "\194\160»")
         texte = texte\gsub("([ \t\n]+)([:;?!])", "\194\160%2")
 
       morceaux[#morceaux + 1] = texte
 
-    if not debut 
+    if not debut
       break
 
     fin = html\find(">", debut + 1, true)
-    if not fin 
+    if not fin
       morceaux[#morceaux + 1] = html\sub(debut)
       break
 
     balise = html\sub(debut, fin)
     morceaux[#morceaux + 1] = balise
     nom = balise\match("^<%s*/?%s*([%a%d]+)")
-    if nom 
+    if nom
       nom = nom\lower()
       fermante = balise\match("^<%s*/") != nil
       auto = balise\match("/%s*>$") != nil
-      if nom == "code" or nom == "pre" or nom == "style" or nom == "script" 
+      if nom == "code" or nom == "pre" or nom == "style" or nom == "script"
         delta = fermante and -1 or (auto and 0 or 1)
-        if nom == "code" 
+        if nom == "code"
           dans_code = math.max(0, dans_code + delta)
-        elseif nom == "pre" 
+        elseif nom == "pre"
           dans_pre = math.max(0, dans_pre + delta)
         else
           dans_muet = math.max(0, dans_muet + delta)
@@ -284,14 +284,14 @@ espaces_insecables = (html) ->
 M.page = (id) ->
   local rang
   local page
-  for i, p in ipairs(PAGES) 
-    if p.id == id 
+  for i, p in ipairs(PAGES)
+    if p.id == id
       rang, page = i, p
 
 
   tete = h.style(STYLE_AIDE)
-  if not page 
-    if id == nil or id == "" 
+  if not page
+    if id == nil or id == ""
       return espaces_insecables(pages.page("Aide", sommaire_page(), tete, "aide")), 200, "Aide"
 
     return espaces_insecables(pages.page("Page d’aide introuvable", {
@@ -313,12 +313,12 @@ M.page = (id) ->
 
 -- Image autorisée : renvoie son type, ou nil si le nom n'est pas dans la liste.
 M.image = (nom) ->
-  if not images[nom] 
+  if not images[nom]
     return nil
 
-  if nom\match("%.webp$") 
+  if nom\match("%.webp$")
     return { type: "image/webp" }
-  elseif nom\match("%.png$") 
+  elseif nom\match("%.png$")
     return { type: "image/png" }
 
   return nil

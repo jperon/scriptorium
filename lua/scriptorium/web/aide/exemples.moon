@@ -9,11 +9,11 @@ source_document = (corps, modules, options) ->
   lignes = {
     "\\begin[papersize=" .. (options.papersize or "a5") .. ",class=plain]{document}",
   }
-  for _, module in ipairs(modules or {}) 
+  for _, module in ipairs(modules or {})
     lignes[#lignes + 1] = "\\use[module=packages." .. module .. "]"
 
   lignes[#lignes + 1] = "\\nofolios"
-  lignes[#lignes + 1] = "\\font[family=Linux Libertine O,size="     .. (options.taille or "11pt") .. ",language=fr]"
+  lignes[#lignes + 1] = "\\font[family=Linux Libertine O,size=" .. (options.taille or "11pt") .. ",language=fr]"
   lignes[#lignes + 1] = ""
   lignes[#lignes + 1] = corps
   lignes[#lignes + 1] = "\\end{document}"
@@ -29,8 +29,8 @@ exemple = (id, corps, affiche, modules, image, alt, extras) ->
     image: image,
     alt: alt,
   }
-  for cle, valeur in pairs(extras or {}) 
-    if cle != "options" and cle != "affiche_source" 
+  for cle, valeur in pairs(extras or {})
+    if cle != "options" and cle != "affiche_source"
       e[cle] = valeur
 
 
@@ -210,7 +210,7 @@ Taille du texte
 M.liste = liste
 
 M.par_id = {}
-for _, e in ipairs(liste) 
+for _, e in ipairs(liste)
   M.par_id[e.id] = e
 
 M.source_document = source_document

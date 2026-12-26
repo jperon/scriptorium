@@ -22,14 +22,14 @@ M = {}
 
 verrouiller = (chemin) ->
   fd = assert(unix.open(chemin, unix.O_RDWR | unix.O_CREAT, 420))
-  if unix.fcntl(fd, unix.F_SETLK, unix.F_WRLCK) 
+  if unix.fcntl(fd, unix.F_SETLK, unix.F_WRLCK)
     return fd
   unix.close(fd)
   nil
 
 verrouille = (chemin) ->
   fd = unix.open(chemin, unix.O_RDWR)
-  if not fd 
+  if not fd
     return false
   genre = unix.fcntl(fd, unix.F_GETLK, unix.F_WRLCK)
   unix.close(fd)
@@ -39,7 +39,7 @@ noter = (dossier, etat) ->
   donnees.ecrire(dossier .. "/etat.json", assert(EncodeJson(etat)))
 
 normaliser_partie = (partie) ->
-  if partie == nil or partie == "" 
+  if partie == nil or partie == ""
     return nil
   partie
 
@@ -49,7 +49,7 @@ dossier_cible = (racine, nom, partie, reglages) ->
 -- Contenu brut d'etat.json dans un dossier d'état (sans verrou ni journal).
 M.etat_fichier = (dossier) ->
   texte = donnees.lire(dossier .. "/etat.json")
-  if not texte 
+  if not texte
     return { etat: "jamais" }
   return DecodeJson(texte)
 
@@ -59,28 +59,28 @@ M.etat = (racine, nom, partie) ->
   partie = normaliser_partie(partie)
   document = donnees.dossier(racine, nom)
   local reglages
-  if partie 
+  if partie
     reglages = donnees.reglages(racine, nom)
   dossier = dossier_cible(racine, nom, partie, reglages)
   -- Le verrou d'abord : un superviseur note son état avant de le lâcher.
   actif = verrouille(document .. "/.verrou")
   etat = M.etat_fichier(dossier)
-  if etat.etat == "en-cours" and not actif 
+  if etat.etat == "en-cours" and not actif
     etat.etat = "interrompu"
-  elseif etat.etat == "en-cours" and actif 
+  elseif etat.etat == "en-cours" and actif
     cible = donnees.lire(document .. "/.cible")
-    if cible ~= nil 
+    if cible ~= nil
       cible = cible\gsub("\n$", "")
-      if cible ~= (partie or "") 
+      if cible ~= (partie or "")
         etat.etat = "interrompu"
   journal = unix.open(dossier .. "/gravure.log", unix.O_RDONLY)
-  if journal 
+  if journal
     taille = unix.fstat(journal)\size()
     fin = unix.read(journal, 4000, math.max(0, taille - 4000)) or ""
     unix.close(journal)
     etat.journal = fin
-    if etat.etat == "en-cours" and etat.phase == "gravure" 
-      for page in fin\gmatch("%[(%d+)%]") 
+    if etat.etat == "en-cours" and etat.phase == "gravure"
+      for page in fin\gmatch("%[(%d+)%]")
         etat.page = tonumber(page)
   return etat
 
@@ -97,12 +97,12 @@ M.arreter = (racine, nom, partie) ->
 -- être en cours ni démarrer pendant ce temps.
 M.exclusivement = (racine, nom, action) ->
   fd = verrouiller(donnees.dossier(racine, nom) .. "/.verrou")
-  if not fd 
+  if not fd
     donnees.refus("Ce document est en cours de gravure : attendez qu’elle finisse ou " ..
       "arrêtez-la, puis recommencez.", 409)
   resultats = table.pack(pcall(action))
   unix.close(fd)
-  if not resultats[1] 
+  if not resultats[1]
     error(resultats[2], 0)
   return table.unpack(resultats, 2, resultats.n)
 
@@ -116,26 +116,26 @@ M.creer_document = (racine, nom, reglages) ->
   derive = require("scriptorium.web.derive")(racine, dossier, reglages)
   arguments = { SCRIPTORIUM_EXE, "document", "--donnees", derive.racine,
     "--profil", derive.profil, "-o", tmp }
-  for _, cle in ipairs({ "sections", "jours", "periode" }) 
-    if derive.selection[cle] 
+  for _, cle in ipairs({ "sections", "jours", "periode" })
+    if derive.selection[cle]
       arguments[#arguments + 1] = "--" .. cle
       arguments[#arguments + 1] = derive.selection[cle]
   morceaux = {}
   reussi = require("scriptorium.processus").executer(SCRIPTORIUM_EXE, arguments,
     unix.environ(), true, ((sortie) ->
-      if #morceaux < 4000 
+      if #morceaux < 4000
         morceaux[#morceaux + 1] = sortie))
-  if not reussi 
+  if not reussi
     donnees.supprimer_dossier(tmp)
     texte = table.concat(morceaux)
     local message
-    for ligne in texte\gmatch("[^\n]+") 
+    for ligne in texte\gmatch("[^\n]+")
       detail = ligne\match("^document : (.*)$")
-      if detail 
+      if detail
         message = detail
-    if not message or message == "" 
-      for ligne in texte\gmatch("[^\n]+") 
-        if ligne\match("%S") 
+    if not message or message == ""
+      for ligne in texte\gmatch("[^\n]+")
+        if ligne\match("%S")
           message = ligne
     return false, message or "la commande document a échoué."
   -- Le manifeste du générateur ne vaut plus quand l'utilisateur retire,
@@ -144,27 +144,27 @@ M.creer_document = (racine, nom, reglages) ->
   unix.unlink(tmp .. "/occurrences.tsv")
   cible = dossier .. "/livre"
   local ancien
-  if unix.stat(cible, unix.AT_SYMLINK_NOFOLLOW) 
+  if unix.stat(cible, unix.AT_SYMLINK_NOFOLLOW)
     ancien = dossier .. "/livre.ancien-" .. unix.getpid()
     donnees.supprimer_dossier(ancien)
     renomme, erreur = unix.rename(cible, ancien)
-    if not renomme 
+    if not renomme
       donnees.supprimer_dossier(tmp)
       return false, "remplacement du dossier livre impossible : " .. tostring(erreur)
   renomme, erreur = unix.rename(tmp, cible)
-  if not renomme 
-    if ancien 
+  if not renomme
+    if ancien
       unix.rename(ancien, cible)
     donnees.supprimer_dossier(tmp)
     return false, "renommage du document impossible : " .. tostring(erreur)
-  if ancien 
+  if ancien
     -- Garde le cache de gravure de l'ancien document dans le nouveau.
     cache_ancien = ancien .. "/tmp-gabc"
-    if unix.stat(cache_ancien) 
+    if unix.stat(cache_ancien)
       cache_nouveau = cible .. "/tmp-gabc"
       donnees.supprimer_dossier(cache_nouveau)
       ok_cache, erreur_cache = unix.rename(cache_ancien, cache_nouveau)
-      if not ok_cache 
+      if not ok_cache
         donnees.supprimer_dossier(cible)
         unix.rename(ancien, cible)
         return false, "déplacement du cache de gravure impossible : " .. tostring(erreur_cache)
@@ -176,22 +176,22 @@ M.creer_document = (racine, nom, reglages) ->
 verifier_jours_vides = (racine, nom, reglages, e, partie) ->
   base = donnees.dossier_editable(racine, nom, reglages)
   lire_rel = (rel) ->
-    if not inclusions.chemin_valide(base, rel) 
+    if not inclusions.chemin_valide(base, rel)
       return nil
     return donnees.lire(base .. "/" .. rel)
-  if partie 
+  if partie
     contenu = lire_rel(partie)
-    if contenu and inclusions.jour_sans_contenu(contenu) 
+    if contenu and inclusions.jour_sans_contenu(contenu)
       donnees.refus("Ce jour n’a encore aucun chant : ajoutez-en un depuis le plan " ..
 "(menu ⋯), puis gravez.", 400)
     return
   vides = inclusions.jours_sans_contenu(e.source, lire_rel)
-  if #vides == 0 
+  if #vides == 0
     return
   noms = {}
-  for _, vide in ipairs(vides) 
+  for _, vide in ipairs(vides)
     noms[#noms + 1] = "« " .. vide.titre .. " »"
-  if #vides == 1 
+  if #vides == 1
     donnees.refus("Le jour " .. noms[1] .. " n’a encore aucun chant : ajoutez-en un " ..
 "depuis le plan (menu ⋯), puis gravez.", 400)
   donnees.refus("Les jours " .. table.concat(noms, ", ") .. " n’ont encore aucun chant : " ..
@@ -204,13 +204,13 @@ M.lancer = (racine, nom, serveur, partie) ->
   dossier = donnees.dossier(racine, nom)
   reglages = donnees.reglages(racine, nom)
   e = donnees.editable(reglages)
-  if not e 
+  if not e
     donnees.refus("Ce modele est encore en préparation : ouvrez-le et cliquez sur " ..
 "« Créer le document ».", 400)
-  if partie 
+  if partie
     partie = donnees.valider_partie(racine, nom, reglages, partie)
   partition = inclusions.est_partition_source(partie)
-  if not partition 
+  if not partition
     verifier_jours_vides(racine, nom, reglages, e, partie)
   cible = dossier_cible(racine, nom, partie, reglages)
   modele_cree = (not partition) and donnees.type(reglages) ~= "libre"
@@ -220,25 +220,25 @@ M.lancer = (racine, nom, serveur, partie) ->
   if relais == 0 then
     unix.close(lecture)
     unix.setsid()
-    if assert(unix.fork()) ~= 0 
+    if assert(unix.fork()) ~= 0
       unix.exit(0)
-    ok, erreur = pcall((-> 
+    ok, erreur = pcall((->
       -- Aucun descripteur du serveur (écoute, connexion) ne doit survivre.
-      for fd = 3, 255 
-        if fd ~= ecriture 
+      for fd = 3, 255
+        if fd ~= ecriture
           unix.close(fd)
       -- Les verrous survivent à execve : leurs descripteurs restent ouverts.
-      if not verrouiller(racine .. "/documents/.verrou") 
+      if not verrouiller(racine .. "/documents/.verrou")
         unix.write(ecriture, "occupe")
         unix.exit(0)
       assert(verrouiller(dossier .. "/.verrou"))
       assert(unix.makedirs(cible))
       donnees.ecrire(dossier .. "/.cible", partie or "")
       unix.unlink(dossier .. "/arreter")
-      if modele_cree 
+      if modele_cree
         noter(cible, { etat: "en-cours", phase: "gravure", passe: 1,
           texte_sha256: empreinte })
-      else 
+      else
         noter(cible, { etat: "en-cours", phase: "génération",
           texte_sha256: empreinte })
       journal = assert(unix.open(cible .. "/gravure.log",
@@ -250,7 +250,7 @@ M.lancer = (racine, nom, serveur, partie) ->
       unix.close(nul)
       unix.close(journal)
       unix.sigprocmask(unix.SIG_SETMASK, unix.Sigset())
-      for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGPIPE, unix.SIGCHLD }) 
+      for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGPIPE, unix.SIGCHLD })
         unix.sigaction(signal, unix.SIG_DFL)
       unix.write(ecriture, "ok")
       unix.close(ecriture)
@@ -266,10 +266,10 @@ M.lancer = (racine, nom, serveur, partie) ->
   unix.wait(relais)
   reponse = unix.read(lecture)
   unix.close(lecture)
-  if reponse == "occupe" 
+  if reponse == "occupe"
     donnees.refus("Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, " ..
 "puis recommencez.", 409)
-  elseif reponse ~= "ok" 
+  elseif reponse ~= "ok"
     Log(kLogError, "lancement de la gravure : " .. tostring(reponse))
     donnees.refus("La gravure n’a pas pu démarrer : fermez Scriptorium, relancez-le et " ..
 "recommencez.", 500)
@@ -287,7 +287,7 @@ graver_sile = (racine, nom, dossier, reglages, e) ->
 nom_enveloppe = (base) ->
   debut = ".partie-" .. tostring(unix.getpid())
   nom, rang = debut .. ".sil", 1
-  while lfs.attributes(base .. "/" .. nom, "mode") 
+  while lfs.attributes(base .. "/" .. nom, "mode")
     rang = rang + 1
     nom = debut .. "-" .. rang .. ".sil"
   return nom
@@ -306,40 +306,40 @@ graver_sile_partie = (racine, nom, dossier, reglages, e, partie) ->
   contenu_maitre = donnees.lire(ed .. "/" .. e.source) or ""
   enveloppe = nom_enveloppe(ed)
   local corps
-  if inclusions.est_partition_source(partie) 
+  if inclusions.est_partition_source(partie)
     lire = (rel) ->
       return donnees.lire(ed .. "/" .. rel)
     corps = inclusions.trouver_commande_partition(e.source, partie, lire, donnees.type(reglages))
   pre = inclusions.preamble(contenu_maitre)
-  if inclusions.est_partition_source(partie) 
+  if inclusions.est_partition_source(partie)
     local module
-    if partie\match("%.gabc$") 
-      if corps and corps\match("^%s*\\gabcfile") 
+    if partie\match("%.gabc$")
+      if corps and corps\match("^%s*\\gabcfile")
         module = "packages.gabc"
-    else 
+    else
       module = "packages.lilypond"
-    if module and not pre\find(module, 1, true) 
+    if module and not pre\find(module, 1, true)
       pre = pre .. "\\use[module=" .. module .. "]\n"
   contenu = inclusions.enveloppe(pre, partie, sous, corps)
   f = assert(io.open(ed .. "/" .. enveloppe, "wb"))
   assert(f\write(contenu))
   assert(f\close())
-  ok, code = pcall((-> 
+  ok, code = pcall((->
     assert(unix.chdir(ed))
     reussi = processus.executer(SCRIPTORIUM_EXE,
       { SCRIPTORIUM_EXE, "sile", "-o", sous .. "/" .. inclusions.nom_partie(partie) .. ".pdf",
         enveloppe },
       unix.environ(), true, ((donnees_lues) -> processus.ecrire(1, donnees_lues)))
     signal = processus.interruption()
-    if signal 
+    if signal
       return 128 + signal
     return reussi and 0 or 1
   ))
   os.remove(ed .. "/" .. enveloppe)
   prefixe = enveloppe\gsub("%.sil$", "")
-  for _, extension in ipairs({ ".aux", ".toc", ".log", ".pdf" }) 
+  for _, extension in ipairs({ ".aux", ".toc", ".log", ".pdf" })
     os.remove(ed .. "/" .. prefixe .. extension)
-  if not ok 
+  if not ok
     error(code, 0)
   return code
 
@@ -367,45 +367,45 @@ graver_modele = (racine, nom, dossier, reglages, e, empreinte, partie) ->
 graver = (racine, nom, dossier, empreinte, partie) ->
   reglages = donnees.reglages(racine, nom)
   e = donnees.editable(reglages)
-  if not e 
+  if not e
     io.stderr\write("web : ce modele est encore en préparation.\n")
     return 1
-  if partie and inclusions.est_partition_source(partie) 
+  if partie and inclusions.est_partition_source(partie)
     return graver_sile_partie(racine, nom, dossier, reglages, e, partie)
-  if donnees.type(reglages) == "libre" 
-    if partie 
+  if donnees.type(reglages) == "libre"
+    if partie
       return graver_sile_partie(racine, nom, dossier, reglages, e, partie)
     return graver_sile(racine, nom, dossier, reglages, e)
   return graver_modele(racine, nom, dossier, reglages, e, empreinte, partie)
 
 dernier_message = (journal) ->
   lignes = {}
-  for ligne in (journal or "")\gmatch("[^\n]+") 
+  for ligne in (journal or "")\gmatch("[^\n]+")
     lignes[#lignes + 1] = ligne
   local message, message_grave
-  for i, ligne in ipairs(lignes) 
-    if ligne\match("^! ") or ligne\match("^police introuvable") 
+  for i, ligne in ipairs(lignes)
+    if ligne\match("^! ") or ligne\match("^police introuvable")
       bloc = { ligne }
       j = i + 1
-      while j <= #lignes 
+      while j <= #lignes
         l = lignes[j]
-        if l\match("^/zip/") or l\match("^stack traceback:") or l\match("^%[C%]") 
+        if l\match("^/zip/") or l\match("^stack traceback:") or l\match("^%[C%]")
           break
         bloc[#bloc + 1] = l
         j = j + 1
-      while #bloc > 1 and bloc[#bloc]\match("^%s*$") 
+      while #bloc > 1 and bloc[#bloc]\match("^%s*$")
         table.remove(bloc)
       message = table.concat(bloc, "\n")
-    elseif ligne\match("^document : ") or ligne\match("^grave : ") or ligne\match("^pas de point fixe") or ligne\match("^web : ") or ligne\match("^police ") 
+    elseif ligne\match("^document : ") or ligne\match("^grave : ") or ligne\match("^pas de point fixe") or ligne\match("^web : ") or ligne\match("^police ")
       message_grave = ligne
   -- Le lanceur de passes ajoute « grave : SILE a échoué… » après le message
   -- de SILE : garder le message de SILE, plus utile.
-  if message 
+  if message
     return message
   return message_grave
 
 abreger = (message) ->
-  if message and #message > 2000 
+  if message and #message > 2000
     partie = message\sub(1, 2000)
     return partie\gsub("[\192-\255][\128-\191]*$", "") .. "…"
   return message
@@ -417,7 +417,7 @@ place_partition = (base, texte, message) ->
   grave = extrait and donnees.lire(base .. "/" .. extrait)
   corps = texte and texte\match("^%s*(.-)%s*$")
   debut = grave and corps and corps ~= "" and grave\find(corps, 1, true)
-  if not debut 
+  if not debut
     return nil
   avant_partie = grave\sub(1, debut - 1)
   _, avant = avant_partie\gsub("\n", "")
@@ -425,7 +425,7 @@ place_partition = (base, texte, message) ->
   _, vides = texte_m\gsub("\n", "")
   ligne = tonumber(ligne) - avant + vides
   _, total = texte\gsub("\n", "")
-  if ligne >= 1 and ligne <= total + 1 
+  if ligne >= 1 and ligne <= total + 1
     return ligne, tonumber(colonne)
 
 -- Dans le fils du superviseur : grave un document éditable avec SILE.
@@ -436,37 +436,37 @@ M.superviser = (racine, nom, serveur, partie) ->
   cible = dossier_cible(racine, nom, partie, reglages)
   empreinte = nil
   etat_initial = donnees.lire(cible .. "/etat.json")
-  if etat_initial 
+  if etat_initial
     decode = DecodeJson(etat_initial)
     empreinte = decode and decode.texte_sha256
   signal_recu = false
-  for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP }) 
+  for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP })
     unix.sigaction signal, ((-> signal_recu = true))
   fils = assert(unix.fork())
-  if fils == 0 
+  if fils == 0
     unix.setpgid(0, 0)
     ok, code = pcall(graver, racine, nom, dossier, empreinte, partie)
-    if not ok 
+    if not ok
       io.stderr\write("web : ", type(code) == "table" and code.message or tostring(code), "\n")
       code = 1
     io.stdout\flush()
     unix.exit(code)
   unix.setpgid(fils, fils)
   local arret, depuis, statut
-  while true 
+  while true
     fini, s = unix.wait(fils, unix.WNOHANG)
-    if fini == fils 
+    if fini == fils
       statut = s
       break
-    if not arret 
-      if unix.stat(dossier .. "/arreter") 
+    if not arret
+      if unix.stat(dossier .. "/arreter")
         arret = "arrete"
-      elseif signal_recu or not unix.kill(serveur, 0) 
+      elseif signal_recu or not unix.kill(serveur, 0)
         arret = "interrompu"
-      if arret 
+      if arret
         depuis = unix.clock_gettime()
         unix.kill(-fils, unix.SIGTERM)
-    elseif unix.clock_gettime() - depuis > 10 
+    elseif unix.clock_gettime() - depuis > 10
       unix.kill(-fils, unix.SIGKILL)
     unix.nanosleep(0, 200000000)
   -- Ne rien laisser du groupe (passes, ouvriers).
@@ -474,40 +474,40 @@ M.superviser = (racine, nom, serveur, partie) ->
   reussi = unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
   etat = { etat: arret or (reussi and "fini" or "echec"),
     texte_sha256: empreinte }
-  if etat.etat == "echec" 
+  if etat.etat == "echec"
     message = dernier_message(donnees.lire(cible .. "/gravure.log"))
     e = donnees.editable(reglages)
-    if message and e 
+    if message and e
       source = partie or e.source
       traduction, ligne, colonne, fichier = diagnostiquer(message, source)
       etat.ligne, etat.colonne, etat.fichier = ligne, colonne, fichier
-      if not ligne and partie and inclusions.est_partition_source(partie) 
+      if not ligne and partie and inclusions.est_partition_source(partie)
         base = donnees.dossier_editable(racine, nom, reglages)
         texte = donnees.lire(base .. "/" .. partie)
         ligne, colonne = place_partition(base, texte, message)
-        if ligne 
+        if ligne
           etat.ligne, etat.colonne, etat.fichier = ligne, colonne, partie
-      if traduction 
+      if traduction
         etat.message, etat.origine = abreger(traduction), abreger(message)
     etat.message = etat.message or abreger(message) or "la gravure s'est arrêtée sans message : recommencez ; le journal donne le détail."
-  elseif etat.etat == "fini" 
+  elseif etat.etat == "fini"
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
     -- relu tout de suite, et reste affiché pendant la gravure suivante.
     pdf = donnees.pdf(racine, nom, reglages, partie)
     apercu = donnees.apercu_pdf(racine, nom, partie, reglages)
     ok, erreur = pcall(donnees.copier_atomique, pdf, apercu)
-    if not ok 
+    if not ok
       etat = { etat: "echec",
         message: "copie de l'aperçu impossible : " .. tostring(erreur),
         texte_sha256: empreinte }
-    else 
+    else
       -- Repères de synchronisation (absents sur les anciens PDF) : copie
       -- best-effort, sans faire échouer la gravure.
       sync = pdf .. ".sync.json"
       sync_apercu = apercu .. ".sync.json"
-      if unix.stat(sync) 
+      if unix.stat(sync)
         pcall(donnees.copier_atomique, sync, sync_apercu)
-      else 
+      else
         pcall(unix.unlink, sync_apercu)
   noter(cible, etat)
   unix.unlink(dossier .. "/arreter")

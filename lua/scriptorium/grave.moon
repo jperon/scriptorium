@@ -23,7 +23,7 @@ dire = (message) ->
 
 lire = (chemin) ->
   f = io.open(chemin, "rb")
-  if not f 
+  if not f
     return nil
   donnees = f\read("a")
   f\close()
@@ -35,7 +35,7 @@ lisible_non_vide = (chemin) ->
 
 -- retournements.tsv peut être absent quand il n'y a pas de tourne.
 fichier_passe_ok = (nom, chemin_f) ->
-  if nom == RET 
+  if nom == RET
     d = lire(chemin_f)
     if d == nil then return true
     return d != ""
@@ -54,7 +54,7 @@ existe = (chemin) ->
 -- Copie source sur cible ; sans source, la cible disparaît.
 copier = (source, cible) ->
   donnees = lire(source)
-  if donnees 
+  if donnees
     ecrire(cible, donnees)
   else
     os.remove(cible)
@@ -68,32 +68,32 @@ sha256_texte = (texte) ->
 
 revision_gabc = () ->
   ok, v = pcall(require, "scriptorium.versions")
-  if ok and type(v) == "table" and type(v.sile_gabc_rev) == "string" 
+  if ok and type(v) == "table" and type(v.sile_gabc_rev) == "string"
     return v.sile_gabc_rev
   return "inconnue"
 
 empreinte_arbre = (dir, motif) ->
   if lfs.attributes(dir, "mode") != "directory" then return dir .. "=absent"
   noms = {}
-  for nom in lfs.dir(dir) 
-    if nom != "." and nom != ".." and (not motif or nom\match(motif)) 
+  for nom in lfs.dir(dir)
+    if nom != "." and nom != ".." and (not motif or nom\match(motif))
       noms[#noms + 1] = nom
   table.sort(noms)
   h = {}
-  for _, nom in ipairs(noms) 
+  for _, nom in ipairs(noms)
     p = dir .. "/" .. nom
     a = lfs.symlinkattributes(p)
-    if a and a.mode == "directory" 
+    if a and a.mode == "directory"
       h[#h + 1] = empreinte_arbre(p, motif)
-    elseif a 
+    elseif a
       h[#h + 1] = p .. ":" .. tostring(a.size or 0) .. ":" .. tostring(a.modification or 0)
   return table.concat(h, ",")
 
 empreinte_paquets_profils = () ->
-  return empreinte_arbre("packages/scriptorium", "%.lua$") .. "\n"     .. empreinte_arbre("profils", "%.lua$") .. "\n"     .. empreinte_arbre("ressources", nil)
+  return empreinte_arbre("packages/scriptorium", "%.lua$") .. "\n" .. empreinte_arbre("profils", "%.lua$") .. "\n" .. empreinte_arbre("ressources", nil)
 
 empreinte_contenu = (ctx) ->
-  return "sha256 " .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule)     .. " " .. ctx.depart .. "\n"
+  return "sha256 " .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule) .. " " .. ctx.depart .. "\n"
 
 CACHE_OK = "sil.cache-ok"
 POINTFIXE = "sil.pointfixe"
@@ -130,24 +130,24 @@ preparerEtat = (ctx) ->
   pointfixe = lire_pointfixe(ctx)
   reprise = (pointfixe == somme) and existe(aux)
   depart_autre = false
-  if not reprise and (ancien != nil or pointfixe != nil or existe(aux) or existe(ret) or existe(mes)) 
+  if not reprise and (ancien != nil or pointfixe != nil or existe(aux) or existe(ret) or existe(mes))
     ancien_depart = nil
-    if ancien 
+    if ancien
       ancien_depart = ancien\match("^sha256 %S+ (.-)\n?$")
     depart_change = ancien_depart != nil and ancien_depart != ctx.depart
     etat_inconnu = ancien == nil or ancien_depart == nil
     fichiers = { [AUX]: aux, [RET]: ret, ["pieces-mesures.tsv"]: mes }
     fichiers_ok = true
-    for nom, f in pairs(fichiers) 
-      if not fichier_passe_ok(nom, f) 
+    for nom, f in pairs(fichiers)
+      if not fichier_passe_ok(nom, f)
         fichiers_ok = false
         break
-    if depart_change or etat_inconnu or not fichiers_ok 
-      for _, f in ipairs({ aux, mes, ret }) 
+    if depart_change or etat_inconnu or not fichiers_ok
+      for _, f in ipairs({ aux, mes, ret })
         os.remove(f)
     else
       -- Contenu modifié, mêmes maître/fragment et fichiers lisibles.
-      if pointfixe != nil 
+      if pointfixe != nil
         depart_autre = (pointfixe != somme)
       else
         depart_autre = (ancien != somme)
@@ -155,10 +155,10 @@ preparerEtat = (ctx) ->
   return reprise, depart_autre
 
 cacheVide = () ->
-  if lfs.attributes(CACHE, "mode") != "directory" 
+  if lfs.attributes(CACHE, "mode") != "directory"
     return true
-  for entree in lfs.dir(CACHE) 
-    if entree != "." and entree != ".." 
+  for entree in lfs.dir(CACHE)
+    if entree != "." and entree != ".."
       return false
   return true
 
@@ -173,29 +173,29 @@ environnement = (racine, exclure_extra) ->
     TMPDIR: racine .. "/.tmp",
     TZ: "UTC0",
   }
-  if existe(racine .. "/fonts.conf") 
+  if existe(racine .. "/fonts.conf")
     ajouts.FONTCONFIG_FILE = racine .. "/fonts.conf"
-  for _, dossier in ipairs({ ajouts.HOME, ajouts.XDG_CACHE_HOME, ajouts.TMPDIR }) 
+  for _, dossier in ipairs({ ajouts.HOME, ajouts.XDG_CACHE_HOME, ajouts.TMPDIR })
     assert(unix.makedirs(dossier))
   exclure = { GABC_ASYNC: true, SCRIPTORIUM_PASSE: true }
-  for _, nom in ipairs(exclure_extra or {}) 
+  for _, nom in ipairs(exclure_extra or {})
     exclure[nom] = true
   r = {}
-  for _, ligne in ipairs(unix.environ()) 
+  for _, ligne in ipairs(unix.environ())
     nom = ligne\match("^([^=]*)=")
-    if not ajouts[nom] and not exclure[nom] 
+    if not ajouts[nom] and not exclure[nom]
       r[#r + 1] = ligne
-  for nom, v in pairs(ajouts) 
+  for nom, v in pairs(ajouts)
     r[#r + 1] = nom .. "=" .. v
   return r
 
 nombre_processeurs = () ->
   f = io.open("/proc/cpuinfo", "rb")
-  if not f 
+  if not f
     return 1
   n = 0
-  for l in f\lines() 
-    if l\match("^processor%s*:") 
+  for l in f\lines()
+    if l\match("^processor%s*:")
       n = n + 1
   f\close()
   if n < 1 then n = 1
@@ -203,11 +203,11 @@ nombre_processeurs = () ->
 
 supprimer_recursif = (chemin) ->
   mode = lfs.symlinkattributes(chemin, "mode")
-  if not mode 
+  if not mode
     return
-  if mode == "directory" 
-    for nom in lfs.dir(chemin) 
-      if nom != "." and nom != ".." 
+  if mode == "directory"
+    for nom in lfs.dir(chemin)
+      if nom != "." and nom != ".."
         supprimer_recursif(chemin .. "/" .. nom)
     unix.rmdir(chemin)
   else
@@ -235,7 +235,7 @@ empreinte_amorce_globale = (ctx) ->
   }, "\n") .. "\n"
 
 empreinte_amorce_section = (globale, section) ->
-  return globale .. "id=" .. tostring(section.id)     .. "\nfolio=" .. tostring(section.folio)     .. "\nlen=" .. tostring(section.len) .. "\n"
+  return globale .. "id=" .. tostring(section.id) .. "\nfolio=" .. tostring(section.folio) .. "\nlen=" .. tostring(section.len) .. "\n"
 
 supprimer_reprise_sections = (ctx) ->
   supprimer_recursif(dossier_reprise_sections(ctx))
@@ -262,12 +262,12 @@ section_ok = (dir, section, globale) ->
 lancer_script_lua = (script, arguments) ->
   lecture, ecriture = assert(unix.pipe())
   pid = assert(unix.fork())
-  if pid == 0 
+  if pid == 0
     unix.close(lecture)
     unix.dup(ecriture, 1)
     unix.close(ecriture)
     unix.sigprocmask(unix.SIG_SETMASK, unix.Sigset())
-    for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGPIPE, unix.SIGCHLD }) 
+    for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGPIPE, unix.SIGCHLD })
       unix.sigaction(signal, unix.SIG_DFL)
     io.stdout\setvbuf("no")
     io.stderr\setvbuf("no")
@@ -276,11 +276,11 @@ lancer_script_lua = (script, arguments) ->
       io.stderr\flush()
       unix.exit(code or 0)
     a = { [0]: script }
-    for i, v in ipairs(arguments) 
+    for i, v in ipairs(arguments)
       a[i] = v
     _G.arg = a
     ok, err = pcall(dofile, script)
-    if not ok 
+    if not ok
       io.stderr\write("amorce_sections : " .. tostring(err) .. "\n")
       io.stderr\flush()
       unix.exit(1)
@@ -288,11 +288,11 @@ lancer_script_lua = (script, arguments) ->
     unix.exit(0)
   unix.close(ecriture)
   morceaux = {}
-  while true 
+  while true
     donnees, erreur = unix.read(lecture)
-    if donnees == "" or (not donnees and erreur\errno() != unix.EINTR) 
+    if donnees == "" or (not donnees and erreur\errno() != unix.EINTR)
       break
-    if donnees 
+    if donnees
       morceaux[#morceaux + 1] = donnees
   unix.close(lecture)
   local fini, statut
@@ -308,7 +308,7 @@ passe = (ctx, numero, asynchrone, options, cpus) ->
   env[#env + 1] = "GABC_ASYNC=" .. (asynchrone and "1" or "0")
   env[#env + 1] = "SCRIPTORIUM_PASSE=" .. numero
   arguments = { SCRIPTORIUM_EXE, "sile" }
-  for _, a in ipairs(options or ctx.options_sile or {}) 
+  for _, a in ipairs(options or ctx.options_sile or {})
     arguments[#arguments + 1] = a
   arguments[#arguments + 1] = ctx.sil
   journal = assert(io.open(chemin(ctx, JOURNAL), "wb"))
@@ -323,11 +323,11 @@ passe = (ctx, numero, asynchrone, options, cpus) ->
 
 -- Passe de préchauffage du cache de gravure : ses fichiers sont jetés.
 prechauffer = (ctx) ->
-  for _, f in ipairs(FICHIERS_PASSE) 
+  for _, f in ipairs(FICHIERS_PASSE)
     cible = chemin(ctx, f)
     copier(cible, cible .. ".avant")
   reussie = passe(ctx, 1, true, { "-o", "/dev/null" })
-  for _, f in ipairs(FICHIERS_PASSE) 
+  for _, f in ipairs(FICHIERS_PASSE)
     cible = chemin(ctx, f)
     os.remove(cible)
     os.rename(cible .. ".avant", cible)
@@ -344,19 +344,19 @@ oublier = (ctx) ->
 
 tracer = (ctx, dossier, etiquette) ->
   nom = tostring(etiquette)
-  if type(etiquette) == "number" 
+  if type(etiquette) == "number"
     nom = "p" .. etiquette
   cible = dossier .. "/" .. nom
-  if unix.makedirs(cible) 
-    for _, f in ipairs({ AUX, RET }) 
+  if unix.makedirs(cible)
+    for _, f in ipairs({ AUX, RET })
       donnees = lire(chemin(ctx, f))
-      if donnees 
+      if donnees
         ecrire(cible .. "/" .. f, donnees)
 
 -- « ?? » du PDF : sans pdftotext, pas de texte à examiner.
 texteDuPdf = (ctx, env) ->
   pdftotext = unix.commandv("pdftotext")
-  if not pdftotext 
+  if not pdftotext
     return ""
   morceaux = {}
   processus.executer(pdftotext, { pdftotext, ctx.pdf, "-" }, env, false, (d) ->
@@ -376,9 +376,9 @@ controler = (ctx, passes) ->
   ecrire(chemin(ctx, RAPPORT), ajouts, "ab")
   reussi, messages = controles.verdict(lire(chemin(ctx, RAPPORT)),
     lire(chemin(ctx, "titres.tsv")), renvois, glyphes)
-  for _, message in ipairs(messages) 
+  for _, message in ipairs(messages)
     dire(message)
-  if reussi 
+  if reussi
     dire(("grave : point fixe en %d passe(s), PDF %s")\format(passes, ctx.pdf))
     noter_cache_ok(ctx)
     noter_pointfixe(ctx)
@@ -388,11 +388,11 @@ controler = (ctx, passes) ->
 -- Découpe la sortie « list » d'amorce_sections.lua.
 lire_sections = (liste) ->
   sections = {}
-  if type(liste) != "string" 
+  if type(liste) != "string"
     return sections
-  for ligne in (liste .. "\n")\gmatch("([^\n]*)\n") 
+  for ligne in (liste .. "\n")\gmatch("([^\n]*)\n")
     id, folio, len = ligne\match("^(.-)\t(.-)\t(.*)$")
-    if id and id != "" 
+    if id and id != ""
       sections[#sections + 1] = { id: id, folio: tonumber(folio) or 1, len: tonumber(len) or 1 }
   return sections
 
@@ -400,47 +400,47 @@ lire_sections = (liste) ->
 -- changé et si l'amorce a duré moins de la moitié de la dernière passe
 -- séquentielle.
 amorce_encore_utile = (debuts_avant, debuts_apres, duree_amorce, duree_passe) ->
-  if not duree_passe or duree_passe <= 0 
+  if not duree_passe or duree_passe <= 0
     return false
-  if not duree_amorce or duree_amorce >= duree_passe / 2 
+  if not duree_amorce or duree_amorce >= duree_passe / 2
     return false
-  if #debuts_avant != #debuts_apres 
+  if #debuts_avant != #debuts_apres
     return true
-  for i, a in ipairs(debuts_avant) 
+  for i, a in ipairs(debuts_avant)
     b = debuts_apres[i]
-    if not b or a.id != b.id or a.folio != b.folio or a.len != b.len 
+    if not b or a.id != b.id or a.folio != b.folio or a.len != b.len
       return true
   return false
 
 preparer_sdir = (document, sdir) ->
   assert(unix.makedirs(sdir))
-  for nom in lfs.dir(document) 
-    if nom != "." and nom != ".." and nom != ".tmp" 
+  for nom in lfs.dir(document)
+    if nom != "." and nom != ".." and nom != ".tmp"
       src = document .. "/" .. nom
       dst = sdir .. "/" .. nom
-      if not lfs.symlinkattributes(dst) 
+      if not lfs.symlinkattributes(dst)
         unix.symlink(src, dst)
   for _, inp in ipairs({ "livre.aux", "pieces-mesures.tsv", "retournements.tsv",
     "livre-rapport.tsv", "pages.tsv" }) do
     cible = sdir .. "/" .. inp
     mode = lfs.symlinkattributes(cible, "mode")
-    if mode 
+    if mode
       os.remove(cible)
     contenu = lire(document .. "/" .. inp)
-    if contenu 
+    if contenu
       ecrire(cible, contenu)
   for _, out in ipairs({ "pieces-pages.tsv", "frises.tsv", "titres.tsv", "tournes.tsv",
     "dernier-recours.tsv", "livre-sile.log", "livre.pdf", "placement.aux",
     "placement-plan.tsv", "placement-rapport.tsv", "largeur.tsv", "section-suivante.tsv" }) do
     cible = sdir .. "/" .. out
-    if lfs.symlinkattributes(cible) 
+    if lfs.symlinkattributes(cible)
       os.remove(cible)
 
 lister_sections = (aux) ->
   script = "packages/scriptorium/amorce_sections.lua"
   if lfs.attributes(script, "mode") != "file" then return nil
   ok_call, res1, res2 = pcall(lancer_script_lua, script, { "list", aux })
-  if not ok_call or not res1 or type(res2) != "string" or res2 == "" 
+  if not ok_call or not res1 or type(res2) != "string" or res2 == ""
     return nil
   sections = lire_sections(res2)
   if #sections == 0 then return nil
@@ -454,11 +454,11 @@ empreinte_commune_sections = (ctx, ids) ->
     set[id] = true
   lire_sans_sections = (chemin) ->
     idsec = chemin\match("^partes/(.+)%.sil$")
-    if idsec and set[idsec] 
+    if idsec and set[idsec]
       return ""
     return lire(chemin)
   maitre = inclusions.empreinte(ctx.depart, lire_sans_sections, nil, ctx.preambule)
-  versions = (type(scriptorium) == "table" and type(scriptorium.versions) == "table")     and scriptorium.versions or {}
+  versions = (type(scriptorium) == "table" and type(scriptorium.versions) == "table") and scriptorium.versions or {}
   texte = table.concat({
     "v1",
     "maitre=" .. tostring(maitre),
@@ -467,15 +467,15 @@ empreinte_commune_sections = (ctx, ids) ->
     "sile_path=" .. (os.getenv("SILE_PATH") or ""),
     "luafont_path=" .. (os.getenv("LUAFONT_PATH") or ""),
   }, "\n")
-  if EncodeHex and Sha256 
+  if EncodeHex and Sha256
     return "sha256 " .. EncodeHex(Sha256(texte))
   return texte
 
 empreinte_une_section = (ctx, id) ->
-  if id == "__tete__" 
+  if id == "__tete__"
     return "__tete__"
   chemin_section = "partes/" .. id .. ".sil"
-  if not existe(chemin_section) 
+  if not existe(chemin_section)
     return "absent:" .. tostring(id)
   return inclusions.empreinte(chemin_section, lire, nil, ctx.preambule)
 
@@ -484,11 +484,11 @@ ecrire_empreintes_sections = (ctx) ->
   sections = lister_sections(aux)
   if not sections then return
   ids = {}
-  for _, s in ipairs(sections) 
+  for _, s in ipairs(sections)
     if s.id != "__tete__" then ids[#ids + 1] = s.id
   commun = empreinte_commune_sections(ctx, ids)
   lignes = { "return {", "  version = 1,", "  common = " .. string.format("%q", commun) .. ",", "  sections = {" }
-  for _, s in ipairs(sections) 
+  for _, s in ipairs(sections)
     emp = empreinte_une_section(ctx, s.id)
     lignes[#lignes + 1] = "    { id = " .. string.format("%q", tostring(s.id)) .. ", empreinte = " .. string.format("%q", tostring(emp)) .. " },"
   lignes[#lignes + 1] = "  },"
@@ -515,7 +515,7 @@ amorce_sections_supporte_partiel = () ->
 
 compter_sections = (sections) ->
   n = 0
-  for _, s in ipairs(sections) 
+  for _, s in ipairs(sections)
     if s.id != "__tete__" then n = n + 1
   return n
 
@@ -533,14 +533,14 @@ planifier = (sections, sections_paralleles) ->
 
   auto = (sections_paralleles == "auto")
   n_fixe = nil
-  if not auto 
+  if not auto
     n_fixe = tonumber(sections_paralleles) or 0
     if n_fixe <= 1 then return nil
 
   permis = coeurs.permis()
   topo = coeurs.topologie("/sys/devices/system/cpu", permis)
 
-  if not topo 
+  if not topo
     n = auto and 3 or n_fixe
     if n > n_sections then n = n_sections
     nproc = nombre_processeurs()
@@ -560,21 +560,21 @@ planifier = (sections, sections_paralleles) ->
 
   local n
   vitesses_n = nil
-  if auto 
+  if auto
     n = nil
-    if mesures 
+    if mesures
       n = coeurs.choisir(mesures, longueurs)
       if n and mesures[n] then vitesses_n = mesures[n]
     if not n then n = math.min(3, nmax)
   else
     n = n_fixe
     if n > nmax then n = nmax
-    if mesures and mesures[n] 
+    if mesures and mesures[n]
       vitesses_n = mesures[n]
-    elseif mesures 
+    elseif mesures
       meilleur = nil
-      for k, _ in pairs(mesures) 
-        if type(k) == "number" and k <= n and (not meilleur or k > meilleur) 
+      for k, _ in pairs(mesures)
+        if type(k) == "number" and k <= n and (not meilleur or k > meilleur)
           meilleur = k
       if meilleur then vitesses_n = mesures[meilleur]
 
@@ -607,11 +607,11 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
   tmpbase = dossier_reprise_sections(ctx)
   globale = (reprise and reprise.globale) or empreinte_amorce_globale(ctx)
   deja = {}
-  if reprise and reprise.deja 
+  if reprise and reprise.deja
     for k, v in pairs(reprise.deja)
       deja[k] = v
 
-  if not reprise 
+  if not reprise
     supprimer_recursif(tmpbase)
     assert(unix.makedirs(tmpbase))
     ecrire_manifeste_reprise(ctx, globale)
@@ -624,8 +624,8 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
   total_sections = #calc
   sections_faites = 0
   -- Valider les sections déjà faites ; nettoyer les incomplètes.
-  for _, sec in ipairs(calc) 
-    if deja[sec.id] and section_ok(tmpbase, sec, globale) 
+  for _, sec in ipairs(calc)
+    if deja[sec.id] and section_ok(tmpbase, sec, globale)
       sections_faites = sections_faites + 1
     else
       if deja[sec.id] then deja[sec.id] = nil
@@ -633,18 +633,18 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
       os.remove(chemin_ok_section(tmpbase, sec.id))
 
   restantes = {}
-  for _, sec in ipairs(calc) 
-    if not deja[sec.id] 
+  for _, sec in ipairs(calc)
+    if not deja[sec.id]
       restantes[#restantes + 1] = sec
 
-  if reprise 
+  if reprise
     dire(("grave : reprise du calcul parallèle, %d sections sur %d déjà faites")\format(sections_faites, total_sections))
   else
     dire(("grave : amorçage parallèle (passe %d, %d sections, %d processus)")\format(passe, n_sections, plan.n))
 
   files = coeurs.repartir(restantes, vit)
   notifier_avancement = () ->
-    if type(avancementSections) != "function" 
+    if type(avancementSections) != "function"
       return
     pcall(avancementSections, sections_faites, total_sections)
   notifier_avancement()
@@ -657,28 +657,28 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
 
   recolter = () ->
     restants = {}
-    for _, p in ipairs(actifs) 
+    for _, p in ipairs(actifs)
       fini, statut = unix.wait(p.pid, unix.WNOHANG)
-      if fini == nil 
+      if fini == nil
         restants[#restants + 1] = p
-      elseif fini == 0 
+      elseif fini == 0
         restants[#restants + 1] = p
       else
         processus.oublier(p.pid)
         reussi = unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
-        if reussi 
+        if reussi
           marquer_section_ok(tmpbase, p.sec, globale)
           sections_faites = sections_faites + 1
           notifier_avancement()
         else
           dire("grave : amorçage parallèle : section " .. p.id .. " en échec")
           journal = lire(p.sdir .. "/livre-sile.log")
-          if journal 
+          if journal
             lignes = {}
             for l in journal\gmatch("[^\n]+")
               lignes[#lignes + 1] = l
             debut = math.max(1, #lignes - 19)
-            for i = debut, #lignes 
+            for i = debut, #lignes
               io.stderr\write(lignes[i], "\n")
           supprimer_recursif(p.sdir)
           os.remove(chemin_ok_section(tmpbase, p.id))
@@ -689,12 +689,12 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
 
   voler = () ->
     meilleur, meilleur_reste = nil, -1
-    for i = 1, plan.n 
+    for i = 1, plan.n
       file = files[i]
       reste = 0
-      for j = prochain[i], #file 
+      for j = prochain[i], #file
         reste = reste + ((type(file[j]) == "table" and file[j].len) or 1)
-      if reste > meilleur_reste and prochain[i] <= #file 
+      if reste > meilleur_reste and prochain[i] <= #file
         meilleur_reste = reste
         meilleur = i
     if not meilleur then return nil
@@ -707,7 +707,7 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
     file = files[place]
     idx = prochain[place]
     local sec
-    if file and idx <= #file 
+    if file and idx <= #file
       sec = file[idx]
       prochain[place] = idx + 1
     else
@@ -719,9 +719,9 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
     logfd = assert(unix.open(sdir .. "/livre-sile.log",
       unix.O_WRONLY | unix.O_CREAT | unix.O_TRUNC, 420))
     pid = assert(unix.fork())
-    if pid == 0 
+    if pid == 0
       pcall(() ->
-        if plan.cpus and plan.cpus[place] 
+        if plan.cpus and plan.cpus[place]
           coeurs.fixer(0, { plan.cpus[place] })
       )
       unix.chdir(sdir)
@@ -745,64 +745,64 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
     return true
 
   ok_lancement = true
-  if #restantes > 0 
+  if #restantes > 0
     ok_lancement = pcall(() ->
       -- amorcer une tâche par place
-      for place = 1, plan.n 
+      for place = 1, plan.n
         if en_echec or processus.interruption() then break
         lancer_place(place)
-      while #actifs > 0 
+      while #actifs > 0
         unix.nanosleep(0, 100000000)
         recolter()
-        if (en_echec or processus.interruption()) and #actifs > 0 
+        if (en_echec or processus.interruption()) and #actifs > 0
           for _, p in ipairs(actifs)
             unix.kill(p.pid, unix.SIGTERM)
-        if not en_echec and not processus.interruption() 
+        if not en_echec and not processus.interruption()
           -- relancer sur les places libres
           occupe = {}
           for _, p in ipairs(actifs)
             occupe[p.place] = true
-          for place = 1, plan.n 
-            if not occupe[place] 
+          for place = 1, plan.n
+            if not occupe[place]
               lancer_place(place)
     )
 
-  if not ok_lancement 
+  if not ok_lancement
     en_echec = true
     dire("grave : amorçage parallèle : erreur interne")
-  if #actifs > 0 
+  if #actifs > 0
     for _, p in ipairs(actifs)
       unix.kill(p.pid, unix.SIGTERM)
-    for _, p in ipairs(actifs) 
+    for _, p in ipairs(actifs)
       processus.oublier(p.pid)
       local fini, statut
       while true
         fini, statut = unix.wait(p.pid)
         break if fini or (statut and statut\errno() != unix.EINTR)
     -- sections interrompues : incomplètes, ne pas les laisser comme faites
-    for _, p in ipairs(actifs) 
+    for _, p in ipairs(actifs)
       supprimer_recursif(p.sdir)
       os.remove(chemin_ok_section(tmpbase, p.id))
     actifs = {}
 
-  if processus.interruption() 
+  if processus.interruption()
     return "interrompu"
   reussi = ok_lancement and not en_echec
-  if not reussi 
+  if not reussi
     -- garder les sections terminées pour une reprise, mais signaler l'échec
     return false
 
   cmd_merge = partiel and "merge-partiel" or "merge"
   args_merge = { cmd_merge, document }
-  for _, sec in ipairs(calc) 
+  for _, sec in ipairs(calc)
     args_merge[#args_merge + 1] = sec.id
     args_merge[#args_merge + 1] = tmpbase .. "/" .. sec.id
   ok_merge, res1_merge, res2_merge = lancer_script_lua(script, args_merge)
-  if not ok_merge and partiel 
+  if not ok_merge and partiel
     -- ancien amorce_sections.lua sans mode partiel : signaler au code appelant
     dire("grave : amorce_sections.lua sans fusion partielle, repli séquentiel")
   supprimer_reprise_sections(ctx)
-  if not ok_merge 
+  if not ok_merge
     dire("grave : amorçage parallèle : fusion échouée, repli séquentiel")
     return false
   return "ok"
@@ -812,42 +812,42 @@ tenter_reprise_sections = (ctx, sectionsParalleles) ->
   manifeste = lire_manifeste_reprise(ctx)
   if not manifeste then return nil
   globale = empreinte_amorce_globale(ctx)
-  if manifeste != globale 
+  if manifeste != globale
     supprimer_reprise_sections(ctx)
     return nil
   aux = chemin(ctx, AUX)
-  if not existe(aux) 
+  if not existe(aux)
     supprimer_reprise_sections(ctx)
     return nil
   sections = lister_sections(aux)
-  if not sections 
+  if not sections
     supprimer_reprise_sections(ctx)
     return nil
   plan = planifier(sections, sectionsParalleles)
-  if not plan 
+  if not plan
     supprimer_reprise_sections(ctx)
     return nil
   deja = {}
   n_deja = 0
-  for _, sec in ipairs(sections) 
-    if section_ok(dir, sec, globale) 
+  for _, sec in ipairs(sections)
+    if section_ok(dir, sec, globale)
       deja[sec.id] = true
       n_deja = n_deja + 1
-  if n_deja == 0 
+  if n_deja == 0
     supprimer_reprise_sections(ctx)
     return nil
   msg = ("grave : %d processus")\format(plan.n)
-  if plan.cpus 
+  if plan.cpus
     noms = {}
     for k = 1, plan.n
       noms[#noms + 1] = tostring(plan.cpus[k])
     msg = msg .. " sur les cœurs " .. table.concat(noms, ", ")
-  if plan.profilage_s 
+  if plan.profilage_s
     msg = msg .. (" (profilage %.1f s)")\format(plan.profilage_s)
   dire(msg)
   ok_appel, res = pcall(amorce_sections, ctx, 1, plan, sections, ctx.avancementSections,
     { globale: globale, deja: deja, n_deja: n_deja })
-  if not ok_appel 
+  if not ok_appel
     return nil
   return res
 
@@ -867,8 +867,8 @@ sections_modifiees = (etat, ids_ordre, commun, empreintes) ->
     ancien_emp[tostring(s.id)] = s.empreinte
   touchees = {}
   n_reelles = 0
-  for _, id in ipairs(ids_ordre) 
-    if id != "__tete__" 
+  for _, id in ipairs(ids_ordre)
+    if id != "__tete__"
       n_reelles = n_reelles + 1
       if empreintes[id] != ancien_emp[id] then touchees[#touchees + 1] = id
   if #touchees == 0 or #touchees >= n_reelles then return nil
@@ -893,18 +893,18 @@ tenter_reprise_sections_modifiees = (ctx, sectionsParalleles) ->
     if s.id != "__tete__" then ids_reels[#ids_reels + 1] = s.id
   commun = empreinte_commune_sections(ctx, ids_reels)
   empreintes = {}
-  for _, s in ipairs(sections) 
+  for _, s in ipairs(sections)
     if s.id != "__tete__" then empreintes[tostring(s.id)] = empreinte_une_section(ctx, s.id)
   ids_touchees, n_reelles = sections_modifiees(etat, ids, commun, empreintes)
   if not ids_touchees then return nil
 
-  parallele_demande = sectionsParalleles == "auto"     or ((tonumber(sectionsParalleles) or 0) > 1)
+  parallele_demande = sectionsParalleles == "auto" or ((tonumber(sectionsParalleles) or 0) > 1)
   if not parallele_demande then return nil
   if not amorce_sections_supporte_partiel() then return nil
 
   plan = planifier(sections, sectionsParalleles)
-  if not plan 
-    if #ids_touchees <= 2 
+  if not plan
+    if #ids_touchees <= 2
       plan = { n: 1, cpus: nil, vitesses: nil }
     else
       return nil
@@ -919,17 +919,17 @@ tenter_reprise_sections_modifiees = (ctx, sectionsParalleles) ->
   set_touchees = {}
   for _, id in ipairs(ids_touchees)
     set_touchees[id] = true
-  for _, s in ipairs(sections) 
+  for _, s in ipairs(sections)
     if s.id != "__tete__" and set_touchees[tostring(s.id)] then a_calculer[#a_calculer + 1] = s
 
   dire(("grave : %d sections modifiées sur %d : %s")\format(#ids_touchees, n_reelles, table.concat(ids_touchees, ", ")))
   msg = ("grave : %d processus")\format(plan.n)
-  if plan.cpus 
+  if plan.cpus
     noms = {}
     for k = 1, plan.n
       noms[#noms + 1] = tostring(plan.cpus[k])
     msg = msg .. " sur les cœurs " .. table.concat(noms, ", ")
-  if plan.profilage_s 
+  if plan.profilage_s
     msg = msg .. (" (profilage %.1f s)")\format(plan.profilage_s)
   dire(msg)
 
@@ -943,33 +943,33 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
   sauter_premiere_passe = false
   cpus_passe = () ->
     if not cache_chaud then return nil
-    if cpus_chaud == nil 
+    if cpus_chaud == nil
       ok, r = pcall(coeurs.coeur_rapide, "/sys/devices/system/cpu")
-      if ok and r 
+      if ok and r
         cpus_chaud = r
       else
         cpus_chaud = false
     if cpus_chaud == false then return nil
     return cpus_chaud
 
-  if not ctx.partie 
-    parallele_demande = sectionsParalleles == "auto"       or ((tonumber(sectionsParalleles) or 0) > 1)
-    if parallele_demande 
+  if not ctx.partie
+    parallele_demande = sectionsParalleles == "auto" or ((tonumber(sectionsParalleles) or 0) > 1)
+    if parallele_demande
       rr = tenter_reprise_sections(ctx, sectionsParalleles)
       if rr == "interrompu" then return 128 + (processus.interruption() or 15)
-      if rr == "ok" 
+      if rr == "ok"
         sauter_premiere_passe = true
         cache_chaud = not cacheVide()
       else
         rc = tenter_reprise_sections_modifiees(ctx, sectionsParalleles)
         if rc == "interrompu" then return 128 + (processus.interruption() or 15)
-        if rc == "ok" 
+        if rc == "ok"
           sauter_premiere_passe = true
           cache_chaud = not cacheVide()
 
   debut_passe = 1
   if sauter_premiere_passe then debut_passe = 2
-  for i = debut_passe, passesMax 
+  for i = debut_passe, passesMax
     aux = chemin(ctx, AUX)
     ret = chemin(ctx, RET)
     copier(aux, aux .. ".avant")
@@ -978,15 +978,15 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
     reussie = passe(ctx, i, false, nil, cpus_passe())
     duree_passe = maintenant() - t_passe
     signal = processus.interruption()
-    if signal or not reussie 
+    if signal or not reussie
       -- ne pas laisser un fichier de passe tronqué
-      for _, nom in ipairs({ AUX, RET }) 
+      for _, nom in ipairs({ AUX, RET })
         f = chemin(ctx, nom)
         bak = f .. ".avant"
-        if existe(bak) 
+        if existe(bak)
           os.remove(f)
           os.rename(bak, f)
-      if signal 
+      if signal
         return 128 + signal
       dire(("grave : SILE a échoué à la passe %d (%s)")\format(i, chemin(ctx, JOURNAL)))
       ctx.echec_gravure = true
@@ -994,69 +994,69 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
     cache_chaud = true
     noter_cache_ok(ctx)
     trace = os.getenv("SCRIPTORIUM_TRACE")
-    if trace and trace != "" 
+    if trace and trace != ""
       tracer(ctx, trace, i)
-    if identiques(aux)       and (identiques(ret) or (not existe(ret .. ".avant") and not existe(ret))) then
+    if identiques(aux) and (identiques(ret) or (not existe(ret .. ".avant") and not existe(ret))) then
       oublier(ctx)
       return controler(ctx, i)
 
     -- Après la première passe séquentielle : amorces parallèles.
-    parallele_demande = sectionsParalleles == "auto"       or ((tonumber(sectionsParalleles) or 0) > 1)
-    if i == 1 and parallele_demande and not ctx.partie and cache_chaud 
+    parallele_demande = sectionsParalleles == "auto" or ((tonumber(sectionsParalleles) or 0) > 1)
+    if i == 1 and parallele_demande and not ctx.partie and cache_chaud
       sections = lister_sections(aux)
       plan = nil
-      if sections 
+      if sections
         plan = planifier(sections, sectionsParalleles)
-      if plan 
+      if plan
         msg = ("grave : %d processus")\format(plan.n)
-        if plan.cpus 
+        if plan.cpus
           noms = {}
           for k = 1, plan.n
             noms[#noms + 1] = tostring(plan.cpus[k])
           msg = msg .. " sur les cœurs " .. table.concat(noms, ", ")
-        if plan.profilage_s 
+        if plan.profilage_s
           msg = msg .. (" (profilage %.1f s)")\format(plan.profilage_s)
         dire(msg)
         amorce_n = 0
-        while amorce_n < passesMax 
+        while amorce_n < passesMax
           amorce_n = amorce_n + 1
-          for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) 
+          for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") })
             copier(f, f .. ".amorce-avant")
           script = "packages/scriptorium/amorce_sections.lua"
           debuts_avant = {}
           ok_av, liste_av = pcall(lancer_script_lua, script, { "list", aux })
-          if ok_av and liste_av 
+          if ok_av and liste_av
             debuts_avant = lire_sections(liste_av)
           t0 = maintenant()
           ok_appel, res_amorce = pcall(amorce_sections, ctx, i, plan, sections, ctx.avancementSections)
           duree_amorce = maintenant() - t0
-          if not ok_appel 
+          if not ok_appel
             res_amorce = false
-          if res_amorce == "interrompu" or processus.interruption() 
-            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) 
+          if res_amorce == "interrompu" or processus.interruption()
+            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") })
               os.remove(f .. ".amorce-avant")
             return 128 + (processus.interruption() or 15)
-          if res_amorce == "ok" 
+          if res_amorce == "ok"
             dire(("grave : amorce %d (%d s)")\format(amorce_n, math.floor(duree_amorce)))
             trace2 = os.getenv("SCRIPTORIUM_TRACE")
-            if trace2 and trace2 != "" 
+            if trace2 and trace2 != ""
               tracer(ctx, trace2, "amorce" .. amorce_n)
-            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) 
+            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") })
               os.remove(f .. ".amorce-avant")
             debuts_apres = {}
             ok_ap, liste_ap = pcall(lancer_script_lua, script, { "list", aux })
-            if ok_ap and liste_ap 
+            if ok_ap and liste_ap
               debuts_apres = lire_sections(liste_ap)
             -- relister pour tenir compte des sections (longueurs stables, ids stables)
-            if not amorce_encore_utile(debuts_avant, debuts_apres, duree_amorce, duree_passe) 
+            if not amorce_encore_utile(debuts_avant, debuts_apres, duree_amorce, duree_passe)
               break
             -- mise à jour des sections pour la répartition suivante
             sections2 = lister_sections(aux)
             if sections2 then sections = sections2
           else
-            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") }) 
+            for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") })
               bak = f .. ".amorce-avant"
-              if existe(bak) 
+              if existe(bak)
                 os.rename(bak, f)
               else
                 os.remove(f)
@@ -1072,7 +1072,7 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
 nom_enveloppe = () ->
   base = ".partie-" .. tostring(unix.getpid())
   essai, rang = base .. ".sil", 1
-  while lfs.attributes(essai, "mode") 
+  while lfs.attributes(essai, "mode")
     rang = rang + 1
     essai = base .. "-" .. rang .. ".sil"
   return essai
@@ -1084,13 +1084,13 @@ nom_enveloppe = () ->
 -- processus à lui ; SIGTERM l'arrête avec ses passes.
 graver_run = (options) ->
   dossier, sil = options.sil\match("^(.*/)([^/]*)$")
-  if dossier 
+  if dossier
     assert(unix.chdir(dossier))
   else
     sil = options.sil
   racine = assert(unix.getcwd())
   partie = options.partie
-  if partie == "" 
+  if partie == ""
     partie = nil
   processus.intercepter()
   ctx = {
@@ -1104,8 +1104,8 @@ graver_run = (options) ->
   }
   local enveloppe
   ok, code = pcall(() ->
-    if partie 
-      if not inclusions.chemin_valide(racine, partie) 
+    if partie
+      if not inclusions.chemin_valide(racine, partie)
         error("chemin de fragment invalide : " .. tostring(partie), 0)
       contenu_maitre = assert(lire(sil), "maître introuvable : " .. tostring(sil))
       sous = inclusions.chemin_gravure(partie)
@@ -1132,44 +1132,44 @@ graver_run = (options) ->
       -- Cache tenu pour chaud seulement si la dernière gravure réussie portait
       -- le même contenu et la même version du programme (voir docs/technique.md).
       cache_chaud = cache_chaud_marque(ctx) and not cacheVide()
-      if options.async and not cache_chaud 
+      if options.async and not cache_chaud
         reussie = prechauffer(ctx)
-        if processus.interruption() 
+        if processus.interruption()
           return 128 + processus.interruption()
-        if not reussie 
+        if not reussie
           return 1
         noter_cache_ok(ctx)
         cache_chaud = not cacheVide()
       sectionsParalleles = options.sectionsParalleles
-      if sectionsParalleles == nil 
+      if sectionsParalleles == nil
         sectionsParalleles = "auto"
       return boucle(ctx, options.passesMax, sectionsParalleles, cache_chaud)
     r = lancer()
-    if r == 1 and ctx.depart_autre_contenu and ctx.echec_gravure 
+    if r == 1 and ctx.depart_autre_contenu and ctx.echec_gravure
       dire("grave : échec après reprise d'un contenu différent, nouvelle tentative à froid")
       sauvegardes = {}
-      for _, f in ipairs({ chemin(ctx, AUX), chemin(ctx, "pieces-mesures.tsv"), chemin(ctx, RET), chemin(ctx, "pages.tsv") }) 
+      for _, f in ipairs({ chemin(ctx, AUX), chemin(ctx, "pieces-mesures.tsv"), chemin(ctx, RET), chemin(ctx, "pages.tsv") })
         bak = f .. ".sauvegarde"
         os.remove(bak)
-        if existe(f) 
+        if existe(f)
           os.rename(f, bak)
           sauvegardes[#sauvegardes + 1] = f
         os.remove(f .. ".avant")
       if not ctx.partie then supprimer_reprise_sections(ctx)
       r = lancer()
-      if r == 0 
+      if r == 0
         for _, f in ipairs(sauvegardes)
           os.remove(f .. ".sauvegarde")
       else
-        for _, f in ipairs(sauvegardes) 
+        for _, f in ipairs(sauvegardes)
           os.remove(f)
           bak = f .. ".sauvegarde"
           if existe(bak) then os.rename(bak, f)
     return r
   )
-  if enveloppe 
+  if enveloppe
     os.remove(enveloppe)
-  if not ok 
+  if not ok
     error(code, 0)
   return code
 
