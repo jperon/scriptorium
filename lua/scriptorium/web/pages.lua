@@ -786,9 +786,9 @@ local function barre_apercu ()
   }
 end
 
-local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele)
+local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele, auto_graver)
   local elements = { barre_apercu() }
-  if partie and apercu_propre and apercu_maitre then
+  if partie and apercu_maitre then
     local lib_maitre = modele and "Livre entier" or "Document entier"
     local href_partie = lien("/doc", nom, partie)
     local href_maitre = lien("/doc", nom, partie, nil, "maitre")
@@ -821,7 +821,8 @@ local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, aper
   return balise("div", { class = "apercu", id = "apercu", ["data-nom"] = E(nom),
     ["data-partie"] = E(partie or ""),
     ["data-apercu-mode"] = E(apercu_mode or "partie"),
-    ["data-apercu"] = apercu and "1" or "0" }, elements)
+    ["data-apercu"] = apercu and "1" or "0",
+    ["data-auto-graver"] = auto_graver and "1" or nil }, elements)
 end
 
 local function bloc_etat_gravure (nom, etat, pdf, apercu, partie, source, maitre)
@@ -837,7 +838,7 @@ function M.page_document (titre, saisie, d, tete, options)
   local source = d.source_nom or maitre
   local apercu = {
     bloc_apercu(d.nom, d.etat, d.apercu, d.apercu_perime, d.partie,
-      d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele),
+      d.apercu_mode, d.apercu_propre, d.apercu_maitre, d.modele, d.auto_graver_partie),
     bloc_etat_gravure(d.nom, d.etat, d.pdf, d.apercu, d.partie, source, maitre),
   }
   local panneau_saisie = balise("section", { class = "panneau panneau-saisie",

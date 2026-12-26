@@ -10,7 +10,7 @@ import {
   pagesVisibles,
   positionDepuisDefilement,
 } from "./calcul.js";
-import { fichierInclus, premierRepereFichier, reperePourLigne, reperePourPoint } from "./sync.js";
+import { premierRepereDescendants, premierRepereFichier, reperePourClic, reperePourPoint } from "./sync.js";
 import { initialiserSeparateur } from "./arbre.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.js";
@@ -471,11 +471,7 @@ function initialiserAfficheur() {
   const allerALigne = (fichier, ligne, texteLigne) => {
     if (!pdf) { montrerAvis("L’aperçu n’est pas encore prêt."); return false; }
     if (!reperes || reperes.length === 0) { montrerAvis("Aucune correspondance disponible pour ce PDF."); return false; }
-    let repere = reperePourLigne(reperes, fichier, ligne);
-    if (!repere && texteLigne) {
-      const inclus = fichierInclus(texteLigne);
-      if (inclus) repere = premierRepereFichier(reperes, inclus);
-    }
+    const repere = reperePourClic(reperes, fichier, ligne, texteLigne);
     if (!repere) { montrerAvis("Aucune correspondance trouvée pour cette ligne."); return false; }
     montrerAvis("");
     return allerAuRepere(repere);
@@ -592,7 +588,22 @@ function initialiserAfficheur() {
           position.fraction,
         );
       } else {
-        defilement.scrollTop = 0;
+        const partieCible = racine.dataset.partie || "";
+        const repereInitial =
+          partieCible && modeApercu() === "maitre"
+            ? (premierRepereFichier(reperes, partieCible) || premierRepereDescendants(reperes, partieCible))
+            : null;
+        if (repereInitial) {
+          const index = Math.max(0, Math.min(total - 1, (repereInitial.p || 1) - 1));
+          const y = Number.isFinite(repereInitial.y) ? repereInitial.y : 0;
+          const marge = Math.max(40, (defilement.clientHeight || 200) / 3);
+          let haut = 0;
+          for (let i = 0; i < index; i++) haut += (hauteurs[i] || 0);
+          defilement.scrollTop = Math.max(0, haut + y * echelle - marge);
+          pageAffichee = index;
+        } else {
+          defilement.scrollTop = 0;
+        }
       }
       pageAffichee = pageCourante(
         hauteurs,
@@ -874,6 +885,36 @@ function initialiserDocument() {
     }
   };
 
+  let passerAPartieApresGravure = false;
+
+  const basculerApercuVersPartie = () => {
+    if (!apercuRacine) return;
+    apercuRacine.dataset.apercuMode = "partie";
+    const choix = apercuRacine.querySelector(".choix-apercu");
+    if (!choix) return;
+    const nomDoc = apercuRacine.dataset.nom || "";
+    const partieDoc = apercuRacine.dataset.partie || "";
+    const lienMaitre = choix.querySelector("[data-apercu-choix='maitre']");
+    const lienPartie = choix.querySelector("[data-apercu-choix='partie']");
+    const libMaitre = (lienMaitre ? lienMaitre.textContent : "") || "Livre entier";
+    const libPartie = (lienPartie ? lienPartie.textContent : "") || "Cette partie";
+    choix.replaceChildren();
+    const aMaitre = document.createElement("a");
+    aMaitre.href = "/doc?nom=" + encodeURIComponent(nomDoc) + "&partie=" + encodeURIComponent(partieDoc) + "&apercu=maitre";
+    aMaitre.className = "choix-apercu-lien";
+    aMaitre.dataset.apercuChoix = "maitre";
+    aMaitre.textContent = libMaitre;
+    const sep = document.createElement("span");
+    sep.className = "choix-apercu-sep";
+    sep.setAttribute("aria-hidden", "true");
+    sep.textContent = " | ";
+    const spanPartie = document.createElement("span");
+    spanPartie.className = "choix-apercu-actif";
+    spanPartie.dataset.apercuChoix = "partie";
+    spanPartie.textContent = libPartie;
+    choix.append(aMaitre, sep, spanPartie);
+  };
+
   const demanderRafraichissement = () => {
     if (!window.scriptoriumEtat) return Promise.resolve(null);
     return window.scriptoriumEtat.rafraichir().then((etat) => {
@@ -1038,7 +1079,8 @@ function initialiserDocument() {
       etatServeur = etat.etat || "jamais";
       majMention(Boolean(etat.apercu_perime), Boolean(etat.apercu_precedent));
       // La ligne d'état de la gravure prend le relais.
-      if (messageDoc && etatServeur !== "en-cours" && messageDoc.textContent === "Gravure lancée.") {
+      if (messageDoc && etatServeur !== "en-cours"
+        && (messageDoc.textContent === "Gravure lancée." || messageDoc.textContent === "Gravure de cette partie…")) {
         afficherMessageDoc("");
       }
       // Une gravure lancée ou terminée avec succès efface l'erreur précédente.
@@ -1050,11 +1092,16 @@ function initialiserDocument() {
       }
       if (etatServeur === "fini" && gravureAttendue) {
         gravureAttendue = false;
+        if (passerAPartieApresGravure) {
+          passerAPartieApresGravure = false;
+          basculerApercuVersPartie();
+        }
         if (window.apercuScriptorium) {
           window.apercuScriptorium.recharger();
         }
       } else if (etatServeur !== "en-cours" && etatServeur !== "fini") {
         gravureAttendue = false;
+        passerAPartieApresGravure = false;
       }
       if (etatServeur === "en-cours") {
         etatAuto = reduireAuto(etatAuto, { type: "debut-gravure" }).etat;
@@ -1184,6 +1231,52 @@ function initialiserDocument() {
       envoyerDocument(false);
     }
   });
+
+  const lancerGravurePartieAuto = () => {
+    if (!apercuRacine || apercuRacine.dataset.autoGraver !== "1") return;
+    apercuRacine.dataset.autoGraver = "";
+    const nomDoc = apercuRacine.dataset.nom || "";
+    const partieDoc = apercuRacine.dataset.partie || "";
+    if (!nomDoc || !partieDoc) return;
+    passerAPartieApresGravure = (apercuRacine.dataset.apercuMode === "maitre");
+    afficherErreur("");
+    afficherMessageDoc("Gravure de cette partie…");
+    gravureAttendue = true;
+    fetch("/graver?nom=" + encodeURIComponent(nomDoc) + "&partie=" + encodeURIComponent(partieDoc), {
+      method: "POST",
+      headers: { "X-Scriptorium": "1" },
+      credentials: "same-origin",
+    })
+      .then(async (reponse) => {
+        if (!reponse.ok) {
+          gravureAttendue = false;
+          passerAPartieApresGravure = false;
+          if (reponse.status === 409) {
+            afficherMessageDoc("");
+            await demanderRafraichissement();
+            return;
+          }
+          let message = "La gravure n’a pas pu démarrer.";
+          try {
+            const texte = await reponse.text();
+            const doc = new DOMParser().parseFromString(texte, "text/html");
+            const err = doc.querySelector(".erreur");
+            if (err && err.textContent.trim()) message = err.textContent.trim();
+          } catch (_e) {}
+          afficherErreur(message);
+          afficherMessageDoc("");
+          return;
+        }
+        await demanderRafraichissement();
+      })
+      .catch((erreur) => {
+        gravureAttendue = false;
+        passerAPartieApresGravure = false;
+        afficherErreur("La gravure n’a pas pu démarrer : " + (erreur && erreur.message ? erreur.message : String(erreur)));
+        afficherMessageDoc("");
+      });
+  };
+  lancerGravurePartieAuto();
 
   window.scriptoriumDocument = {
     enregistrer: (graver) => envoyerDocument(Boolean(graver)),
