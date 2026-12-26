@@ -3187,8 +3187,45 @@ nb_versions=$(ls donnees/documents/monolivre/libre/versions/document.sil | wc -l
 grep -q 'LIGNE MODIFIEE A LA MAIN' donnees/documents/monolivre/libre/versions/document.sil/*.txt ||
   echec "version précédente sans la ligne modifiée"
 
-# La recomposition est vérifiée côté serveur (répartition refusée sinon) ;
-# les assertions ci-dessus en contrôlent les effets visibles.
+# Recomposition : le texte d'origine (lignes non vides) se retrouve
+# octet pour octet en développant les \include du maître.
+cat > recompose.lua <<'FIN'
+local base = "donnees/documents/monolivre/libre"
+local function lire(p) local f=assert(io.open(p,"rb")); local c=f:read("a"); f:close(); return c end
+local p = io.popen('ls "'..base..'/versions/document.sil/"*.txt 2>/dev/null')
+local nom = p:read("*l"); p:close(); assert(nom, "version absente")
+local original = lire(nom)
+local maitre = lire(base .. "/document.sil")
+local function lignes_non_vides(t)
+  local r = {}
+  for l in (t:gsub("\r\n","\n") .. "\n"):gmatch("(.-)\n") do
+    if l:match("%S") then r[#r+1] = l end
+  end
+  return r
+end
+local function expand(texte, vu)
+  vu = vu or {}
+  local out = {}
+  for l in (texte:gsub("\r\n","\n") .. "\n"):gmatch("(.-)\n") do
+    local code = l:gsub("%%.*$","")
+    local src = code:match("^%s*\\include%s*%[src=([^%]]+)%]%s*$")
+    if src and not vu[src] then
+      local ok, c = pcall(lire, base .. "/" .. src)
+      if ok then vu[src]=true; for _,x in ipairs(expand(c, vu)) do out[#out+1]=x end; vu[src]=nil
+      else out[#out+1]=l end
+    else out[#out+1]=l end
+  end
+  return out
+end
+local orig = lignes_non_vides(original)
+local got = {}
+for _,l in ipairs(expand(maitre)) do if l:match("%S") then got[#got+1]=l end end
+if #orig ~= #got then error("taille "..#orig.."~="..#got) end
+for i=1,#orig do if orig[i]~=got[i] then error("ligne "..i..": "..tostring(orig[i]).." ~= "..tostring(got[i])) end end
+print("recompose-ok")
+FIN
+sh "$exe" -i recompose.lua | grep -q 'recompose-ok' || echec "recomposition du monolivre différente de l'original"
+
 
 # Retour sur la page avec message.
 obtenir 200 '/doc?nom=monolivre&reparti=2'
@@ -3305,6 +3342,83 @@ SILX
 printf '{"type":"libre","titre":"Suffixe"}\n' > donnees/documents/suffixe/reglages.json
 obtenir 200 '/doc?nom=suffixe'
 ! grep -q 'Répartir en parties' message || echec "bouton Répartir affiché pour section-x"
+
+# Cas 1 : \part seul avec deux \chapter => les chapitres sont répartis.
+mkdir -p donnees/documents/partseule/libre
+cat > donnees/documents/partseule/libre/document.sil <<'SILP'
+\begin{document}
+\part{Partie}
+\chapter{Alpha}
+Texte alpha.
+\chapter{Beta}
+Texte beta.
+\end{document}
+SILP
+printf '{"type":"libre","titre":"Part seule"}\n' > donnees/documents/partseule/reglages.json
+obtenir 200 '/doc?nom=partseule'
+contient 'Répartir en parties'
+empreintep=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=partseule' -d "empreinte=$empreintep" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/partseule/libre/partes/alpha.sil || echec "chapitre alpha absent (part seule)"
+test -f donnees/documents/partseule/libre/partes/beta.sil || echec "chapitre beta absent (part seule)"
+grep -Fq '\part{Partie}' donnees/documents/partseule/libre/document.sil || echec "part perdue du maître"
+
+# Cas 2 : fichier commençant par \chapter avec deux \section => sections réparties.
+mkdir -p donnees/documents/chapitre/libre
+cat > donnees/documents/chapitre/libre/document.sil <<'SILCH'
+\chapter{Introduction}
+\section{Un}
+Texte un.
+\section{Deux}
+Texte deux.
+SILCH
+printf '{"type":"libre","titre":"Chapitre"}\n' > donnees/documents/chapitre/reglages.json
+obtenir 200 '/doc?nom=chapitre'
+contient 'Répartir en parties'
+empreinteh=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=chapitre' -d "empreinte=$empreinteh" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/chapitre/libre/partes/un.sil || echec "section un absente (fichier chapitre)"
+test -f donnees/documents/chapitre/libre/partes/deux.sil || echec "section deux absente (fichier chapitre)"
+
+# Cas 3 : \part + \chapter + \section => un fichier par chapitre, sections gardées.
+mkdir -p donnees/documents/partchap/libre
+cat > donnees/documents/partchap/libre/document.sil <<'SILPC'
+\begin{document}
+\part{P1}
+\chapter{C1}
+\section{S1}
+S1
+\section{S2}
+S2
+\chapter{C2}
+\section{S3}
+S3
+\end{document}
+SILPC
+printf '{"type":"libre","titre":"Part chap"}\n' > donnees/documents/partchap/reglages.json
+obtenir 200 '/doc?nom=partchap'
+contient 'Répartir en parties'
+empreintepc=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)
+poster 200 '/repartir?nom=partchap' -d "empreinte=$empreintepc" -H 'X-Scriptorium: 1' -H 'Accept: application/json'
+contient '"parties":2'
+test -f donnees/documents/partchap/libre/partes/c1.sil || echec "chapitre C1 absent (part/chapitre)"
+test -f donnees/documents/partchap/libre/partes/c2.sil || echec "chapitre C2 absent (part/chapitre)"
+grep -q '\\section' donnees/documents/partchap/libre/partes/c1.sil || echec "sections perdues du chapitre C1"
+grep -Fq '\part{P1}' donnees/documents/partchap/libre/document.sil || echec "part perdue du maître (part/chapitre)"
+
+# Cas 4 : une seule division => pas de bouton (invariant compter < 2).
+mkdir -p donnees/documents/unseul/libre
+cat > donnees/documents/unseul/libre/document.sil <<'SIL1'
+\begin{document}
+\chapter{Unique}
+Texte.
+\end{document}
+SIL1
+printf '{"type":"libre","titre":"Un seul"}\n' > donnees/documents/unseul/reglages.json
+obtenir 200 '/doc?nom=unseul'
+! grep -q 'Répartir en parties' message || echec "bouton Répartir affiché pour une seule division"
 
 arreter_serveur
 
