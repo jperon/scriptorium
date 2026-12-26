@@ -2899,6 +2899,24 @@ obtenir 200 "/etat?nom=gabc-essai&partie=$rel_gabc"
 grep -q '"apercu_perime":false' message ||
   echec "jour encore signalé en retard après gravure du niveau"
 
+# Aperçu du document entier depuis une partie : PDF, repères et liens.
+cmp -s "$docs/gabc-essai/dernier.pdf" "$part_pdf" &&
+  echec "le livre et la partie devraient différer"
+obtenir 200 "/pdf?nom=gabc-essai&partie=$rel_gabc&apercu=1"
+cmp message "$part_pdf" || echec "apercu=1 ne sert pas le PDF de la partie"
+obtenir 200 "/pdf?nom=gabc-essai&partie=$rel_gabc&apercu=maitre"
+cmp message "$docs/gabc-essai/dernier.pdf" ||
+  echec "apercu=maitre ne sert pas le PDF du document entier"
+obtenir 200 "/sync?nom=gabc-essai&partie=$rel_gabc&apercu=maitre"
+cmp message "$docs/gabc-essai/dernier.pdf.sync.json" ||
+  echec "apercu=maitre ne sert pas les repères du document entier"
+obtenir 200 "/doc?nom=gabc-essai&partie=$rel_gabc&apercu=maitre"
+contient 'data-apercu-mode="maitre"'
+contient 'href="/doc?nom=gabc-essai"'
+obtenir 200 "/doc?nom=gabc-essai&partie=$rel_gabc"
+contient 'data-apercu-mode="partie"'
+obtenir 400 '/doc?nom=gabc-essai&apercu=maitre'
+
 # Quitter sans gravure : réponse complète, arrêt sous 10 s même avec une
 # connexion keep-alive inactive, et le groupe du serveur n'est pas signalé.
 pgid=$(pgrp_de "$serveur")

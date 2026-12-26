@@ -270,7 +270,11 @@ local function mode_apercu (p, partie, accepte_un)
   donnees.refus("Choix d’aperçu invalide.", 400)
 end
 
--- Quelle partie sert d'aperçu ? ("maitre" => document entier).
+-- Partie dont le PDF sert d'aperçu : aucune (document entier) en mode "maitre".
+local function partie_apercu (mode, partie)
+  if mode == "maitre" then return nil end
+  return partie
+end
 
 -- Dernier PDF réussi : la copie faite à la fin de la gravure, ou à défaut le
 -- PDF courant s'il est le document fini.
@@ -496,9 +500,11 @@ local function page_document (nom, erreur, code, partie, fichier, message, aperc
       mode = "maitre" -- d'office : pas de PDF propre
     end
   end
-  local partie_ap = (mode == "maitre") and nil or partie
-  local etat_ap = (mode == "maitre") and etat_maitre or etat
-  local apercu = (mode == "maitre") and apercu_maitre or apercu_propre
+  local partie_ap = partie_apercu(mode, partie)
+  local etat_ap, apercu = etat, apercu_propre
+  if mode == "maitre" then
+    etat_ap, apercu = etat_maitre, apercu_maitre
+  end
   local d = { nom = nom, titre = documents.titre(reglages, nom), reglages = reglages,
     etat = etat, pdf = pdf_present(nom, etat, reglages, partie), partie = partie,
     fichier = fichier, piece = piece,
@@ -1235,7 +1241,7 @@ local routes = {
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
       local mode = mode_apercu(p, partie, false)
-      local partie_ap = (mode == "maitre") and nil or partie
+      local partie_ap = partie_apercu(mode, partie)
       local etat = gravure.etat(racine, nom, partie_ap)
       local chemin = chemin_sync(nom, etat, reglages, partie_ap)
       if not chemin then
@@ -1260,7 +1266,7 @@ local routes = {
       local reglages = donnees.reglages(racine, nom)
       local partie = valider_partie(nom, reglages, p)
       local mode = mode_apercu(p, partie, true)
-      local partie_ap = (mode == "maitre") and nil or partie
+      local partie_ap = partie_apercu(mode, partie)
       local etat_ap = gravure.etat(racine, nom, partie_ap)
       local chemin
       local demande_apercu = p.apercu[1] and p.apercu[1] ~= ""
@@ -1275,8 +1281,9 @@ local routes = {
       if not chemin then
         donnees.refus(PAS_DE_PDF, 404)
       end
-      local nom_fichier = (demande_apercu and partie_ap or partie)
-        and inclusions.nom_partie(demande_apercu and partie_ap or partie) or nom
+      local partie_servie = partie
+      if demande_apercu then partie_servie = partie_ap end
+      local nom_fichier = partie_servie and inclusions.nom_partie(partie_servie) or nom
       servir_pdf(chemin, nom_fichier, p.telecharger[1])
     end,
   },

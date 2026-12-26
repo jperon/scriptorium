@@ -485,7 +485,7 @@ local function lien (chemin, nom, partie, fichier, apercu)
   if fichier and fichier ~= "" then
     adresse = adresse .. "&amp;fichier=" .. E(fichier)
   end
-  if apercu and apercu ~= "" then
+  if apercu and apercu ~= "" and partie and partie ~= "" then
     adresse = adresse .. "&amp;apercu=" .. E(apercu)
   end
   return adresse
@@ -777,10 +777,10 @@ end
 
 local function bloc_apercu (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, apercu_maitre, modele)
   local elements = { barre_apercu() }
-  if partie and (apercu_propre or apercu_maitre) then
+  if partie and apercu_propre and apercu_maitre then
     local lib_maitre = modele and "Livre entier" or "Document entier"
-    local href_partie = "/doc?nom=" .. E(nom) .. "&partie=" .. E(partie)
-    local href_maitre = href_partie .. "&apercu=maitre"
+    local href_partie = lien("/doc", nom, partie)
+    local href_maitre = lien("/doc", nom, partie, nil, "maitre")
     elements[#elements + 1] = h.p { class = "choix-apercu", role = "group", ["aria-label"] = "Aperçu affiché",
       (apercu_mode == "maitre")
         and h.span { class = "choix-apercu-actif", lib_maitre }
