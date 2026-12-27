@@ -2582,6 +2582,13 @@ assert(traduction, "traduction absente")
 assert(traduction ~= message, "message non traduit")
 assert(traduction:find("titre", 1, true) and traduction:find("seul", 1, true),
   "traduction incompréhensible : " .. traduction)
+-- LilyPond en français met une espace insécable avant le deux-points.
+for _, espace in ipairs { "", " ", "\194\160", "\226\128\175" } do
+  local bloc = "! LilyPond compilation failed\na.ly:1:13: Erreur" .. espace .. ": commande inconnue"
+  local t = diagnostiquer(bloc, "a.ly")
+  assert(t == "La partition LilyPond est refusée : commande inconnue",
+    "préfixe « Erreur » mal retiré : " .. tostring(t))
+end
 print("diagnostic : titres orphelins expliqué")
 FIN
 sh "$exe" -i verifier-diagnostic-titres.lua

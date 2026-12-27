@@ -811,8 +811,6 @@ bloc_etat_gravure = (nom, etat, pdf, apercu, partie, source, maitre, fichier_ouv
     M.bloc_etat(nom, etat, pdf, apercu, false, partie, source, maitre, fichier_ouvert),
   }
 
--- d : { nom, etat, pdf, apercu, partie, source_nom, fil, avec_plan } ;
--- saisie : blocs du panneau de gauche.
 bloc_repartir = (d) ->
   return "" unless d.repartir_nombre
   h.div { class: "plan-repartir",
@@ -857,6 +855,8 @@ panneaux_plan = (d, bloc_repartir) ->
       ["aria-label"]: "Ajuster la largeur du plan" },
   }
 
+-- d : { nom, etat, pdf, apercu, partie, source_nom, fil, avec_plan } ;
+-- saisie : blocs du panneau de gauche.
 M.page_document = (titre, saisie, d, tete, options) ->
   maitre = d.editable and d.editable.source
   source = d.source_nom or maitre
