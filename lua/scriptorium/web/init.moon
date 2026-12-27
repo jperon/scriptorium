@@ -166,6 +166,7 @@ M.demarrer = (args) ->
     io.write("scriptorium : http://", contexte.adresse_ecoute == "0.0.0.0" and "127.0.0.1" or contexte.adresse_ecoute, ":", contexte.port,
       "/ (données : ", contexte.racine, ")\n")
     io.stdout\flush()
+    return
   _G.OnHttpRequest = () ->
     M.requete()
 
