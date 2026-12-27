@@ -406,10 +406,6 @@ M.preamble = (texte) ->
     morceaux[#morceaux + 1] = ls[i].brut
   return table.concat(morceaux)
 
--- Liste des \cantus d'un texte : { id, genre, titre, ligne, source }.
--- Le commentaire de fin de ligne est « Genre : Titre » ou seulement « Genre ».
--- L'identifiant suit la règle du paquet scriptorium : radical du fichier .gabc,
--- sans le suffixe « -<n> » d'une occurrence.
 extraire_genre_titre = (commentaire) ->
   genre, titre = nil, nil
   if commentaire
@@ -426,6 +422,10 @@ id_de_source = (source) ->
   radical = source\match("([^/]+)%.gabc$") or source\match("([^/]+)$") or source
   return radical\match("^([^-]+)%-%d+$") or radical
 
+-- Liste des \cantus d'un texte : { id, genre, titre, ligne, source }.
+-- Le commentaire de fin de ligne est « Genre : Titre » ou seulement « Genre ».
+-- L'identifiant suit la règle du paquet scriptorium : radical du fichier .gabc,
+-- sans le suffixe « -<n> » d'une occurrence.
 M.cantus = (texte) ->
   r = {}
   texte = texte or ""
@@ -452,7 +452,6 @@ M.cantus = (texte) ->
     else
       code, commentaire, en_bloc = decouper_ligne(ligne, en_bloc)
     if code and code\find("\\cantus", 1, true)
-      local genre, titre
       genre, titre = extraire_genre_titre(commentaire)
       depart = 1
       while true
@@ -1294,6 +1293,24 @@ M.ajouter_module = (texte, module) ->
     return nil, "insertion impossible"
   return reconstruire_lignes(nouvelle)
 
+calculer_insertion = (texte, ligne, n) ->
+  local cursor
+  if not ligne or ligne <= 0
+    cursor = n
+  else
+    cursor = math.max(1, math.min(n, math.floor(ligne)))
+  est_cantus = false
+  for _, p in ipairs(M.cantus(texte))
+    if p.ligne == cursor
+      est_cantus = true
+      break
+  if est_cantus
+    point = M.point_insertion_cantus(texte, cursor)
+    if type(point) == "number"
+      cursor = point
+  insertion = math.max(1, math.min(n + 1, cursor + 1))
+  return insertion
+
 -- Insère une citation (commande complète) au bon endroit. Rend le texte et
 -- le numéro de la ligne insérée.
 M.inserer_citation = (texte, ligne, commande) ->
@@ -1313,32 +1330,6 @@ M.inserer_citation = (texte, ligne, commande) ->
     if #ls == 0
       ls = { { texte: "", fin: "\n" } }
     n = #ls
-
-  calculer_insertion = (texte, ligne, n) ->
-    local cursor
-    if not ligne or ligne <= 0
-      cursor = n
-    else
-      cursor = math.floor(ligne)
-      if cursor < 1
-        cursor = 1
-      if cursor > n
-        cursor = n
-    est_cantus = false
-    for _, p in ipairs(M.cantus(texte))
-      if p.ligne == cursor
-        est_cantus = true
-        break
-    if est_cantus
-      point = M.point_insertion_cantus(texte, cursor)
-      if type(point) == "number"
-        cursor = point
-    insertion = cursor + 1
-    if insertion < 1
-      insertion = 1
-    if insertion > n + 1
-      insertion = n + 1
-    return insertion
 
   insertion = calculer_insertion(texte, ligne, n)
 
