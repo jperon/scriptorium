@@ -3853,6 +3853,8 @@ print('ok')
 LUA
 "$exe" -i "$travail/preambule.lua" | grep -q ok || echec "preamble font contenu"
 
+# Un échec d'execve pendant le lancement doit répondre 500, sans faux succès.
+bash "$(dirname "$0")/web-execve.sh" "$exe"
 
 empreintes > apres
 diff avant apres || echec "données d'origine modifiées"

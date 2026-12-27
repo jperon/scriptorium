@@ -213,6 +213,11 @@ M.lancer = (racine, nom, serveur, partie) ->
   cible = dossier_cible(racine, nom, partie, reglages)
   modele_cree = (not partition) and donnees.type(reglages) ~= "libre"
   empreinte = donnees.empreinte_editable(racine, nom, reglages, partie)
+  lire_reponse = (fd) ->
+    while true
+      reponse, erreur_lecture = unix.read(fd)
+      return reponse if reponse != nil
+      return "lecture du lancement : " .. tostring(erreur_lecture) unless erreur_lecture\errno! == unix.EINTR
   lecture, ecriture = assert(unix.pipe())
   relais = assert(unix.fork())
   if relais == 0 then
@@ -250,24 +255,37 @@ M.lancer = (racine, nom, serveur, partie) ->
       unix.sigprocmask(unix.SIG_SETMASK, unix.Sigset())
       for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGPIPE, unix.SIGCHLD })
         unix.sigaction(signal, unix.SIG_DFL)
-      unix.write(ecriture, "ok")
-      unix.close(ecriture)
+      -- Le pipe porte l’état du lancement. FD_CLOEXEC le ferme si execve
+      -- réussit ; sinon, l’erreur est écrite avant la sortie du fils.
+      assert(unix.fcntl(ecriture, unix.F_SETFD, unix.FD_CLOEXEC))
+      assert(unix.write(ecriture, "exec"))
       arguments = { SCRIPTORIUM_EXE, "web-gravure", racine, nom, tostring(serveur),
         partie or "" }
       env = unix.environ()
       env[#env + 1] = "SCRIPTORIUM_SYNC=1"
-      unix.execve(SCRIPTORIUM_EXE, arguments, env)
+      _, erreur_exec = unix.execve(SCRIPTORIUM_EXE, arguments, env)
+      error("execve : " .. tostring(erreur_exec), 0)
     ))
-    unix.write(ecriture, tostring(erreur))
+    if not ok
+      unix.write(ecriture, tostring(erreur))
+      unix.write(2, "lancement de la gravure : " .. tostring(erreur) .. "\n")
+      unix.exit(1)
+    unix.write(ecriture, "execve inattendu")
     unix.exit(1)
   unix.close(ecriture)
   unix.wait(relais)
-  reponse = unix.read(lecture)
+  reponse = lire_reponse(lecture)
+  demarre = false
+  -- « exec » puis EOF confirme execve ; une erreur ou un EOF avant ce
+  -- marqueur est un échec de lancement.
+  if reponse == "exec"
+    reponse = lire_reponse(lecture)
+    demarre = reponse == ""
   unix.close(lecture)
   if reponse == "occupe"
     donnees.refus("Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, " ..
 "puis recommencez.", 409)
-  elseif reponse ~= "ok"
+  elseif not demarre
     Log(kLogError, "lancement de la gravure : " .. tostring(reponse))
     donnees.refus("La gravure n’a pas pu démarrer : fermez Scriptorium, relancez-le et " ..
 "recommencez.", 500)
