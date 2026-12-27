@@ -3,8 +3,6 @@
 Uniquement ce qui reste à faire ; une ligne faite est retirée. Le livre et le
 moteur sont dans `../scriptorium/TODO.md`.
 
-## Qualité du code MoonScript
-
 ## Interface
 
 - Refaire les images du guide (`scripts/captures-aide.py`).
