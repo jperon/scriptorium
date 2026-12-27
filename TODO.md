@@ -3,12 +3,10 @@
 Uniquement ce qui reste à faire ; une ligne faite est retirée. Le livre et le
 moteur sont dans `../scriptorium/TODO.md`.
 
-## Conversion en MoonScript (worktree `../wt-moonscript`, branche `moonscript`)
+## Qualité du code MoonScript
 
-- Simplifier ensuite les fonctions trop longues (`inserer_citation` d'abord), puis `grave` et `pages`.
+- Simplifier les fonctions trop longues (`inserer_citation` d'abord), puis `grave` et `pages` ; lignes de plus de 160 caractères ; `local _` superflu dans `inclusions.moon`.
 - Ajouter aux contrôles permanents la recherche de noms globaux non déclarés.
-- Avant de fusionner : 7 contrôles, essai réel en navigateur (nouvelle partition, double-clic, Ctrl+clic), extrait de 212 pages identique, durée comparée.
-- Installer seulement si tout fonctionne comme avant, en gardant la version précédente ; donner à l'utilisateur les lignes et durées avant/après.
 
 ## Interface
 

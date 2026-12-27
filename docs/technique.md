@@ -418,7 +418,7 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   forcée de la version précédente et sans normaliser les fins de ligne ; une
   empreinte différente répond 409 « Le texte a changé entre-temps :
   rechargez la page. ». Les lignes d'un commentaire ou d'un bloc de
-  commentaire ne sont jamais touchées (liste issue de `inclusions.lua`). Si
+  commentaire ne sont jamais touchées (liste issue de `inclusions.moon`). Si
   le fichier touché est ouvert dans l'éditeur avec des modifications non
   enregistrées, l'action demande de l'enregistrer d'abord ; sinon l'éditeur
   affiche le nouveau texte. Pendant une gravure, l'écriture se comporte comme
