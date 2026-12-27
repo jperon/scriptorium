@@ -410,6 +410,22 @@ M.preamble = (texte) ->
 -- Le commentaire de fin de ligne est « Genre : Titre » ou seulement « Genre ».
 -- L'identifiant suit la règle du paquet scriptorium : radical du fichier .gabc,
 -- sans le suffixe « -<n> » d'une occurrence.
+extraire_genre_titre = (commentaire) ->
+  genre, titre = nil, nil
+  if commentaire
+    brut = commentaire\match("^%s*(.-)%s*$")
+    if brut != ""
+      g, t = brut\match("^(.-)%s*:%s*(.+)$")
+      if g and g != ""
+        genre, titre = g, t
+      else
+        genre = brut
+  return genre, titre
+
+id_de_source = (source) ->
+  radical = source\match("([^/]+)%.gabc$") or source\match("([^/]+)$") or source
+  return radical\match("^([^-]+)%-%d+$") or radical
+
 M.cantus = (texte) ->
   r = {}
   texte = texte or ""
@@ -437,14 +453,7 @@ M.cantus = (texte) ->
       code, commentaire, en_bloc = decouper_ligne(ligne, en_bloc)
     if code and code\find("\\cantus", 1, true)
       local genre, titre
-      if commentaire
-        brut = commentaire\match("^%s*(.-)%s*$")
-        if brut != ""
-          g, t = brut\match("^(.-)%s*:%s*(.+)$")
-          if g and g != ""
-            genre, titre = g, t
-          else
-            genre = brut
+      genre, titre = extraire_genre_titre(commentaire)
       depart = 1
       while true
         s, e = code\find("\\cantus", depart, true)
@@ -471,9 +480,7 @@ M.cantus = (texte) ->
             if j
               source = code\sub(i + 1, j - 1)\match("^%s*(.-)%s*$")
               if source != ""
-                radical = source\match("([^/]+)%.gabc$") or
-                  source\match("([^/]+)$") or source
-                id = radical\match("^([^-]+)%-%d+$") or radical
+                id = id_de_source(source)
                 r[#r + 1] = { id: id, genre: genre, titre: titre, ligne: numero,
                   source: source }
               depart = j + 1
@@ -1307,31 +1314,33 @@ M.inserer_citation = (texte, ligne, commande) ->
       ls = { { texte: "", fin: "\n" } }
     n = #ls
 
-  -- Curseur de départ.
-  local cursor
-  if not ligne or ligne <= 0
-    cursor = n
-  else
-    cursor = math.floor(ligne)
-    if cursor < 1
-      cursor = 1
-    if cursor > n
+  calculer_insertion = (texte, ligne, n) ->
+    local cursor
+    if not ligne or ligne <= 0
       cursor = n
-  -- Ajustement pour un bloc \cantus.
-  est_cantus = false
-  for _, p in ipairs(M.cantus(texte))
-    if p.ligne == cursor
-      est_cantus = true
-      break
-  if est_cantus
-    point = M.point_insertion_cantus(texte, cursor)
-    if type(point) == "number"
-      cursor = point
-  insertion = cursor + 1
-  if insertion < 1
-    insertion = 1
-  if insertion > n + 1
-    insertion = n + 1
+    else
+      cursor = math.floor(ligne)
+      if cursor < 1
+        cursor = 1
+      if cursor > n
+        cursor = n
+    est_cantus = false
+    for _, p in ipairs(M.cantus(texte))
+      if p.ligne == cursor
+        est_cantus = true
+        break
+    if est_cantus
+      point = M.point_insertion_cantus(texte, cursor)
+      if type(point) == "number"
+        cursor = point
+    insertion = cursor + 1
+    if insertion < 1
+      insertion = 1
+    if insertion > n + 1
+      insertion = n + 1
+    return insertion
+
+  insertion = calculer_insertion(texte, ligne, n)
 
   -- Début et fin du \begin{document}.
   local debut_doc, fin_doc
