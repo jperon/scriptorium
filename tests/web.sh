@@ -800,6 +800,8 @@ fautive '\\gabcfile{absent.gabc}' 3 'Fichier introuvable : « absent.gabc »'
 fautive '\\use[module=packages.image]\n\\img[src=absent.png]' 4 'Fichier introuvable : « absent.png »'
 fautive '\\gabc{abc}' 3 'Erreur dans un chant grégorien'
 fautive '\\use[module=packages.lilypond]\n\\begin[type=lilypond]{raw}\n\\relative { \\zorglub }\n\\end{raw}' 4 'La partition LilyPond est refusée'
+! grep -q 'La partition LilyPond est refusée : Erreur' message || echec "double « Erreur » dans le message LilyPond"
+! grep -q 'La partition LilyPond est refusée : error' message || echec "double « error » dans le message LilyPond"
 printf 'Un {texte.\n' > inclus.sil
 poster 303 '/fichier?nom=libre' -F 'fichier=@inclus.sil;filename=inclus.sil'
 fautive '\include[src=inclus.sil]' 3 'Une accolade « { »'
