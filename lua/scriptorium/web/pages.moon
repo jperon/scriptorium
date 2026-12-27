@@ -395,7 +395,10 @@ M.confirmer_quitter = (noms) ->
   for _, nom in ipairs(noms)
     cites[#cites + 1] = "« " .. E(nom) .. " »"
   pluriel = #noms > 1
-  texte = (pluriel and "Les gravures de " or "La gravure de ") .. table.concat(cites, ", ") .. (pluriel and " sont en cours." or " est en cours.") .. (pluriel and " Quitter Scriptorium les arrêtera." or " Quitter Scriptorium l'arrêtera.")
+  texte = (pluriel and "Les gravures de " or "La gravure de ") ..
+    table.concat(cites, ", ") ..
+    (pluriel and " sont en cours." or " est en cours.") ..
+    (pluriel and " Quitter Scriptorium les arrêtera." or " Quitter Scriptorium l'arrêtera.")
   return M.page("Une gravure est en cours", {
     h.p(texte),
     h.form { method: "post", action: "/quitter",
@@ -496,6 +499,40 @@ M.bloc_etat = (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_o
   journal = M.journal_etat(etat)
   source = source or maitre or "livre.sil"
   cible_partition = fichier_ouvert and est_partition_fichier(fichier_ouvert) and fichier_ouvert or nil
+
+  etat_erreur = ->
+    erreur = etat.message and etat.message != ""
+    h.div({ id: "etat-erreur", class: "erreur", role: "alert",
+      hidden: not erreur and "hidden" or nil },
+      h.span({ id: "etat-message" }, E(etat.message or "")),
+      " ",
+      h.a({ href: "/aide?page=problemes", target: "_blank", rel: "noopener", class: "aide-erreur",
+        "Que faire ?" }))
+
+  etat_ligne = (ligne, fichier, href) ->
+    h.p({ id: "etat-ligne", hidden: not ligne and "hidden" or nil },
+      h.a({ href: href,
+        ["data-ligne"]: ligne and tostring(ligne) or "",
+        ["data-fichier"]: E(fichier) },
+        ligne and ("Aller à la ligne " .. ligne) or ""))
+
+  etat_actions = (en_cours, graver, pdf, nom, partie, cible_partition) ->
+    actions = { id: "etat-actions", hidden: en_cours and "hidden" or nil }
+    if graver
+      actions[#actions + 1] = h.form { id: "etat-graver", method: "post",
+        action: lien("/graver", nom, partie, cible_partition),
+        h.button { type: "submit", title: BULLE_GRAVER, "Graver" } }
+    actions[#actions + 1] = h.p({ id: "etat-liens", hidden: not pdf and "hidden" or nil },
+      h.a({ id: "etat-voir", href: lien("/pdf", nom, partie, cible_partition), "Voir le PDF" }), " · ",
+      h.a({ id: "etat-telecharger", href: lien("/pdf", nom, partie, cible_partition) .. "&amp;telecharger=1",
+        "Télécharger" }))
+    h.div(actions)
+
+  etat_journal = (journal) ->
+    h.details({ id: "etat-journal",
+      hidden: (not journal or journal == "") and "hidden" or nil },
+      h.summary("Journal"), h.pre({ id: "etat-journal-texte" }, E(journal or "")))
+
   blocs = { id: "etat", class: "etat", ["data-etat"]: E(etat.etat),
     ["data-nom"]: E(nom), ["data-partie"]: E(partie or ""),
     ["data-source"]: E(source), ["data-maitre"]: E(maitre or ""),
@@ -503,13 +540,7 @@ M.bloc_etat = (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_o
     ["data-pdf"]: pdf and "1" or "0",
     ["data-apercu"]: apercu and "1" or "0" }
   blocs[#blocs + 1] = h.p({ id: "etat-texte", role: "status" }, E(M.texte_etat(etat)))
-  erreur = etat.message and etat.message != ""
-  blocs[#blocs + 1] = h.div({ id: "etat-erreur", class: "erreur", role: "alert",
-    hidden: not erreur and "hidden" or nil },
-    h.span({ id: "etat-message" }, E(etat.message or "")),
-    " ",
-    h.a({ href: "/aide?page=problemes", target: "_blank", rel: "noopener", class: "aide-erreur",
-      "Que faire ?" }))
+  blocs[#blocs + 1] = etat_erreur()
   ligne = etat.ligne
   fichier = etat.fichier or source
   local href
@@ -519,28 +550,13 @@ M.bloc_etat = (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_o
     href = lien("/doc", nom, cible_erreur(etat.fichier, source, maitre, partie))
   if ligne
     href = href .. "#ligne-" .. ligne
-  blocs[#blocs + 1] = h.p({ id: "etat-ligne", hidden: not ligne and "hidden" or nil },
-    h.a({ href: href,
-      ["data-ligne"]: ligne and tostring(ligne) or "",
-      ["data-fichier"]: E(fichier) },
-      ligne and ("Aller à la ligne " .. ligne) or ""))
+  blocs[#blocs + 1] = etat_ligne(ligne, fichier, href)
   cible_pdf = cible_partition or partie
   blocs[#blocs + 1] = h.form({ id: "etat-arreter", method: "post",
     action: lien("/arreter", nom, partie, cible_partition), hidden: not en_cours and "hidden" or nil },
     h.button { type: "submit", class: "danger", "Arrêter" })
-  actions = { id: "etat-actions", hidden: en_cours and "hidden" or nil }
-  if graver
-    actions[#actions + 1] = h.form { id: "etat-graver", method: "post",
-      action: lien("/graver", nom, partie, cible_partition),
-      h.button { type: "submit", title: BULLE_GRAVER, "Graver" } }
-  actions[#actions + 1] = h.p({ id: "etat-liens", hidden: not pdf and "hidden" or nil },
-    h.a({ id: "etat-voir", href: lien("/pdf", nom, partie, cible_partition), "Voir le PDF" }), " · ",
-    h.a({ id: "etat-telecharger", href: lien("/pdf", nom, partie, cible_partition) .. "&amp;telecharger=1",
-      "Télécharger" }))
-  blocs[#blocs + 1] = h.div(actions)
-  blocs[#blocs + 1] = h.details({ id: "etat-journal",
-    hidden: (not journal or journal == "") and "hidden" or nil },
-    h.summary("Journal"), h.pre({ id: "etat-journal-texte" }, E(journal or "")))
+  blocs[#blocs + 1] = etat_actions(en_cours, graver, pdf, nom, partie, cible_partition)
+  blocs[#blocs + 1] = etat_journal(journal)
   return h.div(blocs)
 
 -- Sans script, la page se recharge ; avec, l'état vient de GET /etat (JSON).
@@ -758,9 +774,11 @@ bloc_apercu = (nom, etat, apercu, perime, partie, apercu_mode, apercu_propre, ap
     href_maitre = lien("/doc", nom, partie_doc or partie, fichier, "maitre")
     lib_partie = fichier and "Cette partition" or "Cette partie"
     elements[#elements + 1] = h.p { class: "choix-apercu", role: "group", ["aria-label"]: "Aperçu affiché",
-      (apercu_mode == "maitre") and h.span({ class: "choix-apercu-actif", lib_maitre }) or h.a({ href: href_maitre, class: "choix-apercu-lien", ["data-apercu-choix"]: "maitre" }, lib_maitre),
+      (apercu_mode == "maitre") and h.span({ class: "choix-apercu-actif", lib_maitre }) or
+        h.a({ href: href_maitre, class: "choix-apercu-lien", ["data-apercu-choix"]: "maitre" }, lib_maitre),
       h.span({ class: "choix-apercu-sep", ["aria-hidden"]: "true" }, " | "),
-      (apercu_mode != "maitre") and h.span({ class: "choix-apercu-actif", lib_partie }) or h.a({ href: href_partie, class: "choix-apercu-lien", ["data-apercu-choix"]: "partie" }, lib_partie),
+      (apercu_mode != "maitre") and h.span({ class: "choix-apercu-actif", lib_partie }) or
+        h.a({ href: href_partie, class: "choix-apercu-lien", ["data-apercu-choix"]: "partie" }, lib_partie),
     }
   local mention
   if perime
@@ -813,9 +831,10 @@ M.page_document = (titre, saisie, d, tete, options) ->
   panneau_apercu = balise("section", { class: "panneau panneau-apercu",
     id: "panneau-apercu", ["aria-label"]: "Aperçu du PDF et gravure" }, apercu)
   panneaux = {}
-  bloc_repartir = ""
-  if d.repartir_nombre
-    bloc_repartir = h.div { class: "plan-repartir",
+
+  bloc_repartir = (d) ->
+    return "" unless d.repartir_nombre
+    h.div { class: "plan-repartir",
       h.p({ class: "note" },
         "Ce fichier contient " .. d.repartir_nombre .. " divisions. Répartissez-le en parties pour naviguer plus vite" .. " et graver une partie seule."),
       h.form { method: "post", action: lien("/repartir", d.nom, d.partie),
@@ -825,33 +844,41 @@ M.page_document = (titre, saisie, d, tete, options) ->
         h.button({ type: "submit" }, "Répartir en parties"),
       },
     }
-  if d.avec_plan
-    panneaux[#panneaux + 1] = balise("section", { class: "panneau panneau-plan",
-      id: "panneau-plan", ["aria-label"]: "Plan", ["data-nom"]: E(d.nom),
-      ["data-maitre"]: E(d.editable and d.editable.source or ""),
-      ["data-fichier"]: E(d.fichier or ""),
-      ["data-partie"]: E(d.partie or "") }, {
-      h.div { class: "plan-entete",
-        h.label({ ["for"]: "plan-filtre", class: "masque-visuel" }, "Filtrer le plan"),
-        h.input { type: "search", id: "plan-filtre", placeholder: "Filtrer…",
-          autocomplete: "off", spellcheck: "false" },
-      },
-      h.div { id: "plan-message", class: "note plan-message", role: "status",
-        ["aria-live"]: "polite" },
-      h.div { class: "plan-arbre", id: "plan-arbre", role: "tree",
-        ["aria-label"]: "Plan du document" },
-      bloc_repartir,
-      h.details { class: "plan-autres", id: "plan-autres",
-        h.summary("Autres fichiers"),
-        h.ul({ id: "plan-autres-liste", class: "plan-niveau" }),
-      },
-    })
-    panneaux[#panneaux + 1] = h.div { class: "separateur", id: "separateur-plan",
-      role: "separator", ["aria-orientation"]: "vertical",
-      ["aria-valuemin"]: "12", ["aria-valuemax"]: "45", ["aria-valuenow"]: "22",
-      tabindex: "0",
-      title: "Glisser pour ajuster la largeur du plan ; double-clic pour rétablir la largeur par défaut",
-      ["aria-label"]: "Ajuster la largeur du plan" }
+
+  panneaux_plan = (d, bloc_repartir) ->
+    return {} unless d.avec_plan
+    {
+      balise("section", { class: "panneau panneau-plan",
+        id: "panneau-plan", ["aria-label"]: "Plan", ["data-nom"]: E(d.nom),
+        ["data-maitre"]: E(d.editable and d.editable.source or ""),
+        ["data-fichier"]: E(d.fichier or ""),
+        ["data-partie"]: E(d.partie or "") }, {
+        h.div { class: "plan-entete",
+          h.label({ ["for"]: "plan-filtre", class: "masque-visuel" }, "Filtrer le plan"),
+          h.input { type: "search", id: "plan-filtre", placeholder: "Filtrer…",
+            autocomplete: "off", spellcheck: "false" },
+        },
+        h.div { id: "plan-message", class: "note plan-message", role: "status",
+          ["aria-live"]: "polite" },
+        h.div { class: "plan-arbre", id: "plan-arbre", role: "tree",
+          ["aria-label"]: "Plan du document" },
+        bloc_repartir,
+        h.details { class: "plan-autres", id: "plan-autres",
+          h.summary("Autres fichiers"),
+          h.ul({ id: "plan-autres-liste", class: "plan-niveau" }),
+        },
+      }),
+      h.div { class: "separateur", id: "separateur-plan",
+        role: "separator", ["aria-orientation"]: "vertical",
+        ["aria-valuemin"]: "12", ["aria-valuemax"]: "45", ["aria-valuenow"]: "22",
+        tabindex: "0",
+        title: "Glisser pour ajuster la largeur du plan ; double-clic pour rétablir la largeur par défaut",
+        ["aria-label"]: "Ajuster la largeur du plan" },
+    }
+
+  repartir_html = bloc_repartir(d)
+  for _, n in ipairs(panneaux_plan(d, repartir_html))
+    panneaux[#panneaux + 1] = n
   panneaux[#panneaux + 1] = balise("div", { class: "panneaux-edition" },
     { panneau_saisie, separateur, panneau_apercu })
   aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
@@ -879,22 +906,27 @@ M.libre = (d) ->
   partie = d.partie
   fichier = d.fichier
   source_nom = d.source_nom or d.editable.source
-  liste = {}
-  for _, nom_fichier in ipairs(fichiers)
-    liste[#liste + 1] = h.li {
-      E(nom_fichier), " ",
-      h.form { method: "post", action: lien("/fichier/supprimer", nom, partie),
-        h.input { type: "hidden", name: "fichier", value: E(nom_fichier) },
-        h.button { type: "submit", class: "danger", "Supprimer" },
-      },
-    }
-  message_autres = ""
-  if fichier and d.autres_jours and d.autres_jours > 0
-    if d.autres_jours == 1
-      message_autres = "Ce chant figure aussi dans un autre jour : la correction y vaudra aussi."
-    else
-      message_autres = "Ce chant figure aussi dans " .. d.autres_jours .. " autres jours : la correction y vaudra aussi."
-  message = message_autres
+  liste_fichiers_joints = (nom, partie, fichiers) ->
+    liste = {}
+    for _, nom_fichier in ipairs(fichiers)
+      liste[#liste + 1] = h.li {
+        E(nom_fichier), " ",
+        h.form { method: "post", action: lien("/fichier/supprimer", nom, partie),
+          h.input { type: "hidden", name: "fichier", value: E(nom_fichier) },
+          h.button { type: "submit", class: "danger", "Supprimer" },
+        },
+      }
+    return liste
+
+  message_autres = (fichier, autres_jours) ->
+    return "" unless fichier and autres_jours and autres_jours > 0
+    if autres_jours == 1
+      return "Ce chant figure aussi dans un autre jour : la correction y vaudra aussi."
+    return "Ce chant figure aussi dans " .. autres_jours .. " autres jours : la correction y vaudra aussi."
+
+  liste = liste_fichiers_joints(nom, partie, fichiers)
+  texte_autres = message_autres(fichier, d.autres_jours)
+  message = texte_autres
   if d.message and d.message != ""
     message = d.message .. (message != "" and (" " .. message) or "")
   explication = "1,5 s après la dernière frappe, enregistre et lance la gravure."
@@ -915,13 +947,15 @@ M.libre = (d) ->
         target: "_blank", rel: "noopener noreferrer", id: "corriger-gregobase",
         title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site.",
         "Corriger sur GregoBase" })
-  refaire = ""
-  if d.modele
-    refaire = h.div({ class: "refaire" },
+  bloc_refaire = (nom, modele) ->
+    return "" unless modele
+    h.div({ class: "refaire" },
       h.p({ class: "note" }, "La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
       h.form { method: "post", action: lien("/refaire", nom),
         h.button { type: "submit", "Nouveau modele avec les mêmes choix" },
       })
+
+  refaire = bloc_refaire(nom, d.modele)
   saisie = {
     M.erreur_document(erreur),
     h.form { method: "post", action: lien("/doc", nom, partie, fichier), id: FORMULAIRE, class: "saisie-source",
@@ -955,7 +989,9 @@ M.libre = (d) ->
       h.div({ id: "aide-saisie" }, ""),
     },
   }
-  tete = h.script({ src: "/editeur.js", defer: "defer" }, "") .. h.script({ src: "/apercu.js", defer: "defer" }, "") .. (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"]: "refresh", content: "3" }) or "")
+  tete = h.script({ src: "/editeur.js", defer: "defer" }, "") ..
+    h.script({ src: "/apercu.js", defer: "defer" }, "") ..
+    (etat.etat == "en-cours" and h.noscript(h.meta { ["http-equiv"]: "refresh", content: "3" }) or "")
   local titre_page
   if partie or fichier
     titre_page = (d.titre_niveau or fichier or partie) .. " — " .. d.titre
