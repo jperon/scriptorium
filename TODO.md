@@ -5,7 +5,6 @@ moteur sont dans `../scriptorium/TODO.md`.
 
 ## Conversion en MoonScript (worktree `../wt-moonscript`, branche `moonscript`)
 
-- Convertir `lua/scriptorium/web/gravure.lua` et `lua/scriptorium/inclusions.lua`, sans laisser de `.lua` à côté du `.moon`.
 - Simplifier ensuite les fonctions trop longues (`inserer_citation` d'abord), puis `grave` et `pages`.
 - Ajouter aux contrôles permanents la recherche de noms globaux non déclarés.
 - Avant de fusionner : 7 contrôles, essai réel en navigateur (nouvelle partition, double-clic, Ctrl+clic), extrait de 212 pages identique, durée comparée.
