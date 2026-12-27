@@ -1189,7 +1189,6 @@ M.point_insertion_cantus = (texte, ligne) ->
   ok, message = verifier_ligne_element(lignes, element.ligne, "cantus")
   if not ok
     return nil, message
-  local _
   _, fin = bloc_cantus(lignes, element.ligne)
   if not fin
     return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
