@@ -497,6 +497,14 @@ PY
           bash ${./tests/grave.sh} ${scriptorium}/bin/scriptorium.com ${./tests/grave} \
             ${pkgs.libertine}/share/fonts $out
         '';
+
+        # Contrôle permanent des noms globaux dans le code MoonScript.
+        globales = pkgs.runCommand "scriptorium-test-globales"
+          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript pkgs.luajitPackages.luacheck ]; }
+          ''
+            sh ${./tests/globales.sh} ${./.}
+            touch $out
+          '';
       };
 
       packages.${system} = {
