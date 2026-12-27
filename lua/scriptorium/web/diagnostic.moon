@@ -25,7 +25,7 @@ syntaxe = (detail) ->
 
 partition = (bloc) ->
   raison = bloc\match("%.ly:%d+:%d+: ([^\n]+)") or bloc\match "scoretk : ([^\n]+)"
-  raison = raison and raison\gsub("^[Ee]rreur ?: ", "")\gsub("^error: ", "")
+  raison = raison and raison\gsub("^[Ee][Rr][Rr][Ee][Uu][Rr][ \194\160\226\128\175]*:[ \194\160\226\128\175]*", "")\gsub("^[Ee][Rr][Rr][Oo][Rr][ \194\160\226\128\175]*:[ \194\160\226\128\175]*", "")
   "La partition LilyPond est refusée" .. (raison and (" : " .. raison) or ".")
 
 -- { motif, traduction(captures) }, essayés dans l'ordre.

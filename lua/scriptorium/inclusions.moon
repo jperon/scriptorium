@@ -406,6 +406,22 @@ M.preamble = (texte) ->
     morceaux[#morceaux + 1] = ls[i].brut
   return table.concat(morceaux)
 
+extraire_genre_titre = (commentaire) ->
+  genre, titre = nil, nil
+  if commentaire
+    brut = commentaire\match("^%s*(.-)%s*$")
+    if brut != ""
+      g, t = brut\match("^(.-)%s*:%s*(.+)$")
+      if g and g != ""
+        genre, titre = g, t
+      else
+        genre = brut
+  return genre, titre
+
+id_de_source = (source) ->
+  radical = source\match("([^/]+)%.gabc$") or source\match("([^/]+)$") or source
+  return radical\match("^([^-]+)%-%d+$") or radical
+
 -- Liste des \cantus d'un texte : { id, genre, titre, ligne, source }.
 -- Le commentaire de fin de ligne est « Genre : Titre » ou seulement « Genre ».
 -- L'identifiant suit la règle du paquet scriptorium : radical du fichier .gabc,
@@ -436,15 +452,7 @@ M.cantus = (texte) ->
     else
       code, commentaire, en_bloc = decouper_ligne(ligne, en_bloc)
     if code and code\find("\\cantus", 1, true)
-      local genre, titre
-      if commentaire
-        brut = commentaire\match("^%s*(.-)%s*$")
-        if brut != ""
-          g, t = brut\match("^(.-)%s*:%s*(.+)$")
-          if g and g != ""
-            genre, titre = g, t
-          else
-            genre = brut
+      genre, titre = extraire_genre_titre(commentaire)
       depart = 1
       while true
         s, e = code\find("\\cantus", depart, true)
@@ -471,9 +479,7 @@ M.cantus = (texte) ->
             if j
               source = code\sub(i + 1, j - 1)\match("^%s*(.-)%s*$")
               if source != ""
-                radical = source\match("([^/]+)%.gabc$") or
-                  source\match("([^/]+)$") or source
-                id = radical\match("^([^-]+)%-%d+$") or radical
+                id = id_de_source(source)
                 r[#r + 1] = { id: id, genre: genre, titre: titre, ligne: numero,
                   source: source }
               depart = j + 1
@@ -1189,7 +1195,6 @@ M.point_insertion_cantus = (texte, ligne) ->
   ok, message = verifier_ligne_element(lignes, element.ligne, "cantus")
   if not ok
     return nil, message
-  local _
   _, fin = bloc_cantus(lignes, element.ligne)
   if not fin
     return nil, "Cette ligne n’est plus un élément du plan : rechargez la page."
@@ -1288,6 +1293,24 @@ M.ajouter_module = (texte, module) ->
     return nil, "insertion impossible"
   return reconstruire_lignes(nouvelle)
 
+calculer_insertion = (texte, ligne, n) ->
+  local cursor
+  if not ligne or ligne <= 0
+    cursor = n
+  else
+    cursor = math.max(1, math.min(n, math.floor(ligne)))
+  est_cantus = false
+  for _, p in ipairs(M.cantus(texte))
+    if p.ligne == cursor
+      est_cantus = true
+      break
+  if est_cantus
+    point = M.point_insertion_cantus(texte, cursor)
+    if type(point) == "number"
+      cursor = point
+  insertion = math.max(1, math.min(n + 1, cursor + 1))
+  return insertion
+
 -- Insère une citation (commande complète) au bon endroit. Rend le texte et
 -- le numéro de la ligne insérée.
 M.inserer_citation = (texte, ligne, commande) ->
@@ -1308,31 +1331,7 @@ M.inserer_citation = (texte, ligne, commande) ->
       ls = { { texte: "", fin: "\n" } }
     n = #ls
 
-  -- Curseur de départ.
-  local cursor
-  if not ligne or ligne <= 0
-    cursor = n
-  else
-    cursor = math.floor(ligne)
-    if cursor < 1
-      cursor = 1
-    if cursor > n
-      cursor = n
-  -- Ajustement pour un bloc \cantus.
-  est_cantus = false
-  for _, p in ipairs(M.cantus(texte))
-    if p.ligne == cursor
-      est_cantus = true
-      break
-  if est_cantus
-    point = M.point_insertion_cantus(texte, cursor)
-    if type(point) == "number"
-      cursor = point
-  insertion = cursor + 1
-  if insertion < 1
-    insertion = 1
-  if insertion > n + 1
-    insertion = n + 1
+  insertion = calculer_insertion(texte, ligne, n)
 
   -- Début et fin du \begin{document}.
   local debut_doc, fin_doc

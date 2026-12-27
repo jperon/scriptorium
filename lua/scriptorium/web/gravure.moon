@@ -49,9 +49,7 @@ dossier_cible = (racine, nom, partie, reglages) ->
 -- Contenu brut d'etat.json dans un dossier d'état (sans verrou ni journal).
 M.etat_fichier = (dossier) ->
   texte = donnees.lire(dossier .. "/etat.json")
-  if not texte
-    return { etat: "jamais" }
-  return DecodeJson(texte)
+  texte and DecodeJson(texte) or { etat: "jamais" }
 
 -- État d'un document (ou d'un fragment) : { etat = "jamais" | "en-cours" |
 -- "fini" | "echec" | "arrete" | "interrompu", phase, passe, page, message }.
@@ -406,8 +404,7 @@ dernier_message = (journal) ->
 
 abreger = (message) ->
   if message and #message > 2000
-    partie = message\sub(1, 2000)
-    return partie\gsub("[\192-\255][\128-\191]*$", "") .. "…"
+    return message\sub(1, 2000)\gsub("[\192-\255][\128-\191]*$", "") .. "…"
   return message
 
 -- Place, dans la partition « texte », d'une erreur que LilyPond situe dans
@@ -419,10 +416,8 @@ place_partition = (base, texte, message) ->
   debut = grave and corps and corps ~= "" and grave\find(corps, 1, true)
   if not debut
     return nil
-  avant_partie = grave\sub(1, debut - 1)
-  _, avant = avant_partie\gsub("\n", "")
-  texte_m = texte\match("^%s*")
-  _, vides = texte_m\gsub("\n", "")
+  _, avant = grave\sub(1, debut - 1)\gsub("\n", "")
+  _, vides = texte\match("^%s*")\gsub("\n", "")
   ligne = tonumber(ligne) - avant + vides
   _, total = texte\gsub("\n", "")
   if ligne >= 1 and ligne <= total + 1
@@ -434,7 +429,7 @@ M.superviser = (racine, nom, serveur, partie) ->
   dossier = donnees.dossier(racine, nom)
   reglages = donnees.reglages(racine, nom)
   cible = dossier_cible(racine, nom, partie, reglages)
-  empreinte = nil
+  local empreinte
   etat_initial = donnees.lire(cible .. "/etat.json")
   if etat_initial
     decode = DecodeJson(etat_initial)

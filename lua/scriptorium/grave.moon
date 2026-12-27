@@ -712,7 +712,7 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
       prochain[place] = idx + 1
     else
       sec = voler()
-    if not sec then return false
+    return false unless sec
     sdir = tmpbase .. "/" .. sec.id
     preparer_sdir(document, sdir)
     env = environnement(sdir, { "SCRIPTORIUM_SYNC", "SCRIPTORIUM_SECTION_CIBLE", "SCRIPTORIUM_SECTION_FOLIO" })
@@ -728,9 +728,7 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
       unix.dup(logfd, 1)
       unix.dup(logfd, 2)
       unix.close(logfd)
-      e = {}
-      for _, v in ipairs(env)
-        e[#e + 1] = v
+      e = [v for v in *env]
       e[#e + 1] = "GABC_ASYNC=0"
       e[#e + 1] = "SCRIPTORIUM_PASSE=" .. tostring(passe)
       e[#e + 1] = "SCRIPTORIUM_SECTION_CIBLE=" .. sec.id
@@ -741,7 +739,7 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
       unix.exit(127)
     unix.close(logfd)
     processus.suivre(pid)
-    actifs[#actifs + 1] = { pid: pid, id: sec.id, sdir: sdir, place: place, sec: sec }
+    actifs[#actifs + 1] = { :pid, id: sec.id, :sdir, :place, :sec }
     return true
 
   ok_lancement = true
@@ -942,15 +940,12 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
   cpus_chaud = nil
   sauter_premiere_passe = false
   cpus_passe = () ->
-    if not cache_chaud then return nil
+    return nil unless cache_chaud
     if cpus_chaud == nil
       ok, r = pcall(coeurs.coeur_rapide, "/sys/devices/system/cpu")
-      if ok and r
-        cpus_chaud = r
-      else
-        cpus_chaud = false
-    if cpus_chaud == false then return nil
-    return cpus_chaud
+      cpus_chaud = (ok and r) or false
+    return nil if cpus_chaud == false
+    cpus_chaud
 
   if not ctx.partie
     parallele_demande = sectionsParalleles == "auto" or ((tonumber(sectionsParalleles) or 0) > 1)
