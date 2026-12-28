@@ -435,7 +435,7 @@ export function initialiserArbre(options = {}) {
   let autres = [];
   let ouverts = new Set();
   let fermesFiltre = new Set();
-  let fermesJoints = new Set();
+  let ouvertsJoints = new Set();
   let pieces = new Map();
   let focusDemande = false;
   let menuActif = null;
@@ -1925,7 +1925,7 @@ export function initialiserArbre(options = {}) {
       const li = creerElement("li", "plan-joint-dossier");
       li.setAttribute("role", "treeitem");
       li.setAttribute("aria-level", String(niveau));
-      const ouvert = !fermesJoints.has(cheminDossier);
+      const ouvert = ouvertsJoints.has(cheminDossier);
       li.setAttribute("aria-expanded", ouvert ? "true" : "false");
       const ligne = creerElement("div", "plan-ligne");
       const bascule = creerElement("button", "plan-bascule", ouvert ? "▾" : "▸");
@@ -1935,8 +1935,8 @@ export function initialiserArbre(options = {}) {
       bascule.addEventListener("click", (evenement) => {
         evenement.preventDefault();
         evenement.stopPropagation();
-        if (fermesJoints.has(cheminDossier)) fermesJoints.delete(cheminDossier);
-        else fermesJoints.add(cheminDossier);
+        if (ouvertsJoints.has(cheminDossier)) ouvertsJoints.delete(cheminDossier);
+        else ouvertsJoints.add(cheminDossier);
         renderAutres();
       });
       ligne.appendChild(bascule);
@@ -1945,8 +1945,8 @@ export function initialiserArbre(options = {}) {
       nomBtn.title = cheminDossier;
       nomBtn.addEventListener("click", (evenement) => {
         evenement.preventDefault();
-        if (fermesJoints.has(cheminDossier)) fermesJoints.delete(cheminDossier);
-        else fermesJoints.add(cheminDossier);
+        if (ouvertsJoints.has(cheminDossier)) ouvertsJoints.delete(cheminDossier);
+        else ouvertsJoints.add(cheminDossier);
         renderAutres();
       });
       ligne.appendChild(nomBtn);
