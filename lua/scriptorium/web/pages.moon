@@ -221,12 +221,15 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .plan-repartir p{margin:.2rem 0 .4rem}
 .plan-autres{margin-top:.6rem;font-size:.85rem}
 .plan-autres summary{cursor:pointer}
-.plan-autres ul{list-style:none;margin:.2rem 0;padding-left:.8rem}
-.plan-fichier-joint{display:flex;flex-wrap:wrap;gap:.1rem .4rem;align-items:baseline;padding:.15rem 0}
-.plan-joint-nom{font-size:.8rem;overflow-wrap:anywhere}
-.plan-joint-actions{display:inline-flex;gap:.35rem;align-items:baseline;font-size:.8rem}
+.plan-autres ul{list-style:none;margin:.2rem 0;padding-left:0}
+.plan-fichier-joint>.plan-ligne{padding:.05rem 0}
+.plan-joint-nom{font-size:.8rem}
+.plan-joint-actions{display:inline-flex;gap:.1rem;align-items:center;margin-left:.2rem;flex:none}
+.plan-joint-action{font-size:.9rem;line-height:1;padding:.05rem .2rem;text-decoration:none;cursor:pointer;color:inherit;background:none;border:0}
+.plan-joint-action:hover,.plan-joint-action:focus-visible{opacity:.7}
 .plan-joint-supprimer{display:inline;margin:0}
-.plan-joint-supprimer button{font-size:.75rem;padding:0 .2rem}
+.plan-joint-supprimer button{font-size:.9rem;line-height:1;padding:.05rem .2rem}
+.plan-joint-dossier-nom{background:none;border:0;padding:0;font:inherit;cursor:pointer;text-align:left}
 .plan-joint-ajout{display:flex;flex-direction:column;gap:.2rem;margin-top:.5rem;padding-top:.4rem;border-top:1px solid var(--bordure)}
 .plan-joint-ajout label{font-size:.8rem}
 .plan-joint-ajout input[type="file"],.plan-joint-ajout input[type="text"]{max-width:100%;font-size:.8rem}
@@ -852,7 +855,8 @@ panneaux_plan = (d, bloc_repartir) ->
       bloc_repartir,
       h.details { class: "plan-autres", id: "plan-autres",
         h.summary("Fichiers joints"),
-        h.ul({ id: "plan-autres-liste", class: "plan-niveau plan-joints-liste" }),
+        h.ul({ id: "plan-autres-liste", class: "plan-niveau plan-joints-liste",
+          role: "tree", ["aria-label"]: "Fichiers joints" }),
         h.form { method: "post", action: lien("/fichier", d.nom, d.partie),
           enctype: "multipart/form-data", class: "plan-joint-ajout",
           h.label { ["for"]: "fichier-joint-plan", "Ajouter un fichier" },

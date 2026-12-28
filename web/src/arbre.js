@@ -435,6 +435,7 @@ export function initialiserArbre(options = {}) {
   let autres = [];
   let ouverts = new Set();
   let fermesFiltre = new Set();
+  let fermesJoints = new Set();
   let pieces = new Map();
   let focusDemande = false;
   let menuActif = null;
@@ -1858,25 +1859,48 @@ export function initialiserArbre(options = {}) {
     const base =
       "nom=" + encodeURIComponent(nom) +
       (partieCourante ? "&partie=" + encodeURIComponent(partieCourante) : "");
-    for (const fichier of autres) {
+
+    const racine = { dossiers: new Map(), fichiers: [] };
+    for (const chemin of autres) {
+      const parts = chemin.split("/");
+      let noeud = racine;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const part = parts[i];
+        if (!noeud.dossiers.has(part)) {
+          noeud.dossiers.set(part, { dossiers: new Map(), fichiers: [] });
+        }
+        noeud = noeud.dossiers.get(part);
+      }
+      noeud.fichiers.push(chemin);
+    }
+
+    const rendreFichier = (chemin, parent, niveau) => {
       const li = creerElement("li", "plan-fichier-joint");
-      const nomFichier = fichier.split("/").pop() || fichier;
-      const code = creerElement("code", "plan-joint-nom", nomFichier);
-      code.title = fichier;
-      li.appendChild(code);
+      li.setAttribute("role", "treeitem");
+      li.setAttribute("aria-level", String(niveau));
+      const ligne = creerElement("div", "plan-ligne");
+      const espace = creerElement("span", "plan-bascule", "");
+      espace.setAttribute("aria-hidden", "true");
+      ligne.appendChild(espace);
+      const nomFichier = chemin.split("/").pop() || chemin;
+      const code = creerElement("code", "plan-joint-nom plan-titre", nomFichier);
+      code.title = chemin;
+      ligne.appendChild(code);
       const actions = creerElement("span", "plan-joint-actions");
-      const voir = creerElement("a", "", "Voir");
-      voir.href = "/joint?" + base + "&fichier=" + encodeURIComponent(fichier);
+      const voir = creerElement("a", "plan-joint-action", "👁");
+      voir.href = "/joint?" + base + "&fichier=" + encodeURIComponent(chemin);
       voir.target = "_blank";
       voir.rel = "noopener";
+      voir.title = "Voir";
+      voir.setAttribute("aria-label", "Voir " + nomFichier);
       actions.appendChild(voir);
-      actions.appendChild(document.createTextNode(" "));
-      const dl = creerElement("a", "", "Télécharger");
+      const dl = creerElement("a", "plan-joint-action", "⬇");
       dl.href =
-        "/joint?" + base + "&fichier=" + encodeURIComponent(fichier) +
+        "/joint?" + base + "&fichier=" + encodeURIComponent(chemin) +
         "&telecharger=1";
+      dl.title = "Télécharger";
+      dl.setAttribute("aria-label", "Télécharger " + nomFichier);
       actions.appendChild(dl);
-      actions.appendChild(document.createTextNode(" "));
       const form = document.createElement("form");
       form.method = "post";
       form.action = "/fichier/supprimer?" + base;
@@ -1884,15 +1908,77 @@ export function initialiserArbre(options = {}) {
       const champF = document.createElement("input");
       champF.type = "hidden";
       champF.name = "fichier";
-      champF.value = fichier;
+      champF.value = chemin;
       form.appendChild(champF);
-      const btn = creerElement("button", "danger", "Supprimer");
+      const btn = creerElement("button", "danger plan-joint-action", "🗑");
       btn.type = "submit";
+      btn.title = "Supprimer";
+      btn.setAttribute("aria-label", "Supprimer " + nomFichier);
       form.appendChild(btn);
       actions.appendChild(form);
-      li.appendChild(actions);
-      autresListe.appendChild(li);
-    }
+      ligne.appendChild(actions);
+      li.appendChild(ligne);
+      parent.appendChild(li);
+    };
+
+    const rendreDossier = (nomDossier, noeud, cheminDossier, parent, niveau) => {
+      const li = creerElement("li", "plan-joint-dossier");
+      li.setAttribute("role", "treeitem");
+      li.setAttribute("aria-level", String(niveau));
+      const ouvert = !fermesJoints.has(cheminDossier);
+      li.setAttribute("aria-expanded", ouvert ? "true" : "false");
+      const ligne = creerElement("div", "plan-ligne");
+      const bascule = creerElement("button", "plan-bascule", ouvert ? "▾" : "▸");
+      bascule.type = "button";
+      bascule.tabIndex = -1;
+      bascule.setAttribute("aria-hidden", "true");
+      bascule.addEventListener("click", (evenement) => {
+        evenement.preventDefault();
+        evenement.stopPropagation();
+        if (fermesJoints.has(cheminDossier)) fermesJoints.delete(cheminDossier);
+        else fermesJoints.add(cheminDossier);
+        renderAutres();
+      });
+      ligne.appendChild(bascule);
+      const nomBtn = creerElement("button", "plan-titre plan-joint-dossier-nom", nomDossier);
+      nomBtn.type = "button";
+      nomBtn.title = cheminDossier;
+      nomBtn.addEventListener("click", (evenement) => {
+        evenement.preventDefault();
+        if (fermesJoints.has(cheminDossier)) fermesJoints.delete(cheminDossier);
+        else fermesJoints.add(cheminDossier);
+        renderAutres();
+      });
+      ligne.appendChild(nomBtn);
+      li.appendChild(ligne);
+      if (ouvert) {
+        const ul = creerElement("ul", "plan-niveau");
+        ul.setAttribute("role", "group");
+        rendreContenu(noeud, cheminDossier, ul, niveau + 1);
+        li.appendChild(ul);
+      }
+      parent.appendChild(li);
+    };
+
+    const rendreContenu = (noeud, prefixe, parent, niveau) => {
+      const nomsDossiers = Array.from(noeud.dossiers.keys()).sort((a, b) =>
+        a.localeCompare(b),
+      );
+      for (const nomDossier of nomsDossiers) {
+        const cheminDossier = prefixe ? prefixe + "/" + nomDossier : nomDossier;
+        rendreDossier(
+          nomDossier,
+          noeud.dossiers.get(nomDossier),
+          cheminDossier,
+          parent,
+          niveau,
+        );
+      }
+      const fichiers = noeud.fichiers.slice().sort((a, b) => a.localeCompare(b));
+      for (const chemin of fichiers) rendreFichier(chemin, parent, niveau);
+    };
+
+    rendreContenu(racine, "", autresListe, 1);
   }
 
   let ajoutChantAdresseOuvert = false;
