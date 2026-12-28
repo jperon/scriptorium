@@ -1449,8 +1449,14 @@ export function initialiserArbre(options = {}) {
           ouvert = false;
         }
       }
+      const etatPiecesRacine = !noeud.partie ? pieces.get("") : null;
+      const aPiecesRacine =
+        Boolean(etatPiecesRacine) &&
+        Array.isArray(etatPiecesRacine.liste) &&
+        etatPiecesRacine.liste.length > 0;
       const depliable =
-        !noeud.manquant && (tousEnfants.length > 0 || Boolean(noeud.partie));
+        !noeud.manquant &&
+        (tousEnfants.length > 0 || Boolean(noeud.partie) || aPiecesRacine);
 
       const li = creerElement("li");
       li.setAttribute("role", "treeitem");
@@ -1623,9 +1629,10 @@ export function initialiserArbre(options = {}) {
             rendreNoeud(enfant, sous, niveau + 1, montrerTout, noeud);
           }
         }
-        if (noeud.partie && ouvert) {
+        if ((noeud.partie || aPiecesRacine) && ouvert) {
           const etatPieces = pieces.get(cle);
           if (etatPieces) {
+            const relNoeud = noeud.partie || maitre;
             const ulPieces = creerElement("ul", "plan-niveau plan-pieces");
             ulPieces.setAttribute("role", "group");
             let contenu = false;
@@ -1651,7 +1658,7 @@ export function initialiserArbre(options = {}) {
                 pieceLi.tabIndex = -1;
                 pieceLi.setAttribute("aria-level", String(niveau + 1));
                 pieceLi.dataset.cle = "piece:" + cle + ":" + rang;
-                pieceLi._partie = noeud.partie;
+                pieceLi._partie = relNoeud;
                 pieceLi._rang = rang;
                 if (source && source === fichierCourant) {
                   pieceLi.setAttribute("aria-current", "page");
@@ -1689,7 +1696,7 @@ export function initialiserArbre(options = {}) {
                         operation: "monter",
                         genre: "cantus",
                         ligne: piece.ligne,
-                        rel: noeud.partie,
+                        rel: relNoeud,
                         empreinte: noeud.empreinte,
                         focus: {
                           genre: "cantus",
@@ -1706,7 +1713,7 @@ export function initialiserArbre(options = {}) {
                         operation: "descendre",
                         genre: "cantus",
                         ligne: piece.ligne,
-                        rel: noeud.partie,
+                        rel: relNoeud,
                         empreinte: noeud.empreinte,
                         focus: {
                           genre: "cantus",
@@ -1733,7 +1740,7 @@ export function initialiserArbre(options = {}) {
                         portee: "jour",
                         genre: "cantus",
                         ligne: piece.ligne,
-                        rel: noeud.partie,
+                        rel: relNoeud,
                         empreinte: noeud.empreinte,
                         focus: {
                           genre: "cantus",
@@ -1897,6 +1904,16 @@ export function initialiserArbre(options = {}) {
         const relPieces = piecesRelire;
         piecesRelire = null;
         if (relPieces) pieces.delete(relPieces);
+        // Pièces du maître (racine) : préchargées avec l'arbre.
+        const piecesRacine = Array.isArray(donnees && donnees.pieces)
+          ? donnees.pieces
+          : [];
+        pieces.set("", {
+          charge: true,
+          chargement: false,
+          liste: piecesRacine,
+          erreur: false,
+        });
         if (initial && arbre) {
           ouverts = new Set();
           const chemin = trouverChemin(arbre, partieCourante);

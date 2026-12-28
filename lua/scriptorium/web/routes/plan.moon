@@ -328,6 +328,24 @@ M.ajouter_chant_plan = ajouter_chant_plan
 M.ajouter_jour_plan = ajouter_jour_plan
 M.jour_demande = jour_demande
 
+pieces_du_texte = (texte) ->
+  pieces = inclusions.cantus_avec_gabcfile(texte)
+  blocs = inclusions.blocs_cantus(texte)
+  for _, piece in ipairs(pieces)
+    piece.type = "gabc"
+    if piece.genre != "GABC"
+      piece.lignes = blocs[piece.ligne] or 1
+    else
+      piece.lignes = 1
+  for _, c in ipairs(inclusions.citations_ly(texte))
+    nom_f = c.source\match("([^/]+)$") or c.source
+    pieces[#pieces + 1] = { source: c.source, ligne: c.ligne, lignes: 1,
+      id: nom_f\gsub("%.[^.]+$", ""), titre: nom_f, genre: "LilyPond", type: "ly" }
+  table.sort(pieces, (a, b) -> return (a.ligne or 0) < (b.ligne or 0))
+  if #pieces == 0
+    pieces[0] = false
+  return pieces
+
 M.routes = () ->
   return {
     GET: {
@@ -336,21 +354,7 @@ M.routes = () ->
             partie = acces.valider_partie(nom, reglages, p)
             if partie
               texte = donnees.lire_editable(contexte.racine, nom, reglages, partie)
-              pieces = inclusions.cantus_avec_gabcfile(texte)
-              blocs = inclusions.blocs_cantus(texte)
-              for _, piece in ipairs(pieces)
-                if piece.genre != "GABC"
-                  piece.lignes = blocs[piece.ligne] or 1
-                else
-                  piece.lignes = 1
-              for _, c in ipairs(inclusions.citations_ly(texte))
-                nom_f = c.source\match("([^/]+)$") or c.source
-                pieces[#pieces + 1] = { source: c.source, ligne: c.ligne, lignes: 1,
-                  id: nom_f\gsub("%.[^.]+$", ""), titre: nom_f, genre: "LilyPond", type: "ly" }
-              table.sort(pieces, (a, b) -> return (a.ligne or 0) < (b.ligne or 0))
-              if #pieces == 0
-                pieces[0] = false
-              requete.reponse_json(EncodeJson(pieces))
+              requete.reponse_json(EncodeJson(pieces_du_texte(texte)))
               return
             arbre = donnees.arbre_document(contexte.racine, nom, reglages,
               documents.titre(reglages, nom))
@@ -358,7 +362,11 @@ M.routes = () ->
             autres = donnees.fichiers(contexte.racine, nom, reglages)
             if #autres == 0
               autres[0] = false
-            requete.reponse_json(EncodeJson({ arbre: arbre, autres: autres }))
+            -- Pièces référencées directement par le maître (gabc/ly), pour que
+            -- l'arborescence racine les montre même sans \include.
+            texte_maitre = donnees.lire_editable(contexte.racine, nom, reglages, nil)
+            requete.reponse_json(EncodeJson({ arbre: arbre, autres: autres,
+              pieces: pieces_du_texte(texte_maitre) }))
           ,
           ["/chants"]: (nom, p) ->
             reglages = acces.exiger_editable(nom)

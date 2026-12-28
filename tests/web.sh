@@ -1625,6 +1625,42 @@ contient '.plan-niveau-courant>.plan-ligne .plan-titre{font-weight:bold}'
 grep -qF '[role=treeitem][aria-current=page]>.plan-ligne .plan-marque{color:inherit;opacity:1}' message ||
   echec "marque du plan non lisible sur la ligne courante"
 
+# Maître sans \include mais avec pièces référencées (gabc/ly en sous-dossier) :
+# l'arborescence racine doit les exposer, et les autres fichiers restent vides.
+maitre_pieces=$docs/maitre-pieces/libre
+mkdir -p "$maitre_pieces/gabc" "$maitre_pieces/partitions"
+printf '{"type":"libre","titre":"Test"}\n' > "$docs/maitre-pieces/reglages.json"
+cat > "$maitre_pieces/document.sil" <<'FIN'
+\begin[papersize=a5,class=plain]{document}
+\gabcfile{gabc/ave.gabc}
+\lilypondfile{partitions/ave.ly}
+\end{document}
+FIN
+printf 'name: Ave;\n(c4) A(g)ve.(g) (::)\n' > "$maitre_pieces/gabc/ave.gabc"
+printf "{ c' }" > "$maitre_pieces/partitions/ave.ly"
+obtenir 200 '/arbre?nom=maitre-pieces'
+cat > verifier-maitre-pieces.lua <<'FIN'
+local f = assert(io.open(arg[1], "rb"))
+local d = assert(DecodeJson(f:read("a")))
+f:close()
+local function e (x, y, m)
+  if x ~= y then error((m or "") .. " : " .. tostring(x) .. " ~= " .. tostring(y)) end
+end
+local a = d.arbre
+e(a.titre, "Test", "titre racine")
+e(#a.enfants, 0, "racine sans include")
+local p = d.pieces
+e(#p, 2, "pièces du maître")
+e(p[1].source, "gabc/ave.gabc", "source gabc")
+e(p[1].genre, "GABC", "genre gabc")
+e(p[1].type, "gabc", "type gabc")
+e(p[2].source, "partitions/ave.ly", "source ly")
+e(p[2].genre, "LilyPond", "genre ly")
+e(p[2].type, "ly", "type ly")
+e(#d.autres, 0, "autres fichiers vides")
+FIN
+sh "$exe" -i verifier-maitre-pieces.lua message
+
 # Chaîne sans choix : un seul enfant à chaque niveau jusqu'au jour.
 chaine=$docs/chaine/libre
 mkdir -p "$chaine/partes"
