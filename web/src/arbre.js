@@ -1847,13 +1847,51 @@ export function initialiserArbre(options = {}) {
   function renderAutres() {
     if (!autresListe) return;
     autresListe.replaceChildren();
+    const details = document.getElementById("plan-autres");
+    const summary = details ? details.querySelector("summary") : null;
+    if (summary) summary.textContent = "Fichiers joints (" + autres.length + ")";
     if (!autres.length) {
-      const li = creerElement("li", "plan-vide", "Aucun autre fichier joint.");
+      const li = creerElement("li", "plan-vide", "Aucun fichier joint.");
       autresListe.appendChild(li);
       return;
     }
+    const base =
+      "nom=" + encodeURIComponent(nom) +
+      (partieCourante ? "&partie=" + encodeURIComponent(partieCourante) : "");
     for (const fichier of autres) {
-      autresListe.appendChild(creerElement("li", "", fichier));
+      const li = creerElement("li", "plan-fichier-joint");
+      const nomFichier = fichier.split("/").pop() || fichier;
+      const code = creerElement("code", "plan-joint-nom", nomFichier);
+      code.title = fichier;
+      li.appendChild(code);
+      const actions = creerElement("span", "plan-joint-actions");
+      const voir = creerElement("a", "", "Voir");
+      voir.href = "/joint?" + base + "&fichier=" + encodeURIComponent(fichier);
+      voir.target = "_blank";
+      voir.rel = "noopener";
+      actions.appendChild(voir);
+      actions.appendChild(document.createTextNode(" "));
+      const dl = creerElement("a", "", "Télécharger");
+      dl.href =
+        "/joint?" + base + "&fichier=" + encodeURIComponent(fichier) +
+        "&telecharger=1";
+      actions.appendChild(dl);
+      actions.appendChild(document.createTextNode(" "));
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = "/fichier/supprimer?" + base;
+      form.className = "plan-joint-supprimer";
+      const champF = document.createElement("input");
+      champF.type = "hidden";
+      champF.name = "fichier";
+      champF.value = fichier;
+      form.appendChild(champF);
+      const btn = creerElement("button", "danger", "Supprimer");
+      btn.type = "submit";
+      form.appendChild(btn);
+      actions.appendChild(form);
+      li.appendChild(actions);
+      autresListe.appendChild(li);
     }
   }
 

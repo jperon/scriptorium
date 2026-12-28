@@ -74,7 +74,7 @@
         tableau {
           ligne("Fichier introuvable : « … ». Joignez-le au document ou corrigez son nom.",
             "Le texte demande une image, une police ou un fichier qui n’est pas joint ou dont le nom est mal orthographié.",
-            "Ouvrez « Fichiers joints » sous le texte, cliquez sur « Ajouter un fichier » puis sur « Envoyer » ; pour une image, le bouton « Image » propose ensuite les images jointes. Corrigez aussi le nom dans le texte s’il est mal orthographié."),
+            "Dans le plan à gauche, ouvrez « Fichiers joints », cliquez sur « Ajouter un fichier » puis sur « Envoyer » ; pour une image, le bouton « Image » propose ensuite les images jointes. Corrigez aussi le nom dans le texte s’il est mal orthographié."),
         },
       },
     },
@@ -84,7 +84,7 @@
         tableau {
           ligne("J’ai abîmé mon texte et je veux retrouver une version enregistrée avant.",
             "Scriptorium conserve les anciennes versions de chaque fichier modifiable.",
-            "Ouvrez « Fichiers joints (N), versions précédentes, aide » sous le texte, cliquez sur « Versions précédentes », choisissez une date, puis cliquez sur « Revenir à cette version »."),
+            "Ouvrez « Versions précédentes, aide » sous le texte, cliquez sur « Versions précédentes », choisissez une date, puis cliquez sur « Revenir à cette version »."),
         },
       },
     },

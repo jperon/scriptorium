@@ -675,7 +675,7 @@ for fichier in apercu confort pdf.worker; do
 done
 grep -q 'pdf.worker.js' apercu-servi.js || echec "worker PDF.js absent de /apercu.js"
 grep -q 'isEvalSupported' apercu-servi.js || echec "isEvalSupported absent de /apercu.js"
-grep -q 'Aucun autre fichier joint' editeur-servi.js || echec "module arbre absent de /editeur.js"
+grep -q 'Aucun fichier joint' editeur-servi.js || echec "module arbre absent de /editeur.js"
 grep -q 'Ctrl+clic' editeur-servi.js || echec "aide Ctrl+clic absente de /editeur.js"
 grep -qF '"aria-current","page"' editeur-servi.js ||
   echec "aria-current=page absent de /editeur.js"
@@ -1036,14 +1036,16 @@ assert(entete, "barre du haut absente")
 assert(not entete:find("Versions précédentes", 1, true),
   "lien Versions précédentes dans la barre du haut")
 local complements = s:match('<details class="complements">(.-)</details>')
-assert(complements, "bloc Fichiers joints, versions précédentes, aide absent")
-assert(complements:find('<summary>Fichiers joints (0), versions précédentes, aide</summary>', 1, true),
+assert(complements, "bloc Versions précédentes, aide absent")
+assert(complements:find('<summary>Versions précédentes, aide</summary>', 1, true),
   "résumé du bloc sans versions précédentes")
 assert(complements:find('href="/versions?nom=document-versions"', 1, true),
-  "lien Versions précédentes absent du bloc Fichiers joints, versions précédentes, aide")
+  "lien Versions précédentes absent du bloc Versions précédentes, aide")
+local plan = s:match('<section class="panneau panneau%-plan".-</section>')
+assert(plan and plan:find('id="plan%-autres"', 1, false), "rubrique Fichiers joints absente du plan")
 FIN
 sh "$exe" -i verifier-lien-versions.lua message
-# Ni listé dans « Autres fichiers ».
+# Ni listé dans « Fichiers joints ».
 obtenir 200 '/arbre?nom=document-versions'
 ! grep -qF '"versions"' message || echec "dossier versions listé dans l'arbre"
 # Ni copié par « Dupliquer ».
@@ -1450,8 +1452,8 @@ grep -q 'id="panneau-plan"' message ||
   echec "panneau Plan absent sur un document sans \\include"
 grep -q 'id="bascule-plan"' message ||
   echec "bouton Plan absent sur un document sans \\include"
-grep -q 'Autres fichiers' message ||
-  echec "rubrique Autres fichiers absente sur un document sans \\include"
+grep -q 'Fichiers joints' message ||
+  echec "rubrique Fichiers joints absente sur un document sans \\include"
 obtenir 200 '/etat?nom=ancien-libre'
 grep -q '"apercu_perime":false' message || echec "ancien document signalé périmé"
 
@@ -1627,7 +1629,7 @@ contient 'id="panneau-plan"'
 contient 'id="bascule-plan"'
 contient 'id="plan-message"'
 contient 'role="tree"'
-contient 'Autres fichiers'
+contient 'Fichiers joints'
 contient 'class="panneaux-edition"'
 contient '.plan-ligne:focus-within .plan-menu-bouton'
 contient '@media (hover:none),(pointer:coarse){.plan-menu-bouton{opacity:1}}'
@@ -3466,7 +3468,7 @@ printf '{"type":"libre","titre":"Monolivre"}\n' > donnees/documents/monolivre/re
 
 obtenir 200 '/doc?nom=monolivre'
 contient 'id="panneau-plan"'
-contient 'Autres fichiers'
+contient 'Fichiers joints'
 contient 'Répartir en parties'
 contient 'Ce fichier contient 2 divisions.'
 empreinte_mono=$(sed -n '/name="empreinte"/{s/.*name="empreinte"[^>]*value="\([^"]*\)".*/\1/p;t;s/.*value="\([^"]*\)"[^>]*name="empreinte".*/\1/p;}' message | head -n 1)

@@ -241,9 +241,9 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   une version par tranche de 5 minutes (sauf rétablissement, toujours gardé),
   et les 30 plus récentes par fichier ; une version manquée n'empêche jamais
   l'enregistrement. Le dossier `versions/` n'est ni gravé, ni listé dans
-  « Autres fichiers », ni compté dans les empreintes, ni copié par
+  « Fichiers joints » du plan, ni compté dans les empreintes, ni copié par
   « Dupliquer ». Le lien « Versions précédentes » est dans le bloc
-  « Fichiers joints (N), versions précédentes, aide » sous l'éditeur (pas dans
+  « Versions précédentes, aide » sous l'éditeur (pas dans
   la barre du haut). `GET /versions?nom=…&partie=…&fichier=…` liste les
   versions en français (« aujourd’hui à 14 h 32 », date complète sinon, de la
   plus récente à la plus ancienne) ; seul `version=<identifiant>` choisit une

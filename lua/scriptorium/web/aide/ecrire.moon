@@ -63,8 +63,8 @@
       blocs: {
         h.p("Une image doit d’abord être jointe au document, puis insérée dans le texte."),
         h.ol({
-          c.etape("Sous le texte, cliquez sur « Fichiers joints (0), versions précédentes, aide » pour ouvrir le bloc.",
-            "le bloc se déplie et montre « Fichiers joints », le champ « Ajouter un fichier » et le bouton « Envoyer »."),
+          c.etape("Dans le plan à gauche, ouvrez « Fichiers joints ».",
+            "le bloc se déplie et montre la liste des fichiers joints, le champ « Ajouter un fichier » et le bouton « Envoyer »."),
           c.etape("Dans « Ajouter un fichier », choisissez une image sur votre ordinateur (par exemple un fichier PNG ou JPG), puis cliquez sur « Envoyer ».",
             "la page se recharge et le nom du fichier apparaît dans la liste, avec un bouton « Supprimer »."),
           c.etape("Placez le curseur dans le texte à l’endroit voulu, puis cliquez sur le bouton « Image » de la barre.",

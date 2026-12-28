@@ -89,7 +89,7 @@
     {
       id: "versions", titre: "Revenir à une version précédente",
       blocs: {
-        h.p("Sous le texte, ouvrez « Fichiers joints (N), versions précédentes, aide », puis cliquez sur « Versions précédentes »."),
+        h.p("Sous le texte, ouvrez « Versions précédentes, aide », puis cliquez sur « Versions précédentes »."),
         h.ol({
           c.etape("Choisissez une date dans la liste, de la plus récente à la plus ancienne.",
             "le texte de cette version s’affiche en lecture seule ; une légende au-dessus explique si les lignes sur fond coloré diffèrent du texte actuel, si cette version ne contient aucune ligne nouvelle ou si les textes sont identiques."),
@@ -104,8 +104,8 @@
       blocs: {
         h.p("Vous pouvez joindre un fichier de police " .. k(".otf") .. " ou " .. k(".ttf") .. " à un document libre ou à un modele créé, puis l’utiliser dans le texte."),
         h.ol({
-          c.etape("Ouvrez le document, puis cliquez sur « Fichiers joints (N), versions précédentes, aide » sous le texte pour ouvrir le bloc.",
-            "le bloc « Fichiers joints » apparaît."),
+          c.etape("Ouvrez le document, puis cliquez sur « Versions précédentes, aide » sous le texte pour ouvrir le bloc.",
+            "le bloc s’ouvre avec le lien « Versions précédentes » et l’aide."),
           c.etape("Dans « Ajouter un fichier », choisissez le fichier de police sur votre ordinateur, puis cliquez sur « Envoyer ».",
             "la page se recharge et le nom du fichier apparaît dans la liste des fichiers joints."),
           c.etape("Dans le texte, remplacez la ligne " .. k("\\font[family=Linux Libertine O,size=11pt,language=fr]") ..

@@ -222,6 +222,14 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .plan-autres{margin-top:.6rem;font-size:.85rem}
 .plan-autres summary{cursor:pointer}
 .plan-autres ul{list-style:none;margin:.2rem 0;padding-left:.8rem}
+.plan-fichier-joint{display:flex;flex-wrap:wrap;gap:.1rem .4rem;align-items:baseline;padding:.15rem 0}
+.plan-joint-nom{font-size:.8rem;overflow-wrap:anywhere}
+.plan-joint-actions{display:inline-flex;gap:.35rem;align-items:baseline;font-size:.8rem}
+.plan-joint-supprimer{display:inline;margin:0}
+.plan-joint-supprimer button{font-size:.75rem;padding:0 .2rem}
+.plan-joint-ajout{display:flex;flex-direction:column;gap:.2rem;margin-top:.5rem;padding-top:.4rem;border-top:1px solid var(--bordure)}
+.plan-joint-ajout label{font-size:.8rem}
+.plan-joint-ajout input[type="file"],.plan-joint-ajout input[type="text"]{max-width:100%;font-size:.8rem}
 .plan-chargement,.plan-vide{font-size:.8rem;color:var(--texte-doux);padding:.1rem 0 .1rem 1.1rem}
 .cm-chemin-include,.cm-chemin-chant{text-decoration:underline dotted;text-underline-offset:2px}
 .panneau-saisie>.erreur,#message-document{flex:none;margin:.3rem 0}
@@ -843,8 +851,16 @@ panneaux_plan = (d, bloc_repartir) ->
         ["aria-label"]: "Plan du document" },
       bloc_repartir,
       h.details { class: "plan-autres", id: "plan-autres",
-        h.summary("Autres fichiers"),
-        h.ul({ id: "plan-autres-liste", class: "plan-niveau" }),
+        h.summary("Fichiers joints"),
+        h.ul({ id: "plan-autres-liste", class: "plan-niveau plan-joints-liste" }),
+        h.form { method: "post", action: lien("/fichier", d.nom, d.partie),
+          enctype: "multipart/form-data", class: "plan-joint-ajout",
+          h.label { ["for"]: "fichier-joint-plan", "Ajouter un fichier" },
+          h.input { type: "file", id: "fichier-joint-plan", name: "fichier", required: "required" },
+          h.label { ["for"]: "chemin-joint-plan", "Chemin de destination (optionnel)" },
+          h.input { type: "text", id: "chemin-joint-plan", name: "chemin", placeholder: "illustrations/photo.jpg" },
+          h.button { type: "submit", "Envoyer" },
+        },
       },
     }),
     h.div { class: "separateur", id: "separateur-plan",
@@ -900,47 +916,6 @@ M.message_document = (texte) ->
   return h.p({ id: "message-document", class: "note", role: "status",
     ["aria-live"]: "polite" }, E(texte or ""))
 
-liste_fichiers_joints = (nom, partie, fichiers) ->
-  groupes = {}
-  ordre = {}
-  for _, nom_fichier in ipairs(fichiers)
-    dir = nom_fichier\match("^(.*)/[^/]+$") or ""
-    if not groupes[dir]
-      groupes[dir] = {}
-      ordre[#ordre + 1] = dir
-    groupes[dir][#groupes[dir] + 1] = nom_fichier
-  rendu = {}
-  rendre_fichier = (nom_fichier) ->
-    href = lien("/joint", nom, partie) .. "&fichier=" .. EscapeParam(nom_fichier)
-    libelle = nom_fichier\match("([^/]+)$") or nom_fichier
-    h.li {
-      h.code(E(libelle)),
-      " ",
-      h.span({ class: "note" }, E(nom_fichier)),
-      " ",
-      h.a { href: href, target: "_blank", rel: "noopener", "Voir" },
-      " ",
-      h.a { href: href .. "&telecharger=1", "Télécharger" },
-      " ",
-      h.form { method: "post", action: lien("/fichier/supprimer", nom, partie),
-        h.input { type: "hidden", name: "fichier", value: E(nom_fichier) },
-        h.button { type: "submit", class: "danger", "Supprimer" },
-      },
-    }
-  for _, dir in ipairs(ordre)
-    items = [rendre_fichier(f) for f in *groupes[dir]]
-    if dir == ""
-      for it in *items
-        rendu[#rendu + 1] = it
-    else
-      rendu[#rendu + 1] = h.li {
-        h.details { open: "open",
-          h.summary(h.code(E(dir .. "/"))),
-          h.ul(items),
-        }
-      }
-  return rendu
-
 message_autres = (fichier, autres_jours) ->
   return "" unless fichier and autres_jours and autres_jours > 0
   if autres_jours == 1
@@ -962,7 +937,6 @@ M.libre = (d) ->
   partie = d.partie
   fichier = d.fichier
   source_nom = d.source_nom or d.editable.source
-  liste = liste_fichiers_joints(nom, partie, fichiers)
   texte_autres = message_autres(fichier, d.autres_jours)
   message = texte_autres
   if d.message and d.message != ""
@@ -1005,19 +979,8 @@ M.libre = (d) ->
     },
     M.message_document(message),
     h.details { class: "complements",
-      h.summary("Fichiers joints (" .. #fichiers .. "), versions précédentes, aide"),
+      h.summary("Versions précédentes, aide"),
       h.p { h.a { href: lien("/versions", nom, partie, fichier), "Versions précédentes" } },
-      h.h2("Fichiers joints"),
-      #liste > 0 and h.ul(liste) or h.p("Aucun fichier joint."),
-      h.form { method: "post", action: lien("/fichier", nom, partie),
-        enctype: "multipart/form-data",
-        h.label { ["for"]: "fichier", "Ajouter un fichier" },
-        h.input { type: "file", id: "fichier", name: "fichier", required: "required" },
-        h.label { ["for"]: "chemin-joint", "Chemin de destination (optionnel, ex. illustrations/photo.jpg)" },
-        h.input { type: "text", id: "chemin-joint", name: "chemin", placeholder: "illustrations/photo.jpg" },
-        h.p({ class: "note" }, "Laissez vide pour garder le nom du fichier. Un chemin avec dossier place le fichier dans ce sous-dossier (créé au besoin)."),
-        h.button { type: "submit", "Envoyer" },
-      },
       refaire,
       h.div({ id: "aide-saisie" }, ""),
     },
