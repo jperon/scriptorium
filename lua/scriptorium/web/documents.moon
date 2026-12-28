@@ -148,6 +148,9 @@ M.dupliquer = (racine, nom) ->
       for _, fichier in ipairs(fichiers)
         chemin = source .. "/" .. fichier
         if unix.stat(chemin)
+          dir = fichier\match("^(.*)/[^/]+$")
+          if dir
+            assert(unix.makedirs(cible .. "/" .. dir))
           donnees.copier_atomique(chemin, cible .. "/" .. fichier)
     else
       ignorer = (relatif, est_dossier) ->

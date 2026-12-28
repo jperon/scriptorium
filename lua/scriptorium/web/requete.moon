@@ -44,13 +44,28 @@ televersement = () ->
   if not frontiere
     donnees.refus("envoi de fichier attendu en multipart/form-data.")
   marque = ("--" .. frontiere)\gsub("%W", "%%%0")
-  entetes, contenu = (GetBody() or "")\match(
-    marque .. "\r\n(.-)\r\n\r\n(.-)\r\n" .. marque)
-  nom_champ = entetes and entetes\match('name="([^"]*)"')
-  nom_fichier = entetes and entetes\match('filename="([^"]*)"')
-  if nom_champ != "fichier" or not nom_fichier
+  corps = GetBody() or ""
+  champs = {}
+  nom_fichier, contenu = nil, nil
+  pos = 1
+  while true
+    debut_entete, fin_entete, entetes = corps\find(marque .. "\r\n(.-)\r\n\r\n", pos)
+    break unless debut_entete
+    nom_champ = entetes\match('name="([^"]*)"')
+    fn = entetes\match('filename="([^"]*)"')
+    debut_fin = corps\find("\r\n" .. marque, fin_entete + 1)
+    if not debut_fin
+      debut_fin = #corps + 1
+    valeur = corps\sub(fin_entete + 1, debut_fin - 1)
+    if fn and fn != ""
+      nom_fichier = fn
+      contenu = valeur
+    elseif nom_champ
+      champs[nom_champ] = valeur
+    pos = debut_fin + 1
+  if not nom_fichier
     donnees.refus("Aucun fichier reçu : choisissez un fichier, puis « Envoyer ».")
-  return nom_fichier, contenu
+  return nom_fichier, contenu, champs
 
 reponse_json = (corps) ->
   SetStatus(200)
@@ -100,6 +115,32 @@ ecrire_plage = (fd, debut, longueur) ->
     reste = reste - #bloc
 
 -- Sert un PDF, en flux pour un fichier entier et par plage avec Range.
+
+types_mime = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
+  webp: "image/webp", pdf: "application/pdf", svg: "image/svg+xml",
+  eps: "application/postscript", gabc: "text/plain; charset=utf-8",
+  ly: "text/plain; charset=utf-8", ily: "text/plain; charset=utf-8",
+  sil: "text/plain; charset=utf-8", abc: "text/plain; charset=utf-8",
+  mei: "application/xml; charset=utf-8", musicxml: "application/xml; charset=utf-8",
+  mxl: "application/octet-stream", mid: "audio/midi", midi: "audio/midi",
+  mscz: "application/octet-stream", otf: "font/otf", ttf: "font/ttf",
+}
+
+servir_fichier = (chemin, nom, telecharger) ->
+  contenu = donnees.lire(chemin)
+  if not contenu
+    donnees.refus("Le fichier joint n’a pas pu être lu.", 404)
+  ext = (nom\match("%.([a-zA-Z0-9]+)$") or "")\lower()
+  mime = types_mime[ext] or "application/octet-stream"
+  SetStatus(200)
+  SetHeader("Content-Type", mime)
+  SetHeader("X-Content-Type-Options", "nosniff")
+  SetHeader("Cache-Control", "no-store")
+  disposition = telecharger and "attachment" or "inline"
+  nom_sur = (nom\match("([^/]+)$") or nom)\gsub('[^A-Za-z0-9._-]', '_')
+  SetHeader("Content-Disposition", disposition .. '; filename="' .. nom_sur .. '"')
+  Write(contenu)
 
 servir_pdf = (chemin, nom, telecharger) ->
   fd = unix.open(chemin, unix.O_RDONLY)
@@ -171,5 +212,5 @@ servir_image_aide = (nom) ->
   SetHeader("X-Content-Type-Options", "nosniff")
   Write(contenu)
 
-M = { :html, :rediriger, :succes_ou_redirection, :parametres, :televersement, :reponse_json, :lire_script, :servir_script, :ecrire_plage, :servir_pdf, :servir_image_aide, :PAS_DE_PDF }
+M = { :html, :rediriger, :succes_ou_redirection, :parametres, :televersement, :reponse_json, :lire_script, :servir_script, :ecrire_plage, :servir_pdf, :servir_fichier, :servir_image_aide, :PAS_DE_PDF }
 return M

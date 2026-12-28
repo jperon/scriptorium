@@ -238,6 +238,15 @@ M.routes = () ->
             mode = acces.mode_apercu(p, partie, false)
             page_document(nom, nil, nil, partie, fichier, message, mode)
           ,
+          ["/joint"]: (nom, p) ->
+            reglages = donnees.reglages(contexte.racine, nom)
+            partie = acces.valider_partie(nom, reglages, p)
+            fichier = p.fichier[1] or ""
+            if fichier == ""
+              donnees.refus("Nom de fichier manquant.", 400)
+            chemin = donnees.lire_joint(contexte.racine, nom, fichier, reglages)
+            requete.servir_fichier(chemin, fichier, p.telecharger[1])
+          ,
           ["/versions"]: (nom, p) ->
             reglages = acces.exiger_editable(nom)
             acces.exiger_libre()
@@ -314,6 +323,15 @@ M.routes = () ->
               requete.html(page_accueil.confirmer_corbeille(nom, titre))
               return
             requete.rediriger("/?corbeille=" .. cible)
+          ,
+          ["/joint"]: (nom, p) ->
+            reglages = donnees.reglages(contexte.racine, nom)
+            partie = acces.valider_partie(nom, reglages, p)
+            fichier = p.fichier[1] or ""
+            if fichier == ""
+              donnees.refus("Nom de fichier manquant.", 400)
+            chemin = donnees.lire_joint(contexte.racine, nom, fichier, reglages)
+            requete.servir_fichier(chemin, fichier, p.telecharger[1])
           ,
           ["/versions"]: (nom, p) ->
             reglages = acces.exiger_editable(nom)
@@ -420,7 +438,20 @@ M.routes = () ->
           ["/fichier"]: (nom, p) ->
             reglages = acces.exiger_editable(nom)
             partie = acces.valider_partie(nom, reglages, p)
-            fichier, contenu = requete.televersement()
+            nom_fichier, contenu, champs = requete.televersement()
+            destination = (champs and champs.chemin) or ""
+            fichier = if destination != ""
+              (destination\gsub("\\", "/"))
+            else
+              -- sans destination explicite : nom de fichier simple (pas de chemin).
+              -- un chemin complet navigateur est réduit au basename.
+              brut = nom_fichier
+              if brut\find("..", 1, true) or brut\sub(1, 1) == "/"
+                brut
+              elseif brut\find("/", 1, true) or brut\find("\\", 1, true)
+                (brut\gsub(".*[/\\]", ""))
+              else
+                brut
             donnees.ajouter_fichier(contexte.racine, nom, fichier, contenu, reglages)
             requete.rediriger(acces.adresse("/doc", nom, partie))
           ,

@@ -901,16 +901,45 @@ M.message_document = (texte) ->
     ["aria-live"]: "polite" }, E(texte or ""))
 
 liste_fichiers_joints = (nom, partie, fichiers) ->
-  liste = {}
+  groupes = {}
+  ordre = {}
   for _, nom_fichier in ipairs(fichiers)
-    liste[#liste + 1] = h.li {
-      E(nom_fichier), " ",
+    dir = nom_fichier\match("^(.*)/[^/]+$") or ""
+    if not groupes[dir]
+      groupes[dir] = {}
+      ordre[#ordre + 1] = dir
+    groupes[dir][#groupes[dir] + 1] = nom_fichier
+  rendu = {}
+  rendre_fichier = (nom_fichier) ->
+    href = lien("/joint", nom, partie) .. "&fichier=" .. EscapeParam(nom_fichier)
+    libelle = nom_fichier\match("([^/]+)$") or nom_fichier
+    h.li {
+      h.code(E(libelle)),
+      " ",
+      h.span({ class: "note" }, E(nom_fichier)),
+      " ",
+      h.a { href: href, target: "_blank", rel: "noopener", "Voir" },
+      " ",
+      h.a { href: href .. "&telecharger=1", "Télécharger" },
+      " ",
       h.form { method: "post", action: lien("/fichier/supprimer", nom, partie),
         h.input { type: "hidden", name: "fichier", value: E(nom_fichier) },
         h.button { type: "submit", class: "danger", "Supprimer" },
       },
     }
-  return liste
+  for _, dir in ipairs(ordre)
+    items = [rendre_fichier(f) for f in *groupes[dir]]
+    if dir == ""
+      for it in *items
+        rendu[#rendu + 1] = it
+    else
+      rendu[#rendu + 1] = h.li {
+        h.details { open: "open",
+          h.summary(h.code(E(dir .. "/"))),
+          h.ul(items),
+        }
+      }
+  return rendu
 
 message_autres = (fichier, autres_jours) ->
   return "" unless fichier and autres_jours and autres_jours > 0
@@ -984,6 +1013,9 @@ M.libre = (d) ->
         enctype: "multipart/form-data",
         h.label { ["for"]: "fichier", "Ajouter un fichier" },
         h.input { type: "file", id: "fichier", name: "fichier", required: "required" },
+        h.label { ["for"]: "chemin-joint", "Chemin de destination (optionnel, ex. illustrations/photo.jpg)" },
+        h.input { type: "text", id: "chemin-joint", name: "chemin", placeholder: "illustrations/photo.jpg" },
+        h.p({ class: "note" }, "Laissez vide pour garder le nom du fichier. Un chemin avec dossier place le fichier dans ce sous-dossier (créé au besoin)."),
         h.button { type: "submit", "Envoyer" },
       },
       refaire,

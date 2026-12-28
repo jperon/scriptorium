@@ -77,7 +77,7 @@
           k("\\img[src=mon-image.png,width=80%fw]") .. ". Remplacez " .. k("80%fw") ..
           " pour changer la largeur : c’est un pourcentage de la largeur du texte (50%fw, 100%fw…). Pour une image SVG, le bouton ajoute en tête du document " ..
           k("\\use[module=packages.svg]") .. " et écrit " .. k("\\svg[src=mon-image.svg,width=80%fw]") .. "."),
-        h.p({ class: "note", "Les noms de fichiers joints ne peuvent contenir que des lettres, des chiffres, un point, un tiret ou un souligné, sans point initial ni « .. ». Les extensions connues sont acceptées (png, jpg, jpeg, gif, webp, pdf, svg, eps, gabc, ly, otf, ttf…). La taille est limitée à 16 Mo par fichier." }),
+        h.p({ class: "note", "Les fichiers joints peuvent être rangés dans des sous-dossiers : indiquez un chemin de destination (par exemple " .. k("illustrations/photo.jpg") .. ") ou laissez vide pour garder le nom du fichier. Chaque segment du chemin ne peut contenir que des lettres, des chiffres, un point, un tiret ou un souligné, sans point initial ni « .. ». Les extensions connues sont acceptées (png, jpg, jpeg, gif, webp, pdf, svg, eps, gabc, ly, otf, ttf…). La taille est limitée à 16 Mo par fichier." }),
         c.exemple("ecrire-image"),
       },
     },

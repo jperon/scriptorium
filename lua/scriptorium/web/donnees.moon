@@ -1028,49 +1028,116 @@ fichiers_reserves = {}
 for _, nom in ipairs(reserves)
   fichiers_reserves[nom] = true
 
-M.nom_fichier_valide = (nom) ->
-  if type(nom) != "string" or #nom == 0 or #nom > 100
-    return false
-  if not nom\match("^[A-Za-z0-9_-][A-Za-z0-9._-]*$")
-    return false
-  if nom\find("..", 1, true)
-    return false
-  bas = nom\lower()
-  if fichiers_reserves[bas]
-    return false
+-- Répertoires internes (racine ou sous-dossier) jamais exposés comme joints.
+repertoires_reserves = {
+  ["versions"]: true, ["tmp-gabc"]: true, ["gravures"]: true,
+  [".cache"]: true, [".home"]: true, [".tmp"]: true,
+}
+
+est_segment_joint = (segment) ->
+  return false if type(segment) != "string" or segment == "" or #segment > 100
+  return false if segment\sub(1, 1) == "."
+  return false unless segment\match("^[A-Za-z0-9._-]+$")
+  return false if repertoires_reserves[segment\lower()]
+  return true
+
+-- Chemin relatif de fichier joint : segments sûrs, pas de remontée, extension
+-- connue, confiné par construction (et vérifié par realpath à l'usage).
+M.chemin_joint_valide = (chemin) ->
+  return false if type(chemin) != "string" or chemin == "" or #chemin > 4096
+  return false if chemin\sub(1, 1) == "/" or chemin\find("\\", 1, true) or chemin\find("\0", 1, true)
+  return false if chemin\find("//", 1, true) or chemin\sub(-1) == "/"
+  segments = {}
+  for segment in (chemin .. "/")\gmatch("(.-)/")
+    return false unless est_segment_joint(segment)
+    segments[#segments + 1] = segment
+  return false if #segments == 0
+  bas = segments[#segments]\lower()
+  return false if fichiers_reserves[bas]
   extension = bas\match("%.([a-z0-9]+)$")
   return extension != nil and extensions[extension] == true
 
+M.verifier_chemin_joint = (chemin) ->
+  if not M.chemin_joint_valide(chemin)
+    M.refus("nom de fichier joint refusé : chemin relatif (sous-dossiers possibles), " .. "segments de lettres, chiffres, point, tiret et souligné sans point initial, " .. "extension connue (png, jpg, pdf, gabc, ly…). " .. "Renommez le fichier sur votre ordinateur, puis envoyez-le de nouveau.")
+  return chemin
+
+-- Compatibilité : nom plat historique (sans sous-dossier).
+M.nom_fichier_valide = (nom) ->
+  return M.chemin_joint_valide(nom) and not nom\find("/", 1, true)
+
 M.verifier_nom_fichier = (nom) ->
-  if not M.nom_fichier_valide(nom)
-    M.refus("nom de fichier joint refusé : lettres, chiffres, point, tiret et " .. "souligné seulement, sans point initial ni « .. », extension connue (png, jpg, pdf, gabc, ly…). " .. "Renommez le fichier sur votre ordinateur, puis envoyez-le de nouveau.")
+  M.verifier_chemin_joint(nom)
   return nom
+
+confine_dans = (base, chemin) ->
+  reel = unix.realpath and unix.realpath(chemin)
+  base_reel = unix.realpath and unix.realpath(base)
+  return true unless reel and base_reel
+  prefixe = base_reel .. "/"
+  return reel == base_reel or reel\sub(1, #prefixe) == prefixe
+
+lister_fichiers = (base, prefixe, r) ->
+  dossier = unix.opendir(base)
+  return unless dossier
+  for nom in dossier
+    continue if nom == "." or nom == ".."
+    chemin = base .. "/" .. nom
+    etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
+    continue unless etat
+    rel = prefixe == "" and nom or (prefixe .. "/" .. nom)
+    if unix.S_ISDIR(etat\mode())
+      continue if nom\sub(1, 1) == "." or repertoires_reserves[nom\lower()]
+      lister_fichiers(chemin, rel, r)
+    elseif unix.S_ISREG(etat\mode())
+      r[#r + 1] = rel if M.chemin_joint_valide(rel)
 
 M.fichiers = (racine, nom, reglages) ->
   r = {}
-  dossier = unix.opendir(M.dossier_editable(racine, nom, reglages))
-  if dossier
-    for fichier in dossier
-      if M.nom_fichier_valide(fichier)
-        etat = unix.stat(M.dossier_editable(racine, nom, reglages) .. "/" .. fichier)
-        if etat and unix.S_ISREG(etat\mode())
-          r[#r + 1] = fichier
+  lister_fichiers(M.dossier_editable(racine, nom, reglages), "", r)
   table.sort(r)
   return r
 
 M.ajouter_fichier = (racine, nom, fichier, contenu, reglages) ->
-  M.verifier_nom_fichier(fichier)
+  M.verifier_chemin_joint(fichier)
   if #contenu > M.TAILLE_FICHIER_MAX
     mo = math.floor(M.TAILLE_FICHIER_MAX / (1024 * 1024))
     M.refus(("Ce fichier est trop volumineux (%d Mo au plus) : réduisez-le, puis " .. "envoyez-le de nouveau.")\format(mo))
-  M.ecrire(M.dossier_editable(racine, nom, reglages) .. "/" .. fichier, contenu)
+  base = M.dossier_editable(racine, nom, reglages)
+  dir = fichier\match("^(.*)/[^/]+$")
+  if dir
+    assert(unix.makedirs(base .. "/" .. dir))
+    if not confine_dans(base, base .. "/" .. dir)
+      M.refus("Chemin de fichier joint refusé.", 400)
+  chemin = base .. "/" .. fichier
+  if not confine_dans(base, dir and (base .. "/" .. dir) or base)
+    M.refus("Chemin de fichier joint refusé.", 400)
+  M.ecrire(chemin, contenu)
+
+M.lire_joint = (racine, nom, fichier, reglages) ->
+  M.verifier_chemin_joint(fichier)
+  base = M.dossier_editable(racine, nom, reglages)
+  chemin = base .. "/" .. fichier
+  etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
+  if not etat or not unix.S_ISREG(etat\mode())
+    M.refus("Le fichier joint « " .. fichier .. " » n’est plus là : rechargez la page.", 404)
+  if not confine_dans(base, chemin)
+    M.refus("Chemin de fichier joint refusé.", 400)
+  return chemin
 
 M.supprimer_fichier = (racine, nom, fichier, reglages) ->
-  M.verifier_nom_fichier(fichier)
-  chemin = M.dossier_editable(racine, nom, reglages) .. "/" .. fichier
-  if not unix.stat(chemin)
+  M.verifier_chemin_joint(fichier)
+  base = M.dossier_editable(racine, nom, reglages)
+  chemin = base .. "/" .. fichier
+  etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
+  if not etat or not unix.S_ISREG(etat\mode())
     M.refus("Le fichier joint « " .. fichier .. " » n’est plus là : rechargez la page.", 404)
   assert(unix.unlink(chemin))
+  dir = fichier\match("^(.*)/[^/]+$")
+  while dir
+    ok = unix.rmdir(base .. "/" .. dir)
+    break unless ok
+    dir = dir\match("^(.*)/[^/]+$")
 
 -- Familles de polices qu'aura le document : fichiers joints, puis
 -- <données>/polices/ (un même nom de fichier l'emporte sur l'exécutable) et

@@ -827,7 +827,8 @@ grep -q '"etat":"echec"' message || echec "/etat sans échec"
 grep -q '"pdf":false' message || echec "/etat avec PDF courant après échec"
 grep -q '"apercu":true' message || echec "/etat sans aperçu après échec"
 
-# Fichier joint : envoi, liste, suppression, noms et taille refusés.
+# Fichier joint : envoi, liste, sous-dossier, téléchargement, suppression,
+# noms/chemins refusés, taille refusée.
 printf '(c4) Al(g)le(lu)ia.(g) (::)\n' > joint.gabc
 poster 303 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
 test -f donnees/documents/libre/libre/joint.gabc
@@ -837,8 +838,25 @@ poster 303 '/fichier/supprimer?nom=libre' -d fichier=joint.gabc
 test ! -e donnees/documents/libre/libre/joint.gabc
 obtenir 200 '/doc?nom=libre'
 ! grep -q 'joint.gabc' message || echec "fichier joint encore listé"
-for mauvais in '../x.gabc' 'a/b.gabc' '.cache.gabc' 'document.sil' 'x.exe'; do
+# Sous-dossier via champ chemin ; le nom navigateur est ignoré.
+poster 303 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=nimporte.gabc' -F 'chemin=illustrations/lettrines/joint.gabc'
+test -f donnees/documents/libre/libre/illustrations/lettrines/joint.gabc
+obtenir 200 '/doc?nom=libre'
+contient 'illustrations/lettrines/joint.gabc'
+get_code=$(curl -s --max-time 30 -o joint-servi -w '%{http_code}' "$url/joint?nom=libre&fichier=illustrations/lettrines/joint.gabc")
+[ "$get_code" = 200 ] || echec "/joint : code $get_code"
+cmp joint.gabc joint-servi || echec "/joint altéré"
+poster 303 '/fichier/supprimer?nom=libre' -d 'fichier=illustrations/lettrines/joint.gabc'
+test ! -e donnees/documents/libre/libre/illustrations/lettrines/joint.gabc
+test ! -d donnees/documents/libre/libre/illustrations/lettrines || echec "dossier joint vide conservé"
+test ! -d donnees/documents/libre/libre/illustrations || echec "dossier joint vide conservé (racine)"
+for mauvais in '../x.gabc' '/abs/x.gabc' '.cache.gabc' 'document.sil' 'x.exe' 'a/../b.gabc'; do
   poster 400 '/fichier?nom=libre' -F "fichier=@joint.gabc;filename=$mauvais"
+  contient 'nom de fichier joint refusé'
+done
+# Chemins invalides via champ chemin (réservés, traversée, absolu).
+for mauvais in '../x.gabc' '/abs/x.gabc' 'versions/x.gabc' 'tmp-gabc/x.gabc' 'a/../b.gabc' '.cache/x.gabc' 'document.sil'; do
+  poster 400 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc' -F "chemin=$mauvais"
   contient 'nom de fichier joint refusé'
 done
 grep -q 'inconnue' donnees/documents/libre/libre/document.sil ||
