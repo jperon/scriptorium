@@ -65,7 +65,7 @@ M = {}
 aide = [[
 Interface web de scriptorium.com.
 
-  scriptorium.com web [--donnees DOSSIER] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
+  scriptorium.com web [--donnees DOSSIER] [--modele CHEMIN] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
   scriptorium.com
 
 Sans argument, scriptorium.com lance l'interface et ouvre le navigateur.
@@ -73,7 +73,10 @@ Sans argument, scriptorium.com lance l'interface et ouvre le navigateur.
 à côté de l'exécutable, créé au besoin)
 contient cache/, ordo/, profils/ et ressources/ ; polices/ est facultatif (un
 fichier du même nom y remplace celui de l'exécutable). Les documents composés
-vont dans documents/. Sans --port, le premier port libre de 8080 à 8099 est
+vont dans documents/. --modele CHEMIN : dossier d'un modèle de document externe
+(manifeste.json, générateur, paquet SILE et données requises) ; à défaut, la clé
+« modele » de <donnees>/scriptorium.json est lue s'il existe. --modele l'emporte
+sur ce fichier. Sans --port, le premier port libre de 8080 à 8099 est
 pris. --gravures : nombre maximal de gravures simultanées (3 par défaut,
 entier ≥ 1) ; plusieurs fragments d'un même document et le maître peuvent
 tourner en parallèle. --adresse : 127.0.0.1 par défaut ; toute autre adresse
@@ -100,7 +103,7 @@ lire_arguments = (args) ->
     else
       nom, valeur = a\match("^(%-%-%a+)=(.*)$")
       nom = nom or a
-      if nom != "--port" and nom != "--adresse" and nom != "--donnees" and nom != "--gravures"
+      if nom != "--port" and nom != "--adresse" and nom != "--donnees" and nom != "--gravures" and nom != "--modele"
         echec("option inconnue : " .. a .. " (voir --help)")
       if not valeur
         i = i + 1
@@ -130,6 +133,57 @@ choisir_port = (ip) ->
     if port_libre(ip, p)
       return p
   echec("aucun port libre de 8080 à 8099")
+
+-- Lit la clé « modele » de <racine>/scriptorium.json s'il existe. Un fichier
+-- de configuration illisible ou invalide est une erreur explicite.
+lire_modele_configuration = (racine) ->
+  chemin = racine .. "/scriptorium.json"
+  etat = unix.stat(chemin)
+  if not etat
+    return nil
+  if unix.S_ISDIR(etat\mode())
+    echec("configuration illisible : " .. chemin .. " est un dossier")
+  fichier, erreur = io.open(chemin, "rb")
+  if not fichier
+    echec("lecture impossible de la configuration " .. chemin .. " : " .. tostring(erreur))
+  texte = fichier\read("*a") or ""
+  fichier\close()
+  config, erreur = DecodeJson(texte)
+  if erreur
+    echec("configuration invalide dans " .. chemin .. " (JSON illisible : " .. tostring(erreur) .. ")")
+  if type(config) != "table"
+    echec("configuration invalide dans " .. chemin .. " : un objet JSON est attendu")
+  for cle in pairs(config)
+    if type(cle) != "string"
+      echec("configuration invalide dans " .. chemin .. " : un objet JSON est attendu")
+  if config.modele == nil
+    return nil
+  if type(config.modele) != "string"
+    echec("configuration invalide dans " .. chemin .. " : « modele » doit être un chemin (chaîne)")
+  if config.modele == ""
+    echec("configuration invalide dans " .. chemin .. " : « modele » ne peut pas être vide")
+  return config.modele
+
+-- Valide le dossier du modèle, l'ouvre par depot et l'expose dans le contexte.
+configurer_modele = (modele) ->
+  if modele == ""
+    echec("--modele attend un chemin")
+  etat = unix.stat(modele)
+  if not etat
+    echec("modèle absent : " .. modele)
+  if not unix.S_ISDIR(etat\mode())
+    echec("le modèle n'est pas un dossier : " .. modele)
+  if not unix.access(modele, unix.R_OK)
+    echec("modèle illisible : " .. modele)
+  reel = unix.realpath(modele)
+  if not reel
+    echec("modèle illisible : " .. modele)
+  modele = (reel\gsub("(.)/+$", "%1"))
+  ok, depot = pcall -> require("scriptorium.depot") contexte.racine, modele
+  if not ok
+    echec(tostring(depot))
+  contexte.modele = modele
+  contexte.depot = depot
 
 M.demarrer = (args) ->
   r = lire_arguments(args)
@@ -162,6 +216,11 @@ M.demarrer = (args) ->
   etat_racine = unix.stat(contexte.racine)
   if not etat_racine or not unix.S_ISDIR(etat_racine\mode())
     echec("dossier de données absent : " .. dossier)
+  modele = r["--modele"]
+  if modele == nil
+    modele = lire_modele_configuration(contexte.racine)
+  if modele != nil
+    configurer_modele(modele)
   contexte.serveur = unix.getpid()
   ProgramAddr(contexte.adresse_ecoute)
   ProgramPort(contexte.port)
