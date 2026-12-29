@@ -51,6 +51,30 @@ maintenant = coeurs.maintenant
 existe = (chemin) ->
   return lfs.attributes(chemin, "mode") == "file"
 
+-- Dépôt du modèle transmis au lanceur, ou dépôt exposé par la commande sile.
+depot_de = (ctx) ->
+  return ((ctx and ctx.depot) or _G.SCRIPTORIUM_DEPOT)
+
+-- Dossier du paquet SILE du modèle, ou le paquet du document.
+chemin_paquet = (ctx) ->
+  depot = depot_de(ctx)
+  if depot and type(depot.paquet_sile) == "string" and depot.paquet_sile != ""
+    return (depot.paquet_sile\gsub("/+$", ""))
+  return "packages/scriptorium"
+
+-- Chemin d'une donnée du document : données fusionnées temporaires, puis
+-- chemin relatif du document, puis repli dans le dossier du modèle.
+chemin_donnee = (ctx, rel) ->
+  depot = depot_de(ctx)
+  if depot and type(depot.donnees_temp) == "string" and depot.donnees_temp != ""
+    return (depot.donnees_temp\gsub("/+$", "")) .. "/" .. rel
+  if lfs.attributes(rel, "mode") != nil
+    return rel
+  modele = (depot and depot.modele) or (ctx and ctx.modele)
+  if type(modele) == "string" and modele != ""
+    return (modele\gsub("/+$", "")) .. "/" .. rel
+  return rel
+
 -- Copie source sur cible ; sans source, la cible disparaît.
 copier = (source, cible) ->
   donnees = lire(source)
@@ -89,8 +113,8 @@ empreinte_arbre = (dir, motif) ->
       h[#h + 1] = p .. ":" .. tostring(a.size or 0) .. ":" .. tostring(a.modification or 0)
   return table.concat(h, ",")
 
-empreinte_paquets_profils = () ->
-  return empreinte_arbre("packages/scriptorium", "%.lua$") .. "\n" .. empreinte_arbre("profils", "%.lua$") .. "\n" .. empreinte_arbre("ressources", nil)
+empreinte_paquets_profils = (ctx) ->
+  return empreinte_arbre(chemin_paquet(ctx), "%.lua$") .. "\n" .. empreinte_arbre(chemin_donnee(ctx, "profils"), "%.lua$") .. "\n" .. empreinte_arbre(chemin_donnee(ctx, "ressources"), nil)
 
 empreinte_contenu = (ctx) ->
   return "sha256 " .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule) .. " " .. ctx.depart .. "\n"
@@ -228,7 +252,7 @@ empreinte_amorce_globale = (ctx) ->
   return table.concat({
     "contenu=" .. inclusions.empreinte(ctx.depart, lire, nil, ctx.preambule),
     "gabc=" .. revision_gabc(),
-    "paquets=" .. empreinte_paquets_profils(),
+    "paquets=" .. empreinte_paquets_profils(ctx),
     "aux=" .. sha256_texte(aux),
     "ret=" .. sha256_texte(ret),
     "mes=" .. sha256_texte(mes),
@@ -308,6 +332,10 @@ passe = (ctx, numero, asynchrone, options, cpus) ->
   env[#env + 1] = "GABC_ASYNC=" .. (asynchrone and "1" or "0")
   env[#env + 1] = "SCRIPTORIUM_PASSE=" .. numero
   arguments = { SCRIPTORIUM_EXE, "sile" }
+  modele = ctx.modele or (ctx.depot and ctx.depot.modele)
+  if modele
+    arguments[#arguments + 1] = "--modele"
+    arguments[#arguments + 1] = modele
   for _, a in ipairs(options or ctx.options_sile or {})
     arguments[#arguments + 1] = a
   arguments[#arguments + 1] = ctx.sil
@@ -436,8 +464,8 @@ preparer_sdir = (document, sdir) ->
     if lfs.symlinkattributes(cible)
       os.remove(cible)
 
-lister_sections = (aux) ->
-  script = "packages/scriptorium/amorce_sections.lua"
+lister_sections = (ctx, aux) ->
+  script = chemin_paquet(ctx) .. "/amorce_sections.lua"
   if lfs.attributes(script, "mode") != "file" then return nil
   ok_call, res1, res2 = pcall(lancer_script_lua, script, { "list", aux })
   if not ok_call or not res1 or type(res2) != "string" or res2 == ""
@@ -462,7 +490,7 @@ empreinte_commune_sections = (ctx, ids) ->
   texte = table.concat({
     "v1",
     "maitre=" .. tostring(maitre),
-    "paquets=" .. empreinte_paquets_profils(),
+    "paquets=" .. empreinte_paquets_profils(ctx),
     "programme=" .. tostring(versions.sile_gabc_rev or "") .. "|" .. tostring(versions.sile or ""),
     "sile_path=" .. (os.getenv("SILE_PATH") or ""),
     "luafont_path=" .. (os.getenv("LUAFONT_PATH") or ""),
@@ -481,7 +509,7 @@ empreinte_une_section = (ctx, id) ->
 
 ecrire_empreintes_sections = (ctx) ->
   aux = chemin(ctx, AUX)
-  sections = lister_sections(aux)
+  sections = lister_sections(ctx, aux)
   if not sections then return
   ids = {}
   for _, s in ipairs(sections)
@@ -505,8 +533,8 @@ lire_empreintes_sections = (ctx) ->
   if type(t.common) != "string" or type(t.sections) != "table" then return nil
   return t
 
-amorce_sections_supporte_partiel = () ->
-  script = "packages/scriptorium/amorce_sections.lua"
+amorce_sections_supporte_partiel = (ctx) ->
+  script = chemin_paquet(ctx) .. "/amorce_sections.lua"
   f = io.open(script, "r")
   if not f then return false
   t = f\read("*a") or ""
@@ -596,7 +624,7 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
   if ctx.partie then return false
   aux = chemin(ctx, AUX)
   if not existe(aux) then return false
-  script = "packages/scriptorium/amorce_sections.lua"
+  script = chemin_paquet(ctx) .. "/amorce_sections.lua"
   if lfs.attributes(script, "mode") != "file" then return false
 
   n_sections = compter_sections(calc)
@@ -733,7 +761,14 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
       e[#e + 1] = "SCRIPTORIUM_PASSE=" .. tostring(passe)
       e[#e + 1] = "SCRIPTORIUM_SECTION_CIBLE=" .. sec.id
       e[#e + 1] = "SCRIPTORIUM_SECTION_FOLIO=" .. tostring(math.floor(sec.folio))
-      arguments = { SCRIPTORIUM_EXE, "sile", "-o", "/dev/null", ctx.sil }
+      arguments = { SCRIPTORIUM_EXE, "sile" }
+      modele = ctx.modele or (ctx.depot and ctx.depot.modele)
+      if modele
+        arguments[#arguments + 1] = "--modele"
+        arguments[#arguments + 1] = modele
+      arguments[#arguments + 1] = "-o"
+      arguments[#arguments + 1] = "/dev/null"
+      arguments[#arguments + 1] = ctx.sil
       _, err = unix.execve(SCRIPTORIUM_EXE, arguments, e)
       unix.write(2, "grave : execve sile : " .. tostring(err) .. "\n")
       unix.exit(127)
@@ -817,7 +852,7 @@ tenter_reprise_sections = (ctx, sectionsParalleles) ->
   if not existe(aux)
     supprimer_reprise_sections(ctx)
     return nil
-  sections = lister_sections(aux)
+  sections = lister_sections(ctx, aux)
   if not sections
     supprimer_reprise_sections(ctx)
     return nil
@@ -880,7 +915,7 @@ tenter_reprise_sections_modifiees = (ctx, sectionsParalleles) ->
   if not existe(aux) then return nil
   etat = lire_empreintes_sections(ctx)
   if not etat then return nil
-  sections = lister_sections(aux)
+  sections = lister_sections(ctx, aux)
   if not sections then return nil
 
   ids = {}
@@ -898,7 +933,7 @@ tenter_reprise_sections_modifiees = (ctx, sectionsParalleles) ->
 
   parallele_demande = sectionsParalleles == "auto" or ((tonumber(sectionsParalleles) or 0) > 1)
   if not parallele_demande then return nil
-  if not amorce_sections_supporte_partiel() then return nil
+  if not amorce_sections_supporte_partiel(ctx) then return nil
 
   plan = planifier(sections, sectionsParalleles)
   if not plan
@@ -998,7 +1033,7 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
     -- Après la première passe séquentielle : amorces parallèles.
     parallele_demande = sectionsParalleles == "auto" or ((tonumber(sectionsParalleles) or 0) > 1)
     if i == 1 and parallele_demande and not ctx.partie and cache_chaud
-      sections = lister_sections(aux)
+      sections = lister_sections(ctx, aux)
       plan = nil
       if sections
         plan = planifier(sections, sectionsParalleles)
@@ -1017,7 +1052,7 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
           amorce_n = amorce_n + 1
           for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") })
             copier(f, f .. ".amorce-avant")
-          script = "packages/scriptorium/amorce_sections.lua"
+          script = chemin_paquet(ctx) .. "/amorce_sections.lua"
           debuts_avant = {}
           ok_av, liste_av = pcall(lancer_script_lua, script, { "list", aux })
           if ok_av and liste_av
@@ -1046,7 +1081,7 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
             if not amorce_encore_utile(debuts_avant, debuts_apres, duree_amorce, duree_passe)
               break
             -- mise à jour des sections pour la répartition suivante
-            sections2 = lister_sections(aux)
+            sections2 = lister_sections(ctx, aux)
             if sections2 then sections = sections2
           else
             for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") })
@@ -1094,6 +1129,8 @@ graver_run = (options) ->
     sortie: "",
     pdf: "livre.pdf",
     options_sile: {},
+    depot: options.depot,
+    modele: options.modele,
     progression: options.progression or ->,
     avancementSections: options.avancementSections,
   }
@@ -1179,6 +1216,12 @@ graver = setmetatable({
   section_ok: section_ok,
   marquer_section_ok: marquer_section_ok,
   sections_modifiees: sections_modifiees,
+  depot_de: depot_de,
+  chemin_paquet: chemin_paquet,
+  chemin_donnee: chemin_donnee,
+  empreinte_paquets_profils: empreinte_paquets_profils,
+  lister_sections: lister_sections,
+  amorce_sections_supporte_partiel: amorce_sections_supporte_partiel,
 }, {
   __call: (_, options) ->
     return graver_run(options)

@@ -148,6 +148,25 @@ if modele
   }
   ancien = package.path or ""
   package.path = table.concat(motifs, ";") .. (ancien != "" and ";" .. ancien or "")
+  -- Le dossier du paquet du modèle est plat, comme /zip/sile/packages/
+  -- scriptorium : résoudre « packages.scriptorium » et ses sous-modules
+  -- depuis ce dossier (SILE charge le paquet sous ce nom).
+  charger_paquet_modele = (nom) ->
+    prefixe = "packages.scriptorium"
+    if nom == prefixe
+      relatif = "init"
+    elseif nom\sub(1, #prefixe + 1) == prefixe .. "."
+      relatif = nom\sub(#prefixe + 2)\gsub("%.", "/")
+    else
+      return nil
+    trouve = package.searchpath relatif, paquet .. "/?.lua;" .. paquet .. "/?/init.lua"
+    unless trouve
+      return "\n\tmodule du paquet du modèle introuvable : " .. nom .. " (cherché dans " .. paquet .. ")"
+    morceau, erreur = loadfile trouve
+    unless morceau
+      return "\n\t" .. tostring erreur
+    morceau, trouve
+  table.insert package.searchers, 2, charger_paquet_modele
 
 dossier_polices = polices
 unless dossier_polices
