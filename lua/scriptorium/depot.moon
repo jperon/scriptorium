@@ -36,6 +36,26 @@ est_fichier = (chemin) ->
   mode = mode_de(chemin)
   mode != nil and unix.S_ISREG(mode)
 
+-- Chemin relatif sûr sous un dossier : chaîne non vide, sans racine absolue,
+-- sans segment « .. », sans barre oblique inverse ni octet nul.
+chemin_relatif_valide = (chemin) ->
+  return false if type(chemin) != "string" or chemin == ""
+  return false if chemin\sub(1, 1) == "/"
+  return false if chemin\find("\\", 1, true) or chemin\find("\0", 1, true)
+  for segment in (chemin .. "/")\gmatch "(.-)/"
+    return false if segment == ".."
+  true
+
+joindre = (base, relatif) ->
+  return relatif if not base or base == ""
+  (base\gsub "/+$", "") .. "/" .. relatif
+
+valider_chemin_manifeste = (nom, chemin) ->
+  unless type(chemin) == "string"
+    error("manifeste du modèle : « " .. nom .. " » doit être une chaîne (chemin relatif)", 0)
+  unless chemin_relatif_valide(chemin)
+    error("manifeste du modèle : « " .. nom .. " » doit être un chemin relatif sans « .. » : " .. chemin, 0)
+
 entrees = (dossier) ->
   r = {}
   for nom in verifie(unix.opendir(dossier), "dossier illisible", dossier)
@@ -50,6 +70,65 @@ lire = (chemin) ->
   s = f\read("a")
   f\close()
   s
+
+-- Lit et valide <modele>/manifeste.json avant toute exécution du générateur.
+-- Les données requises sont cherchées d'abord dans --donnees, puis dans le
+-- dossier du modèle.
+valider_manifeste = (modele, racine) ->
+  chemin = joindre(modele, "manifeste.json")
+  unless unix.stat chemin
+    error("manifeste du modèle absent : " .. chemin, 0)
+  unless est_fichier chemin
+    error("le manifeste du modèle n'est pas un fichier : " .. chemin, 0)
+  manifeste, erreur = DecodeJson(lire(chemin))
+  if erreur
+    error("manifeste du modèle illisible (JSON invalide) (" .. tostring(erreur) .. ") : " .. chemin, 0)
+  unless type(manifeste) == "table"
+    error("manifeste du modèle : un objet JSON est attendu", 0)
+  for cle in pairs manifeste
+    unless type(cle) == "string"
+      error("manifeste du modèle : un objet JSON est attendu", 0)
+  valider_chemin_manifeste "generateur", manifeste.generateur
+  valider_chemin_manifeste "paquet_sile", manifeste.paquet_sile
+  liste = manifeste.donnees_requises
+  unless type(liste) == "table"
+    error("manifeste du modèle : « donnees_requises » doit être une liste de chemins relatifs", 0)
+  -- DecodeJson marque un tableau vide d'un élément [0] = false.
+  for cle in pairs liste
+    unless type(cle) == "number" and cle >= 0 and cle == math.floor(cle)
+      error("manifeste du modèle : « donnees_requises » doit être une liste de chemins relatifs", 0)
+  for i, rel in ipairs liste
+    unless type(rel) == "string"
+      error("manifeste du modèle : donnees_requises[" .. i .. "] doit être une chaîne (chemin relatif)", 0)
+    unless chemin_relatif_valide(rel)
+      error("manifeste du modèle : donnees_requises[" .. i .. "] doit être un chemin relatif sans « .. » : " .. rel, 0)
+  generateur = joindre(modele, manifeste.generateur)
+  unless unix.stat generateur
+    error("générateur du modèle introuvable : " .. generateur, 0)
+  unless est_fichier generateur
+    error("le générateur du modèle n'est pas un fichier : " .. generateur, 0)
+  paquet_sile = joindre(modele, manifeste.paquet_sile)
+  unless unix.stat paquet_sile
+    error("paquet SILE du modèle introuvable : " .. paquet_sile, 0)
+  unless est_dossier paquet_sile
+    error("le paquet SILE du modèle n'est pas un dossier : " .. paquet_sile, 0)
+  donnees_requises = {}
+  absentes = {}
+  for _, rel in ipairs liste
+    chemin_donnees = joindre(racine, rel)
+    chemin_modele = joindre(modele, rel)
+    if unix.stat chemin_donnees
+      donnees_requises[#donnees_requises + 1] = { chemin: rel, source: "donnees", resolu: chemin_donnees }
+    elseif unix.stat chemin_modele
+      donnees_requises[#donnees_requises + 1] = { chemin: rel, source: "modele", resolu: chemin_modele }
+    else
+      absentes[#absentes + 1] = rel
+  if #absentes > 0
+    nom_donnees = racine
+    if not nom_donnees or nom_donnees == ""
+      nom_donnees = "le dossier courant"
+    error("données requises absentes de " .. nom_donnees .. " et de " .. modele .. " : " .. table.concat(absentes, ", "), 0)
+  { manifeste: manifeste, generateur: generateur, paquet_sile: paquet_sile, donnees_requises: donnees_requises }
 
 ecrire = (chemin, contenu) ->
   f, erreur = io.open(chemin, "wb")
@@ -261,12 +340,19 @@ depot.terminer = ->
 
 -- Dépôt d'un appel : les polices viennent de la racine donnée, ou à défaut de
 -- l'exécutable ; « modele » est le dossier du modèle de document externe
--- désigné par --modele, s'il y en a un.
+-- désigné par --modele, s'il y en a un. Son manifeste est validé ici, avant
+-- toute exécution du générateur, et exposé avec les chemins résolus.
 (racine, modele) ->
   d = {}
   for nom, f in pairs(depot)
     d[nom] = f
   d.modele = modele
+  if modele and modele != ""
+    valide = valider_manifeste(modele, racine)
+    d.manifeste = valide.manifeste
+    d.generateur = valide.generateur
+    d.paquet_sile = valide.paquet_sile
+    d.donnees_requises = valide.donnees_requises
   d.copier_police = (spec, sortie) ->
     copier_police(racine, spec, sortie)
   d

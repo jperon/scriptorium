@@ -4,14 +4,14 @@
 aide = [[
 Écrit le dossier d'un document scriptorium autonome.
 
-  scriptorium.com document --profil NOM -o DOSSIER [--sections a,b]
-      [--jours a,b | --periode a,b] [--donnees DOSSIER] [--modele CHEMIN]
+  scriptorium.com document --profil NOM --modele CHEMIN -o DOSSIER
+      [--sections a,b] [--jours a,b | --periode a,b] [--donnees DOSSIER]
 
 --donnees (défaut : dossier courant) contient cache/, ordo/, profils/ et
 ressources/ ; polices/ est facultatif (un fichier du même nom y remplace
-celui de l'exécutable). --modele désigne un dossier de modèle de document
-externe. Sans --modele, le générateur, le paquet scriptorium, sile-gabc et le
-moteur viennent de l'exécutable. Le dossier se grave ensuite avec
+celui de l'exécutable). --modele (obligatoire) est le dossier d'un modèle de
+document externe : son manifeste.json décrit le générateur, le paquet SILE et
+les données requises. Le dossier se grave ensuite avec
 « scriptorium.com grave DOSSIER/livre.sil ».
 ]]
 
@@ -44,6 +44,8 @@ while arg[i]
 
 if not reglages.profil or reglages.profil == ""
   echec "--profil requis (voir --help)"
+if not reglages.modele or reglages.modele == ""
+  echec "--modele DOSSIER requis : fournissez le dossier du modèle de document (voir --help)"
 if not reglages.sortie or reglages.sortie == ""
   echec "-o DOSSIER requis (voir --help)"
 if (reglages.jours or "") != "" and (reglages.periode or "") != ""
@@ -72,7 +74,10 @@ reglages.sortie = (reglages.sortie\gsub "(.)/+$", "%1")
 -- paquet embarqué (« sile.packages.scriptorium.parties »).
 package.path = "/zip/.lua/?.lua;/zip/?.lua"
 package.cpath = ""
-reglages.depot = require("scriptorium.depot") racine, reglages.modele
+ok, depot = pcall -> require("scriptorium.depot") racine, reglages.modele
+unless ok
+  echec tostring depot
+reglages.depot = depot
 
 ok, message = pcall -> require("livre").ecrire reglages
 unless ok
