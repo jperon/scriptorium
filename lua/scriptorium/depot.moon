@@ -227,20 +227,30 @@ depot = {}
 
 depot.creer_dossier = creer_dossier
 
+-- Vérifie les données requises par le manifeste dans la racine fusionnée, et
+-- la sécurité de leurs entrées avant copie (liens symboliques et sortie).
 depot.verifier = (reglages) ->
   racine = reglages.racine or ""
   sortie = reglages.sortie
   verifier_sortie(sortie)
+  entrees_donnees = (reglages.depot and reglages.depot.donnees_requises) or {}
   absentes = {}
-  for _, chemin in ipairs({ "cache/gregobase.sqlite", "ordo/ordo.lua", "ordo/tons-psaume.lua" })
-    if not est_fichier(racine .. chemin)
-      absentes[#absentes + 1] = chemin
-  for _, chemin in ipairs({ "profils", "ressources" })
-    unless est_dossier(racine .. chemin)
-      absentes[#absentes + 1] = chemin .. "/"
+  for _, entree in ipairs(entrees_donnees)
+    unless unix.stat(joindre(racine, entree.chemin))
+      absentes[#absentes + 1] = entree.chemin
   if #absentes > 0
     error("données absentes de " .. (racine == "" and "./" or racine) .. " : " .. table.concat(absentes, ", ") .. " (voir --donnees)", 0)
-  copier_arbre(racine .. "ressources", nil, (unix.realpath(sortie)))
+  if #entrees_donnees > 0
+    interdit = unix.realpath(sortie)
+    for _, entree in ipairs(entrees_donnees)
+      resolu = entree.resolu or joindre(racine, entree.chemin)
+      if est_dossier(resolu)
+        copier_arbre(resolu, nil, interdit)
+      elseif est_fichier(resolu)
+        unless unix.access(resolu, unix.R_OK)
+          error("fichier illisible : " .. resolu, 0)
+      else
+        error("donnée introuvable : " .. resolu, 0)
   dossier_polices = racine .. "polices"
   noms = {}
   for _, nom in pairs(polices)
