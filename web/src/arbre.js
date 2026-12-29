@@ -976,7 +976,7 @@ export function initialiserArbre(options = {}) {
     listeGenres.id = "plan-genres-chant";
     for (const genre of [
       "Introitus",
-      "Responsorium",
+      "Cantus",
       "Alleluia",
       "Tractus",
       "Sequentia",
