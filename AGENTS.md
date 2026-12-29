@@ -1,17 +1,20 @@
 # AGENTS.md
 
-But : un seul redbean contenant SILE 0.15.13, sile-gabc, gabc-engine et le
-paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de document), `scriptorium.com sile livre.sil` (une passe) et
-`scriptorium.com grave livre.sil` (boucle jusqu'au point fixe) et `scriptorium.com web`
-(interface), voir `README.md`. Tout en français.
+But : un seul redbean contenant SILE 0.15.13, sile-gabc, gabc-engine et
+l'application Scriptorium, qui grave des documents libres ou des documents
+basés sur un modèle de document externe désigné par un chemin. Fait :
+`scriptorium.com document` (écrit un dossier de document), `scriptorium.com sile
+livre.sil` (une passe), `scriptorium.com grave livre.sil` (boucle jusqu'au point
+fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
 
 ## Structure
 
 - `flake.nix` : dérivations `cosmocc`, `sources`, `arbre` (redbean compilé),
   `bibliotheques`, `scoretk-lib` (Rust, conversion et gravure),
   `scoretk-programme` (vérifications seules), `natif`, `licences`, `contenu`
-  (Lua de /zip), `scriptorium` (défaut) ; vérifications `natif`, `document`,
-  `document-ecrire`, `grave`, `scoretk`, `lilypond` et `web`.
+  (Lua de /zip), `scriptorium` (défaut, application Scriptorium) ; vérifications
+  `natif`, `document`, `document-ecrire`, `grave`, `scoretk`, `lilypond` et
+  `web`.
 - `cosmo/scriptorium.c` : redbean inclus tel quel, modules ajoutés à
   `package.preload` ; `cosmo/BUILD.mk` : cible `tool/scriptorium` de l'arbre.
 - `cosmo/scoretk/` : liaison C de scoretk (`src/lib.rs`, `Cargo.lock`),
@@ -20,10 +23,10 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
 - `cosmo/config/` : `config.h` écrits à la main (libtexpdf, expat).
 - `scripts/bibliotheques.sh` : toutes les bibliothèques en `libscriptorium.a` ;
   `scripts/construire.sh` : itération hors `nix build`.
-- `lua/` : lanceurs `scriptorium-document.lua`, `scriptorium-sile.lua`,
-  `scriptorium-grave.moon` et cales ;
-  `lua/scriptorium/` : boucle (`grave`), calcul des contrôles (`controles`, sans
-  effet), sous-processus (`processus`), accès au système du générateur
+- `lua/` : lanceurs `scriptorium-document.moon`, `scriptorium-sile.moon`,
+  `scriptorium-grave.moon`, `scriptorium-web-gravure.moon` et cales ;
+  `lua/scriptorium/` : boucle (`grave`), calcul des contrôles (`controles`,
+  sans effet), sous-processus (`processus`), accès au système du générateur
   (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
 - `web/` : éditeur CodeMirror 6 (`src/editeur.js`, `src/langage.js`,
@@ -32,29 +35,31 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   `editeur` (esbuild, `buildNpmPackage`) produit `editeur.js`, `apercu.js` et
   `pdf.worker.js`, assemblés dans /zip et servis à `/editeur.js`, `/apercu.js`
   et `/pdf.worker.js` (licence Apache-2.0 de PDF.js dans les licences).
-- `lua/web-init.lua` (devient `/.init.lua`) et `lua/scriptorium/web/` : serveur
-  (`init`), pages (`pages`, `html.moon` copié de custos), lecture des données et
-  des documents (`donnees`), profil et ordo dérivés (`derive`), gravure en
-  arrière-plan (`gravure`, relancée par `scriptorium.com web-gravure`). Deux
-  types : document libre (`libre/document.sil`) et modele, d'abord en
-  préparation (formulaire, sans aperçu), puis créé (`cree` dans
-  `reglages.json`, `livre/livre.sil` éditable comme un libre ; `editable(reglages)`
-  dit dossier, source et PDF ; « Créer le document » écrit `livre/` avec la
-  commande `document` puis le renomme, la gravure ne fait que lancer
-  `scriptorium.grave` sans réécrire le texte). `/doc` d'un document éditable montre
-  saisie et aperçu côte à côte (séparateur mémorisé, panneaux masquables,
-  sélecteur sur écran étroit) ; `/etat?nom=…` rend l'état en JSON, `/pdf`
-  accepte Range et `apercu=1` sert la copie `dernier.pdf` du dernier PDF réussi,
-  faite à la fin d'une gravure réussie. « Graver automatiquement » est mémorisé
-  dans `reglages.json` ; un modele créé propose « Nouveau modele avec les
-  mêmes choix ».
+- `lua/web-init.moon` (devient `/.init.lua`) et `lua/scriptorium/web/` :
+  serveur (`init`), pages (`pages`, `html.moon` copié de custos), lecture des
+  données et des documents (`donnees`), profil et ordo dérivés (`derive`),
+  gravure en arrière-plan (`gravure`, relancée par `scriptorium.com
+  web-gravure`). Deux types : document libre (`libre/document.sil`) et document
+  à modèle, basé sur un modèle de document externe désigné par un chemin ;
+  d'abord en préparation (formulaire, sans aperçu), puis créé (`cree` dans
+  `reglages.json`, `livre/livre.sil` éditable comme un libre ;
+  `editable(reglages)` dit dossier, source et PDF ; « Créer le document » écrit
+  `livre/` avec la commande `document` puis le renomme, la gravure ne fait que
+  lancer `scriptorium.grave` sans réécrire le texte). `/doc` d'un document
+  éditable montre saisie et aperçu côte à côte (séparateur mémorisé, panneaux
+  masquables, sélecteur sur écran étroit) ; `/etat?nom=…` rend l'état en JSON,
+  `/pdf` accepte Range et `apercu=1` sert la copie `dernier.pdf` du dernier PDF
+  réussi, faite à la fin d'une gravure réussie. « Graver automatiquement » est
+  mémorisé dans `reglages.json` ; un document à modèle créé propose « Nouveau
+  document à modèle avec les mêmes choix ».
 - `tests/natif.lua`, `tests/document.sh`,
   `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
   `tests/scoretk.sh`, `tests/web.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
-- Guide d'aide (`lua/scriptorium/web/aide.moon`, `lua/scriptorium/web/aide/*.moon`,
-  `web/aide/`, `scripts/captures-aide.py`) et partie technique (commandes,
-  interface web, sécurité, LilyPond, construction, tests) : lire
-  `docs/technique.md` avant d'y toucher.
+- Guide d'aide (`lua/scriptorium/web/aide.moon`,
+  `lua/scriptorium/web/aide/*.moon`, `web/aide/`,
+  `scripts/captures-aide.py`) et partie technique (commandes, interface web,
+  sécurité, LilyPond, construction, tests) : lire `docs/technique.md` avant d'y
+  toucher.
 - `TODO.md` : exclusivement ce qui reste à faire, jamais un historique ; le tenir à jour à chaque tâche finie ou découverte.
 
 ## Commandes
@@ -65,9 +70,9 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
 
 ## Pièges
 
-- Le générateur est celui de scriptorium (`src/*.moon`, compilés dans `.lua/`),
-  jamais une copie : ce qui touche au système passe par `lua/scriptorium/depot.lua`,
-  pendant de `src/depot.moon`.
+- Le générateur est celui du modèle de document externe désigné par un chemin
+  (`src/*.moon`, compilés dans `.lua/`), jamais une copie : ce qui touche au
+  système passe par `lua/scriptorium/depot.moon`, pendant de `src/depot.moon`.
 - Un fichier non suivi par git est invisible du flake : `git add` d'abord.
 - Objets liés à cosmopolitan : mêmes options d'ABI que l'arbre, puis
   `tlscc`/`fixupobj` (déjà fait par `compiler` dans `bibliotheques.sh`).
@@ -79,11 +84,11 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   toute sortie plus longue que le tampon de lauxlib avorte sous Lua 5.4.
 - L'édition des liens inverse l'ordre des prérequis de `BUILD.mk`.
 - Le `re` de redbean est déjà dans `package.loaded` : le lanceur le retire.
-- Ne pas modifier SILE, sile-gabc, sile-lilypond, gabc-engine ni scriptorium :
-  cales dans `lua/`.
+- Ne pas modifier SILE, sile-gabc, sile-lilypond, gabc-engine ni le modèle de
+  document externe désigné par un chemin : cales dans `lua/`.
 - LilyPond : ajouter des polices par la configuration fontconfig ;
   `ly:font-config-add-directory` est oublié au `set-global-staff-size` suivant.
-- LilyPond absent : repli scoretk dans `lua/scriptorium/graveur.lua` (ses SVG
+- LilyPond absent : repli scoretk dans `lua/scriptorium/graveur.moon` (ses SVG
   sont en mm justes et sa lecture de `line-width`, `indent`, `ragged-right` et
   `ragged-last` fait foi) ; ne jamais écrire le manifeste `.files` d'une
   gravure de scoretk.
@@ -112,12 +117,12 @@ paquet scriptorium. Fait : `scriptorium.com document` (écrit un dossier de docu
   n'autoferme que les éléments vides de HTML et l'ordre de ses attributs varie
   (ne pas le tester). Les fichiers d'origine ne
   sont jamais écrits ; aucun texte reçu n'entre dans du Lua. Un document SILE
-  éditable (libre ou modele créé) peut exécuter du Lua avec les droits de
-  l'utilisateur : tout ce qui le concerne, création comprise, est refusé (403)
-  hors de la boucle locale (la préparation reste permise) ; noms des fichiers
-  joints en liste blanche stricte, `document.sil`, `livre.sil`, `livre.pdf` et
-  les fichiers du générateur dans `livre/` réservés, taille du texte bornée à
-  1 Mo.
+  éditable (libre ou document à modèle créé) peut exécuter du Lua avec les
+  droits de l'utilisateur : tout ce qui le concerne, création comprise, est
+  refusé (403) hors de la boucle locale (la préparation reste permise) ; noms
+  des fichiers joints en liste blanche stricte, `document.sil`, `livre.sil`,
+  `livre.pdf` et les fichiers du générateur dans `livre/` réservés, taille du
+  texte bornée à 1 Mo.
 - `/pdf` : la copie `dernier.pdf` n'est mise à jour qu'à la fin d'une gravure
   réussie ; `/pdf` sans `apercu=1` exige l'état « fini ».
 - redbean signale son groupe de processus à l'arrêt (`SIGTERM`, `SIGHUP`), et
