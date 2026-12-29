@@ -132,7 +132,7 @@ dossier_libre_pour = (racine, titre) ->
   return copie
 
 -- Copie réglages, source et fichiers joints ; jamais PDF ni gravure. Un
--- modele créé copie tout livre/ sauf son PDF, son journal et tmp-gabc.
+-- document à modèle créé copie tout livre/ sauf son PDF, son journal et tmp-gabc.
 M.dupliquer = (racine, nom) ->
   reglages = donnees.reglages(racine, nom)
   reglages.titre = titre_copie(M.titre(reglages, nom))
@@ -170,11 +170,11 @@ M.dupliquer = (racine, nom) ->
   donnees.enregistrer(racine, copie, reglages)
   return copie
 
--- Crée un autre document, en préparation, avec les choix d'un modele créé.
+-- Crée un autre document, en préparation, avec les choix d'un document à modèle créé.
 M.refaire = (racine, nom) ->
   reglages = donnees.reglages(racine, nom)
   if donnees.type(reglages) != "modele" or not reglages.cree
-    donnees.refus("Seul un modele créé peut être refait avec les mêmes choix.")
+    donnees.refus("Seul un document à modèle créé peut être refait avec les mêmes choix.")
   choix = {}
   for cle, valeur in pairs(reglages)
     choix[cle] = valeur

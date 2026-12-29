@@ -72,7 +72,7 @@ M.copier_atomique = (source, destination) ->
 table_lua = (chemin) ->
   f = loadfile(chemin)
   if not f
-    M.refus("Les données du modele sont abîmées (" .. chemin .. ") : " .. "recopiez le dossier de données d’origine, puis rechargez la page.", 500)
+    M.refus("Les données du modèle sont abîmées (" .. chemin .. ") : " .. "recopiez le dossier de données d’origine, puis rechargez la page.", 500)
   return f()
 
 M.ordo = (racine) ->
@@ -133,7 +133,7 @@ M.pieces = (racine, jour) ->
   cache = require("gabc_cache")
   db = sqlite.open(racine .. "/cache/gregobase.sqlite", sqlite.OPEN_READONLY)
   if not db
-    M.refus("Les chants du modele sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
+    M.refus("Les chants du modèle sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
   r = {}
   for rang, partie in ipairs(jour.parts or {})
     if partie.id
@@ -144,7 +144,7 @@ M.pieces = (racine, jour) ->
   return r
 
 -- Chants du cache : recherche sur le titre (sans accents ni casse, æ = ae),
--- bornée à 50 ; rend nil si le cache du modele est absent.
+-- bornée à 50 ; rend nil si le cache du modèle est absent.
 M.rechercher_chants = (racine, requete) ->
   chemin = racine .. "/cache/gregobase.sqlite"
   if not unix.stat(chemin)
@@ -153,7 +153,7 @@ M.rechercher_chants = (racine, requete) ->
   cache = require("gabc_cache")
   db = sqlite.open(chemin, sqlite.OPEN_READONLY)
   if not db
-    M.refus("Les chants du modele sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
+    M.refus("Les chants du modèle sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
   normaliser = require("scriptorium.web.documents").normaliser_recherche
   requete_normale = normaliser(requete)
   r = {}
@@ -196,7 +196,7 @@ M.gabc_du_cache = (racine, id) ->
   cache = require("gabc_cache")
   db = sqlite.open(chemin, sqlite.OPEN_READONLY)
   if not db
-    M.refus("Les chants du modele sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
+    M.refus("Les chants du modèle sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
   id_num = tonumber(id) or id
   trouve = false
   local titre, usage
@@ -325,7 +325,7 @@ M.enregistrer = (racine, nom, reglages) ->
 DONNEES_MODELE = { "cache/gregobase.sqlite", "ordo/ordo.lua",
   "ordo/periodes.lua", "ordo/tons-psaume.lua", "profils", "ressources" }
 
--- Données nécessaires à un document modele, vérifiées avant de créer son
+-- Données nécessaires à un document à modèle, vérifiées avant de créer son
 -- dossier ; un document libre n'en a pas besoin.
 M.verifier_donnees = (racine) ->
   absentes = {}
@@ -333,12 +333,12 @@ M.verifier_donnees = (racine) ->
     if not unix.stat(racine .. "/" .. chemin)
       absentes[#absentes + 1] = chemin
   if #absentes > 0
-    M.refus("Le modele ne peut pas être composé : données absentes (" .. table.concat(absentes, ", ") .. "). Copiez-les dans le dossier de données, ou choisissez un autre modèle.")
+    M.refus("Le document à modèle ne peut pas être composé : données absentes (" .. table.concat(absentes, ", ") .. "). Copiez-les dans le dossier de données, ou choisissez un autre modèle.")
 
 M.type = (reglages) ->
   return reglages.type == "libre" and "libre" or "modele"
 
--- Réglages de départ d'un modele.
+-- Réglages de départ d'un document à modèle.
 reglages_modele = (racine, choix, valeurs) ->
   ordo = M.ordo(racine)
   return {
@@ -377,10 +377,10 @@ M.creer = (racine, nom, choix) ->
   else
     M.enregistrer(racine, nom, reglages_modele(racine, choix, valeurs))
 
--- Document éditable (document libre ou modele créé) ------------------------
+-- Document éditable (document libre ou document à modèle créé) -------------
 
 -- Dit où est le texte d'un document éditable : dossier, source, PDF. Un
--- modele sans « cree » est encore en préparation : il n'a pas de texte
+-- document à modèle sans « cree » est encore en préparation : il n'a pas de texte
 -- modifiable.
 M.editable = (reglages) ->
   if M.type(reglages) == "libre"
@@ -391,7 +391,7 @@ M.editable = (reglages) ->
 M.dossier_editable = (racine, nom, reglages) ->
   e = M.editable(reglages)
   if not e
-    M.refus("Ce modele est encore en préparation : créez-le d’abord.")
+    M.refus("Ce document à modèle est encore en préparation : créez-le d’abord.")
   return M.dossier(racine, nom) .. "/" .. e.dossier
 
 -- Empreinte du texte enregistré (petit fichier à côté de reglages.json), et
@@ -744,7 +744,7 @@ M.empreinte_editable = (racine, nom, reglages, partie) ->
 M.arbre_document = (racine, nom, reglages, titre_racine) ->
   e = M.editable(reglages)
   if not e
-    M.refus("Ce document n’a pas de texte à modifier : créez d’abord le modele.")
+    M.refus("Ce document n’a pas de texte à modifier : créez d’abord le document à modèle.")
   base = M.dossier_editable(racine, nom, reglages)
   lire_info, lire_gabc = chargeur(base)
   hashs = {}
@@ -889,7 +889,7 @@ regroupement_periodes = (racine, reglages) ->
     return fabrique
   return nil
 
--- Met à jour les copies du programme dans le dossier d'un modele généré
+-- Met à jour les copies du programme dans le dossier d'un document à modèle généré
 -- (packages/, grave, vendor/) depuis l'exécutable, avec le code de mise à
 -- jour du générateur. La gravure par Scriptorium lit le Lua de
 -- l'exécutable, qui prime sur le dossier du document ; ces copies servent
@@ -923,7 +923,7 @@ maj_programme = (base) ->
 M.repartir = (racine, nom, reglages, partie) ->
   e = M.editable(reglages)
   if not e
-    M.refus("Ce modele est encore en préparation : créez-le d’abord.")
+    M.refus("Ce document à modèle est encore en préparation : créez-le d’abord.")
   base = M.dossier_editable(racine, nom, reglages)
   rel = partie or e.source
   texte = M.lire(base .. "/" .. rel)
@@ -1293,7 +1293,7 @@ M.selection = (ordo, reglages) ->
     -- Les sections des jours choisis, optionnelles comprises.
     vues, sections = {}, {}
     for _, cle in ipairs(reglages.jours)
-      j = jours[cle] or M.refus("Le jour « " .. cle .. " » n’est plus dans le modele : " .. "décochez-le, puis recommencez.")
+      j = jours[cle] or M.refus("Le jour « " .. cle .. " » n’est plus dans le modèle : " .. "décochez-le, puis recommencez.")
       if not vues[j.section.id]
         vues[j.section.id] = true
         sections[#sections + 1] = j.section.id
@@ -1310,7 +1310,7 @@ M.selection = (ordo, reglages) ->
       sections: #sections > 1 and liste(sections) or nil,
     }
   if #reglages.sections == 0
-    M.refus("Rien à composer : aucune section choisie. Cochez au moins une partie du modele.")
+    M.refus("Rien à composer : aucune section choisie. Cochez au moins une partie du livre.")
   return { sections: liste(reglages.sections) }
 
 return M

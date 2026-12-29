@@ -102,7 +102,7 @@ position = (bloc, source) ->
   nil, nil, source
 
 -- « bloc » : le message complet de SILE. « source » : nom du fichier éditable
--- (document.sil par défaut, livre.sil pour un modele créé). Rend la
+-- (document.sil par défaut, livre.sil pour un document à modèle créé). Rend la
 -- traduction (ou rien), la ligne et la colonne.
 (bloc, source) ->
   source = source or "document.sil"

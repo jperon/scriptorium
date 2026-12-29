@@ -156,7 +156,7 @@ M.exclusivement = (racine, nom, action) ->
     error(resultats[2], 0)
   return table.unpack(resultats, 2, resultats.n)
 
--- Écrit le dossier de document d'un modele avec la commande « document »,
+-- Écrit le dossier de document d'un document à modèle avec la commande « document »,
 -- dans un dossier temporaire voisin, puis le renomme en <document>/livre.
 -- Rend true, ou false et un message clair. À appeler sous exclusivement().
 M.creer_document = (racine, nom, reglages) ->
@@ -256,7 +256,7 @@ M.lancer = (racine, nom, serveur, partie) ->
   reglages = donnees.reglages(racine, nom)
   e = donnees.editable(reglages)
   if not e
-    donnees.refus("Ce modele est encore en préparation : ouvrez-le et cliquez sur " ..
+    donnees.refus("Ce document à modèle est encore en préparation : ouvrez-le et cliquez sur " ..
 "« Créer le document ».", 400)
   if partie
     partie = donnees.valider_partie(racine, nom, reglages, partie)
@@ -434,8 +434,8 @@ graver_sile_partie = (racine, nom, dossier, reglages, e, partie) ->
     error(code, 0)
   return code
 
--- Dans le fils du superviseur : grave un modele créé, sans jamais réécrire
--- son texte : plusieurs passes sur livre/livre.sil (ou sur un fragment).
+-- Dans le fils du superviseur : grave un document à modèle créé, sans jamais
+-- réécrire son texte : plusieurs passes sur livre/livre.sil (ou sur un fragment).
 graver_modele = (racine, nom, dossier, reglages, e, empreinte, partie) ->
   ed = dossier .. "/" .. e.dossier
   donnees.preparer_polices(racine, nom, reglages)
@@ -459,7 +459,7 @@ graver = (racine, nom, dossier, empreinte, partie) ->
   reglages = donnees.reglages(racine, nom)
   e = donnees.editable(reglages)
   if not e
-    io.stderr\write("web : ce modele est encore en préparation.\n")
+    io.stderr\write("web : ce document à modèle est encore en préparation.\n")
     return 1
   if partie and inclusions.est_partition_source(partie)
     return graver_sile_partie(racine, nom, dossier, reglages, e, partie)
