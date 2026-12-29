@@ -166,6 +166,9 @@ M.creer_document = (racine, nom, reglages) ->
   derive = require("scriptorium.web.derive")(racine, dossier, reglages)
   arguments = { SCRIPTORIUM_EXE, "document", "--donnees", derive.racine,
     "--profil", derive.profil, "-o", tmp }
+  if contexte.modele and contexte.modele != ""
+    arguments[#arguments + 1] = "--modele"
+    arguments[#arguments + 1] = contexte.modele
   for _, cle in ipairs({ "sections", "jours", "periode" })
     if derive.selection[cle]
       arguments[#arguments + 1] = "--" .. cle
