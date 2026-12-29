@@ -1,5 +1,5 @@
 {
-  description = "scriptorium.com : redbean contenant SILE, sile-gabc et le paquet scriptorium";
+  description = "scriptorium.com : redbean contenant SILE, sile-gabc et gabc-engine";
 
   inputs = {
     # Les sources tierces sont les « .src » de ce nixpkgs : ce sont celles du
