@@ -338,6 +338,61 @@ depot.versions = (sortie) ->
 
 depot.terminer = ->
 
+-- Crée un dossier temporaire vide et rend son chemin.
+creer_dossier_temporaire = ->
+  for _ = 1, 10
+    chemin = os.tmpname()
+    -- os.tmpname crée un fichier : le retirer avant de créer le dossier.
+    effacer(chemin)
+    fait = unix.makedirs(chemin, 493) -- 0755
+    if fait
+      return chemin
+  error("création du dossier temporaire impossible", 0)
+
+-- Copie une entrée (fichier ou dossier) dans la racine fusionnée, en
+-- recréant les dossiers parents du chemin cible.
+copier_entree_donnees = (source, cible) ->
+  parent = cible\match "^(.*)/[^/]*$"
+  if parent and parent != ""
+    creer_dossier(parent)
+  copier_arbre(source, cible)
+
+-- Fusionne dans un dossier temporaire les entrées de donnees_requises depuis
+-- leur chemin résolu (--donnees d'abord, puis le dossier du modèle), ainsi que
+-- polices/ s'il existe dans --donnees ou dans le modèle.
+depot.preparer_donnees = (reglages) ->
+  depot_courant = reglages.depot
+  temp = creer_dossier_temporaire()
+  ok, erreur = pcall ->
+    for _, entree in ipairs(depot_courant.donnees_requises or {})
+      unless chemin_relatif_valide(entree.chemin)
+        error("chemin de donnée invalide : " .. tostring(entree.chemin), 0)
+      copier_entree_donnees(entree.resolu, joindre(temp, entree.chemin))
+    -- Le modèle d'abord, puis --donnees, qui l'emporte fichier par fichier.
+    racine_originale = reglages.racine_original or reglages.racine or ""
+    bases = {}
+    if depot_courant.modele and depot_courant.modele != ""
+      bases[#bases + 1] = depot_courant.modele
+    bases[#bases + 1] = racine_originale
+    for _, base in ipairs bases
+      source = joindre(base, "polices")
+      if est_dossier source
+        copier_arbre(source, joindre(temp, "polices"))
+  unless ok
+    pcall(effacer, temp)
+    depot_courant.donnees_temp = nil
+    error("préparation des données impossible : " .. tostring(erreur), 0)
+  depot_courant.donnees_temp = temp
+  temp
+
+depot.nettoyer_donnees = (reglages) ->
+  depot_courant = reglages and reglages.depot
+  if depot_courant and depot_courant.donnees_temp
+    temp = depot_courant.donnees_temp
+    effacer temp
+    depot_courant.donnees_temp = nil
+  nil
+
 -- Charge le générateur compilé en Lua du dossier de modèle « modele ».
 -- Prépende les chemins du modèle (racine, src et paquet SILE) à package.path
 -- sans retirer les chemins existants.
@@ -409,5 +464,8 @@ depot.charger_generateur = (modele, chemin) ->
     d.paquet_sile = valide.paquet_sile
     d.donnees_requises = valide.donnees_requises
   d.copier_police = (spec, sortie) ->
-    copier_police(racine, spec, sortie)
+    base = racine
+    if d.donnees_temp
+      base = (d.donnees_temp\gsub "/+$", "") .. "/"
+    copier_police(base, spec, sortie)
   d

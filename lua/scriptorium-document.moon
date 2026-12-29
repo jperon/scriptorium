@@ -58,6 +58,7 @@ if reglages.donnees
   racine = (reglages.donnees\gsub "/*$", "") .. "/"
   reglages.donnees = nil
 reglages.racine = racine
+reglages.racine_original = racine
 if reglages.modele
   etat = unix.stat reglages.modele
   unless etat
@@ -81,8 +82,11 @@ unless ok
 reglages.depot = depot
 
 ok, message = pcall ->
+  reglages.depot.preparer_donnees reglages
+  reglages.racine = (reglages.depot.donnees_temp\gsub "/+$", "") .. "/"
   generateur = reglages.depot.charger_generateur reglages.modele, reglages.depot.generateur
   generateur.ecrire reglages
+reglages.depot.nettoyer_donnees reglages
 unless ok
   -- Les erreurs du générateur sont destinées à l'utilisateur : la position
   -- dans le code est retirée, sauf SCRIPTORIUM_TRACE.
