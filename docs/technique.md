@@ -269,7 +269,8 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `Host`/`Origin`, `partie=` et `fichier=` validés par les fonctions
   existantes, identifiant de version validé par motif strict (jamais un
   chemin), tout texte affiché échappé par `pages.E`.
-- Chants GABC : depuis un jour du modele, `/doc?nom=…&partie=<niveau>&fichier=gabc/<x>.gabc`
+- Chants GABC : depuis un jour d'un document à modèle,
+  `/doc?nom=…&partie=<niveau>&fichier=gabc/<x>.gabc`
   (partie facultative : l'aperçu est alors celui du maître) ouvre le GABC cité
   par un `\cantus` du niveau dans la même page (plan, éditeur, aperçu du
   niveau, Enregistrer, Enregistrer et graver, gravure automatique). Le fichier
@@ -297,14 +298,15 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `https://gregobase.net/chant/<id>/edit` ; la copie échouée ne l'empêche pas
   et un message le dit.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
-  d'un document éditable (libre ou modele créé) : moitié-moitié au départ,
-  séparateur déplaçable à la souris et au clavier, double-clic pour rétablir la
-  moitié (position mémorisée par `localStorage`), une seule barre d'actions en
-  tête (« Enregistrer », « Enregistrer et graver »), boutons pour masquer ou
-  agrandir l'aperçu ; sur écran étroit, panneaux empilés avec sélecteur
-  « Saisie / Aperçu ». Quand le plan est ouvert, la largeur de la saisie reste
-  un pourcentage de l'espace restant à droite du plan (50 % = saisie et aperçu
-  égaux, plan ouvert ou fermé). L'aperçu PDF.js (`/apercu.js`, `/pdf.worker.js`,
+  d'un document éditable (libre ou document à modèle créé) : moitié-moitié au
+  départ, séparateur déplaçable à la souris et au clavier, double-clic pour
+  rétablir la moitié (position mémorisée par `localStorage`), une seule barre
+  d'actions en tête (« Enregistrer », « Enregistrer et graver »), boutons pour
+  masquer ou agrandir l'aperçu ; sur écran étroit, panneaux empilés avec
+  sélecteur « Saisie / Aperçu ». Quand le plan est ouvert, la largeur de la
+  saisie reste un pourcentage de l'espace restant à droite du plan (50 % = saisie
+  et aperçu égaux, plan ouvert ou fermé). L'aperçu PDF.js (`/apercu.js`,
+  `/pdf.worker.js`,
   licence Apache-2.0 embarquée) défile en continu, ne dessine que les pages
   proches de la vue, se règle en pages et en zoom, suit `devicePixelRatio` et
   rend les liens internes cliquables. `GET /pdf` accepte `Range` (206, 416 si
@@ -331,10 +333,10 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   attendant la fin d'une gravure en cours sans jamais lancer deux gravures
   pour le même texte. Une demande de gravure manuelle pendant une gravure
   enregistre le texte et la relance une fois à la fin. Sans script,
-  redirections et `/suivi` restent comme avant. La page d'un modele créé
-  ajoute dans le volet replié le bouton « Nouveau modele avec les mêmes
-  choix », qui crée un autre document en préparation avec les choix recopiés
-  et un titre suivi de « (copie) ».
+  redirections et `/suivi` restent comme avant. La page d'un document à modèle
+  créé ajoute dans le volet replié le bouton « Nouveau document à modèle avec
+  les mêmes choix », qui crée un autre document en préparation avec les choix
+  recopiés et un titre suivi de « (copie) ».
 - Plan du document : sur la page d'un document qui a des `\include`, un
   panneau « Plan » à gauche de l'éditeur (bouton « Plan » dans la barre du
   haut, état et largeur mémorisés pour l'écran large, séparateur réglable à la
@@ -391,7 +393,7 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   (`GET /chants?nom=…&requete=…`, sans accents ni casse, `æ` = `ae`, genre
   affiché, 50 résultats au plus, réponse `{ disponibles, chants }`, 200 ms
   après la frappe). Les flèches parcourent les résultats, Entrée ajoute,
-  Échap ferme. Sans cache du modele, seule la saisie est proposée. L'ajout
+  Échap ferme. Sans cache du modèle, seule la saisie est proposée. L'ajout
   (`POST /plan` `operation=ajouter-chant`, `id` du cache ou `titre` et
   `genre_chant`, `ligne` facultative) écrit `gabc/<id>.gabc` seulement s'il
   manque (jamais écrasé, par `donnees.enregistrer_gabc` avec
@@ -442,25 +444,28 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `lua/scriptorium/repartir.lua` reçoit le texte et une table de niveaux
   (commandes de titre dans l'ordre hiérarchique, avec l'option qui donne le
   nom : `part`, `chapter`, `section`, `subsection`, puis `sectio`/`id`,
-  `mensis`, `dies`/`clavis` du paquet scriptorium) ; il ne connaît ni le nom du
-  document, ni son type, ni son profil. Il ne coupe qu'au corps du document, à
-  profondeur d'accolades nulle, hors environnement ouvert, commentaire (ligne ou
-  bloc) et bloc brut ; le préambule, `\begin{document}` et `\end{document}`
+  `mensis`, `dies`/`clavis` du modèle de document externe désigné par un
+  chemin) ; il ne connaît ni le nom du document, ni son type, ni son profil. Il
+  ne coupe qu'au corps du document, à profondeur d'accolades nulle, hors
+  environnement ouvert, commentaire (ligne ou bloc) et bloc brut ; le préambule,
+  `\begin{document}` et `\end{document}`
   restent dans le fichier d'origine. Le nom d'un fichier vient de l'option, sinon
-  du titre normalisé, rendu unique dans son dossier. Pour un modele, l'appelant
-  fournit un regroupement facultatif (clé du jour -> titre de période) calculé
-  depuis `ordo/periodes.lua`, sans commande dans le texte ; une clé inconnue
-  reste directement sous sa section. Avant toute écriture, la recomposition
-  récursive des `\include` doit redonner exactement les lignes non vides de
-  l'original, sauf les lignes de commentaire ajoutées pour les groupes virtuels ;
+  du titre normalisé, rendu unique dans son dossier. Pour un document à modèle,
+  l'appelant fournit un regroupement facultatif (clé du jour -> titre de
+  période) calculé depuis `ordo/periodes.lua`, sans commande dans le texte ;
+  une clé inconnue reste directement sous sa section. Avant toute écriture, la
+  recomposition récursive des `\include` doit redonner exactement les lignes non
+  vides de l'original, sauf les lignes de commentaire ajoutées pour les groupes
+  virtuels ;
   sinon la répartition est abandonnée avec un message clair. Les nouveaux
   fichiers sont préparés dans un dossier temporaire puis déplacés ; le fichier
   d'origine est enregistré en dernier (`enregistrer_editable`, version précédente
   gardée, empreinte du maître recalculée) ; en cas d'échec, les fichiers déjà
   déplacés et les dossiers créés sont retirés. Les copies du programme dans le
   dossier du document (`packages/`, `grave`, `vendor/`) sont remises à jour par
-  `scriptorium.depot` quand elles existent : la gravure par Scriptorium lit le Lua
-  de l'exécutable, mais le lanceur autonome `grave` du dossier lit ces copies.
+  `scriptorium.depot` quand elles existent : la gravure par Scriptorium lit le
+  Lua de l'exécutable, mais le lanceur autonome `grave` du dossier lit ces
+  copies.
 - Aperçu d'une partition (`.gabc` ou `.ly`) : la cible d'aperçu est le fichier
   cité (`fichier`/`partie`), gravé seul dans une enveloppe SILE réutilisant le
   préambule du maître (`inclusions.preamble`) et la commande de citation trouvée
@@ -474,29 +479,29 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   sans écrire avant `\begin{document}` ni après `\end{document}` ; en cas
   d'échec d'enregistrement du source, le fichier créé est retiré.
 - Guide d'aide : `GET /aide` (sommaire), `GET /aide?page=<id>` (pages
-  `premier`, `ecrire`, `gregorien`, `partition`, `modele`, `ranger`,
+  `premier`, `ecrire`, `gregorien`, `partition`, `modele-document`, `ranger`,
   `problemes`, `lexique`), page inconnue 404 avec lien vers le sommaire, et
   `GET /aide/<nom>` pour les images de `web/aide/` contre une liste blanche
   dans `lua/scriptorium/web/aide.moon` (aucun chemin libre). Le guide est en
   lecture seule, sans script, sans donnée de l'utilisateur, et reste accessible
-  hors de la boucle locale. Le contenu est dans `lua/scriptorium/web/aide.moon` et
-  `lua/scriptorium/web/aide/<page>.moon` ; les exemples de source sont dans la
-  table unique `lua/scriptorium/web/aide/exemples.moon`, lue par les pages, le test
-  web et `scripts/captures-aide.py`, qui refait captures (dont `plan.webp` et
-  `chant.webp`) et exemples gravés.
+  hors de la boucle locale. Le contenu est dans `lua/scriptorium/web/aide.moon`
+  et `lua/scriptorium/web/aide/<page>.moon` ; les exemples de source sont dans la
+  table unique `lua/scriptorium/web/aide/exemples.moon`, lue par les pages, le
+  test web et `scripts/captures-aide.py`, qui refait captures (dont `plan.webp`
+  et `chant.webp`) et exemples gravés.
 - Sécurité : un document SILE peut exécuter du Lua (`\script`, `\use`) avec
   les droits de l'utilisateur. Aussi tout ce qui concerne un document éditable
-  (document libre, ou modele créé : création, enregistrement, fichiers joints,
-  gravure, page et PDF) est refusé (403) si le serveur n'écoute pas uniquement
-  sur la boucle locale ; l'accueil l'indique comme pour un document libre et la
-  préparation reste permise.
+  (document libre, ou document à modèle créé : création, enregistrement,
+  fichiers joints, gravure, page et PDF) est refusé (403) si le serveur n'écoute
+  pas uniquement sur la boucle locale ; l'accueil l'indique comme pour un
+  document libre et la préparation reste permise.
 - Contenu : des sections entières, des périodes du temporal (avec des sections
   jointes, par défaut Kyriale et tons du Gloria Patri) ou des jours choisis ;
   les pièces d'un jour se décochent (au moins une reste). Un renvoi vers une
   pièce écartée disparaît : la pièce est gravée là où on la demande. Ces choix
   servent à la création du document ; ensuite le texte de `livre/livre.sil`
-  s'édite directement. Dupliquer un modele créé copie `livre/` (texte modifié
-  et chants compris) sans PDF, journal ni `tmp-gabc`.
+  s'édite directement. Dupliquer un document à modèle créé copie `livre/` (texte
+  modifié et chants compris) sans PDF, journal ni `tmp-gabc`.
 - Mise en page : profil de départ, format, marges, corps du texte (titres et
   index en proportion), taille de la notation. Ce qui change va dans un profil
   dérivé ; titre courant et folio suivent le format et les marges. Les valeurs
