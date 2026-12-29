@@ -131,12 +131,12 @@ M.liste = {
     explication: "Une mélodie en notation moderne, avec ses paroles.", source: PARTITION },
   { id: "messe", genre: "libre", nom: "Feuille de messe",
     explication: "Parties de la messe, rubriques en rouge, deux chants grégoriens.", source: MESSE },
-  { id: "modele-jours", genre: "modele", mode: "jours", nom: "Modele : quelques jours",
+  { id: "modele-jours", genre: "modele", mode: "jours", nom: "Modèle : quelques jours",
     explication: "Les chants des messes que vous choisissez." },
-  { id: "modele-periodes", genre: "modele", mode: "periodes", nom: "Modele : une période",
+  { id: "modele-periodes", genre: "modele", mode: "periodes", nom: "Modèle : une période",
     explication: "Les chants de l’Avent, du Carême, du Temps pascal…" },
-  { id: "modele-livre", genre: "modele", mode: "sections", nom: "Modele : livre entier",
-    explication: "Tout le modele ; la composition dure longtemps." },
+  { id: "modele-livre", genre: "modele", mode: "sections", nom: "Modèle : livre entier",
+    explication: "Tout le contenu du modèle ; la composition dure longtemps." },
 }
 
 -- Les caractères que SILE prendrait pour de la syntaxe sont précédés d'une
