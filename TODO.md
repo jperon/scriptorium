@@ -10,7 +10,6 @@ Uniquement ce qui reste à faire ; une ligne faite est retirée.
 ## Modèle de document
 
 - Charger au runtime le paquet SILE du dossier `--modele` (comme `<donnees>/polices/`), et transmettre ce choix aux autres commandes et à l’interface web.
-- Fusionner les données : les fichiers de `--donnees` priment sur ceux du dossier `--modele`, le modèle servant de repli en lecture seule pour les fichiers absents.
 - Adapter `scripts/assembler.sh` et `flake.nix` : ne plus copier de sources de modèle dans l’exécutable ; le contenu embarqué ne contient que SILE, sile-gabc et gabc-engine (sources publiques).
 - Créer les fixtures neutres du modèle de document, écrites from scratch dans scriptorium (avec leur `manifeste.json`), pour remplacer les sources du projet privé dans les tests.
 
