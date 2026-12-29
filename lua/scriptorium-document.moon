@@ -70,8 +70,9 @@ if reglages.modele
   reglages.modele = (reel\gsub "(.)/+$", "%1")
 reglages.sortie = (reglages.sortie\gsub "(.)/+$", "%1")
 
--- Le générateur vient de l'exécutable ; il lit les noms des parties dans le
--- paquet embarqué (« sile.packages.scriptorium.parties »).
+-- Le générateur est chargé au runtime depuis le dossier --modele, avec ses
+-- dépendances dans ce dossier ; il lit les noms des parties dans le paquet
+-- embarqué (« sile.packages.scriptorium.parties »).
 package.path = "/zip/.lua/?.lua;/zip/?.lua"
 package.cpath = ""
 ok, depot = pcall -> require("scriptorium.depot") racine, reglages.modele
@@ -79,7 +80,9 @@ unless ok
   echec tostring depot
 reglages.depot = depot
 
-ok, message = pcall -> require("livre").ecrire reglages
+ok, message = pcall ->
+  generateur = reglages.depot.charger_generateur reglages.modele, reglages.depot.generateur
+  generateur.ecrire reglages
 unless ok
   -- Les erreurs du générateur sont destinées à l'utilisateur : la position
   -- dans le code est retirée, sauf SCRIPTORIUM_TRACE.
