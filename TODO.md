@@ -9,7 +9,7 @@ Uniquement ce qui reste à faire ; une ligne faite est retirée.
 
 ## Modèle de document
 
-- Charger au runtime le paquet SILE du dossier `--modele` (comme `<donnees>/polices/`), et transmettre ce choix aux autres commandes et à l’interface web.
+- Transmettre aux autres commandes et à l’interface web le paquet SILE du modèle lu depuis le manifeste par `depot.copier_programme` ; la copie du programme du lanceur `document` utilise déjà le paquet du manifeste.
 - Créer les fixtures neutres du modèle de document, écrites from scratch dans scriptorium (avec leur `manifeste.json`), pour remplacer les sources du projet privé dans les tests.
 
 ## Validation
