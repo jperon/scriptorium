@@ -9,20 +9,20 @@
       url = "github:jperon/cosmopolitan/675370ee428bf48b77b22383679fcb9294d55fdb";
       flake = false;
     };
-    # Code Lua embarqué : mêmes révisions que le flake.lock de scriptorium.
+    # Code Lua embarqué, aux révisions fixées.
     # Remplaçables par « --override-input ».
     sile-gabc = {
-      url = "git+file:///home/utilisateur/programmes/texte/sile-gabc?submodules=1&rev=5ed983abecad3923f6aef3bb92eb28fcc0b2a7ac";
+      url = "github:jperon/sile-gabc/5ed983abecad3923f6aef3bb92eb28fcc0b2a7ac?submodules=1";
       flake = false;
     };
     sile-lilypond = {
-      url = "git+file:///home/utilisateur/programmes/texte/sile-lilypond?rev=9fadad818dabfa597bfd4f5afe2205e82e4d990d";
+      url = "github:jperon/sile-lilypond/9fadad818dabfa597bfd4f5afe2205e82e4d990d";
       flake = false;
     };
     # Conversion de partitions vers LilyPond et gravure de secours, liées dans
     # l'exécutable.
     scoretk = {
-      url = "git+file:///home/utilisateur/programmes/musique/scoretk?rev=fbef1975da4c4ec1081b257f5c3a49ec2aac5f55";
+      url = "github:jperon/scoretk/fbef1975da4c4ec1081b257f5c3a49ec2aac5f55";
       flake = false;
     };
     scriptorium-source = {
