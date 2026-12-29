@@ -25,10 +25,6 @@
       url = "github:jperon/scoretk/fbef1975da4c4ec1081b257f5c3a49ec2aac5f55";
       flake = false;
     };
-    scriptorium-source = {
-      url = "git+file:///home/utilisateur/programmes/musique/scriptorium?rev=a69f48429df34d9fae6a35f8376a1401df74b259";
-      flake = false;
-    };
   };
 
   outputs =
@@ -37,7 +33,6 @@
       nixpkgs,
       cosmopolitan,
       sile-gabc,
-      scriptorium-source,
       sile-lilypond,
       scoretk,
     }:
@@ -339,7 +334,7 @@ PY
         bash ${./scripts/assembler.sh} $out ${./lua} \
           ${pkgs.sile}/share/sile \
           ${pkgs.sile.passthru.luaEnv}/share/lua/5.1 \
-          ${sile-gabc} ${scriptorium-source} ${licences} \
+          ${sile-gabc} ${licences} \
           ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js \
           ${editeur}/apercu.js ${editeur}/pdf.worker.js \
           ${editeur}/confort.js ${./web/aide} ${policesModele}
@@ -431,14 +426,7 @@ PY
                 ${pkgs.libertine}/share/fonts $out
             '';
 
-        # Écriture d'un document depuis les données de scriptorium, puis une passe.
-        document-ecrire =
-          pkgs.runCommand "scriptorium-test-document-ecrire" { nativeBuildInputs = [ pkgs.poppler-utils ]; }
-            ''
-              export HOME=$TMPDIR
-              bash ${./tests/document-ecrire.sh} ${scriptorium}/bin/scriptorium.com ${scriptorium-source} \
-                ${pkgs.libertine}/share/fonts ${pkgs.eb-garamond}/share/fonts $out
-            '';
+        # document-ecrire : à rétablir avec les fixtures neutres.
 
         # sile-lilypond avec le LilyPond de nixpkgs, qui n'entre pas dans
         # l'exécutable : comparaison au SILE ordinaire, « grave », erreurs.
@@ -483,13 +471,7 @@ PY
             ${scoretk-programme}/bin/scoretk ${scoretk}/tests/corpus $out
         '';
 
-        # Interface web : serveur sur la boucle locale du bac à sable.
-        web = pkgs.runCommand "scriptorium-test-web" { nativeBuildInputs = [ pkgs.curl pkgs.poppler-utils ]; } ''
-          export HOME=$TMPDIR
-          bash ${./tests/web.sh} ${scriptorium}/bin/scriptorium.com ${scriptorium-source} \
-            ${pkgs.libertine}/share/fonts ${pkgs.eb-garamond}/share/fonts
-          touch $out
-        '';
+        # Interface web : à rétablir avec les fixtures neutres.
 
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''
@@ -541,7 +523,6 @@ PY
           SCRIPTORIUM_SILE_GABC_REV = revGabc;
           SCRIPTORIUM_SILE_VERSION = versionSile;
           SCRIPTORIUM_POLICES_DOCUMENT = "${pkgs.libertine}/share/fonts";
-          SCRIPTORIUM_PAQUET = scriptorium-source;
           SCRIPTORIUM_SILE_LILYPOND = sile-lilypond;
           SCRIPTORIUM_LICENCES = licences;
           SCRIPTORIUM_ARBRE = arbre;
