@@ -9,7 +9,7 @@ Uniquement ce qui reste à faire ; une ligne faite est retirée.
 
 ## Modèle de document
 
-- Transmettre aux autres commandes et à l’interface web le paquet SILE du modèle lu depuis le manifeste par `depot.copier_programme` ; la copie du programme du lanceur `document` utilise déjà le paquet du manifeste.
+- Transmettre le choix du modèle à l’interface web et à une configuration : les lanceurs en ligne de commande (`document`, `grave` et `sile`) acceptent déjà `--modele` et valident le manifeste par `depot.moon`.
 - Créer les fixtures neutres du modèle de document, écrites from scratch dans scriptorium (avec leur `manifeste.json`), pour remplacer les sources du projet privé dans les tests.
 
 ## Validation
