@@ -3,10 +3,10 @@
 aide = [[
 Lanceur de passes d'un document scriptorium autonome.
 
-  scriptorium.com grave [chemin/]livre.sil [--passes-max N] [--async]
-      [--sections-paralleles N|auto]
+  scriptorium.com grave [chemin/]livre.sil [--modele CHEMIN] [--passes-max N]
+      [--async] [--sections-paralleles N|auto]
   scriptorium.com grave [chemin/]partes/…/Adv1.sil [--maitre MAÎTRE]
-      [--passes-max N] [--async]
+      [--modele CHEMIN] [--passes-max N] [--async]
 
 Se place dans le dossier du document et grave jusqu'au point fixe :
   - livre.aux stable (pages des renvois, Index, table) ;
@@ -23,6 +23,10 @@ sont jamais touchées et tmp-gabc reste commun.
 
 SCRIPTORIUM_TRACE=<dossier> : copie livre.aux et retournements.tsv dans
 <dossier>/p<N> après chaque passe (diagnostic d'une oscillation).
+
+--modele CHEMIN : dossier d'un modèle de document externe (manifeste.json,
+générateur, paquet SILE et données requises) ; les données sont cherchées
+d'abord dans la racine du document, puis dans le dossier du modèle.
 
 --async : une passe de préchauffage du cache de gravure sile-gabc
 (GABC_ASYNC=1) dont les fichiers de passe sont jetés ; seulement quand le
@@ -90,7 +94,7 @@ verifier_jours_vides = (racine, depart) ->
     echec "Le jour " .. noms[1] .. " n’a encore aucun chant : ajoutez-en un depuis le plan (menu ⋯), puis gravez."
   echec "Les jours " .. table.concat(noms, ", ") .. " n’ont encore aucun chant : ajoutez-en un depuis le plan (menu ⋯), puis gravez."
 
-passes, async, sil, maitre, sections_paralleles = "6", false, nil, nil, "auto"
+passes, async, sil, maitre, modele, sections_paralleles = "6", false, nil, nil, nil, "auto"
 i = 1
 while arg[i]
   a = arg[i]
@@ -104,6 +108,11 @@ while arg[i]
     i += 1
   elseif a\match "^%-%-ma[iî]tre="
     maitre = a\match "=(.*)$"
+  elseif a == "--modele"
+    modele = arg[i + 1] or echec "--modele attend un chemin"
+    i += 1
+  elseif a\match "^%-%-modele="
+    modele = a\match "=(.*)$"
   elseif a == "--sections-paralleles"
     sections_paralleles = arg[i + 1] or echec "--sections-paralleles attend un nombre ou auto"
     i += 1
@@ -138,6 +147,7 @@ contenu = assert lire sil
 options = { passesMax: math.tointeger(tonumber(passes)) or math.maxinteger, async: async,
   sectionsParalleles: (sections_paralleles == "auto") and "auto" or (math.tointeger(tonumber(sections_paralleles)) or 0) }
 
+local racine
 if inclusions.est_document contenu
   if maitre
     echec "--maitre ne s'emploie qu'avec un fragment"
@@ -165,5 +175,26 @@ else
     echec "maître introuvable : " .. fichier_maitre
   options.sil = fichier_maitre
   options.partie = relatif
+
+if modele
+  if modele == ""
+    echec "--modele attend un chemin"
+  etat = unix.stat modele
+  unless etat
+    echec "modèle absent : " .. modele
+  unless unix.S_ISDIR etat\mode!
+    echec "le modèle n'est pas un dossier : " .. modele
+  unless unix.access modele, unix.R_OK
+    echec "modèle illisible : " .. modele
+  reel = unix.realpath modele
+  unless reel
+    echec "modèle illisible : " .. modele
+  modele = (reel\gsub "(.)/+$", "%1")
+  racine_donnees = (racine\gsub "/*$", "") .. "/"
+  ok, depot = pcall -> require("scriptorium.depot") racine_donnees, modele
+  unless ok
+    echec tostring depot
+  options.modele = modele
+  options.depot = depot
 
 os.exit require("scriptorium.grave") options
