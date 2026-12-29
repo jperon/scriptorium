@@ -428,7 +428,22 @@ PY
                 ${pkgs.libertine}/share/fonts $out
             '';
 
-        # document-ecrire : à rétablir avec les fixtures neutres.
+        # Écriture d'un document depuis les fixtures neutres du modèle :
+        # erreurs de manifeste et de données, priorité de --donnees, liens
+        # symboliques, puis une passe SILE et la boucle grave.
+        document-ecrire =
+          pkgs.runCommand "scriptorium-test-document-ecrire"
+            {
+              nativeBuildInputs = [
+                pkgs.poppler-utils
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${./tests/document-ecrire.sh} ${scriptorium}/bin/scriptorium.com \
+                ${./tests/fixtures/modele} ${pkgs.libertine}/share/fonts \
+                ${pkgs.eb-garamond}/share/fonts $out
+            '';
 
         # sile-lilypond avec le LilyPond de nixpkgs, qui n'entre pas dans
         # l'exécutable : comparaison au SILE ordinaire, « grave », erreurs.
