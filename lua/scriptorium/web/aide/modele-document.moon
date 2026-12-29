@@ -22,7 +22,7 @@
             "vos choix sont enregistrés, le livre est écrit (environ une seconde pour le livre entier), puis la page du document s’ouvre : le plan à gauche, la liste des sections dans l’éditeur et l’aperçu à droite, avec « Graver automatiquement ». Les fichiers joints se gèrent dans le plan à gauche."),
         },
         h.p("Si aucune partie, période ou aucun jour n’est choisi, « Créer le document » s’arrête avec « Rien à composer : … » et le document reste en préparation. Après la création, vous ouvrez un jour depuis le plan pour modifier son texte (voyez « Se déplacer dans le livre : le plan » et « Modifier le texte du modele »)."),
-        c.figure("modele.webp", "La page de création d’un modele : choix entre parties, périodes et jours, grandeur et mise en page, puis « Enregistrer les choix » ou « Créer le document »."),
+        c.figure("modele-document.webp", "La page de création d’un modele : choix entre parties, périodes et jours, grandeur et mise en page, puis « Enregistrer les choix » ou « Créer le document »."),
       },
     },
     {

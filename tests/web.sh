@@ -278,7 +278,7 @@ contient '@media print'
 cp message page-aide.html
 sh "$exe" -i verifier-aide.lua page-aide.html ||
   echec "espace simple après « hors code dans /aide"
-pages_aide=$(grep -o 'href="/aide?page=[a-z]*"' page-aide.html |
+pages_aide=$(grep -o 'href="/aide?page=[a-z-]*"' page-aide.html |
   sed 's/.*page=//;s/"$//' | sort -u)
 [ "$(printf '%s\n' "$pages_aide" | grep -c .)" = 8 ] ||
   echec "pages d'aide trouvées : $(printf '%s' "$pages_aide")"
@@ -343,7 +343,7 @@ poster 303 /documents -d nom=essai -d profil=manuel
 poster 409 /documents -d nom=essai -d profil=manuel
 obtenir 200 /doc?nom=essai
 contient_quitter
-contient 'href="/aide?page=modele"'
+contient 'href="/aide?page=modele-document"'
 contient 'target="_blank"'
 contient 'rel="noopener"'
 contient 'Nouveau modele : essai'
@@ -413,7 +413,7 @@ test -f donnees/documents/essai/livre/fonts/EBGaramond-Regular.otf || echec "pol
 obtenir 200 '/doc?nom=essai'
 contient '<h1>essai</h1>'
 contient_quitter
-contient 'href="/aide?page=modele"'
+contient 'href="/aide?page=modele-document"'
 contient 'data-source="livre.sil"'
 contient 'data-modele="1"'
 contient 'name="source"'

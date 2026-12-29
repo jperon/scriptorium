@@ -37,7 +37,7 @@
           ligne("Les données du modele n'ont pas été trouvées : le modele n’est pas proposé.",
             "Les dossiers cache/, ordo/, profils/ ou ressources/ manquent dans le dossier de données.",
             "Placez ces dossiers dans le dossier de données indiqué sous « Détail », ou lancez avec " .. k("--donnees DOSSIER") .. " ; voyez " ..
-              h.a({ href: c.lien_page("modele") .. "#donnees" }, "Composer un modele") .. "."),
+              h.a({ href: c.lien_page("modele-document") .. "#donnees" }, "Composer un modele") .. "."),
           ligne("Les données du modele sont abîmées (…) : recopiez le dossier de données d’origine, puis rechargez la page.",
             "Un fichier du modele est illisible ou mal formé.",
             "Remettez en place la copie de sauvegarde du dossier de données ; voyez « Faire une copie de sauvegarde » dans " ..
@@ -56,7 +56,7 @@
         tableau {
           ligne("Le modele ne peut pas être composé : données absentes (…). Copiez-les dans le dossier de données, ou choisissez un autre modèle.",
             "Il manque un ou plusieurs dossiers ou fichiers du modele.",
-            "Voyez " .. h.a({ href: c.lien_page("modele") .. "#donnees" },
+            "Voyez " .. h.a({ href: c.lien_page("modele-document") .. "#donnees" },
               "la section « Si le modèle Modele n’est pas proposé »") ..
               " de la page Composer un modele, ou créez un document libre."),
           ligne("Création du document impossible : …",

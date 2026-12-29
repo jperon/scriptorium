@@ -20,7 +20,7 @@ PAGES = {
     resume: "Le GABC : clé, hauteurs, neumes, barres, bémol et texte sous la portée." },
   { id: "partition", titre: "Partition moderne",
     resume: "Notes, durées, altérations, mesure et paroles avec LilyPond." },
-  { id: "modele", titre: "Composer un modele",
+  { id: "modele-document", titre: "Composer un modele",
     resume: "Créer le livre, modifier son texte, ajouter un chant et le graver." },
   { id: "ranger", titre: "Retrouver, copier, sauvegarder",
     resume: "Renommer, dupliquer, corbeille, dossiers, sauvegarde et police jointe." },
@@ -41,7 +41,7 @@ images = {
   ["document-libre.webp"]: {
     alt: "Page d’un document libre : barre d’outils, texte à gauche et aperçu du PDF à droite",
   },
-  ["modele.webp"]: {
+  ["modele-document.webp"]: {
     alt: "Page de création d’un modele : parties, périodes ou jours, grandeur et mise en page",
   },
   ["pieces.webp"]: {

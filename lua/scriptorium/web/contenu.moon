@@ -199,7 +199,7 @@ M.document = (d) ->
   tete = h.script({ src: "/confort.js", defer: "defer" }, "")
   pages.page("Nouveau modele : " .. d.titre, {
     (d.erreur and pages.erreur(d.erreur) or ""),
-    h.p({ h.a({ href: "/aide?page=modele", target: "_blank", rel: "noopener",
+    h.p({ h.a({ href: "/aide?page=modele-document", target: "_blank", rel: "noopener",
       "Aide : composer un modele" }) }),
     h.p({ id: "resume-gravure", class: "resume", E(M.resume(d)) }),
     formulaire(d),

@@ -354,8 +354,8 @@ def capturer(base, serveur, temp_path):
         page.goto(base + "/doc?nom=" + urllib.parse.quote(nom_avent),
                   wait_until="load")
         page.wait_for_selector("form.modele")
-        page.screenshot(path=str(temp_path / "modele.png"), full_page=True)
-        png_vers_webp(temp_path / "modele.png", DEST / "modele.webp")
+        page.screenshot(path=str(temp_path / "modele-document.png"), full_page=True)
+        png_vers_webp(temp_path / "modele-document.png", DEST / "modele-document.webp")
 
         page.goto(base + "/pieces?nom=" + urllib.parse.quote(nom_avent) +
                   "&jour=Adv1", wait_until="load")

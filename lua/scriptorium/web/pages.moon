@@ -908,7 +908,7 @@ M.page_document = (titre, saisie, d, tete, options) ->
     panneaux[#panneaux + 1] = n
   panneaux[#panneaux + 1] = balise("div", { class: "panneaux-edition" },
     { panneau_saisie, separateur, panneau_apercu })
-  aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele"
+  aide_page = d.reglages and d.reglages.type == "libre" and "ecrire" or "modele-document"
   disposition = balise("div", { class: "disposition-document", id: "disposition-document",
     ["data-vue"]: "saisie", ["data-disposition"]: "normal",
     ["data-plan"]: d.avec_plan and "visible" or nil }, {
