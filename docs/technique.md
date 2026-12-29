@@ -7,32 +7,37 @@ l'interface, à `/aide` (voir `README.md`).
 
 > **Avertissement de sécurité.** Un document SILE peut exécuter du Lua
 > (`\script`, `\use`) avec les droits de l'utilisateur. Aussi tout ce qui
-> concerne un document éditable (document libre, ou modele créé : création,
-> enregistrement, fichiers joints, gravure, page et PDF) est refusé (403) si le
-> serveur n'écoute pas uniquement sur la boucle locale ; la préparation d'un
-> modele reste permise. Le serveur doit rester sur la boucle locale ; ne
-> l'ouvrez au réseau avec `--adresse` qu'en connaissance de cause.
+> concerne un document éditable (document libre, ou document à modèle créé,
+> c'est-à-dire basé sur un modèle de document externe désigné par un chemin :
+> création, enregistrement, fichiers joints, gravure, page et PDF) est refusé
+> (403) si le serveur n'écoute pas uniquement sur la boucle locale ; la
+> préparation d'un document à modèle reste permise. Le serveur doit rester sur
+> la boucle locale ; ne l'ouvrez au réseau avec `--adresse` qu'en connaissance
+> de cause.
 
 Scriptorium est le fichier unique `scriptorium.com` : un exécutable
 [redbean](https://redbean.dev) destiné à contenir SILE 0.15.13, sile-gabc,
-gabc-engine et le paquet scriptorium.
+gabc-engine et l'application Scriptorium (namespace Lua `lua/scriptorium`),
+qui grave des documents libres ou des documents basés sur un modèle de
+document externe désigné par un chemin.
 
 ```sh
 sh scriptorium.com document --profil lutrin --periode avent -o avent   # écrire
 sh scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
 ```
 
-`document` fait le travail de `make document` de scriptorium, avec le même
-générateur (`src/livre.moon`), sans shell ni outil externe. Options :
+`document` fait le même travail que `make document` dans le modèle de document
+externe désigné par un chemin, avec le même générateur (`src/livre.moon`), sans
+shell ni outil externe. Options :
 `--profil`, `--sections`, `--jours`, `--periode`, `--donnees <dossier>` (défaut :
 le dossier courant), `-o <dossier>`. Les données sont `cache/`, `ordo/`,
 `profils/`, `ressources/` ; `polices/` est facultatif. Les polices nécessaires
 (`LinLibertine_R.otf`, `LinLibertine_RI.otf`, `LinLibertine_RB.otf`,
 `LinLibertine_RBI.otf`, `EBGaramond-Regular.otf`) sont embarquées dans
 l'exécutable ; un fichier du même nom dans `<données>/polices/` l'emporte sur
-celle de l'exécutable. Le programme (paquet scriptorium, sile-gabc, moteur) vient
-de l'exécutable. Un dossier de sortie non vide qui n'est pas un document est
-refusé sans rien y toucher.
+celle de l'exécutable. Le programme (application Scriptorium, sile-gabc,
+moteur) vient de l'exécutable. Un dossier de sortie non vide qui n'est pas un
+document est refusé sans rien y toucher.
 Les liens symboliques de `ressources/` (le dossier lui-même ou dedans) sont
 suivis : le document reçoit leur contenu, jamais un lien. Un lien cassé, en
 boucle ou menant dans le dossier de sortie arrête la commande avant toute
@@ -136,19 +141,19 @@ sur `http://127.0.0.1:<port>/` (`--sans-navigateur` ne l'ouvre pas). Sans
 `--port`, le premier port libre de 8080 à 8099 est pris ; avec `--port`, le
 port demandé. On y crée un document en lui donnant un titre libre et en
 choisissant un modèle (page blanche, feuille de chants, partition, feuille de
-messe, ou modele : jours, période, livre entier). Un modèle de modele ouvre
-une page de préparation en une colonne (parties, périodes ou jours, pièces,
-grandeur, mise en page) ; « Créer le document » écrit le dossier `livre/` dans
-la requête même avec la commande `document`, puis la page commune du document
-s'ouvre sur `livre/livre.sil`. On le grave en arrière-plan et l'on récupère le
+messe, ou document à modèle : jours, période, livre entier). Un modèle de
+document externe ouvre une page de préparation en une colonne (parties,
+périodes ou jours, pièces, grandeur, mise en page) ; « Créer le document »
+écrit le dossier `livre/` dans la requête même avec la commande `document`, puis
+la page commune du document s'ouvre sur `livre/livre.sil`. On le grave en arrière-plan et l'on récupère le
 PDF. L'identifiant du dossier est déduit du titre
 (`messe-de-noel`, puis `-2`…). L'accueil liste les documents et permet de les
-renommer, dupliquer (sans le PDF) ou mettre à la corbeille ; un modele en
-préparation porte « Modele (à créer) » et « Continuer », un modele créé
-« Modele » et « Ouvrir ». Sur la boucle locale, un bouton
-« Quitter » dans le bandeau arrête proprement le serveur (avec confirmation
-si une gravure est en cours) ; il n'est pas proposé quand le serveur écoute
-au réseau.
+renommer, dupliquer (sans le PDF) ou mettre à la corbeille ; un document à
+modèle en préparation porte « Document à modèle (à créer) » et « Continuer »,
+un document à modèle créé « Document à modèle » et « Ouvrir ». Sur la boucle
+locale, un bouton « Quitter » dans le bandeau arrête proprement le serveur
+(avec confirmation si une gravure est en cours) ; il n'est pas proposé quand le
+serveur écoute au réseau.
 
 Double-clic sous Linux : le format portable (APE) n'est exécutable directement
 que si le système l'enregistre (binfmt) ; sinon, « Exec format error ». Convertir
@@ -165,16 +170,17 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   erreur. Elles sont seulement lues ; les documents vont dans
   `documents/<nom>/` (`reglages.json`, `etat.json`, `gravure.log`, `donnees/`
   dérivées, `livre/` avec le PDF). Le type est dans `reglages.json` ; un
-  document sans type est un modele ; un modele sans `cree` est en
-  préparation et garde son ancien `dernier.pdf` accessible depuis l'accueil.
+  document sans type est un document à modèle ; un document à modèle sans `cree`
+  est en préparation et garde son ancien `dernier.pdf` accessible depuis
+  l'accueil.
   Un document libre se crée même sans `ordo/` ni `cache/`. La corbeille
   de l'interface déplace le dossier vers
   `corbeille/<identifiant>-<date>-<heure>/` : rien n'est effacé ; pour
   restaurer, remettre le dossier dans `documents/` sous son identifiant.
 - Documents éditables : `donnees.editable(reglages)` dit où est le texte
   (`libre/` et `document.sil`/`document.pdf` pour un document libre, `livre/`
-  et `livre.sil`/`livre.pdf` pour un modele créé). Le dossier contient le
-  source, les fichiers joints et `fonts/` (copie des polices jointes
+  et `livre.sil`/`livre.pdf` pour un document à modèle créé). Le dossier
+  contient le source, les fichiers joints et `fonts/` (copie des polices jointes
   `.otf`/`.ttf`, de `<données>/polices/` et des polices embarquées, chaque nom
   de fichier présent dans les données ou joint l'emportant), et le PDF. Un fragment (chemin relatif
   sous le dossier du document, `partie=` sur `/doc`, `/etat`, `/pdf`,
@@ -212,18 +218,19 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `document.sil`, `document.pdf`, `livre.sil`, `livre.pdf` et tout fichier de
   la racine de `livre/` écrit par le générateur ou le lanceur), puis grave
   avec `sile` dans ce dossier pour un libre, et par `scriptorium.grave` sur
-  `livre/livre.sil` pour un modele créé (le texte n'est jamais réécrit par le
-  générateur ; le livre créé n'a plus `occurrences.tsv`, et le remplacement
-  d'un ancien `livre/` à la création transmet son cache `tmp-gabc` au
-  nouveau). En cas d'échec, les erreurs les plus fréquentes sont dites en
+  `livre/livre.sil` pour un document à modèle créé (le texte n'est jamais
+  réécrit par le générateur ; le livre créé n'a plus `occurrences.tsv`, et le
+  remplacement d'un ancien `livre/` à la création transmet son cache `tmp-gabc`
+  au nouveau). En cas d'échec, les erreurs les plus fréquentes sont dites en
   français, avec « Aller à la ligne N » quand SILE donne la ligne dans le
   source (marquée dans l'éditeur jusqu'à la gravure suivante) ; le message
   d'origine reste dans le journal. Au-dessus de l'éditeur, une barre d'une
   ligne insère titre, gras, italique, rouge, chant grégorien, musique, image
   jointe et saut de page. La saisie de « \ » (ou Ctrl+Espace) propose
-  commandes, environnements, polices et fichiers joints ; pour un modele, elle
-  propose aussi `\sectio`, `\dies`, `\cantus` et `\versus` avec leurs options
-  vues dans un `livre.sil`, et `\cantus{` propose les fichiers GABC joints.
+  commandes, environnements, polices et fichiers joints ; pour un document à
+  modèle, elle propose aussi `\sectio`, `\dies`, `\cantus` et `\versus` avec
+  leurs options vues dans un `livre.sil`, et `\cantus{` propose les fichiers
+  GABC joints.
   Le source s'édite dans CodeMirror 6 embarqué (`/editeur.js`, servi par
   l'exécutable, aucun accès réseau) : numéros de lignes, historique, recherche
   et remplacement en français, appariement et fermeture des accolades, retrait
