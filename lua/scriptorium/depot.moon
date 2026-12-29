@@ -260,11 +260,13 @@ depot.versions = (sortie) ->
 depot.terminer = ->
 
 -- Dépôt d'un appel : les polices viennent de la racine donnée, ou à défaut de
--- l'exécutable.
-(racine) ->
+-- l'exécutable ; « modele » est le dossier du modèle de document externe
+-- désigné par --modele, s'il y en a un.
+(racine, modele) ->
   d = {}
   for nom, f in pairs(depot)
     d[nom] = f
+  d.modele = modele
   d.copier_police = (spec, sortie) ->
     copier_police(racine, spec, sortie)
   d

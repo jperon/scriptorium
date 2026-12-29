@@ -5,11 +5,12 @@ aide = [[
 Écrit le dossier d'un document scriptorium autonome.
 
   scriptorium.com document --profil NOM -o DOSSIER [--sections a,b]
-      [--jours a,b | --periode a,b] [--donnees DOSSIER]
+      [--jours a,b | --periode a,b] [--donnees DOSSIER] [--modele CHEMIN]
 
 --donnees (défaut : dossier courant) contient cache/, ordo/, profils/ et
 ressources/ ; polices/ est facultatif (un fichier du même nom y remplace
-celui de l'exécutable). Le générateur, le paquet scriptorium, sile-gabc et le
+celui de l'exécutable). --modele désigne un dossier de modèle de document
+externe. Sans --modele, le générateur, le paquet scriptorium, sile-gabc et le
 moteur viennent de l'exécutable. Le dossier se grave ensuite avec
 « scriptorium.com grave DOSSIER/livre.sil ».
 ]]
@@ -21,8 +22,8 @@ echec = (message) ->
 reglages = {}
 options = {
   ["--profil"]: "profil", ["--sections"]: "sections", ["--jours"]: "jours",
-  ["--periode"]: "periode", ["--donnees"]: "donnees", ["-o"]: "sortie",
-  ["--sortie"]: "sortie",
+  ["--periode"]: "periode", ["--donnees"]: "donnees", ["--modele"]: "modele",
+  ["-o"]: "sortie", ["--sortie"]: "sortie",
 }
 i = 1
 while arg[i]
@@ -55,13 +56,23 @@ if reglages.donnees
   racine = (reglages.donnees\gsub "/*$", "") .. "/"
   reglages.donnees = nil
 reglages.racine = racine
+if reglages.modele
+  etat = unix.stat reglages.modele
+  unless etat
+    echec "modèle absent : " .. reglages.modele
+  unless unix.S_ISDIR etat\mode()
+    echec "le modèle n'est pas un dossier : " .. reglages.modele
+  reel = unix.realpath reglages.modele
+  unless reel
+    echec "modèle illisible : " .. reglages.modele
+  reglages.modele = (reel\gsub "(.)/+$", "%1")
 reglages.sortie = (reglages.sortie\gsub "(.)/+$", "%1")
 
 -- Le générateur vient de l'exécutable ; il lit les noms des parties dans le
 -- paquet embarqué (« sile.packages.scriptorium.parties »).
 package.path = "/zip/.lua/?.lua;/zip/?.lua"
 package.cpath = ""
-reglages.depot = require("scriptorium.depot") racine
+reglages.depot = require("scriptorium.depot") racine, reglages.modele
 
 ok, message = pcall -> require("livre").ecrire reglages
 unless ok
