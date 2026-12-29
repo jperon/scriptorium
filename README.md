@@ -1,9 +1,11 @@
 # Scriptorium
 
 Scriptorium est un fichier unique, `scriptorium.com`, qui contient SILE 0.15.13,
-sile-gabc, gabc-engine et le paquet scriptorium. Il sert à composer et imprimer des
-documents de l'église : feuilles de chants, partitions, feuilles de messe et
-modeles de quelques jours ou de l'année, avec une interface dans le navigateur.
+sile-gabc, gabc-engine et l'application Scriptorium (namespace Lua
+`lua/scriptorium`). Il sert à composer et imprimer des documents de l'église :
+feuilles de chants, partitions, feuilles de messe et documents basés sur un
+modèle de document externe désigné par un chemin, pour quelques jours ou pour
+l'année, avec une interface dans le navigateur.
 
 ## Lancer Scriptorium
 
@@ -19,7 +21,7 @@ préciser le dossier de données, le port et l'adresse :
 sh scriptorium.com web --donnees DOSSIER --port 8080 --sans-navigateur
 ```
 
-Trois gravures peuvent tourner en même temps, y compris plusieurs parties d’un
+Trois gravures peuvent tourner en même temps, y compris plusieurs parties d'un
 même document et le maître en parallèle ; `--gravures=N` fixe un autre nombre
 (entier ≥ 1, voir `docs/technique.md`).
 
@@ -31,12 +33,13 @@ avec `sh scriptorium.com` (voir le guide et `docs/technique.md`).
 Le guide illustré est dans l'interface : cliquez sur le lien **Aide** dans le
 bandeau de n'importe quelle page, ou ouvrez `http://127.0.0.1:<port>/aide`.
 Il explique la création d'un premier document, la mise en forme du texte, la
-saisie d'un chant grégorien (GABC), les partitions modernes, la composition
-d'un modele, le rangement et la sauvegarde, les messages d'erreur et le
-vocabulaire employé. Dans un modele, le plan à gauche de l'éditeur permet de
-parcourir les sections, les périodes et les jours, et d'ouvrir un chant à
-corriger. Il s'ouvre sans script et reste consultable hors de
-l'ordinateur où tourne Scriptorium.
+saisie d'un chant grégorien (GABC), les partitions modernes, la composition d'un
+document basé sur un modèle de document externe désigné par un chemin, le
+rangement et la sauvegarde, les messages d'erreur et le vocabulaire employé.
+Dans un tel document, le plan à gauche de l'éditeur permet de parcourir les
+sections, les périodes et les jours, et d'ouvrir un chant à corriger. Il
+s'ouvre sans script et reste consultable hors de l'ordinateur où tourne
+Scriptorium.
 
 ## Documentation technique
 
