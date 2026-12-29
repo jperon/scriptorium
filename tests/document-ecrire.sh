@@ -3,11 +3,30 @@
 # erreurs de manifeste et de données, priorité de --donnees, puis une passe
 # SILE et la boucle grave sur le dossier écrit ; cas d'erreur sans rien effacer.
 #
-#   document-ecrire.sh scriptorium.com MODELE LIBERTINE EB_GARAMOND [SORTIE]
+#   document-ecrire.sh scriptorium.com [MODELE] [LIBERTINE [EB_GARAMOND [SORTIE]]]
+#
+# MODELE et les données viennent de tests/fixtures par défaut ; un dossier de
+# modèle passé en second argument (avec son manifeste.json et son dossier
+# donnees/ voisin) peut être utilisé à la place.
 set -euo pipefail
 
-exe=$(realpath "$1") modele=$(realpath "$2") polices=$3 garamond=$4 sortie=${5:-}
+exe=$(realpath "$1")
+racine=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+if [ $# -ge 2 ] && [ -d "$2" ] && [ -f "$2/manifeste.json" ]; then
+  modele=$(realpath "$2")
+  polices=${3:-}
+  garamond=${4:-}
+  sortie=${5:-}
+else
+  modele="$racine/tests/fixtures/modele"
+  polices=${2:-}
+  garamond=${3:-}
+  sortie=${4:-}
+fi
 donnees_base=$(dirname "$modele")/donnees
+if [ ! -d "$donnees_base/cache" ]; then
+  donnees_base="$racine/tests/fixtures/donnees"
+fi
 
 travail=$(mktemp -d)
 trap 'rm -rf "$travail"' EXIT
