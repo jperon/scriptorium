@@ -41,19 +41,19 @@ test("bloc LilyPond littéral : modèle depuis « \\begin », fermeture", () => 
 });
 
 
-test("commandes du modele : seulement pour un modele", () => {
-  const grad = { ...donnees, fichiers: ["a.png", "b.gabc"], modele: true };
+test("commandes du modèle : seulement pour un document à modèle", () => {
+  const modele = { ...donnees, fichiers: ["a.png", "b.gabc"], modele: true };
   for (const commande of ["\\sectio", "\\dies", "\\cantus", "\\versus"]) {
-    assert.ok(analyser("\\", grad)?.options.some((o) => o.label === commande));
+    assert.ok(analyser("\\", modele)?.options.some((o) => o.label === commande));
     assert.ok(!analyser("\\", donnees)?.options.some((o) => o.label === commande));
   }
-  assert.ok(analyser("\\dies[", grad)?.options.some((o) => o.label === "clavis"));
-  assert.ok(analyser("\\dies[", grad)?.options.some((o) => o.label === "gradus"));
-  assert.ok(analyser("\\dies[", grad)?.options.some((o) => o.label === "date"));
-  assert.ok(analyser("\\cantus[", grad)?.options.some((o) => o.label === "hic"));
-  assert.ok(analyser("\\cantus[", grad)?.options.some((o) => o.label === "nota"));
-  assert.ok(analyser("\\cantus[", grad)?.options.some((o) => o.label === "suite"));
-  assert.ok(analyser("\\sectio[", grad)?.options.some((o) => o.label === "id"));
-  assert.deepEqual(analyser("\\cantus{", grad)?.options.map((o) => o.label), ["b.gabc"]);
+  assert.ok(analyser("\\dies[", modele)?.options.some((o) => o.label === "clavis"));
+  assert.ok(analyser("\\dies[", modele)?.options.some((o) => o.label === "gradus"));
+  assert.ok(analyser("\\dies[", modele)?.options.some((o) => o.label === "date"));
+  assert.ok(analyser("\\cantus[", modele)?.options.some((o) => o.label === "hic"));
+  assert.ok(analyser("\\cantus[", modele)?.options.some((o) => o.label === "nota"));
+  assert.ok(analyser("\\cantus[", modele)?.options.some((o) => o.label === "suite"));
+  assert.ok(analyser("\\sectio[", modele)?.options.some((o) => o.label === "id"));
+  assert.deepEqual(analyser("\\cantus{", modele)?.options.map((o) => o.label), ["b.gabc"]);
   assert.equal(analyser("\\cantus{", donnees)?.options, undefined);
 });

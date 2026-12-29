@@ -34,7 +34,7 @@ const COMMANDES = [
   ["include", "insérer un autre fichier SILE", "include[src=${}]"],
 ];
 
-// Commandes propres au modele, telles qu'elles figurent dans un livre.sil.
+// Commandes propres au document à modèle, telles qu'elles figurent dans un livre.sil.
 const COMMANDES_MODELE = [
   ["sectio", "titre de section du livre", "sectio[id=${}]{${}}"],
   ["dies", "titre de jour", "dies[clavis=${}]{${}}"],

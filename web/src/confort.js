@@ -1,4 +1,4 @@
-// Confort de la page d'un modele : recherche d'un jour, comptes et résumé
+// Confort de la page d'un document à modèle : recherche d'un jour, comptes et résumé
 // tenus à jour. Sans ce script, tous les jours restent visibles.
 
 import { compte, correspond, resume } from "./recherche.js";

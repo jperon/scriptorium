@@ -1,4 +1,4 @@
-// Fonctions pures de la page d'un modele : recherche d'un jour, comptes.
+// Fonctions pures de la page d'un document à modèle : recherche d'un jour, comptes.
 
 export function normaliser(texte) {
   return texte
@@ -51,7 +51,7 @@ export function resume({ mode, jours, periodes, parties, entier }) {
     );
   }
   if (entier) {
-    return "Le livre contiendra tout le modele (première gravure : plusieurs heures).";
+    return "Le livre contiendra tout le modèle (première gravure : plusieurs heures).";
   }
   return resumeLivre(parties, "partie", "parties", "Aucune partie choisie pour l’instant.");
 }
