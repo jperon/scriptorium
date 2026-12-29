@@ -9,6 +9,7 @@ usage : scriptorium.com sile [options] document.sil
   -q, --quiet            n'affiche pas la version
   -t, --traceback        trace complète en cas d'erreur
       --fonts=DOSSIER    polices (défaut : « fonts/ » à côté du document)
+      --modele=CHEMIN    dossier du modèle de document externe
 ]]
 
 echec = (message) ->
@@ -16,9 +17,9 @@ echec = (message) ->
   os.exit 2
 
 entrees, uses, debugs = {}, {}, {}
-local sortie, polices, silencieux, trace
+local sortie, polices, silencieux, trace, modele
 alias = { o: "output", u: "use", d: "debug", q: "quiet", t: "traceback", h: "help" }
-avecValeur = { output: true, use: true, debug: true, fonts: true }
+avecValeur = { output: true, use: true, debug: true, fonts: true, modele: true }
 i = 1
 while arg[i]
   a = arg[i]
@@ -45,6 +46,8 @@ while arg[i]
         debugs[#debugs + 1] = d
     elseif nom == "fonts"
       polices = valeur
+    elseif nom == "modele"
+      modele = valeur
     elseif nom == "quiet"
       silencieux = true
     elseif nom == "traceback"
@@ -112,9 +115,49 @@ fontes = require "scriptorium.fontes"
 dossier = entrees[1]\match "^(.*)/"
 if not dossier or dossier\match "^/zip/"
   dossier = require("lfs").currentdir!
-fontes.dossier polices or dossier .. "/fonts"
+
+if modele
+  if modele == ""
+    echec "--modele attend un chemin"
+  etat = unix.stat modele
+  unless etat
+    echec "modèle absent : " .. modele
+  unless unix.S_ISDIR etat\mode!
+    echec "le modèle n'est pas un dossier : " .. modele
+  unless unix.access modele, unix.R_OK
+    echec "modèle illisible : " .. modele
+  reel = unix.realpath modele
+  unless reel
+    echec "modèle illisible : " .. modele
+  modele = (reel\gsub "(.)/+$", "%1")
+  racine_donnees = (dossier\gsub "/*$", "") .. "/"
+  ok, depot = pcall -> require("scriptorium.depot") racine_donnees, modele
+  unless ok
+    echec tostring depot
+  _G.SCRIPTORIUM_DEPOT = depot
+  paquet = (depot.paquet_sile\gsub "/+$", "")
+  motifs = {
+    modele .. "/?.lua",
+    modele .. "/?/init.lua",
+    modele .. "/src/?.lua",
+    modele .. "/src/?/init.lua",
+    paquet .. "/?.lua",
+    paquet .. "/?/init.lua",
+    paquet .. "/lua-libraries/?.lua",
+    paquet .. "/lua-libraries/?/init.lua",
+  }
+  ancien = package.path or ""
+  package.path = table.concat(motifs, ";") .. (ancien != "" and ";" .. ancien or "")
+
+dossier_polices = polices
+unless dossier_polices
+  candidat = dossier .. "/fonts"
+  if modele and not unix.stat(candidat) and unix.stat(modele .. "/fonts")
+    candidat = modele .. "/fonts"
+  dossier_polices = candidat
+fontes.dossier dossier_polices
 require "scriptorium.popen"
-require("scriptorium.lilypond") polices or dossier .. "/fonts"
+require("scriptorium.lilypond") dossier_polices
 
 principal = ->
   require "core.sile"
