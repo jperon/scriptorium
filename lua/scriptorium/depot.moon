@@ -338,6 +338,61 @@ depot.versions = (sortie) ->
 
 depot.terminer = ->
 
+-- Charge le générateur compilé en Lua du dossier de modèle « modele ».
+-- Prépende les chemins du modèle (racine, src et paquet SILE) à package.path
+-- sans retirer les chemins existants.
+depot.charger_generateur = (modele, chemin) ->
+  unless type(modele) == "string" and modele != ""
+    error("lecture du générateur impossible : dossier du modèle absent (" .. tostring(chemin) .. ")", 0)
+  modele = modele\gsub "/+$", ""
+  chemin = tostring(chemin)
+  paquet_sile = joindre(modele, "sile")
+  manifeste_chemin = joindre(modele, "manifeste.json")
+  if est_fichier manifeste_chemin
+    ok_manifeste, contenu = pcall(lire, manifeste_chemin)
+    if ok_manifeste and type(DecodeJson) == "function"
+      manifeste, erreur = DecodeJson(contenu)
+      if not erreur and type(manifeste) == "table" and type(manifeste.paquet_sile) == "string" and chemin_relatif_valide(manifeste.paquet_sile)
+        paquet_sile = joindre(modele, manifeste.paquet_sile)
+  motifs = {
+    modele .. "/?.lua",
+    modele .. "/?/init.lua",
+    modele .. "/src/?.lua",
+    modele .. "/src/?/init.lua",
+    paquet_sile .. "/?.lua",
+    paquet_sile .. "/?/init.lua",
+    paquet_sile .. "/lua-libraries/?.lua",
+    paquet_sile .. "/lua-libraries/?/init.lua",
+  }
+  vus = {}
+  ajoutes = {}
+  for _, motif in ipairs motifs
+    unless vus[motif]
+      vus[motif] = true
+      ajoutes[#ajoutes + 1] = motif
+  ancien = package.path or ""
+  nouveau = table.concat(ajoutes, ";")
+  if ancien != ""
+    nouveau = nouveau .. ";" .. ancien
+  package.path = nouveau
+  unless est_fichier chemin
+    error("lecture du générateur impossible (fichier absent ou illisible) : " .. chemin, 0)
+  fichier, erreur_lecture = io.open(chemin, "rb")
+  unless fichier
+    error("lecture du générateur impossible : " .. chemin .. " (" .. tostring(erreur_lecture) .. ")", 0)
+  fichier\close()
+  chunk, erreur_compilation = loadfile(chemin)
+  unless chunk
+    error("compilation du générateur impossible : " .. chemin .. " (" .. tostring(erreur_compilation) .. ")", 0)
+  ok, resultat = pcall(chunk)
+  unless ok
+    error("exécution du générateur impossible : " .. chemin .. " (" .. tostring(resultat) .. ")", 0)
+  unless type(resultat) == "table"
+    error("format du générateur invalide : " .. chemin .. " doit retourner une table avec une fonction ecrire (reçu : " .. type(resultat) .. ")", 0)
+  unless type(resultat.ecrire) == "function"
+    error("format du générateur invalide : " .. chemin .. " doit retourner une table avec une fonction ecrire", 0)
+  resultat
+
 -- Dépôt d'un appel : les polices viennent de la racine donnée, ou à défaut de
 -- l'exécutable ; « modele » est le dossier du modèle de document externe
 -- désigné par --modele, s'il y en a un. Son manifeste est validé ici, avant
