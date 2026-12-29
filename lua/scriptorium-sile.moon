@@ -153,6 +153,7 @@ if modele
   -- depuis ce dossier (SILE charge le paquet sous ce nom).
   charger_paquet_modele = (nom) ->
     prefixe = "packages.scriptorium"
+    local relatif
     if nom == prefixe
       relatif = "init"
     elseif nom\sub(1, #prefixe + 1) == prefixe .. "."

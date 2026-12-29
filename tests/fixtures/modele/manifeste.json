@@ -1,1 +1,5 @@
-{ "generateur": "generateur.lua", "paquet_sile": "paquet-sile", "donnees_requises": ["donnees.json"] }
+{
+  "generateur": "generateur.lua",
+  "paquet_sile": "paquet-sile",
+  "donnees_requises": ["cache", "ordo", "profils", "ressources"]
+}

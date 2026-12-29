@@ -1,2 +1,5 @@
 #!/bin/sh
-exit 0
+# Lanceur autonome minimal du paquet SILE d'essai : le vrai lanceur est
+# fourni par Scriptorium (« scriptorium.com grave »).
+echo "grave : utilisez « scriptorium.com grave livre.sil --modele DOSSIER »" >&2
+exit 2
