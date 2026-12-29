@@ -65,35 +65,33 @@
       "locked": {
         "lastModified": 1798080733,
         "narHash": "sha256-xh/bLrSC/HYNJ1Lo7NJFhtNT3w2Mmm/lfq0C94ECF6U=",
-        "ref": "refs/heads/dev",
+        "owner": "jperon",
+        "repo": "scoretk",
         "rev": "fbef1975da4c4ec1081b257f5c3a49ec2aac5f55",
-        "revCount": 2621,
-        "type": "git",
-        "url": "file:///home/utilisateur/programmes/musique/scoretk"
+        "type": "github"
       },
       "original": {
+        "owner": "jperon",
+        "repo": "scoretk",
         "rev": "fbef1975da4c4ec1081b257f5c3a49ec2aac5f55",
-        "type": "git",
-        "url": "file:///home/utilisateur/programmes/musique/scoretk"
+        "type": "github"
       }
     },
     "sile-gabc": {
       "flake": false,
       "locked": {
         "lastModified": 1798396390,
-        "narHash": "sha256-xsNAfTiP7wQ3FixidGwdwdRNeTBTEIzu+QXmpz0U1ow=",
-        "ref": "refs/heads/master",
+        "narHash": "sha256-Ra9Rf05qWBOaY/7x4yJRc17tQ9Lv4m2n38iBdjGdDK0=",
+        "owner": "jperon",
+        "repo": "sile-gabc",
         "rev": "5ed983abecad3923f6aef3bb92eb28fcc0b2a7ac",
-        "revCount": 280,
-        "submodules": true,
-        "type": "git",
-        "url": "file:///home/utilisateur/programmes/texte/sile-gabc"
+        "type": "github"
       },
       "original": {
+        "owner": "jperon",
+        "repo": "sile-gabc",
         "rev": "5ed983abecad3923f6aef3bb92eb28fcc0b2a7ac",
-        "submodules": true,
-        "type": "git",
-        "url": "file:///home/utilisateur/programmes/texte/sile-gabc"
+        "type": "github"
       }
     },
     "sile-lilypond": {
@@ -101,16 +99,16 @@
       "locked": {
         "lastModified": 1797084255,
         "narHash": "sha256-yZuD0gexBrADduQoDAj38YV5IX2JZRmYqVbcTPMkOx0=",
-        "ref": "refs/heads/master",
+        "owner": "jperon",
+        "repo": "sile-lilypond",
         "rev": "9fadad818dabfa597bfd4f5afe2205e82e4d990d",
-        "revCount": 50,
-        "type": "git",
-        "url": "file:///home/utilisateur/programmes/texte/sile-lilypond"
+        "type": "github"
       },
       "original": {
+        "owner": "jperon",
+        "repo": "sile-lilypond",
         "rev": "9fadad818dabfa597bfd4f5afe2205e82e4d990d",
-        "type": "git",
-        "url": "file:///home/utilisateur/programmes/texte/sile-lilypond"
+        "type": "github"
       }
     }
   },
