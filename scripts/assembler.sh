@@ -12,7 +12,7 @@
 # SILE_LILYPOND : sources de sile-lilypond ; EDITEUR : editeur.js minifié
 # (CodeMirror empaqueté par la dérivation editeur), servi à /editeur.js ;
 # APERCU, WORKER : apercu.js et pdf.worker.js (PDF.js) servis à /apercu.js et
-# /pdf.worker.js ; CONFORT : confort.js (page d'un modele), servi à /confort.js ;
+# /pdf.worker.js ; CONFORT : confort.js (page d'un document à modèle), servi à /confort.js ;
 # AIDE : images du guide d'aide, servies à /aide/ ; POLICES : les cinq
 # fichiers de polices livrés dans /zip/sile/polices/.
 set -euo pipefail

@@ -193,7 +193,7 @@ attendre_partie () {
   tail -n 20 "$donnees_web/documents/$nom/libre/gravures/$rel/gravure.log" 2>/dev/null || true
   echec "$nom $partie : état $(etat_partie_de "$nom" "$partie"), attendu $attendu"
 }
-# Attend l'état d'un fragment de document libre ou modele (livre/ ou libre/).
+# Attend l'état d'un fragment de document libre ou à modèle (livre/ ou libre/).
 attendre_partie_doc () {
   local nom=$1 partie=$2 attendu=$3 i base rel
   rel=${partie#partes/}
@@ -346,10 +346,10 @@ contient_quitter
 contient 'href="/aide?page=modele-document"'
 contient 'target="_blank"'
 contient 'rel="noopener"'
-contient 'Nouveau modele : essai'
+contient 'Nouveau document à modèle : essai'
 contient 'id="formulaire-doc"'
 contient 'id="resume-gravure"'
-contient 'Le livre contiendra tout le modele (première gravure : plusieurs heures).'
+contient 'Le livre contiendra tout le modèle (première gravure : plusieurs heures).'
 contient 'class="modele"'
 contient '>Créer le document<'
 contient '>Enregistrer les choix<'
@@ -376,39 +376,39 @@ contient '&lt;script&gt;alert(2)'
 # Créer refuse un choix vide, réaffiche la préparation avec le message en tête.
 poster 400 '/doc?nom=essai' -d profil=manuel -d mode=jours -d creer=1
 contient 'aucun jour choisi'
-contient 'Nouveau modele : essai'
+contient 'Nouveau document à modèle : essai'
 contient 'id="formulaire-doc"'
 contient 'class="erreur"'
 ! grep -q 'Action impossible' message || echec "page Action impossible pour un choix vide"
 grep -o '<input [^>]*>' message | grep 'name="mode"' | grep 'value="jours"' | grep -q 'checked' ||
   echec "choix mode=jours perdu sur la page de préparation"
-! grep -q '"cree"' donnees/documents/essai/reglages.json || echec "modele créé malgré un choix vide"
+! grep -q '"cree"' donnees/documents/essai/reglages.json || echec "document à modèle créé malgré un choix vide"
 test ! -e donnees/documents/essai/livre || echec "dossier livre créé malgré un choix vide"
 # Un autre refus pendant la création réaffiche aussi la préparation.
 poster 400 '/doc?nom=essai' "${choix[@]}" -d largeur=10 -d format=libre -d creer=1
 contient 'nombre de 90 à 420'
-contient 'Nouveau modele : essai'
+contient 'Nouveau document à modèle : essai'
 contient 'id="formulaire-doc"'
 ! grep -q 'Action impossible' message || echec "page Action impossible pour un refus de création"
 test ! -e donnees/documents/essai/livre || echec "dossier livre créé malgré un refus"
 # Enregistrer les choix sans créer.
 poster 303 '/doc?nom=essai' "${choix[@]}"
 grep -q '"Credo I"' donnees/documents/essai/reglages.json || echec "choix non enregistrés"
-! grep -q '"cree"' donnees/documents/essai/reglages.json || echec "modele créé par Enregistrer les choix"
+! grep -q '"cree"' donnees/documents/essai/reglages.json || echec "document à modèle créé par Enregistrer les choix"
 test ! -e donnees/documents/essai/livre || echec "dossier livre créé par Enregistrer les choix"
-# Graver un modele en préparation est refusé.
+# Graver un document à modèle en préparation est refusé.
 poster 400 '/doc?nom=essai' "${choix[@]}" -d graver=1
 contient 'préparation'
 
 # Un jour d'une pièce : créer le document puis le graver.
 poster 303 '/doc?nom=essai' "${choix[@]}" -d corps=11 -d creer=1
-grep -q '"cree":true' donnees/documents/essai/reglages.json || echec "modele non marqué créé"
+grep -q '"cree":true' donnees/documents/essai/reglages.json || echec "document à modèle non marqué créé"
 grep -q '^profil.font.size = 11$' donnees/documents/essai/donnees/profils/manuel-web.lua
 test -f donnees/documents/essai/livre/livre.sil || echec "livre.sil absent après création"
 ! grep -q '\\lua{' donnees/documents/essai/livre/livre.sil || echec "ligne \\lua dans le livre.sil créé"
 grep -rq '^\\cantus.*}% [^:]* : ' donnees/documents/essai/livre/partes ||
   echec "commentaire de chant absent des fragments"
-test -f donnees/documents/essai/livre/fonts/LinLibertine_R.otf || echec "police du modele absente"
+test -f donnees/documents/essai/livre/fonts/LinLibertine_R.otf || echec "police du document à modèle absente"
 test -f donnees/documents/essai/livre/fonts/EBGaramond-Regular.otf || echec "police EB Garamond absente"
 obtenir 200 '/doc?nom=essai'
 contient '<h1>essai</h1>'
@@ -428,10 +428,10 @@ contient 'role="separator"'
 contient 'aria-valuenow="50"'
 contient 'form="formulaire-doc"'
 contient 'id="formulaire-doc"'
-contient 'Nouveau modele avec les mêmes choix'
+contient 'Nouveau document à modèle avec les mêmes choix'
 contient 'La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite.'
-! grep -q 'action="/graver' message || echec "bouton « Graver » en double sur la page d'un modele créé"
-! (grep -o '<form [^>]*>' message | grep -q 'class="modele"') || echec "formulaire de préparation sur un modele créé"
+! grep -q 'action="/graver' message || echec "bouton « Graver » en double sur la page d'un document à modèle créé"
+! (grep -o '<form [^>]*>' message | grep -q 'class="modele"') || echec "formulaire de préparation sur un document à modèle créé"
 types
 pas_autofermants
 poster 303 '/graver?nom=essai' -d ''
@@ -1248,12 +1248,12 @@ attendre "$titre_hostile" fini
 pdftotext "$docs/$titre_hostile/libre/document.pdf" - | grep -qF 'Titre \ { } %' ||
   echec "titre hostile absent du PDF gravé"
 
-# Modèles de modele : trois modèles ouvrent la page de préparation.
+# Modèles de document : trois modèles ouvrent la page de préparation.
 creer_modele 'Mes jours' modele-jours -d profil=manuel
 grep -q '"mode":"jours"' "$docs/mes-jours/reglages.json" || echec "mode jours"
-! grep -q '"cree"' "$docs/mes-jours/reglages.json" || echec "modele créé dès le modèle"
+! grep -q '"cree"' "$docs/mes-jours/reglages.json" || echec "document à modèle créé dès le modèle"
 obtenir 200 '/doc?nom=mes-jours'
-contient 'Nouveau modele : Mes jours'
+contient 'Nouveau document à modèle : Mes jours'
 contient 'id="resume-gravure"'
 contient 'Aucun jour choisi pour l’instant.'
 contient 'src="/confort.js"'
@@ -1286,7 +1286,7 @@ cmp direct-mes-jours/livre.sil "$docs/mes-jours/livre/livre.sil" ||
 creer_modele 'Une période' modele-periodes -d profil=manuel
 grep -q '"mode":"periodes"' "$docs/une-periode/reglages.json" || echec "mode périodes"
 obtenir 200 '/doc?nom=une-periode'
-contient 'Nouveau modele : Une période'
+contient 'Nouveau document à modèle : Une période'
 contient 'Aucune période choisie pour l’instant.'
 poster 400 '/doc?nom=une-periode' -d profil=manuel -d mode=periodes -d creer=1
 contient 'aucune période choisie'
@@ -1298,8 +1298,8 @@ test -f "$docs/une-periode/livre/livre.sil" || echec "livre.sil absent (modèle 
 creer_modele 'Tout' modele-livre -d profil=lutrin
 grep -q '"mode":"sections"' "$docs/tout/reglages.json" || echec "mode sections"
 obtenir 200 '/doc?nom=tout'
-contient 'Nouveau modele : Tout'
-contient 'Le livre contiendra tout le modele'
+contient 'Nouveau document à modèle : Tout'
+contient 'Le livre contiendra tout le modèle'
 contient 'lutrin — A3, 297 × 420 mm'
 poster 303 '/doc?nom=tout' -d profil=lutrin -d mode=sections \
   -d section=proprium-de-tempore -d section=commune-sanctorum \
@@ -1309,7 +1309,7 @@ poster 303 '/doc?nom=tout' -d profil=lutrin -d mode=sections \
 grep -q '"cree":true' "$docs/tout/reglages.json" || echec "création depuis modele-livre"
 test -f "$docs/tout/livre/livre.sil" || echec "livre.sil absent (modèle livre entier)"
 
-# Modifier le texte d'un modele créé : enregistré, gravé, toujours là ;
+# Modifier le texte d'un document à modèle créé : enregistré, gravé, toujours là ;
 # chant joint et police jointe.
 src_mes=donnees/documents/mes-jours/livre/livre.sil
 jour_mes=$(grep -rl '^\\dies' donnees/documents/mes-jours/livre/partes | head -n 1)
@@ -1345,9 +1345,9 @@ attendre mes-jours fini
 cmp modifie.sil "$src_mes" || echec "texte réécrit par la gravure"
 cmp jour-modifie.sil "$jour_mes" || echec "fragment du jour réécrit par la gravure"
 pdftotext "$docs/mes-jours/livre/livre.pdf" - | grep -qF 'Titre changé' ||
-  echec "titre changé absent du PDF du modele créé"
+  echec "titre changé absent du PDF du document à modèle créé"
 test -f "$docs/mes-jours/livre/fonts/ma-police.otf" || echec "police jointe absente de fonts/"
-test -f "$docs/mes-jours/livre/fonts/LinLibertine_R.otf" || echec "police du modele retirée"
+test -f "$docs/mes-jours/livre/fonts/LinLibertine_R.otf" || echec "police du document à modèle retirée"
 test -f "$docs/mes-jours/livre/fonts/EBGaramond-Regular.otf" || echec "EB Garamond retirée"
 
 # Un ancien formulaire de préparation renvoyé après création n'écrit rien.
@@ -1356,50 +1356,50 @@ poster 303 '/doc?nom=mes-jours' -D entetes -d creer=1
 grep -qi '^location: /doc?nom=mes-jours' entetes || echec "double création : redirection"
 cmp grad-avant-perte.sil "$src_mes" || echec "texte modifié par un double clic sur Créer"
 poster 303 '/doc?nom=mes-jours' -D entetes -d profil=manuel -d mode=jours --data-urlencode 'jour=Sep15'
-grep -qi '^location: /doc?nom=mes-jours' entetes || echec "ancien formulaire modele : redirection"
+grep -qi '^location: /doc?nom=mes-jours' entetes || echec "ancien formulaire de document à modèle : redirection"
 cmp grad-avant-perte.sil "$src_mes" || echec "texte modifié par un ancien formulaire"
 poster 400 '/doc?nom=mes-jours' -d ''
 contient 'reçu'
 cmp grad-avant-perte.sil "$src_mes" || echec "texte modifié sans champ source"
 
-# Dupliquer un modele créé : livre/ copié sans PDF, journal ni tmp-gabc.
+# Dupliquer un document à modèle créé : livre/ copié sans PDF, journal ni tmp-gabc.
 poster 303 '/dupliquer?nom=mes-jours' -d ''
 copie_grad=$docs/mes-jours-copie
 test -d "$copie_grad/livre" || echec "livre non copié à la duplication"
-cmp modifie.sil "$copie_grad/livre/livre.sil" || echec "texte du modele non copié"
-cmp jour-modifie.sil "$copie_grad/livre/$rel_jour" || echec "fragment du modele non copié"
+cmp modifie.sil "$copie_grad/livre/livre.sil" || echec "texte du document à modèle non copié"
+cmp jour-modifie.sil "$copie_grad/livre/$rel_jour" || echec "fragment du document à modèle non copié"
 cmp monchant.gabc "$copie_grad/livre/monchant.gabc" || echec "chant joint non copié"
 test -f "$copie_grad/livre/gabc/149.gabc" || echec "chants du livre non copiés"
 [ -z "$(find "$copie_grad" -name 'livre.pdf' -o -name 'dernier.pdf' -o -name 'livre-sile.log' -o -name tmp-gabc)" ] ||
   echec "PDF, journal ou tmp-gabc copiés"
 test ! -e "$copie_grad/livre/versions" ||
-  echec "dossier versions copié par la duplication d'un modele"
-grep -q '"cree":true' "$copie_grad/reglages.json" || echec "copie du modele sans cree"
+  echec "dossier versions copié par la duplication d'un document à modèle"
+grep -q '"cree":true' "$copie_grad/reglages.json" || echec "copie du document à modèle sans cree"
 
 # Refaire avec les mêmes choix : autre document en préparation, titre (copie).
 obtenir 200 '/doc?nom=mes-jours'
-contient 'Nouveau modele avec les mêmes choix'
+contient 'Nouveau document à modèle avec les mêmes choix'
 contient 'La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite.'
 poster 303 '/refaire?nom=mes-jours' -D entetes -d ''
 refait=$(sed -n 's/^[Ll]ocation: \/doc?nom=\([a-z0-9-]*\).*/\1/p' entetes | tr -d '\r')
 [ -n "$refait" ] || echec "refaire sans redirection vers le document"
 [ "$refait" != mes-jours ] || echec "refaire réutilise le document en cours"
 grep -q '"titre":"Mes jours (copie)"' "$docs/$refait/reglages.json" || echec "titre (copie) absent"
-! grep -q '"cree"' "$docs/$refait/reglages.json" || echec "nouveau modele déjà créé"
+! grep -q '"cree"' "$docs/$refait/reglages.json" || echec "nouveau document à modèle déjà créé"
 ! grep -q '"graver_auto"' "$docs/$refait/reglages.json" || echec "graver_auto recopié"
 test ! -e "$docs/$refait/livre" || echec "livre copié par refaire"
 grep -q '"profil":"manuel"' "$docs/$refait/reglages.json" || echec "profil non recopié"
 grep -q '"corps":11' "$docs/$refait/reglages.json" || echec "mise en page non recopiée"
 grep -q '"Sep15"' "$docs/$refait/reglages.json" || echec "jours non recopiés"
 obtenir 200 "/doc?nom=$refait"
-contient "Nouveau modele : Mes jours (copie)"
-! grep -q 'id="panneau-apercu"' message || echec "aperçu sur le nouveau modele en préparation"
+contient "Nouveau document à modèle : Mes jours (copie)"
+! grep -q 'id="panneau-apercu"' message || echec "aperçu sur le nouveau document à modèle en préparation"
 cmp modifie.sil "$docs/mes-jours/livre/livre.sil" || echec "document en cours modifié par refaire"
 poster 303 "/doc?nom=$refait" -d profil=manuel -d mode=jours -d jour=Sep15 -d corps=11 -d creer=1
-grep -q '"cree":true' "$docs/$refait/reglages.json" || echec "création du modele refait"
+grep -q '"cree":true' "$docs/$refait/reglages.json" || echec "création du document à modèle refait"
 cmp modifie.sil "$docs/mes-jours/livre/livre.sil" || echec "document en cours écrasé"
 
-# Noms réservés parmi les fichiers joints d'un modele créé.
+# Noms réservés parmi les fichiers joints d'un document à modèle créé.
 obtenir 200 '/doc?nom=mes-jours'
 ! grep -q 'value="livre.sil"' message || echec "livre.sil listé comme fichier joint"
 ! grep -q 'value="livre.pdf"' message || echec "livre.pdf listé comme fichier joint"
@@ -1413,23 +1413,23 @@ poster 400 '/fichier/supprimer?nom=mes-jours' -d fichier=livre.sil
 contient 'nom de fichier joint refusé'
 test -f "$docs/mes-jours/livre/livre.sil" || echec "livre.sil supprimé par les fichiers joints"
 
-# Ancien modele sans cree : en préparation, ancien dernier.pdf accessible.
+# Ancien document à modèle sans cree : en préparation, ancien dernier.pdf accessible.
 poster 303 /documents -d nom=ancien -d profil=manuel
 cp essai-avant.pdf "$docs/ancien/dernier.pdf"
 obtenir 200 '/doc?nom=ancien'
-contient 'Nouveau modele : ancien'
-! grep -q 'name="source"' message || echec "ancien modele ouvert dans l'éditeur"
+contient 'Nouveau document à modèle : ancien'
+! grep -q 'name="source"' message || echec "ancien document à modèle ouvert dans l'éditeur"
 poster 400 '/graver?nom=ancien' -d ''
 contient 'préparation'
-test ! -e "$docs/ancien/livre" || echec "ancien modele modifié par /graver"
+test ! -e "$docs/ancien/livre" || echec "ancien document à modèle modifié par /graver"
 obtenir 200 /
-contient 'Modele (à créer)'
+contient 'Document à modèle (à créer)'
 contient '>Continuer<'
 contient '>Ouvrir<'
 contient 'href="/pdf?nom=ancien&amp;apercu=1"'
 get_code=$(curl -s --max-time 30 -o morceau -w '%{http_code}' "$url/pdf?nom=ancien&apercu=1")
-[ "$get_code" = 200 ] || echec "ancien PDF du modele : code $get_code"
-cmp morceau essai-avant.pdf || echec "ancien PDF du modele différent"
+[ "$get_code" = 200 ] || echec "ancien PDF du document à modèle : code $get_code"
+cmp morceau essai-avant.pdf || echec "ancien PDF du document à modèle différent"
 
 # Ancien document sans empreinte : aucune mention d'aperçu périmé.
 mkdir -p donnees/documents/ancien-libre/libre
@@ -1469,7 +1469,7 @@ poster 400 '/doc?nom=mes-jours' --data-urlencode 'source@texte-trop.sil'
 contient '1 Mo'
 poster 303 '/doc?nom=mes-jours' --data-urlencode 'source@modifie.sil'
 
-# Erreurs d'un modele créé : ligne et « Aller à la ligne N ».
+# Erreurs d'un document à modèle créé : ligne et « Aller à la ligne N ».
 cat > erreur-dies.lua <<'FIN'
 local f = assert(io.open(arg[1], "rb"))
 local s = f:read("a")
@@ -2614,7 +2614,7 @@ cmp chants-jour-orig.sil "$chants_doc/partes/jour.sil" ||
 poster 404 '/plan?nom=plan-chants&partie=partes/jour.sil' \
   -d operation=ajouter-chant -d genre=cantus -d id=999999 \
   -d "empreinte=$sha_chants"
-contient 'cache du modele'
+contient 'cache du modèle'
 
 # Jour sans chant : détection dans inclusions.lua, refus de gravure, message clair.
 cat > verifier-jours-vides.lua <<'FIN'
@@ -3027,7 +3027,7 @@ contient 'Commande inconnue'
 obtenir 200 '/doc?nom=erreur-niveau&partie=partes/mauvais.sil'
 contient '\\inconnue'
 
-# Chant d'un modele : enregistrer marque le jour, ses ancêtres et le livre en
+# Chant d'un document à modèle : enregistrer marque le jour, ses ancêtres et le livre en
 # retard ; « Enregistrer et graver » grave le niveau et son PDF change.
 poster 303 /documents -d nom=gabc-essai -d profil=manuel
 poster 303 '/doc?nom=gabc-essai' -d profil=manuel -d mode=jours \
@@ -3168,7 +3168,7 @@ assert(fichier == "partitions/bad.gabc", "fichier attendu partitions/bad.gabc, o
 DIAG
 sh "$exe" -i diagnostic-regression.lua
 
-# Partition d'un seul système gravée seule depuis un modele : une seule page.
+# Partition d'un seul système gravée seule depuis un document à modèle : une seule page.
 mkdir -p donnees/documents/gp1/livre/gabc donnees/documents/gp1/livre/partes donnees/documents/gp1/livre/profils
 cp donnees/profils/manuel.lua donnees/documents/gp1/livre/profils/manuel.lua
 printf '{"type":"modele","titre":"GP1","mode":"jours","jours":["Adv1"],"cree":true,"profil":"manuel"}\n' > donnees/documents/gp1/reglages.json
@@ -3191,9 +3191,9 @@ SILPJ
 poster 303 "/graver?nom=gp1&fichier=gabc/tiny.gabc&partie=partes/jour.sil" -d ''
 attendre_partie_doc gp1 'gabc/tiny.gabc' fini
 tiny_pdf="$docs/gp1/livre/gravures/gabc/tiny.gabc/tiny.pdf"
-test -s "$tiny_pdf" || echec "PDF de partition modele absent"
+test -s "$tiny_pdf" || echec "PDF de partition du modèle absent"
 pages=$(pdfinfo "$tiny_pdf" | sed -n 's/^Pages: *//p')
-[ "$pages" = "1" ] || echec "partition modele : 1 page attendue, obtenu $pages"
+[ "$pages" = "1" ] || echec "partition du modèle : 1 page attendue, obtenu $pages"
 # Double-clic dans l'aperçu : repères rapportés à la partition, pas à l'enveloppe.
 obtenir 200 "/sync?nom=gp1&partie=gabc/tiny.gabc"
 contient '"f":"gabc/tiny.gabc","l":3'
@@ -3253,7 +3253,7 @@ wait "$temoin" 2>/dev/null || true
 temoin=
 
 # Hors de la boucle locale, tout ce qui concerne un document éditable (libre ou
-# modele créé) est refusé ; la préparation d'un modele reste permise.
+# document à modèle créé) est refusé ; la préparation d'un document à modèle reste permise.
 demarrer --adresse 0.0.0.0
 obtenir 200 /
 obtenir 200 /aide
@@ -3293,20 +3293,20 @@ contient 'boucle locale'
 poster 403 '/doc?nom=libre' --data-urlencode 'source@echo.sil'
 poster 403 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
 poster 403 '/graver?nom=libre' -d ''
-# La préparation d'un modele est permise ; sa création et le document créé
+# La préparation d'un document à modèle est permise ; sa création et le document créé
 # sont refusés.
 poster 303 /documents -d titre=reseau-grad -d modele=modele-jours -d profil=manuel
 obtenir 200 '/doc?nom=reseau-grad'
-contient 'Nouveau modele : reseau-grad'
+contient 'Nouveau document à modèle : reseau-grad'
 poster 403 '/doc?nom=reseau-grad' -d profil=manuel -d mode=jours \
   -d jour=Sep15 -d creer=1
 contient 'boucle locale'
-test ! -e donnees/documents/reseau-grad/livre || echec "modele créé hors boucle locale"
+test ! -e donnees/documents/reseau-grad/livre || echec "document à modèle créé hors boucle locale"
 obtenir 200 /
 ! grep -q 'href="/doc?nom=mes-jours"' message ||
-  echec "lien vers un modele créé hors boucle locale"
+  echec "lien vers un document à modèle créé hors boucle locale"
 grep -q 'href="/doc?nom=reseau-grad"' message ||
-  echec "lien d'un modele en préparation absent hors boucle locale"
+  echec "lien d'un document à modèle en préparation absent hors boucle locale"
 obtenir 403 '/doc?nom=mes-jours'
 contient 'boucle locale'
 obtenir 403 '/arbre?nom=mes-jours'
@@ -3333,17 +3333,17 @@ poster 403 '/corbeille?nom=mes-jours' -d confirme=1
 test -d donnees/documents/mes-jours
 arreter_serveur
 
-# Un document libre se crée sans l'ordo ni le cache du modele.
+# Un document libre se crée sans l'ordo ni le cache du modèle.
 mkdir donnees-sans
 cp -r --no-preserve=mode donnees/polices donnees-sans/polices
 donnees_web=donnees-sans
 demarrer
 obtenir 200 /
 contient 'value="vide"'
-contient 'Les données du modele n'
+contient 'Les données du modèle n'
 contient 'Créer'
 pas_autofermants
-! grep -q '<select' message || echec "sélecteur proposé sans données du modele"
+! grep -q '<select' message || echec "sélecteur proposé sans données du modèle"
 poster 303 /documents -d nom=sans -d type=libre
 test -f donnees-sans/documents/sans/libre/document.sil
 obtenir 200 '/chants?nom=sans&requete=ad'

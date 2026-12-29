@@ -134,7 +134,7 @@ aucune_gravure () {
   echec "processus de gravure restants"
 }
 
-# Un document modele long : deux jours de cinq chants chacun, répétés 150 fois.
+# Un document à modèle long : deux jours de cinq chants chacun, répétés 150 fois.
 cat > grossir.lua <<'FIN'
 local f = assert(io.open(arg[1], "rb"))
 local contenu = f:read("a")

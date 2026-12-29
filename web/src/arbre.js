@@ -1172,7 +1172,7 @@ export function initialiserArbre(options = {}) {
       () => fermerDialogueAjoutChant(true),
     );
 
-    // Vérifie la présence des données du modele : sans cache, seule la
+    // Vérifie la présence des données du modèle : sans cache, seule la
     // saisie est proposée.
     fetch("/chants?nom=" + encodeURIComponent(nom) + "&requete=", {
       headers: { Accept: "application/json" },

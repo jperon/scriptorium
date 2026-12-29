@@ -4,7 +4,7 @@
     python3 scripts/captures-aide.py EXECUTABLE PORT DONNEES_MODELE
 
 Lance EXECUTABLE (scriptorium.com) sur un dossier de données temporaire, copie
-des seules données du modele (cache/, ordo/, profils/, ressources/, polices/)
+des seules données du modèle (cache/, ordo/, profils/, ressources/, polices/)
 depuis DONNEES_MODELE, grave tous les exemples de
 lua/scriptorium/web/aide/exemples.moon et refait les captures d'écran dans
 web/aide/. Le serveur est arrêté par POST /quitter et le dossier temporaire
@@ -349,7 +349,7 @@ def capturer(base, serveur, temp_path):
         png_vers_webp(temp_path / "document-libre.png",
                       DEST / "document-libre.webp")
 
-        # Modele : page de réglages, puis page des pièces d'un jour.
+        # Document à modèle : page de réglages, puis page des pièces d'un jour.
         nom_avent = serveur.creer("Avent", "modele-jours", profil="manuel")
         page.goto(base + "/doc?nom=" + urllib.parse.quote(nom_avent),
                   wait_until="load")
@@ -363,7 +363,7 @@ def capturer(base, serveur, temp_path):
         page.screenshot(path=str(temp_path / "pieces.png"), full_page=True)
         png_vers_webp(temp_path / "pieces.png", DEST / "pieces.webp", trim=True)
 
-        # Un modele d'un jour, gravé : le plan et l'édition d'un chant.
+        # Un document à modèle d'un jour, gravé : le plan et l'édition d'un chant.
         serveur.poster("/doc?nom=" + urllib.parse.quote(nom_avent),
                        {"profil": "manuel", "mode": "jours", "jour": "Adv1",
                         "creer": "1"})
@@ -385,7 +385,7 @@ def capturer(base, serveur, temp_path):
 
         jour = premier_jour(arbre["arbre"])
         if not jour:
-            raise RuntimeError("aucun jour dans le modele des captures")
+            raise RuntimeError("aucun jour dans le modèle des captures")
         serveur.poster("/graver?nom=" + urllib.parse.quote(nom_avent) +
                        "&partie=" + urllib.parse.quote(jour), {})
         serveur.attendre_fin(nom_avent, jour, limite=240)
