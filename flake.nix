@@ -12,7 +12,9 @@
     # Code Lua embarqué, aux révisions fixées.
     # Remplaçables par « --override-input ».
     sile-gabc = {
-      url = "github:jperon/sile-gabc/5ed983abecad3923f6aef3bb92eb28fcc0b2a7ac?submodules=1";
+      # Fetcher git : le schéma « github: » (tarball) ignore submodules=1,
+      # et vendor/gabc (gabc-engine) manquerait.
+      url = "git+https://github.com/jperon/sile-gabc?rev=5ed983abecad3923f6aef3bb92eb28fcc0b2a7ac&submodules=1";
       flake = false;
     };
     sile-lilypond = {
