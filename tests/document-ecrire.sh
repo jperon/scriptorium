@@ -11,7 +11,7 @@
 set -euo pipefail
 
 exe=$(realpath "$1")
-racine=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+racine=$(cd "$(dirname "$0")/.." && pwd)
 if [ $# -ge 2 ] && [ -d "$2" ] && [ -f "$2/manifeste.json" ]; then
   modele=$(realpath "$2")
   polices=${3:-}
