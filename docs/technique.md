@@ -506,7 +506,7 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   index en proportion), taille de la notation. Ce qui change va dans un profil
   dérivé ; titre courant et folio suivent le format et les marges. Les valeurs
   sont bornées, mais toute combinaison n'a pas été essayée : une gravure peut
-  échouer aux contrôles de scriptorium (le message est affiché). La grandeur et
+  échouer aux contrôles de Scriptorium (le message est affiché). La grandeur et
   la mise en page se fixent à la création.
 - Jusqu'à trois gravures à la fois (`--gravures=N`, entier ≥ 1, 3 par défaut) :
   N verrous fcntl `<données>/documents/.verrou-1…N` bornent le nombre de
@@ -525,8 +525,7 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   pid du fils de chaque gravure. Le cache `tmp-gabc` reste partagé entre
   gravures d'un même document : sile-gabc y écrit ses manifestes sans
   atomicité, si bien qu'un cache encore froid peut perdre des entrées ou
-  produire une pagination instable (voir
-  `../scriptorium/docs/agents/cache-gabc-concurrence.md`) ; risque accepté, les
+  produire une pagination instable ; risque accepté, les
   SVG/PDF de systèmes n'étant pas corrompus. `/arreter` ne stoppe que la gravure
   de la cible suivie ; `/quitter` arrête toutes les gravures de tous les
   documents et sa confirmation liste les documents concernés. Une demande
@@ -601,8 +600,9 @@ y est lié, aucun programme `scoretk` n'est nécessaire.
   nommée doit être dans `fonts/`, et une police de même famille installée sur
   l'hôte peut lui être préférée. Le repli scoretk, lui, dessine les textes avec
   sa police embarquée.
-- `grave` est fait pour les documents scriptorium : sans ce paquet, il n'y a pas de
-  `livre.aux` et il finit par « pas de point fixe » (code 1). Utiliser `sile`.
+- `grave` est fait pour les documents basés sur un modèle de document externe
+  désigné par un chemin : sans ce paquet, il n'y a pas de `livre.aux` et il
+  finit par « pas de point fixe » (code 1). Utiliser `sile`.
 
 ## Contenu
 
@@ -611,14 +611,16 @@ y est lié, aucun programme `scoretk` n'est nécessaire.
   (`scoretk.convertir(octets, de, vers [, nom])`, bibliothèque Rust de
   `cosmo/scoretk/`).
 - Lua (dérivation `contenu`, ajoutée au zip à dates fixes) : SILE 0.15.13 et sa
-  fermeture Lua, sile-gabc et gabc-engine, sile-lilypond, le paquet scriptorium, les licences
+  fermeture Lua, sile-gabc et gabc-engine, sile-lilypond, l'application
+  Scriptorium (namespace Lua `lua/scriptorium`), les licences
   (`/zip/LICENCES`) ; les polices des documents dans `/zip/sile/polices/`
   (Linux Libertine O et EB Garamond) ; aucune donnée.
 - `lua/` : ce qui remplace le binaire Rust et les modules absents
   (`justenoughicu`, `justenoughfontconfig`, `rusile`, `bit`, cales Lua 5.4).
 
-Les révisions de sile-gabc, sile-lilypond, scoretk et scriptorium sont fixées dans `flake.nix` ; pour en
-essayer d'autres : `--override-input scriptorium-source git+file:///…`.
+Les révisions de sile-gabc, sile-lilypond, scoretk et du modèle de document
+externe désigné par un chemin sont fixées dans `flake.nix` ; pour en essayer
+d'autres : `--override-input <entrée> git+file:///…`.
 
 ## Construire
 
@@ -650,8 +652,8 @@ Les documents minuscules de `tests/document` (une passe complète) et
 nix build .#checks.x86_64-linux.document .#checks.x86_64-linux.grave --cores 2 -j1
 ```
 
-L'écriture d'un document (données de l'entrée `scriptorium-source`), ses erreurs et
-une passe sur le résultat :
+L'écriture d'un document (données du modèle de document externe désigné par un
+chemin), ses erreurs et une passe sur le résultat :
 
 ```sh
 nix build .#checks.x86_64-linux.document-ecrire --cores 2 -j1
@@ -684,7 +686,7 @@ parallèle, trois documents, refus à la quatrième gravure, arrêt ciblé,
 `/quitter` et `--gravures=N` :
 
 ```sh
-bash tests/parallele.sh result/bin/scriptorium.com ../scriptorium \
+bash tests/parallele.sh result/bin/scriptorium.com CHEMIN_DU_MODELE \
   LIBERTINE EB_GARAMOND
 ```
 
@@ -706,9 +708,10 @@ positions (`pages.tsv`, `tournes.tsv`, `pieces-pages.tsv`, `livre.aux`,
 
 - Comparé à un SILE sous LuaJIT sur l'Avent (37 pages) : seules différences,
   trois lignes de `livre.aux` où `references[…].page` est un nombre et non une
-  chaîne (`page = 30` / `page = "30"`), car scriptorium l'écrit par `%q` sans
-  `tostring` (`sile/packages/scriptorium/sorties.lua:75`).
-- Le `Producer` du PDF dit « (Lua 5.4) [scriptorium] ».
+  chaîne (`page = 30` / `page = "30"`), car le modèle de document externe
+  l'écrit par `%q` sans `tostring` (`sorties.lua:75`).
+- Le `Producer` du PDF porte « (Lua 5.4) » suivi du nom du modèle de document
+  externe entre crochets.
 - Les noms du cache `tmp-gabc` diffèrent (les SVG sont identiques) : Lua 5.4
   écrit un flottant entier `1.0` et LuaJIT `1`, dans la clé de cache
   (`packages/gabc/gabc_util.lua:86`). Les deux ne partagent donc pas leur cache.
