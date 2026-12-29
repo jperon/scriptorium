@@ -294,10 +294,20 @@ preparer = (depot_courant, sortie, gabc) ->
     creer_dossier(chemin)
   nil
 
-depot.copier_programme = (sortie) ->
-  scriptorium = zip .. "/packages/scriptorium"
-  copier_modules(scriptorium, sortie .. "/packages/scriptorium")
-  copier(scriptorium .. "/grave", sortie .. "/grave")
+-- Copie le programme : le paquet SILE du modèle (paquet_sile du manifeste,
+-- résolu par la validation) fournit les modules Lua et « grave » ; les
+-- composants gabc publics restent embarqués dans l'exécutable.
+copier_programme = (depot_courant, sortie) ->
+  paquet_sile = depot_courant and depot_courant.paquet_sile
+  unless type(paquet_sile) == "string" and paquet_sile != ""
+    error("paquet SILE du modèle absent : la copie du programme exige un document à modèle", 0)
+  unless est_dossier paquet_sile
+    error("paquet SILE du modèle introuvable ou invalide (dossier attendu) : " .. paquet_sile, 0)
+  grave = paquet_sile .. "/grave"
+  unless est_fichier grave
+    error("fichier grave absent du paquet SILE du modèle : " .. grave, 0)
+  copier_modules(paquet_sile, sortie .. "/packages/scriptorium")
+  copier(grave, sortie .. "/grave")
   verifie(unix.chmod(sortie .. "/grave", 493), "chmod impossible", sortie .. "/grave")
   paquet = zip .. "/packages/gabc"
   copier_modules(paquet, sortie .. "/packages/gabc")
@@ -521,4 +531,5 @@ depot.charger_generateur = (modele, chemin) ->
     copier_police(base, spec, sortie)
   d.preparer = (sortie, gabc) -> preparer(d, sortie, gabc)
   d.copier_donnees = (sortie, racine, profil) -> copier_donnees(d, sortie, racine, profil)
+  d.copier_programme = (sortie) -> copier_programme(d, sortie)
   d
