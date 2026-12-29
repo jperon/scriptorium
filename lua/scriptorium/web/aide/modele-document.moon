@@ -76,10 +76,10 @@
     {
       id: "pieces", titre: "Retirer des pièces d’un jour",
       blocs: {
-        h.p("Un jour contient plusieurs pièces (entrée, modele, offertoire, communion…). Vous pouvez en retirer pour ce jour."),
+        h.p("Un jour contient plusieurs pièces (entrée, psaume, offertoire, communion…). Vous pouvez en retirer pour ce jour."),
         h.ol {
           c.etape("À côté d’un jour coché, cliquez sur le bouton « pièces ».",
-            "la page du jour s’ouvre ; elle montre la liste « Pièces à intégrer » avec une case par pièce, du type « introitus — … » ou « scriptorium — … »."),
+            "la page du jour s’ouvre ; elle montre la liste « Pièces à intégrer » avec une case par pièce, du type « introitus — … » ou « offertorium — … »."),
           c.etape("Décochez les pièces à retirer, puis cliquez sur « Enregistrer ».",
             "vous revenez à la page de création et le bouton du jour affiche « pièces (1 retirée(s)) » ou le nombre de pièces retirées."),
         },

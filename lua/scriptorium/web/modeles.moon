@@ -1,6 +1,6 @@
 -- Modèles proposés à la création d'un document. Les textes latins suivent
 -- l'orthographe du missel de 1962. Les chants viennent du cache de scriptorium
--- (GregoBase, Scriptorium Romanum 1961) : Allelúia n° 378, Kýrie XVIII n° 2522,
+-- (GregoBase, livre de référence de chant) : Allelúia n° 378, Kýrie XVIII n° 2522,
 -- Agnus XVIII n° 2412 ; la mélodie de la partition est un exercice.
 
 PREAMBULE = [=[
