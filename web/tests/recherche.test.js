@@ -34,7 +34,7 @@ test("resume dit ce que contiendra le livre", () => {
   assert.equal(resume({ ...choix, mode: "periodes", periodes: 2 }),
     "Le livre contiendra 2 périodes.");
   assert.equal(resume({ ...choix, mode: "sections" }),
-    "Le livre contiendra tout le modele (première gravure : plusieurs heures).");
+    "Le livre contiendra tout le modèle (première gravure : plusieurs heures).");
   assert.equal(
     resume({ ...choix, mode: "sections", entier: false }),
     "Le livre contiendra 2 parties.",
