@@ -9,7 +9,11 @@ Uniquement ce qui reste à faire ; une ligne faite est retirée.
 
 ## Modèle de document
 
-- Sélectionner le modèle de document externe par un chemin : charger son générateur et son paquet depuis le chemin choisi au lieu du seul modèle embarqué à la construction, et exposer ce choix dans les commandes et l’interface web.
+Architecture retenue : un modèle de document est un dossier externe fourni par l’utilisateur via `--modele CHEMIN` ou une configuration, contenant le générateur compilé en Lua, le paquet SILE et les données. Scriptorium lit ce dossier au runtime, comme `<donnees>/polices/`. `scripts/assembler.sh` ne doit plus copier de sources de modèle dans l’exécutable : le contenu embarqué ne contient que SILE, sile-gabc et gabc-engine, sources publiques. Les tests utilisent des fixtures neutres écrites from scratch dans scriptorium.
+
+- Finaliser le chargement runtime du modèle externe : lire le dossier fourni (`--modele CHEMIN` ou configuration) comme un dossier de données externe (générateur Lua compilé, paquet SILE, données), comme `<donnees>/polices/`, et transmettre ce choix aux commandes et à l’interface web.
+- Adapter `scripts/assembler.sh` et `flake.nix` : ne plus copier de sources de modèle dans l’exécutable ; le contenu embarqué ne contient que SILE, sile-gabc et gabc-engine (sources publiques).
+- Créer les fixtures neutres du modèle de document, écrites from scratch dans scriptorium, pour remplacer les sources du projet privé dans les tests.
 
 ## Validation
 
