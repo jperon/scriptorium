@@ -937,7 +937,7 @@ bloc_refaire = (nom, modele) ->
   h.div({ class: "refaire" },
     h.p({ class: "note" }, "La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
     h.form { method: "post", action: lien("/refaire", nom),
-      h.button { type: "submit", "Nouveau modele avec les mêmes choix" },
+      h.button { type: "submit", "Nouveau document à modèle avec les mêmes choix" },
     })
 
 M.libre = (d) ->

@@ -165,7 +165,7 @@ ajouter_chant_plan = (racine, nom, reglages, p, partie, contenu, base) ->
       donnees.refus("Identifiant de chant invalide.", 400)
     chant = donnees.gabc_du_cache(racine, id_cache)
     if not chant
-      donnees.refus("Ce chant n’existe pas dans le cache du modele : " .. "choisissez-en un autre.", 404)
+      donnees.refus("Ce chant n’existe pas dans le cache du modèle : " .. "choisissez-en un autre.", 404)
     gabc = chant.gabc
     source_rel = "gabc/" .. id_cache .. ".gabc"
     genre_brut = chant.usage

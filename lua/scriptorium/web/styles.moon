@@ -1,4 +1,4 @@
--- Styles de l'accueil et de la page d'un modele, à la suite de ceux de pages.
+-- Styles de l'accueil et de la page d'un document à modèle, à la suite de ceux de pages.
 [[
 input[type=search]{font:inherit;max-width:100%;box-sizing:border-box}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}

@@ -31,7 +31,7 @@ choisies = (recues, connues) ->
     donnees.refus("Choix inconnu : " .. inconnue .. ". Rechargez la page, puis recommencez.")
   return r
 
--- Champs du formulaire de préparation d'un modele (ancien formulaire renvoyé
+-- Champs du formulaire de préparation d'un document à modèle (ancien formulaire renvoyé
 -- après la création, ou double clic sur « Créer le document »).
 champs_preparation = { "creer", "mode", "profil", "section", "annexe",
   "periode", "jour", "pieces", "format" }
@@ -426,7 +426,7 @@ M.routes = () ->
               requete.rediriger("/doc?nom=" .. nom)
               return
             if p.graver[1]
-              donnees.refus("Ce modele est encore en préparation : cliquez sur « Créer le document ».")
+              donnees.refus("Ce document à modèle est encore en préparation : cliquez sur « Créer le document ».")
             enregistrer(nom, p)
             if p.pieces[1]
               -- Le choix des pièces d'un jour, après avoir enregistré.
