@@ -92,7 +92,7 @@ elaguer = (ordo, exclues) ->
   lien = (chemin) ->
     cible = derive .. "/" .. chemin
     unix.unlink cible
-    source = unix.realpath racine .. "/" .. chemin
+    source = unix.realpath donnees.chemin_donnee(racine, chemin)
     if source
       assert unix.symlink source, cible
   assert unix.makedirs derive .. "/ordo"
@@ -112,7 +112,7 @@ elaguer = (ordo, exclues) ->
   if #lignes == 0
     lien "profils/" .. nom .. ".lua"
   else
-    original = donnees.lire racine .. "/profils/" .. nom .. ".lua"
+    original = donnees.lire donnees.chemin_donnee(racine, "profils/" .. nom .. ".lua")
     nom = nom .. "-web"
     donnees.ecrire derive .. "/profils/" .. nom .. ".lua",
       "-- Profil dérivé de " .. reglages.profil .. " par scriptorium.com web.\nlocal profil = (function ()\n" .. original .. "\nend)()\n" .. table.concat(lignes, "\n") .. "\nreturn profil\n"
