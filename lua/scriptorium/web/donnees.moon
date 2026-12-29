@@ -7,6 +7,7 @@ inclusions = require("scriptorium.inclusions")
 modeles = require("scriptorium.web.modeles")
 repartir_module = require("scriptorium.repartir")
 versions = require("scriptorium.web.versions")
+contexte = require("scriptorium.web.contexte")
 
 M = {}
 
@@ -75,15 +76,43 @@ table_lua = (chemin) ->
     M.refus("Les données du modèle sont abîmées (" .. chemin .. ") : " .. "recopiez le dossier de données d’origine, puis rechargez la page.", 500)
   return f()
 
+-- Jonction d'un dossier et d'un chemin relatif, sans double barre oblique.
+joindre = (base, rel) ->
+  base = ((base or "")\gsub("/+$", ""))
+  rel = ((rel or "")\gsub("^/+", ""))
+  return base .. "/" .. rel
+
+-- Chemin d'une donnée du modèle : données fusionnées temporaires du dépôt
+-- s'il y en a, sinon <racine>/<rel> s'il existe, puis <modèle>/<rel> s'il
+-- existe ; à défaut <racine>/<rel> pour produire l'erreur habituelle.
+M.chemin_donnee = (racine, rel) ->
+  depot = contexte.depot
+  if depot and type(depot.donnees_temp) == "string" and depot.donnees_temp != ""
+    return joindre(depot.donnees_temp, rel)
+  chemin = joindre(racine, rel)
+  if unix.stat(chemin)
+    return chemin
+  if depot and type(depot.modele) == "string" and depot.modele != ""
+    chemin_modele = joindre(depot.modele, rel)
+    if unix.stat(chemin_modele)
+      return chemin_modele
+  return chemin
+
+-- Préfixe donné à gabc_cache.read_gabc pour trouver cache/corrections/<id>.gabc
+-- dans le même dossier de données que le cache.
+prefixe_cache = (racine) ->
+  base = M.chemin_donnee(racine, "cache")\match("^(.*)/cache$")
+  return joindre(base or racine, "")
+
 M.ordo = (racine) ->
-  return table_lua(racine .. "/ordo/ordo.lua")
+  return table_lua(M.chemin_donnee(racine, "ordo/ordo.lua"))
 
 M.periodes = (racine) ->
-  return table_lua(racine .. "/ordo/periodes.lua")
+  return table_lua(M.chemin_donnee(racine, "ordo/periodes.lua"))
 
 M.profils = (racine) ->
   r = {}
-  dossier = unix.opendir(racine .. "/profils")
+  dossier = unix.opendir(M.chemin_donnee(racine, "profils"))
   if dossier
     for nom in dossier
       profil = nom\match("^([%w_-]+)%.lua$")
@@ -98,7 +127,7 @@ M.profil = (racine, nom) ->
     connu = connu or p == nom
   if not connu
     M.refus("Cette grandeur n’existe pas : choisissez-en une dans la liste.")
-  return table_lua(racine .. "/profils/" .. nom .. ".lua")
+  return table_lua(M.chemin_donnee(racine, "profils/" .. nom .. ".lua"))
 
 -- Nom et format d'un profil, lus dans son fichier : « lutrin — A3, 297 × 420 mm ».
 M.grandeur = (racine, nom) ->
@@ -131,13 +160,14 @@ M.index = (ordo) ->
 M.pieces = (racine, jour) ->
   sqlite = require("lsqlite3")
   cache = require("gabc_cache")
-  db = sqlite.open(racine .. "/cache/gregobase.sqlite", sqlite.OPEN_READONLY)
+  db = sqlite.open(M.chemin_donnee(racine, "cache/gregobase.sqlite"), sqlite.OPEN_READONLY)
   if not db
     M.refus("Les chants du modèle sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
+  prefixe = prefixe_cache(racine)
   r = {}
   for rang, partie in ipairs(jour.parts or {})
     if partie.id
-      gabc = cache.read_gabc(db, partie.id, racine .. "/") or ""
+      gabc = cache.read_gabc(db, partie.id, prefixe) or ""
       incipit = gabc\match("^name:%s*(.-)%s*;") or gabc\match("\nname:%s*(.-)%s*;")
       r[#r + 1] = { rang: rang, partie: partie.part, id: partie.id, incipit: incipit }
   db\close()
@@ -146,7 +176,7 @@ M.pieces = (racine, jour) ->
 -- Chants du cache : recherche sur le titre (sans accents ni casse, æ = ae),
 -- bornée à 50 ; rend nil si le cache du modèle est absent.
 M.rechercher_chants = (racine, requete) ->
-  chemin = racine .. "/cache/gregobase.sqlite"
+  chemin = M.chemin_donnee(racine, "cache/gregobase.sqlite")
   if not unix.stat(chemin)
     return nil
   sqlite = require("lsqlite3")
@@ -154,6 +184,7 @@ M.rechercher_chants = (racine, requete) ->
   db = sqlite.open(chemin, sqlite.OPEN_READONLY)
   if not db
     M.refus("Les chants du modèle sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
+  prefixe = prefixe_cache(racine)
   normaliser = require("scriptorium.web.documents").normaliser_recherche
   requete_normale = normaliser(requete)
   r = {}
@@ -175,7 +206,7 @@ M.rechercher_chants = (racine, requete) ->
         if correspond
           genre = row.usage
           if genre == nil or genre == ""
-            gabc = cache.read_gabc(db, row.id, racine .. "/")
+            gabc = cache.read_gabc(db, row.id, prefixe)
             if gabc
               entete = gabc\match("^(.-)\n%%") or gabc
               office = entete\match("office%-part%s*:%s*([^;\n]*)")
@@ -189,7 +220,7 @@ M.rechercher_chants = (racine, requete) ->
 -- Chant du cache par identifiant, avec sa correction locale éventuelle
 -- (gabc_cache.read_gabc) ; rend nil s'il est absent.
 M.gabc_du_cache = (racine, id) ->
-  chemin = racine .. "/cache/gregobase.sqlite"
+  chemin = M.chemin_donnee(racine, "cache/gregobase.sqlite")
   if not unix.stat(chemin)
     return nil
   sqlite = require("lsqlite3")
@@ -197,6 +228,7 @@ M.gabc_du_cache = (racine, id) ->
   db = sqlite.open(chemin, sqlite.OPEN_READONLY)
   if not db
     M.refus("Les chants du modèle sont illisibles : recopiez le dossier de " .. "données d’origine, puis rechargez la page.", 500)
+  prefixe = prefixe_cache(racine)
   id_num = tonumber(id) or id
   trouve = false
   local titre, usage
@@ -211,7 +243,7 @@ M.gabc_du_cache = (racine, id) ->
   if not trouve
     db\close()
     return nil
-  gabc, source = cache.read_gabc(db, id_num, racine .. "/")
+  gabc, source = cache.read_gabc(db, id_num, prefixe)
   db\close()
   if not gabc or gabc\match("^%s*$")
     return nil
@@ -322,16 +354,19 @@ M.reglages = (racine, nom) ->
 M.enregistrer = (racine, nom, reglages) ->
   M.ecrire(M.dossier(racine, nom) .. "/reglages.json", assert(EncodeJson(reglages)))
 
-DONNEES_MODELE = { "cache/gregobase.sqlite", "ordo/ordo.lua",
-  "ordo/periodes.lua", "ordo/tons-psaume.lua", "profils", "ressources" }
-
 -- Données nécessaires à un document à modèle, vérifiées avant de créer son
--- dossier ; un document libre n'en a pas besoin.
+-- dossier ; un document libre n'en a pas besoin. Elles viennent du modèle de
+-- document configuré dans le contexte web, ou du dossier de données temporaire
+-- préparé par le dépôt.
 M.verifier_donnees = (racine) ->
+  depot = contexte.depot
+  if not (depot and type(depot.donnees_requises) == "table")
+    M.refus("Le document à modèle ne peut pas être composé : aucun modèle de document n’est configuré. Configurez un modèle de document (--modele ou la clé « modele » de scriptorium.json), ou choisissez un autre modèle.")
   absentes = {}
-  for _, chemin in ipairs(DONNEES_MODELE)
-    if not unix.stat(racine .. "/" .. chemin)
-      absentes[#absentes + 1] = chemin
+  for _, entree in ipairs(depot.donnees_requises)
+    rel = type(entree) == "table" and entree.chemin or entree
+    if not unix.stat(M.chemin_donnee(racine, rel))
+      absentes[#absentes + 1] = rel
   if #absentes > 0
     M.refus("Le document à modèle ne peut pas être composé : données absentes (" .. table.concat(absentes, ", ") .. "). Copiez-les dans le dossier de données, ou choisissez un autre modèle.")
 
