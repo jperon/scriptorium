@@ -17,23 +17,6 @@
         "type": "github"
       }
     },
-    "scriptorium-source": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798402739,
-        "narHash": "sha256-wI3U3MFWz9OdQnlD6rnJeCe2KINHZeTgWpF9idEJ+vo=",
-        "ref": "refs/heads/master",
-        "rev": "a69f48429df34d9fae6a35f8376a1401df74b259",
-        "revCount": 910,
-        "type": "git",
-        "url": "file:///home/utilisateur/programmes/musique/scriptorium"
-      },
-      "original": {
-        "rev": "a69f48429df34d9fae6a35f8376a1401df74b259",
-        "type": "git",
-        "url": "file:///home/utilisateur/programmes/musique/scriptorium"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796840808,
@@ -53,7 +36,6 @@
     "root": {
       "inputs": {
         "cosmopolitan": "cosmopolitan",
-        "scriptorium-source": "scriptorium-source",
         "nixpkgs": "nixpkgs",
         "scoretk": "scoretk",
         "sile-gabc": "sile-gabc",
