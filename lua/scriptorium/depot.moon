@@ -326,10 +326,34 @@ original_grave = (source) ->
     return est_fichier(dossier .. "gravure/" .. nom .. ".pdf")
   false
 
-depot.copier_donnees = (sortie, racine, profil) ->
-  copier(racine .. "profils/" .. profil .. ".lua", sortie .. "/profils/" .. profil .. ".lua")
-  copier_arbre(racine .. "ressources", sortie .. "/ressources", nil, nil, (source) ->
-    not original_grave(source))
+-- Copie les données requises par le manifeste dans le dossier de sortie. Pour
+-- chaque entrée, la source est la racine demandée si elle contient le chemin,
+-- sinon le chemin résolu du manifeste ; les originaux remplacés par leur
+-- version gravée sont écartés.
+copier_donnees = (depot_courant, sortie, racine, profil) ->
+  donnees = (depot_courant and depot_courant.donnees_requises) or {}
+  if #donnees == 0
+    error("aucune donnée requise dans le manifeste : copie des données impossible (profil : " .. tostring(profil) .. ")", 0)
+  for _, entree in ipairs(donnees)
+    source = joindre(racine, entree.chemin)
+    unless unix.stat source
+      source = entree.resolu
+    if not source or not unix.stat source
+      error("donnée introuvable : " .. tostring(source or entree.chemin), 0)
+    cible = joindre(sortie, entree.chemin)
+    parent = cible\match "^(.*)/[^/]*$"
+    if est_dossier(source)
+      if parent and parent != ""
+        creer_dossier(parent)
+      copier_arbre(source, cible, nil, nil, (chemin) ->
+        not original_grave(chemin))
+    elseif est_fichier(source)
+      unless original_grave(source)
+        if parent and parent != ""
+          creer_dossier(parent)
+        copier(source, cible)
+    else
+      error("donnée introuvable : " .. source, 0)
   nil
 
 copier_police = (racine, spec, sortie) ->
@@ -496,4 +520,5 @@ depot.charger_generateur = (modele, chemin) ->
       base = (d.donnees_temp\gsub "/+$", "") .. "/"
     copier_police(base, spec, sortie)
   d.preparer = (sortie, gabc) -> preparer(d, sortie, gabc)
+  d.copier_donnees = (sortie, racine, profil) -> copier_donnees(d, sortie, racine, profil)
   d
