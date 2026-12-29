@@ -152,8 +152,11 @@ if modele
 dossier_polices = polices
 unless dossier_polices
   candidat = dossier .. "/fonts"
-  if modele and not unix.stat(candidat) and unix.stat(modele .. "/fonts")
-    candidat = modele .. "/fonts"
+  if modele and not unix.stat(candidat)
+    if unix.stat(modele .. "/polices")
+      candidat = modele .. "/polices"
+    elseif unix.stat(modele .. "/fonts")
+      candidat = modele .. "/fonts"
   dossier_polices = candidat
 fontes.dossier dossier_polices
 require "scriptorium.popen"
