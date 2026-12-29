@@ -92,7 +92,7 @@
           c.etape("Fermez l’onglet du navigateur et, si vous l’avez lancé dans un terminal, fermez aussi le terminal.",
             "Scriptorium ne tourne plus ; vos documents restent enregistrés."),
         }),
-        h.p({ class: "note", "Si une gravure est en cours, une page « Une gravure est en cours » vous demande de confirmer avec le bouton « Arrêter la gravure et quitter »." }),
+        h.p({ class: "note", "Si des gravures sont en cours, une page « Une gravure est en cours » liste les documents concernés et demande de confirmer avec le bouton « Arrêter la gravure et quitter »." }),
       },
     },
   }

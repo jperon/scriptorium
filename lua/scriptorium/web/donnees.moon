@@ -227,6 +227,7 @@ M.dossier = (racine, nom) ->
     M.refus("nom de document refusé : revenez à l’accueil et ouvrez le document depuis la liste.")
   return racine .. "/documents/" .. nom
 
+-- Les fichiers de places globales (.verrou-1…N) sont ignorés par nom_valide.
 M.documents = (racine) ->
   r = {}
   dossier = unix.opendir(racine .. "/documents")
@@ -1151,22 +1152,16 @@ M.polices = (racine, nom, reglages) ->
 
 -- Copie dans <document éditable>/fonts/ les polices retenues par la règle
 -- unique : fichiers joints, puis <données>/polices/, les polices de
--- l'exécutable servant de repli par nom de fichier. Les polices écrites par
--- le générateur viennent des mêmes données du modele : elles sont recopiées,
--- rien de nécessaire ne disparaît.
+-- l'exécutable servant de repli par nom de fichier. Écriture atomique et
+-- idempotente, sans effacement : plusieurs gravures du même document peuvent
+-- relire fonts/ en parallèle sans jamais y voir un dossier vide ou une police
+-- tronquée ; une police retirée plus tard n'est pas nettoyée, mais n'est plus
+-- demandée par la règle unique.
 M.preparer_polices = (racine, nom, reglages) ->
   ed = M.dossier_editable(racine, nom, reglages)
   fonts = ed .. "/fonts"
   fontes = require("scriptorium.fontes")
   assert(unix.makedirs(fonts))
-  dossier = unix.opendir(fonts)
-  if dossier
-    for entree in dossier
-      if entree != "." and entree != ".."
-        chemin = fonts .. "/" .. entree
-        etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
-        if etat and not unix.S_ISDIR(etat\mode())
-          unix.unlink(chemin)
   for _, police in ipairs(fontes.choisir({ ed, racine .. "/polices" }))
     contenu = M.lire(police.chemin)
     if contenu

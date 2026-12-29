@@ -401,11 +401,17 @@ M.page = (titre, corps, tete, actif) ->
 M.arrete = () ->
   return page("Scriptorium est arrêté", { h.p("Vous pouvez fermer cet onglet.") }, nil, false)
 
-M.confirmer_quitter = (noms) ->
+-- concernes : liste de { titre = …, nombre = … } par document actif.
+M.confirmer_quitter = (concernes) ->
   cites = {}
-  for _, nom in ipairs(noms)
-    cites[#cites + 1] = "« " .. E(nom) .. " »"
-  pluriel = #noms > 1
+  total = 0
+  for _, g in ipairs(concernes)
+    total = total + g.nombre
+    cite = "« " .. E(g.titre) .. " »"
+    if g.nombre > 1
+      cite = cite .. " (" .. g.nombre .. " gravures)"
+    cites[#cites + 1] = cite
+  pluriel = total > 1
   texte = (pluriel and "Les gravures de " or "La gravure de ") ..
     table.concat(cites, ", ") ..
     (pluriel and " sont en cours." or " est en cours.") ..

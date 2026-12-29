@@ -554,15 +554,6 @@ jour_essai=$(grep -rl '^\\dies' donnees/documents/essai/livre/partes | head -n 1
 [ -n "$jour_essai" ] || echec "fragment du jour d'essai introuvable"
 sh "$exe" -i allonger.lua donnees/documents/essai/livre/livre.sil "$jour_essai" long.sil
 poster 303 '/doc?nom=essai' --data-urlencode 'source@long.sil' -d graver=1
-poster 409 /graver?nom=pieces -d ''
-contient 'déjà en cours'
-# Un POST /doc avec gravure pendant ce temps dit que le texte est enregistré.
-cp donnees/documents/pieces/livre/livre.sil pieces-pendant.sil
-poster 409 '/doc?nom=pieces' --data-urlencode 'source@pieces-pendant.sil' -d graver=1
-contient 'Texte enregistré'
-contient 'déjà en cours'
-cmp pieces-pendant.sil donnees/documents/pieces/livre/livre.sil ||
-  echec "texte modifié pendant une autre gravure"
 # Pendant la gravure : l'ancien PDF reste servi par l'aperçu, pas par /pdf.
 obtenir 200 '/etat?nom=essai'
 grep -q '"etat":"en-cours"' message || echec "/etat ne dit pas en-cours"
@@ -842,7 +833,9 @@ obtenir 200 '/doc?nom=libre'
 poster 303 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=nimporte.gabc' -F 'chemin=illustrations/lettrines/joint.gabc'
 test -f donnees/documents/libre/libre/illustrations/lettrines/joint.gabc
 obtenir 200 '/doc?nom=libre'
-contient 'illustrations/lettrines/joint.gabc'
+# EncodeJson échappe « / » en « \/ » dans data-fichiers.
+grep -Eq 'illustrations\\?/lettrines\\?/joint\.gabc' message ||
+  echec "« illustrations/lettrines/joint.gabc » absent de la réponse"
 get_code=$(curl -s --max-time 30 -o joint-servi -w '%{http_code}' "$url/joint?nom=libre&fichier=illustrations/lettrines/joint.gabc")
 [ "$get_code" = 200 ] || echec "/joint : code $get_code"
 cmp joint.gabc joint-servi || echec "/joint altéré"
@@ -1041,7 +1034,7 @@ assert(complements:find('<summary>Versions précédentes, aide</summary>', 1, tr
   "résumé du bloc sans versions précédentes")
 assert(complements:find('href="/versions?nom=document-versions"', 1, true),
   "lien Versions précédentes absent du bloc Versions précédentes, aide")
-local plan = s:match('<section class="panneau panneau%-plan".-</section>')
+local plan = s:match('<section[^>]*id="panneau%-plan".-</section>')
 assert(plan and plan:find('id="plan%-autres"', 1, false), "rubrique Fichiers joints absente du plan")
 FIN
 sh "$exe" -i verifier-lien-versions.lua message
@@ -1588,8 +1581,18 @@ e(a.enfants[4].enfants[1].titre, "Cycle B", "cycle B")
 e(#a.enfants[4].enfants[1].enfants, 1, "cycle s'arrête")
 e(a.enfants[4].enfants[1].enfants[1].titre, "Cycle A encore", "fin du cycle")
 e(#a.enfants[4].enfants[1].enfants[1].enfants, 0, "extrémité du cycle")
-e(#d.autres, 1, "autres fichiers")
-e(d.autres[1], "joint.gabc", "fichier joint")
+-- /arbre expose la liste récursive des fichiers joints (comme le panneau /doc).
+local attendus = {
+  "gabc/12-2.gabc", "gabc/149.gabc", "gabc/autre.gabc",
+  "joint.gabc",
+  "partes/cycle-a.sil", "partes/cycle-b.sil",
+  "partes/jour-deux.sil", "partes/jour.sil",
+  "partes/sans-titre.sil", "partes/section.sil",
+}
+e(#d.autres, #attendus, "autres fichiers")
+for i, chemin in ipairs(attendus) do
+  e(d.autres[i], chemin, "fichier joint " .. i)
+end
 for _, n in ipairs(a.enfants) do
   e(n.apercu, "absent", "apercu absent")
 end
@@ -1646,7 +1649,8 @@ grep -qF '[role=treeitem][aria-current=page]>.plan-ligne .plan-marque{color:inhe
   echec "marque du plan non lisible sur la ligne courante"
 
 # Maître sans \include mais avec pièces référencées (gabc/ly en sous-dossier) :
-# l'arborescence racine doit les exposer, et les autres fichiers restent vides.
+# l'arborescence racine expose les pièces, et les autres fichiers listent les
+# joints récursivement.
 maitre_pieces=$docs/maitre-pieces/libre
 mkdir -p "$maitre_pieces/gabc" "$maitre_pieces/partitions"
 printf '{"type":"libre","titre":"Test"}\n' > "$docs/maitre-pieces/reglages.json"
@@ -1677,7 +1681,9 @@ e(p[1].type, "gabc", "type gabc")
 e(p[2].source, "partitions/ave.ly", "source ly")
 e(p[2].genre, "LilyPond", "genre ly")
 e(p[2].type, "ly", "type ly")
-e(#d.autres, 0, "autres fichiers vides")
+e(#d.autres, 2, "autres fichiers")
+e(d.autres[1], "gabc/ave.gabc", "joint gabc")
+e(d.autres[2], "partitions/ave.ly", "joint ly")
 FIN
 sh "$exe" -i verifier-maitre-pieces.lua message
 

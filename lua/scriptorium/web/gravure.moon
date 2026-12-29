@@ -6,12 +6,18 @@
 -- processus) écrit le document puis le grave dans un fils, et arrête tout sur
 -- demande (fichier « arreter ») ou quand le serveur disparaît.
 --
--- Verrous fcntl : <données>/documents/.verrou (une gravure à la fois) et
--- <document>/.verrou (ce document est en cours). Un état « en cours » sans
--- verrou est celui d'une gravure interrompue. Pour un fragment, état, journal
--- et aperçu sont dans <document>/<livre|libre>/gravures/…/ ; le verrou et le
--- fichier « arreter » restent ceux du document.
+-- Verrous fcntl : <données>/documents/.verrou-1…N (N places globales, prises
+-- en écriture exclusive par autant de gravures) et <document>/.verrou (lecture
+-- partagée pour chaque gravure, écriture exclusive pour M.exclusivement : les
+-- modifications excluent toutes les gravures du document, qui ne s'excluent
+-- pas entre elles). Chaque gravure tient en outre son verrou propre
+-- <cible>/.verrou-gravure et son fichier « arreter » dans son dossier d'état
+-- (cible) : un état « en cours » sans ce verrou est celui d'une gravure
+-- interrompue. Pour un fragment, état, journal, verrou et arrêt sont dans
+-- <document>/<livre|libre>/gravures/…/ ; les sorties du maître et des autres
+-- fragments ne sont pas touchées.
 
+contexte = require "scriptorium.web.contexte"
 donnees = require "scriptorium.web.donnees"
 diagnostiquer = require "scriptorium.web.diagnostic"
 inclusions = require "scriptorium.inclusions"
@@ -20,20 +26,38 @@ processus = require "scriptorium.processus"
 
 M = {}
 
-verrouiller = (chemin) ->
+verrouiller = (chemin, genre) ->
   fd = assert(unix.open(chemin, unix.O_RDWR | unix.O_CREAT, 420))
-  if unix.fcntl(fd, unix.F_SETLK, unix.F_WRLCK)
+  if unix.fcntl(fd, unix.F_SETLK, genre or unix.F_WRLCK)
     return fd
   unix.close(fd)
   nil
 
-verrouille = (chemin) ->
+verrouille = (chemin, genre) ->
   fd = unix.open(chemin, unix.O_RDWR)
   if not fd
     return false
-  genre = unix.fcntl(fd, unix.F_GETLK, unix.F_WRLCK)
+  genre = unix.fcntl(fd, unix.F_GETLK, genre or unix.F_WRLCK)
   unix.close(fd)
   return genre ~= nil and genre ~= unix.F_UNLCK
+
+places = () ->
+  contexte.gravures or 3
+
+NOMBRES = { [1]: "Une", [2]: "Deux", [3]: "Trois", [4]: "Quatre", [5]: "Cinq",
+  [6]: "Six", [7]: "Sept", [8]: "Huit", [9]: "Neuf", [10]: "Dix" }
+
+message_plein = (n) ->
+  mot = NOMBRES[n] or tostring(n)
+  if n == 1
+    return mot .. " gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, puis recommencez."
+  mot .. " gravures sont déjà en cours : attendez qu’elles finissent ou arrêtez-les, puis recommencez."
+
+places_libres = (racine, n) ->
+  for i = 1, n
+    if not verrouille(racine .. "/documents/.verrou-" .. i)
+      return true
+  false
 
 noter = (dossier, etat) ->
   donnees.ecrire(dossier .. "/etat.json", assert(EncodeJson(etat)))
@@ -55,22 +79,16 @@ M.etat_fichier = (dossier) ->
 -- "fini" | "echec" | "arrete" | "interrompu", phase, passe, page, message }.
 M.etat = (racine, nom, partie) ->
   partie = normaliser_partie(partie)
-  document = donnees.dossier(racine, nom)
   local reglages
   if partie
     reglages = donnees.reglages(racine, nom)
   dossier = dossier_cible(racine, nom, partie, reglages)
-  -- Le verrou d'abord : un superviseur note son état avant de le lâcher.
-  actif = verrouille(document .. "/.verrou")
+  -- Le verrou propre à cette cible d'abord : un superviseur note son état
+  -- avant de le lâcher ; sans verrou, la gravure a été interrompue.
+  actif = verrouille(dossier .. "/.verrou-gravure")
   etat = M.etat_fichier(dossier)
   if etat.etat == "en-cours" and not actif
     etat.etat = "interrompu"
-  elseif etat.etat == "en-cours" and actif
-    cible = donnees.lire(document .. "/.cible")
-    if cible ~= nil
-      cible = cible\gsub("\n$", "")
-      if cible ~= (partie or "")
-        etat.etat = "interrompu"
   journal = unix.open(dossier .. "/gravure.log", unix.O_RDONLY)
   if journal
     taille = unix.fstat(journal)\size()
@@ -82,22 +100,56 @@ M.etat = (racine, nom, partie) ->
         etat.page = tonumber(page)
   return etat
 
--- Vrai si une gravure (du maître ou d'un fragment) tient le verrou du
+-- Vrai si au moins une gravure (maître ou fragment) tient le verrou partagé du
 -- document.
 M.en_cours = (racine, nom) ->
   return verrouille(donnees.dossier(racine, nom) .. "/.verrou")
 
-M.arreter = (racine, nom, partie) ->
-  -- « arrêter » arrête la gravure du document, quelle que soit la partie.
-  donnees.ecrire(donnees.dossier(racine, nom) .. "/arreter", "")
+-- Dossiers d'état des gravures actives d'un document (maître et fragments).
+gravures_actives = (racine, nom, reglages) ->
+  dossier = donnees.dossier(racine, nom)
+  reglages = reglages or donnees.reglages(racine, nom)
+  r = {}
+  if verrouille(dossier .. "/.verrou-gravure")
+    r[#r + 1] = dossier
+  e = donnees.editable(reglages)
+  if e
+    parcourir = (chemin) ->
+      d = unix.opendir(chemin)
+      return unless d
+      for entree in d
+        continue if entree == "." or entree == ".."
+        p = chemin .. "/" .. entree
+        st = unix.stat(p, unix.AT_SYMLINK_NOFOLLOW)
+        continue unless st and unix.S_ISDIR(st\mode())
+        if verrouille(p .. "/.verrou-gravure")
+          r[#r + 1] = p
+        parcourir(p)
+    parcourir(dossier .. "/" .. e.dossier .. "/gravures")
+  r
 
--- Exécute « action » en tenant le verrou du document : aucune gravure ne peut
--- être en cours ni démarrer pendant ce temps.
+M.gravures_actives = gravures_actives
+
+-- « arreter » dans le dossier d'état de la seule cible demandée.
+M.arreter = (racine, nom, partie) ->
+  reglages = donnees.reglages(racine, nom)
+  cible = dossier_cible(racine, nom, partie, reglages)
+  donnees.ecrire(cible .. "/arreter", "")
+
+-- Arrête toutes les gravures actives du document (maître et fragments).
+M.arreter_tout = (racine, nom) ->
+  reglages = donnees.reglages(racine, nom)
+  for _, cible in ipairs(gravures_actives(racine, nom, reglages))
+    donnees.ecrire(cible .. "/arreter", "")
+
+-- Exécute « action » en tenant le verrou du document en écriture : aucune
+-- gravure (maître ou fragment) ne peut être en cours ni démarrer pendant ce
+-- temps.
 M.exclusivement = (racine, nom, action) ->
-  fd = verrouiller(donnees.dossier(racine, nom) .. "/.verrou")
+  fd = verrouiller(donnees.dossier(racine, nom) .. "/.verrou", unix.F_WRLCK)
   if not fd
-    donnees.refus("Ce document est en cours de gravure : attendez qu’elle finisse ou " ..
-      "arrêtez-la, puis recommencez.", 409)
+    donnees.refus("Ce document est en cours de gravure : attendez la fin des " ..
+      "gravures ou arrêtez-les, puis recommencez.", 409)
   resultats = table.pack(pcall(action))
   unix.close(fd)
   if not resultats[1]
@@ -195,8 +247,9 @@ verifier_jours_vides = (racine, nom, reglages, e, partie) ->
   donnees.refus("Les jours " .. table.concat(noms, ", ") .. " n’ont encore aucun chant : " ..
 "ajoutez-en un depuis le plan (menu ⋯), puis gravez.", 400)
 
--- Détache la gravure du document (ou du fragment partie). Refus si une
--- gravure est déjà en cours.
+-- Détache la gravure du document (ou du fragment partie). Refus si toutes les
+-- places sont prises, si cette cible est déjà en cours ou si le document est en
+-- cours de modification.
 M.lancer = (racine, nom, serveur, partie) ->
   partie = normaliser_partie(partie)
   dossier = donnees.dossier(racine, nom)
@@ -213,6 +266,9 @@ M.lancer = (racine, nom, serveur, partie) ->
   cible = dossier_cible(racine, nom, partie, reglages)
   modele_cree = (not partition) and donnees.type(reglages) ~= "libre"
   empreinte = donnees.empreinte_editable(racine, nom, reglages, partie)
+  n = places()
+  if not places_libres(racine, n)
+    donnees.refus(message_plein(n), 409)
   lire_reponse = (fd) ->
     while true
       reponse, erreur_lecture = unix.read(fd)
@@ -231,13 +287,23 @@ M.lancer = (racine, nom, serveur, partie) ->
         if fd ~= ecriture
           unix.close(fd)
       -- Les verrous survivent à execve : leurs descripteurs restent ouverts.
-      if not verrouiller(racine .. "/documents/.verrou")
-        unix.write(ecriture, "occupe")
+      place, numero = nil, 1
+      while numero <= n and not place
+        place = verrouiller(racine .. "/documents/.verrou-" .. numero)
+        numero = numero + 1
+      if not place
+        unix.write(ecriture, "plein")
         unix.exit(0)
-      assert(verrouiller(dossier .. "/.verrou"))
       assert(unix.makedirs(cible))
-      donnees.ecrire(dossier .. "/.cible", partie or "")
-      unix.unlink(dossier .. "/arreter")
+      if not verrouiller(cible .. "/.verrou-gravure")
+        unix.write(ecriture, "cible")
+        unix.exit(0)
+      -- Lecture partagée : les gravures du même document coexistent, mais
+      -- excluent toute modification tant qu'elles tournent.
+      if not verrouiller(dossier .. "/.verrou", unix.F_RDLCK)
+        unix.write(ecriture, "modification")
+        unix.exit(0)
+      unix.unlink(cible .. "/arreter")
       if modele_cree
         noter(cible, { etat: "en-cours", phase: "gravure", passe: 1,
           texte_sha256: empreinte })
@@ -263,6 +329,7 @@ M.lancer = (racine, nom, serveur, partie) ->
         partie or "" }
       env = unix.environ()
       env[#env + 1] = "SCRIPTORIUM_SYNC=1"
+      env[#env + 1] = "SCRIPTORIUM_GRAVURES=" .. tostring(n)
       _, erreur_exec = unix.execve(SCRIPTORIUM_EXE, arguments, env)
       error("execve : " .. tostring(erreur_exec), 0)
     ))
@@ -282,8 +349,13 @@ M.lancer = (racine, nom, serveur, partie) ->
     reponse = lire_reponse(lecture)
     demarre = reponse == ""
   unix.close(lecture)
-  if reponse == "occupe"
-    donnees.refus("Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, " ..
+  if reponse == "plein"
+    donnees.refus(message_plein(n), 409)
+  elseif reponse == "cible"
+    donnees.refus("Cette gravure est déjà en cours : attendez qu’elle finisse ou " ..
+"arrêtez-la, puis recommencez.", 409)
+  elseif reponse == "modification"
+    donnees.refus("Ce document est en cours de modification : attendez la fin, " ..
 "puis recommencez.", 409)
   elseif not demarre
     Log(kLogError, "lancement de la gravure : " .. tostring(reponse))
@@ -300,6 +372,9 @@ graver_sile = (racine, nom, dossier, reglages, e) ->
   return processus.executer(SCRIPTORIUM_EXE, { SCRIPTORIUM_EXE, "sile", e.source },
     unix.environ(), true, ((donnees_lues) -> processus.ecrire(1, donnees_lues))) and 0 or 1
 
+-- Chaque gravure a son propre fils (pid distinct) : les enveloppes
+-- .partie-<pid>.sil ne se croisent pas entre gravures parallèles ; le rang
+-- couvre le cas d'un pid réutilisé.
 nom_enveloppe = (base) ->
   debut = ".partie-" .. tostring(unix.getpid())
   nom, rang = debut .. ".sil", 1
@@ -472,7 +547,7 @@ M.superviser = (racine, nom, serveur, partie) ->
       statut = s
       break
     if not arret
-      if unix.stat(dossier .. "/arreter")
+      if unix.stat(cible .. "/arreter")
         arret = "arrete"
       elseif signal_recu or not unix.kill(serveur, 0)
         arret = "interrompu"
@@ -523,7 +598,6 @@ M.superviser = (racine, nom, serveur, partie) ->
       else
         pcall(unix.unlink, sync_apercu)
   noter(cible, etat)
-  unix.unlink(dossier .. "/arreter")
-  unix.unlink(dossier .. "/.cible")
+  unix.unlink(cible .. "/arreter")
 
 return M

@@ -131,8 +131,12 @@ verifier_sortie = (sortie) ->
     return nil
   unless unix.S_ISDIR(mode)
     error("la sortie existe et n'est pas un dossier : " .. sortie, 0)
-  contenu = entrees(sortie)
-  if #contenu == 0 or (#contenu == 1 and contenu[1] == ".verrou")
+  -- Les verrous fcntl (.verrou, .verrou-1…N, .verrou-gravure) ne sont pas du
+  -- contenu de document.
+  contenu = {}
+  for _, entree in ipairs(entrees(sortie))
+    contenu[#contenu + 1] = entree unless entree\match("^%.verrou")
+  if #contenu == 0
     return nil
   if est_fichier(sortie .. "/.document")
     return nil

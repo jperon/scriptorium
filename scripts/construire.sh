@@ -32,7 +32,7 @@ grep -q '^-include tool/scriptorium/BUILD.mk$' "$travail/Makefile" ||
 
 mkdir -p "$travail/tool/scriptorium.tmp/lib"
 # -p : une date inchangée évite une recompilation.
-cp -p cosmo/BUILD.mk cosmo/scriptorium.c "$travail/tool/scriptorium.tmp/"
+cp -p cosmo/BUILD.mk cosmo/scriptorium.c cosmo/coeurs.c "$travail/tool/scriptorium.tmp/"
 cp -p "$bibliotheque" "$travail/tool/scriptorium.tmp/lib/"
 # Le module Lua de scoretk ; la bibliothèque Rust vient de Nix (le devShell la
 # reconstruit quand cosmo/scoretk change).

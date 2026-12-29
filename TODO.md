@@ -6,6 +6,7 @@ moteur sont dans `../scriptorium/TODO.md`.
 ## Interface
 
 - Refaire les images du guide (`scripts/captures-aide.py`).
+- Cache `tmp-gabc` encore partagé par les gravures parallèles d’un même document : sile-gabc n’écrit pas ses manifestes atomiquement, d’où perte de cache ou pagination instable sur un cache froid (`../scriptorium/docs/agents/cache-gabc-concurrence.md`) ; risque accepté, une solution propre serait un cache par gravure ou un préchauffage.
 
 ## Mesures
 

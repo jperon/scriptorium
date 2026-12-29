@@ -65,7 +65,7 @@ M = {}
 aide = [[
 Interface web de scriptorium.com.
 
-  scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE] [--sans-navigateur]
+  scriptorium.com web [--donnees DOSSIER] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
   scriptorium.com
 
 Sans argument, scriptorium.com lance l'interface et ouvre le navigateur.
@@ -74,9 +74,11 @@ Sans argument, scriptorium.com lance l'interface et ouvre le navigateur.
 contient cache/, ordo/, profils/ et ressources/ ; polices/ est facultatif (un
 fichier du même nom y remplace celui de l'exécutable). Les documents composés
 vont dans documents/. Sans --port, le premier port libre de 8080 à 8099 est
-pris. --adresse : 127.0.0.1 par défaut ; toute autre adresse ouvre l'interface,
-sans mot de passe, à qui peut la joindre. --sans-navigateur : ne pas ouvrir le
-navigateur.
+pris. --gravures : nombre maximal de gravures simultanées (3 par défaut,
+entier ≥ 1) ; plusieurs fragments d'un même document et le maître peuvent
+tourner en parallèle. --adresse : 127.0.0.1 par défaut ; toute autre adresse
+ouvre l'interface, sans mot de passe, à qui peut la joindre.
+--sans-navigateur : ne pas ouvrir le navigateur.
 ]]
 
 echec = (message) ->
@@ -98,12 +100,18 @@ lire_arguments = (args) ->
     else
       nom, valeur = a\match("^(%-%-%a+)=(.*)$")
       nom = nom or a
-      if nom != "--port" and nom != "--adresse" and nom != "--donnees"
+      if nom != "--port" and nom != "--adresse" and nom != "--donnees" and nom != "--gravures"
         echec("option inconnue : " .. a .. " (voir --help)")
       if not valeur
         i = i + 1
         valeur = args[i] or echec("valeur manquante pour " .. a)
-      reglages[nom] = valeur
+      if nom == "--gravures"
+        n = valeur\match("^[0-9]+$") and math.tointeger(valeur)
+        if not n or n < 1
+          echec("--gravures attend un entier supérieur ou égal à 1")
+        reglages[nom] = n
+      else
+        reglages[nom] = valeur
       i = i + 1
   return reglages
 
@@ -125,6 +133,7 @@ choisir_port = (ip) ->
 
 M.demarrer = (args) ->
   r = lire_arguments(args)
+  contexte.gravures = r["--gravures"] or 3
   contexte.adresse_ecoute = r["--adresse"]
   pages.quitter = sur_boucle_locale()
   ip = ParseIp and ParseIp(contexte.adresse_ecoute)
@@ -203,16 +212,20 @@ routes = {
     ["/quitter"]: (_, p) ->
       if not sur_boucle_locale()
         donnees.refus("Scriptorium ne s’arrête que depuis l’ordinateur où il tourne " .. "(boucle locale).", 403)
-      en_cours, titres = {}, {}
+      en_cours, concernes = {}, {}
       for _, nom in ipairs(donnees.documents(contexte.racine))
-        if gravure.en_cours(contexte.racine, nom)
+        cibles = gravure.gravures_actives(contexte.racine, nom)
+        if #cibles > 0
           en_cours[#en_cours + 1] = nom
-          titres[#titres + 1] = documents.titre(donnees.reglages(contexte.racine, nom), nom)
+          concernes[#concernes + 1] = {
+            titre: documents.titre(donnees.reglages(contexte.racine, nom), nom),
+            nombre: #cibles,
+          }
       if #en_cours > 0 and not p.confirme[1]
-        html(pages.confirmer_quitter(titres))
+        html(pages.confirmer_quitter(concernes))
         return
       for _, nom in ipairs(en_cours)
-        gravure.arreter(contexte.racine, nom)
+        gravure.arreter_tout(contexte.racine, nom)
       html(pages.arrete())
       unix.kill(contexte.serveur, unix.SIGINT)
     ,

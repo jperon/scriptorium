@@ -19,6 +19,10 @@ préciser le dossier de données, le port et l'adresse :
 sh scriptorium.com web --donnees DOSSIER --port 8080 --sans-navigateur
 ```
 
+Trois gravures peuvent tourner en même temps, y compris plusieurs parties d’un
+même document et le maître en parallèle ; `--gravures=N` fixe un autre nombre
+(entier ≥ 1, voir `docs/technique.md`).
+
 Sur Linux, si le double-clic affiche « Exec format error », lancez le fichier
 avec `sh scriptorium.com` (voir le guide et `docs/technique.md`).
 

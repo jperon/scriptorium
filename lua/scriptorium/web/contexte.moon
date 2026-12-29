@@ -5,4 +5,5 @@ M.racine = nil
 M.port = nil
 M.adresse_ecoute = nil
 M.serveur = nil
+M.gravures = 3
 return M

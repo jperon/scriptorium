@@ -92,12 +92,12 @@
       id: "gravure", titre: "Pendant ou après une gravure",
       blocs: {
         tableau {
-          ligne("Une gravure est déjà en cours : attendez qu’elle finisse ou arrêtez-la, puis recommencez.",
-            "Une seule gravure peut tourner à la fois, pour ce document ou un autre.",
-            "Le bouton « Arrêter » est dans le bloc « Gravure », sous l’aperçu ; sans JavaScript, ou pour une autre gravure, attendez la fin ou arrêtez la gravure en cours, puis recommencez."),
-          ligne("Texte enregistré. Une gravure est déjà en cours : …",
-            "Le texte a été enregistré, mais la gravure n’a pas pu démarrer tout de suite (sans JavaScript, ou une autre gravure tourne).",
-            "Attendez la fin de la gravure en cours ou arrêtez-la, puis cliquez de nouveau sur « Enregistrer et graver »."),
+          ligne("Trois gravures sont déjà en cours : attendez qu’elles finissent ou arrêtez-les, puis recommencez.",
+            "Trois gravures tournent déjà (le nombre se règle par --gravures=N au lancement de Scriptorium).",
+            "Le bouton « Arrêter » est dans le bloc « Gravure », sous l’aperçu, et ne stoppe que la gravure de la page suivie ; sinon attendez la fin d’une gravure ou arrêtez-la, puis recommencez."),
+          ligne("Texte enregistré. Trois gravures sont déjà en cours : …",
+            "Le texte a été enregistré, mais toutes les places de gravure étaient prises.",
+            "Attendez la fin d’une gravure ou arrêtez la gravure de la page suivie, puis cliquez de nouveau sur « Enregistrer et graver »."),
           ligne("la gravure s'est arrêtée sans message : recommencez ; le journal donne le détail.",
             "La gravure s’est arrêtée sans écrire de message compréhensible.",
             "Ouvrez « Journal » dans le bloc « Gravure » pour lire le détail, puis cliquez de nouveau sur « Enregistrer et graver »."),

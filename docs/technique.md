@@ -128,7 +128,7 @@ Différences avec le script :
 ## Interface web
 
 ```sh
-sh scriptorium.com web [--donnees DOSSIER] [--port N] [--adresse ADRESSE] [--sans-navigateur]
+sh scriptorium.com web [--donnees DOSSIER] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
 ```
 
 ou simplement `sh scriptorium.com` : l'interface démarre et le navigateur s'ouvre
@@ -496,9 +496,32 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   sont bornées, mais toute combinaison n'a pas été essayée : une gravure peut
   échouer aux contrôles de scriptorium (le message est affiché). La grandeur et
   la mise en page se fixent à la création.
-- Une gravure à la fois : une demande manuelle pendant ce temps enregistre le
-  texte et la relance une fois la gravure finie ; elle s'arrête sur demande ou
-  avec le serveur, est dite arrêtée ou interrompue, et se relance.
+- Jusqu'à trois gravures à la fois (`--gravures=N`, entier ≥ 1, 3 par défaut) :
+  N verrous fcntl `<données>/documents/.verrou-1…N` bornent le nombre de
+  processus de gravure ; au-delà, une demande reçoit 409 « Trois gravures sont
+  déjà en cours : attendez qu'elles finissent ou arrêtez-les, puis recommencez. »
+  (message adapté à N). Plusieurs fragments d'un même document et le maître
+  peuvent tourner en parallèle : chaque gravure tient un verrou partagé sur
+  `<document>/.verrou` (les modifications prennent ce même verrou en écriture,
+  ce qui les exclut de toutes les gravures du document), son propre verrou
+  `<cible>/.verrou-gravure` et son fichier « arreter » dans son dossier d'état
+  (`etat.json`, `gravure.log`) ; `M.etat` y détecte une gravure interrompue.
+  Les verrous sont pris par le processus détaché avant `execve` et survivent à
+  celui-ci ; `SCRIPTORIUM_GRAVURES=N` est transmis au processus de gravure.
+  `M.preparer_polices` réécrit chaque police de `fonts/` par remplacement
+  atomique et sans effacement, et les enveloppes `.partie-<pid>.sil` portent le
+  pid du fils de chaque gravure. Le cache `tmp-gabc` reste partagé entre
+  gravures d'un même document : sile-gabc y écrit ses manifestes sans
+  atomicité, si bien qu'un cache encore froid peut perdre des entrées ou
+  produire une pagination instable (voir
+  `../scriptorium/docs/agents/cache-gabc-concurrence.md`) ; risque accepté, les
+  SVG/PDF de systèmes n'étant pas corrompus. `/arreter` ne stoppe que la gravure
+  de la cible suivie ; `/quitter` arrête toutes les gravures de tous les
+  documents et sa confirmation liste les documents concernés. Une demande
+  manuelle pour une
+  cible déjà en cours enregistre le texte et la relance une fois cette gravure
+  finie ; chaque gravure s'arrête sur demande ou avec le serveur, est dite
+  arrêtée ou interrompue, et se relance.
 - Accès : boucle locale seulement par défaut, en-têtes `Host` et `Origin`
   vérifiés. Pas de mot de passe : `--adresse` ouvre l'interface au réseau.
 - Présentation : un seul jeu de variables CSS dans le `:root` du style commun
@@ -641,6 +664,16 @@ gravés sans avertissement :
 
 ```sh
 nix build .#checks.x86_64-linux.web --cores 2 -j1
+```
+
+Le test des gravures simultanées (`tests/parallele.sh`), avec le même jeu
+d'arguments que `tests/web.sh` : fragments et maître d'un même document en
+parallèle, trois documents, refus à la quatrième gravure, arrêt ciblé,
+`/quitter` et `--gravures=N` :
+
+```sh
+bash tests/parallele.sh result/bin/scriptorium.com ../scriptorium \
+  LIBERTINE EB_GARAMOND
 ```
 
 ## Itérer

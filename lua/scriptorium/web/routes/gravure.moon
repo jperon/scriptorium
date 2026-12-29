@@ -14,7 +14,7 @@ graver_document = (nom, cible, partie_redir, fichier_redir) ->
   ok_lancer, erreur_lancer = pcall(gravure.lancer, contexte.racine, nom, contexte.serveur, cible)
   if not ok_lancer
     if type(erreur_lancer) == "table" and erreur_lancer.code == 409
-      donnees.refus("Texte enregistré. Une gravure est déjà en cours : attendez qu’elle " .. "finisse ou arrêtez-la, puis recommencez.", 409)
+      donnees.refus("Texte enregistré. " .. erreur_lancer.message, 409)
     error(erreur_lancer, 0)
   requete.succes_ou_redirection(acces.adresse("/suivi", nom, partie_redir or cible, fichier_redir))
 
