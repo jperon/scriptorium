@@ -19,7 +19,7 @@ done
 attendre () {
   local code=$1 motif=$2 rc=0
   shift 2
-  sh "$exe" document "$@" > message 2>&1 || rc=$?
+  sh "$exe" document --modele tests/fixtures/modele "$@" > message 2>&1 || rc=$?
   if [ "$rc" != "$code" ] || ! grep -q -- "$motif" message; then
     cat message
     echo "document $* : code $rc (attendu $code, « $motif »)"
