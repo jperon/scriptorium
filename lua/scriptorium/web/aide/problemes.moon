@@ -34,16 +34,16 @@
           ligne("Exec format error",
             "Vous avez double-cliqué sur scriptorium.com sous Linux : le format portable n’est pas toujours reconnu pour un lancement direct.",
             "Lancez-le avec " .. k("sh scriptorium.com") .. ". Pour n’avoir plus qu’à double-cliquer, faites une copie locale puis " .. k("sh scriptorium.com --assimilate") .. " : la copie devient un programme Linux (elle ne fonctionne alors plus qu’avec Linux) ; placez-la à côté de " .. k("donnees/") .. "."),
-          ligne("Les données du modele n'ont pas été trouvées : le modele n’est pas proposé.",
+          ligne("Les données du modèle n'ont pas été trouvées : le modèle n’est pas proposé.",
             "Les dossiers cache/, ordo/, profils/ ou ressources/ manquent dans le dossier de données.",
             "Placez ces dossiers dans le dossier de données indiqué sous « Détail », ou lancez avec " .. k("--donnees DOSSIER") .. " ; voyez " ..
-              h.a({ href: c.lien_page("modele-document") .. "#donnees" }, "Composer un modele") .. "."),
-          ligne("Les données du modele sont abîmées (…) : recopiez le dossier de données d’origine, puis rechargez la page.",
-            "Un fichier du modele est illisible ou mal formé.",
+              h.a({ href: c.lien_page("modele-document") .. "#donnees" }, "Composer un document à modèle") .. "."),
+          ligne("Les données du modèle sont abîmées (…) : recopiez le dossier de données d’origine, puis rechargez la page.",
+            "Un fichier du modèle est illisible ou mal formé.",
             "Remettez en place la copie de sauvegarde du dossier de données ; voyez « Faire une copie de sauvegarde » dans " ..
               h.a({ href: c.lien_page("ranger") }, "Retrouver, copier, sauvegarder") .. "."),
-          ligne("Les chants du modele sont illisibles : recopiez le dossier de données d’origine, puis rechargez la page.",
-            "Le fichier des chants du modele est absent ou abîmé.",
+          ligne("Les chants du modèle sont illisibles : recopiez le dossier de données d’origine, puis rechargez la page.",
+            "Le fichier des chants du modèle est absent ou abîmé.",
             "Remettez en place la copie de sauvegarde du dossier de données, puis rechargez la page."),
         },
         h.p("Si le navigateur ne s’ouvre pas tout seul, regardez dans le terminal la ligne qui commence par " ..
@@ -51,19 +51,19 @@
       },
     },
     {
-      id: "creation", titre: "Créer un document ou un modele",
+      id: "creation", titre: "Créer un document libre ou un document à modèle",
       blocs: {
         tableau {
-          ligne("Le modele ne peut pas être composé : données absentes (…). Copiez-les dans le dossier de données, ou choisissez un autre modèle.",
-            "Il manque un ou plusieurs dossiers ou fichiers du modele.",
+          ligne("Le document à modèle ne peut pas être composé : données absentes (…). Copiez-les dans le dossier de données, ou choisissez un autre modèle.",
+            "Il manque un ou plusieurs dossiers ou fichiers du modèle.",
             "Voyez " .. h.a({ href: c.lien_page("modele-document") .. "#donnees" },
-              "la section « Si le modèle Modele n’est pas proposé »") ..
-              " de la page Composer un modele, ou créez un document libre."),
+              "la section « Si le modèle de document n’est pas proposé »") ..
+              " de la page Composer un document à modèle, ou créez un document libre."),
           ligne("Création du document impossible : …",
-            "La commande qui écrit le dossier du modele n’a pas pu aller au bout (données ou disque).",
+            "La commande qui écrit le dossier du document à modèle n’a pas pu aller au bout (données ou disque).",
             "Le document reste en préparation : lisez le détail après les deux-points, corrigez s’il y a lieu, puis cliquez de nouveau sur « Créer le document »."),
           ligne("Rien à composer : …",
-            "Aucune partie, période ou aucun jour n’est coché pour le modele.",
+            "Aucune partie, période ou aucun jour n’est coché pour le document à modèle.",
             "Cochez au moins un choix dans la page de création, puis cliquez sur « Créer le document »."),
         },
       },

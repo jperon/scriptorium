@@ -32,7 +32,7 @@
             "la page du document s’ouvre. À gauche se trouve le texte à modifier ; à droite, l’aperçu avec le message « Cliquez sur « Enregistrer et graver » : votre document apparaîtra ici. »."),
         }),
         h.p("Le titre que vous avez donné remplace le titre du modèle dans le texte. Vous pouvez aussi changer de modèle en créant un autre document : le modèle « Page blanche » ne contient qu’un titre et un paragraphe, « Feuille de chants » ajoute un chant et un refrain, « Partition » une mélodie moderne et « Feuille de messe » des parties de la messe."),
-        h.p({ class: "note", "Pour un modèle de modele, une page de création s’ouvre d’abord ; elle est expliquée dans " .. h.a({ href: c.lien_page("modele-document") }, "Composer un modele") .. "." }),
+        h.p({ class: "note", "Pour un modèle de document, une page de création s’ouvre d’abord ; elle est expliquée dans " .. h.a({ href: c.lien_page("modele-document") }, "Composer un document à modèle") .. "." }),
       },
     },
     {

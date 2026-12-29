@@ -1,4 +1,4 @@
--- Pages d'un modele : choix du contenu, mise en page, pièces d'un jour.
+-- Pages d'un document à modèle : choix du contenu, mise en page, pièces d'un jour.
 
 h = require "scriptorium.web.html"
 donnees = require "scriptorium.web.donnees"
@@ -46,7 +46,7 @@ case_section = (nom, section, coche) ->
 
 bloc_sections = (d) ->
   choisies = ensemble d.reglages.sections
-  cases = { h.legend("Parties du modele") }
+  cases = { h.legend("Parties du livre") }
   for _, s in ipairs d.ordo.sections
     cases[#cases + 1] = case_section "section", s, choisies[s.id]
   h.div({ class: "bloc-sections", h.fieldset(cases) })
@@ -138,7 +138,7 @@ M.resume = (d) ->
   elseif r.mode == "periodes"
     return resume_livre #r.periodes, "période", "périodes", "Aucune période choisie pour l’instant."
   elseif livre_entier d
-    return "Le livre contiendra tout le modele (première gravure : plusieurs heures)."
+    return "Le livre contiendra tout le modèle (première gravure : plusieurs heures)."
   resume_livre #r.sections, "partie", "parties", "Aucune partie choisie pour l’instant."
 
 liste_deroulante = (nom, choix, choisi) ->
@@ -176,7 +176,7 @@ formulaire = (d) ->
     class: "modele",
     h.fieldset({
       h.legend("Que mettre dans le livre ?"),
-      case("mode", "sections", r.mode == "sections", "Des parties entières du modele", "radio"),
+      case("mode", "sections", r.mode == "sections", "Des parties entières du livre", "radio"),
       case("mode", "periodes", r.mode == "periodes", "Des périodes de l’année", "radio"),
       case("mode", "jours", r.mode == "jours", "Des jours choisis", "radio"),
     }),
@@ -194,13 +194,13 @@ formulaire = (d) ->
   })
 
 -- d : { nom, titre, reglages, ordo, periodes, grandeurs, profil, erreur }.
--- Page de création d'un modele : une seule colonne, sans aperçu ni gravure.
+-- Page de création d'un document à modèle : une seule colonne, sans aperçu ni gravure.
 M.document = (d) ->
   tete = h.script({ src: "/confort.js", defer: "defer" }, "")
-  pages.page("Nouveau modele : " .. d.titre, {
+  pages.page("Nouveau document à modèle : " .. d.titre, {
     (d.erreur and pages.erreur(d.erreur) or ""),
     h.p({ h.a({ href: "/aide?page=modele-document", target: "_blank", rel: "noopener",
-      "Aide : composer un modele" }) }),
+      "Aide : composer un document à modèle" }) }),
     h.p({ id: "resume-gravure", class: "resume", E(M.resume(d)) }),
     formulaire(d),
   }, tete)

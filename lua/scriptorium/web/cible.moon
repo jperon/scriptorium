@@ -119,13 +119,13 @@ exiger_libre = () ->
   if not sur_boucle_locale()
     donnees.refus(MESSAGE_LIBRE, 403)
 
--- Un document qui a un texte modifiable (document libre ou modele créé) ;
--- rend ses réglages. Un modele en préparation n'en a pas encore.
+-- Un document qui a un texte modifiable (document libre ou document à modèle créé) ;
+-- rend ses réglages. Un document à modèle en préparation n'en a pas encore.
 
 exiger_editable = (nom) ->
   reglages = donnees.reglages(contexte.racine, nom)
   if not donnees.editable(reglages)
-    donnees.refus("Ce document n’a pas encore de texte à modifier : créez d’abord le modele.")
+    donnees.refus("Ce document n’a pas encore de texte à modifier : créez d’abord le document à modèle.")
   return reglages
 
 M = { :sur_boucle_locale, :partie_demandee, :valider_partie, :cible_de, :adresse, :pdf_present, :mode_apercu, :partie_apercu, :chemin_apercu, :chemin_sync, :rapporter_enveloppe, :apercu_est_perime, :exiger_libre, :exiger_editable }

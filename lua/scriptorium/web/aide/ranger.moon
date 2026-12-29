@@ -25,7 +25,7 @@
           c.etape("Sur l’accueil, ouvrez « Autres actions » sous le document, puis cliquez sur « Dupliquer ».",
             "la page d’accueil revient avec un nouveau document dont le titre se termine par « (copie) »."),
         }),
-        h.p("La copie reprend le texte du document, ses fichiers joints et ses réglages. Pour un modele créé, elle reprend le texte modifié et les chants, sans le PDF, le journal ni le cache de gravure ; pour un modele en préparation, elle reprend ses choix. Elle ne reprend jamais le PDF déjà gravé : ouvrez la copie puis cliquez sur « Enregistrer et graver » pour obtenir son PDF."),
+        h.p("La copie reprend le texte du document, ses fichiers joints et ses réglages. Pour un document à modèle créé, elle reprend le texte modifié et les chants, sans le PDF, le journal ni le cache de gravure ; pour un document à modèle en préparation, elle reprend ses choix. Elle ne reprend jamais le PDF déjà gravé : ouvrez la copie puis cliquez sur « Enregistrer et graver » pour obtenir son PDF."),
       },
     },
     {
@@ -63,10 +63,10 @@
           h.li { k("documents/") .. " contient un dossier par document, nommé par son identifiant (par exemple " .. k("vepres-de-noel") .. ")." },
           h.li { "Pour un document libre, le texte est dans " .. k("documents/<identifiant>/libre/document.sil") ..
             " et le PDF dans " .. k("documents/<identifiant>/libre/document.pdf") .. " à côté." },
-          h.li { "Pour un modele créé, le livre est dans " .. k("documents/<identifiant>/livre/livre.sil") .. " (la liste des sections), les textes des sections, périodes et jours dans " .. k("livre/partes/") .. ", les chants dans " .. k("livre/gabc/") .. " et le PDF dans " .. k("documents/<identifiant>/livre/livre.pdf") .. ". Un modele en préparation n’a pas encore de texte." },
+          h.li { "Pour un document à modèle créé, le livre est dans " .. k("documents/<identifiant>/livre/livre.sil") .. " (la liste des sections), les textes des sections, périodes et jours dans " .. k("livre/partes/") .. ", les chants dans " .. k("livre/gabc/") .. " et le PDF dans " .. k("documents/<identifiant>/livre/livre.pdf") .. ". Un document à modèle en préparation n’a pas encore de texte." },
           h.li { k("corbeille/") .. " contient les documents mis à la corbeille." },
           h.li { k("cache/") .. ", " .. k("ordo/") .. ", " .. k("profils/") .. ", " .. k("ressources/") ..
-            " et " .. k("polices/") .. " sont les données du modele et les polices ; elles ne sont pas modifiées par l’interface." },
+            " et " .. k("polices/") .. " sont les données du modèle et les polices ; elles ne sont pas modifiées par l’interface." },
         }),
         h.p("Ne renommez pas vous-même les fichiers à l’intérieur d’un document : passez par l’interface (titre, ajout de fichiers) pour éviter de l’abîmer."),
       },
@@ -102,7 +102,7 @@
     {
       id: "police", titre: "Ajouter une police à un document",
       blocs: {
-        h.p("Vous pouvez joindre un fichier de police " .. k(".otf") .. " ou " .. k(".ttf") .. " à un document libre ou à un modele créé, puis l’utiliser dans le texte."),
+        h.p("Vous pouvez joindre un fichier de police " .. k(".otf") .. " ou " .. k(".ttf") .. " à un document libre ou à un document à modèle créé, puis l’utiliser dans le texte."),
         h.ol({
           c.etape("Ouvrez le document, puis cliquez sur « Versions précédentes, aide » sous le texte pour ouvrir le bloc.",
             "le bloc s’ouvre avec le lien « Versions précédentes » et l’aide."),
