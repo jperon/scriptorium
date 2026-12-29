@@ -13,8 +13,8 @@ genre = (d) ->
   if d.type == "libre"
     return "Document libre"
   if d.editable
-    return "Modele"
-  "Modele (à créer)"
+    return "Document à modèle"
+  "Document à modèle (à créer)"
 
 formulaire = (chemin, d, contenu) ->
   f = { method: "post", action: lien(chemin, d.nom) }
@@ -38,8 +38,8 @@ menu = (d) ->
     },
   }
 
--- Hors de la boucle locale, un document éditable (libre ou modele créé) ne
--- s'ouvre pas.
+-- Hors de la boucle locale, un document éditable (libre ou document à modèle
+-- créé) ne s'ouvre pas.
 actions = (d, local_seul) ->
   if d.editable and not local_seul
     return h.p { class: "note", "S’ouvre seulement sur l’ordinateur où tourne Scriptorium." }
@@ -83,11 +83,11 @@ choix_grandeur = (grandeurs) ->
   for _, g in ipairs grandeurs
     options[#options + 1] = h.option { value: E(g[1]), E(g[2]) }
   h.div { class: "choix-grandeur",
-    h.label({ ["for"]: "profil", "Grandeur du modele" }), h.select(options) }
+    h.label({ ["for"]: "profil", "Grandeur du document" }), h.select(options) }
 
 sans_modele = (racine) ->
   h.div {
-    h.p "Les données du modele n'ont pas été trouvées : le modele n’est pas proposé.",
+    h.p "Les données du modèle n'ont pas été trouvées : le modèle n’est pas proposé.",
     h.details {
       h.summary "Détail",
       h.div { h.p { "Placez les dossiers cache/, ordo/, profils/ et ressources/ dans " .. E(racine) .. ", ou indiquez leur dossier avec l’option --donnees au lancement." } },
@@ -95,14 +95,14 @@ sans_modele = (racine) ->
   }
 
 nouveau = (d) ->
-  modele = #d.grandeurs > 0
+  avec_modele = #d.grandeurs > 0
   cartes = { class: "cartes" }
   for _, modele in ipairs modeles.liste
     local offert
     if modele.genre == "libre"
       offert = d.local_seul
     else
-      offert = modele
+      offert = avec_modele
     if offert
       cartes[#cartes + 1] = carte modele, #cartes == 0
   if #cartes == 0
@@ -113,10 +113,10 @@ nouveau = (d) ->
       h.input { type: "text", id: "titre", name: "titre", required: "required",
         maxlength: "100", placeholder: "Messe de Noël", autocomplete: "off" },
       h.fieldset { h.legend("Modèle"), h.div(cartes) },
-      modele and choix_grandeur(d.grandeurs) or "",
+      avec_modele and choix_grandeur(d.grandeurs) or "",
       h.button { type: "submit", class: "principal", "Créer" },
     },
-    modele and "" or sans_modele(d.racine),
+    avec_modele and "" or sans_modele(d.racine),
   }
 
 -- d : { documents, grandeurs, local_seul, racine, jete }.

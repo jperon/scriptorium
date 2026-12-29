@@ -101,7 +101,7 @@ M.normaliser_titre = (texte) ->
   return caracteres_nettoyes(texte, true)
 
 -- Nom sûr depuis une valeur d'option (id, clavis…) : casse conservée,
--- comme le générateur du modele ; « sans-nom » si rien ne reste.
+-- comme le générateur du modèle de document ; « sans-nom » si rien ne reste.
 M.base_sure = (texte) ->
   base = caracteres_nettoyes(texte, false)
   return base == "" and "sans-nom" or base

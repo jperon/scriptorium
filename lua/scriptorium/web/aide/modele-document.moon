@@ -1,4 +1,4 @@
--- Guide : créer, modifier et graver un modele.
+-- Guide : créer, modifier et graver un document à modèle.
 
 (c) ->
   h, E = c.h, c.E
@@ -6,23 +6,23 @@
     h.code(E(texte))
   return {
     {
-      id: "creer", titre: "Créer un modele",
+      id: "creer", titre: "Créer un document à modèle",
       blocs: {
-        h.p("Si le modèle Modele n’est pas proposé à l’accueil, voyez " ..
-          h.a({ href: "#donnees" }, "la section « Si le modèle Modele n’est pas proposé »") ..
+        h.p("Si le modèle de document n’est pas proposé à l’accueil, voyez " ..
+          h.a({ href: "#donnees" }, "la section « Si le modèle de document n’est pas proposé »") ..
           " à la fin de cette page."),
         h.ol {
-          c.etape("Sur l’accueil, écrivez un titre dans « Titre », choisissez un des modèles de modele, puis cliquez sur « Créer ».",
-            "la page « Nouveau modele : » suivie de votre titre s’ouvre. Elle sert à préparer le document : une seule colonne, sans aperçu."),
-          c.etape("Choisissez une des trois façons de composer le livre (parties, périodes ou jours) ; les trois modèles de modele ne font que présélectionner l’une d’elles.",
-            "le bloc correspondant s’affiche : « Parties du modele », « Périodes de l’année » ou « Jours »."),
+          c.etape("Sur l’accueil, écrivez un titre dans « Titre », choisissez un des modèles de document, puis cliquez sur « Créer ».",
+            "la page « Nouveau document à modèle : » suivie de votre titre s’ouvre. Elle sert à préparer le document : une seule colonne, sans aperçu."),
+          c.etape("Choisissez une des trois façons de composer le livre (parties, périodes ou jours) ; les trois modèles de document ne font que présélectionner l’une d’elles.",
+            "le bloc correspondant s’affiche : « Parties du livre », « Périodes de l’année » ou « Jours »."),
           c.etape("Vérifiez la ligne « Le livre contiendra … » au-dessus du formulaire.",
-            "elle résume ce que contiendra le livre, par exemple « Aucun jour choisi pour l’instant. » ou « Le livre contiendra tout le modele (première gravure : plusieurs heures). »."),
+            "elle résume ce que contiendra le livre, par exemple « Aucun jour choisi pour l’instant. » ou « Le livre contiendra tout le modèle (première gravure : plusieurs heures). »."),
           c.etape("Choisissez la « Grandeur » et, si besoin, ouvrez « Mise en page » (voyez plus bas). Cliquez sur « Enregistrer les choix » pour garder ces choix sans créer le document, ou sur « Créer le document ».",
             "vos choix sont enregistrés, le livre est écrit (environ une seconde pour le livre entier), puis la page du document s’ouvre : le plan à gauche, la liste des sections dans l’éditeur et l’aperçu à droite, avec « Graver automatiquement ». Les fichiers joints se gèrent dans le plan à gauche."),
         },
-        h.p("Si aucune partie, période ou aucun jour n’est choisi, « Créer le document » s’arrête avec « Rien à composer : … » et le document reste en préparation. Après la création, vous ouvrez un jour depuis le plan pour modifier son texte (voyez « Se déplacer dans le livre : le plan » et « Modifier le texte du modele »)."),
-        c.figure("modele-document.webp", "La page de création d’un modele : choix entre parties, périodes et jours, grandeur et mise en page, puis « Enregistrer les choix » ou « Créer le document »."),
+        h.p("Si aucune partie, période ou aucun jour n’est choisi, « Créer le document » s’arrête avec « Rien à composer : … » et le document reste en préparation. Après la création, vous ouvrez un jour depuis le plan pour modifier son texte (voyez « Se déplacer dans le livre : le plan » et « Modifier le texte du livre »)."),
+        c.figure("modele-document.webp", "La page de création d’un document à modèle : choix entre parties, périodes et jours, grandeur et mise en page, puis « Enregistrer les choix » ou « Créer le document »."),
       },
     },
     {
@@ -32,11 +32,11 @@
       },
       sous: {
         {
-          id: "parties", titre: "Des parties entières du modele",
+          id: "parties", titre: "Des parties entières du livre",
           blocs: {
             h.ol {
-              c.etape("Cochez « Des parties entières du modele ».",
-                "la liste « Parties du modele » apparaît, avec les parties du Proprium de Tempore, du Commune Sanctorum, du Proprium Sanctorum, des Missae Votivae, le Kyriale, les tons du Gloria Patri, les tons communs et les messes pour certains lieux."),
+              c.etape("Cochez « Des parties entières du livre ».",
+                "la liste « Parties du livre » apparaît, avec les parties du Proprium de Tempore, du Commune Sanctorum, du Proprium Sanctorum, des Missae Votivae, le Kyriale, les tons du Gloria Patri, les tons communs et les messes pour certains lieux."),
               c.etape("Cochez les parties à mettre dans le livre et décochez les autres.",
                 "chaque ligne indique en gris ce qu’elle contient, par exemple « dimanches et fêtes du temps liturgique (Avent, Noël, Carême, Pâques…) »."),
               c.etape("Cliquez sur « Créer le document ».",
@@ -63,7 +63,7 @@
           blocs: {
             h.ol {
               c.etape("Cochez « Des jours choisis ».",
-                "la liste « Jours » apparaît, rangée par parties du modele ; chaque partie s’ouvre en cliquant sur son titre."),
+                "la liste « Jours » apparaît, rangée par parties du livre ; chaque partie s’ouvre en cliquant sur son titre."),
               c.etape("Dans le champ « Chercher un jour », tapez quelques lettres d’un titre latin ou d’un identifiant, par exemple Nativitate, Paschæ ou Adv.",
                 "seuls les jours qui correspondent restent affichés ; s’il n’y en a aucun, le message « Aucun jour ne correspond. » s’affiche."),
               c.etape("Cochez la case des jours voulus.",
@@ -90,7 +90,7 @@
     {
       id: "grandeur", titre: "La grandeur",
       blocs: {
-        h.p("La grandeur est le profil de départ du livre : elle fixe le format, les marges, la taille du texte et celle de la notation. Elle se choisit dans la liste « Grandeur » de la page de création, avant de cliquer sur « Créer le document ». La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite : pour un autre livre de même contenu avec une autre présentation, créez un « Nouveau modele avec les mêmes choix » (voyez plus bas)."),
+        h.p("La grandeur est le profil de départ du livre : elle fixe le format, les marges, la taille du texte et celle de la notation. Elle se choisit dans la liste « Grandeur » de la page de création, avant de cliquer sur « Créer le document ». La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite : pour un autre livre de même contenu avec une autre présentation, créez un « Nouveau document à modèle avec les mêmes choix » (voyez plus bas)."),
         h.p("Chaque choix montre son format, par exemple « lutrin — A3, 297 × 420 mm » ou « manuel — B6, 125 × 176 mm ». Choisissez la grandeur, puis cliquez sur « Enregistrer les choix » ou « Créer le document »."),
       },
     },
@@ -105,13 +105,13 @@
           h.li { "« Taille des caractères (points) ; les titres suivent » : de 7 à 36 points." },
           h.li { "« Taille des notes et des paroles chantées (%, 100 = habituelle) » : de 50 à 150 %." },
         },
-        h.p("Laissez au moins 70 mm de largeur et 90 mm de hauteur entre les marges : sinon, le message « La page est trop étroite… » ou « La page est trop basse… » s’affiche. Les valeurs sont bornées, mais toute combinaison n’a pas été essayée : une gravure peut échouer aux contrôles du modele ; le message est alors affiché dans la page."),
+        h.p("Laissez au moins 70 mm de largeur et 90 mm de hauteur entre les marges : sinon, le message « La page est trop étroite… » ou « La page est trop basse… » s’affiche. Les valeurs sont bornées, mais toute combinaison n’a pas été essayée : une gravure peut échouer aux contrôles du document ; le message est alors affiché dans la page."),
       },
     },
     {
       id: "plan", titre: "Se déplacer dans le livre : le plan",
       blocs: {
-        h.p("La page d’un modele créé montre à gauche le « Plan » : l’arbre du livre, avec ses sections, ses périodes et ses jours. Le bouton « Plan », en haut de la page, affiche ou cache ce panneau ; son état et sa largeur sont mémorisés."),
+        h.p("La page d’un document à modèle créé montre à gauche le « Plan » : l’arbre du livre, avec ses sections, ses périodes et ses jours. Le bouton « Plan », en haut de la page, affiche ou cache ce panneau ; son état et sa largeur sont mémorisés."),
         h.ol {
           c.etape("Cliquez sur « Plan » si le panneau n’est pas visible.",
             "le plan apparaît à gauche de l’éditeur ; la ligne du jour ouvert est mise en évidence."),
@@ -139,12 +139,12 @@
         h.p("Le plan sert aussi à réorganiser le livre sans modifier son texte. Chaque ligne du plan a un bouton « ⋯ » : il apparaît quand on passe la souris sur la ligne ou quand on y arrive au clavier, et il reste visible sur un écran tactile. Un clic ou la touche Entrée ouvre son menu ; les flèches parcourent les choix et Échap ferme le menu."),
         h.p("Sur une section, une période ou un jour, « Monter » et « Descendre » échangent la ligne avec la ligne voisine du même genre. Sur un chant, ils déplacent aussi les lignes qui le suivent (versets, invocations). « Retirer du livre… » pour un niveau, ou « Retirer du jour… » pour un chant, demande confirmation en nommant l’élément, puis l’enlève. Le message qui suit propose « Annuler » : il remet le texte précédent, sauf si le fichier a été modifié entre-temps."),
         h.p("Sur un jour, « Ajouter un jour après… » ; sur une période ou un mois qui contient des jours, « Ajouter un jour… » ajoute à la fin. Écrivez le titre du nouveau jour, puis cliquez sur « Ajouter » : le jour est créé et ouvert, avec la fenêtre « Ajouter un chant » déjà ouverte. Vous pouvez la fermer par « Annuler » : le jour reste vide, sans erreur ; pour le graver, il faut d’abord lui ajouter un chant."),
-        h.p("Sur un jour, « Ajouter un chant… » ajoute un chant à la fin ; sur un chant, « Ajouter un chant après… » l’ajoute après ses versets et ses invocations. Dans la fenêtre, cherchez un chant du modele par quelques lettres de son titre : les accents et les majuscules ne comptent pas, et æ peut s’écrire ae ; le genre est affiché à côté du titre. Les flèches parcourent les résultats, Entrée ajoute le résultat choisi et Échap ferme la fenêtre. La seconde possibilité, « Un chant à saisir », sert quand le chant n’est pas dans la liste : indiquez son titre et son genre (choisissez dans la liste ou écrivez librement), puis « Créer et ouvrir » crée un petit chant et l’ouvre dans l’éditeur. Si les données du modele manquent, seule cette saisie est proposée."),
-        h.p("Si vous avez modifié le texte dans l’éditeur sans l’enregistrer et que l’action du plan touche ce même fichier, Scriptorium refuse et demande de l’enregistrer d’abord. Sinon, si le fichier touché est ouvert dans l’éditeur, le nouveau texte s’y affiche. Pour le détail des commandes du texte, voyez " .. h.a({ href: "#modifier" }, "Modifier le texte du modele") .. " et " .. h.a({ href: "#chant" }, "Corriger un chant") .. "."),
+        h.p("Sur un jour, « Ajouter un chant… » ajoute un chant à la fin ; sur un chant, « Ajouter un chant après… » l’ajoute après ses versets et ses invocations. Dans la fenêtre, cherchez un chant du modèle par quelques lettres de son titre : les accents et les majuscules ne comptent pas, et æ peut s’écrire ae ; le genre est affiché à côté du titre. Les flèches parcourent les résultats, Entrée ajoute le résultat choisi et Échap ferme la fenêtre. La seconde possibilité, « Un chant à saisir », sert quand le chant n’est pas dans la liste : indiquez son titre et son genre (choisissez dans la liste ou écrivez librement), puis « Créer et ouvrir » crée un petit chant et l’ouvre dans l’éditeur. Si les données du modèle manquent, seule cette saisie est proposée."),
+        h.p("Si vous avez modifié le texte dans l’éditeur sans l’enregistrer et que l’action du plan touche ce même fichier, Scriptorium refuse et demande de l’enregistrer d’abord. Sinon, si le fichier touché est ouvert dans l’éditeur, le nouveau texte s’y affiche. Pour le détail des commandes du texte, voyez " .. h.a({ href: "#modifier" }, "Modifier le texte du livre") .. " et " .. h.a({ href: "#chant" }, "Corriger un chant") .. "."),
       },
     },
     {
-      id: "modifier", titre: "Modifier le texte du modele",
+      id: "modifier", titre: "Modifier le texte du livre",
       blocs: {
         h.p("La page du livre entier contient seulement la liste de ses sections : chaque ligne ouvre la section, la période ou le jour correspondant. Les titres, les jours et les chants se modifient dans la page du jour."),
         h.ol {
@@ -157,7 +157,7 @@
           c.etape("Pour déplacer un chant d’un jour à l’autre, ouvrez le jour de départ, coupez la ligne du chant avec son commentaire et cliquez sur « Enregistrer » ; ouvrez ensuite le jour d’arrivée, collez la ligne sous le titre du jour et cliquez sur « Enregistrer et graver ».",
             "le chant est retiré du premier jour et gravé sous le second."),
           c.etape("Pour ajouter un chant à vous : dans le plan à gauche, ouvrez « Fichiers joints », cliquez sur « Ajouter un fichier », choisissez votre fichier " .. k("nom.gabc") .. " puis cliquez sur « Envoyer ». Ajoutez ensuite la ligne " .. k("\\cantus{nom.gabc}") .. " sous le titre du jour voulu.",
-            "le nom du fichier apparaît dans « Fichiers joints » ; après « Enregistrer et graver », le chant est gravé avec les autres. Dans l’éditeur, taper " .. k("\\") .. " propose les commandes du modele " .. k("\\sectio") .. ", " .. k("\\dies") .. ", " .. k("\\cantus") .. " et " .. k("\\versus") .. ", et " .. k("\\cantus{") .. " propose les fichiers GABC joints."),
+            "le nom du fichier apparaît dans « Fichiers joints » ; après « Enregistrer et graver », le chant est gravé avec les autres. Dans l’éditeur, taper " .. k("\\") .. " propose les commandes du livre " .. k("\\sectio") .. ", " .. k("\\dies") .. ", " .. k("\\cantus") .. " et " .. k("\\versus") .. ", et " .. k("\\cantus{") .. " propose les fichiers GABC joints."),
         },
         h.p("Chaque chant est suivi d’un commentaire qui donne son genre et son titre, collé à la commande : par exemple " .. k("\\cantus{gabc/917.gabc}% Introitus : Lux fulgebit") .. ". C’est ainsi qu’on repère un chant dans le texte du jour."),
         h.p("Pour corriger le texte d’un chant lui-même, voyez « Corriger un chant ». Les autres commandes d’écriture (gras, italique, rouge, image, etc.) sont celles de la page " .. h.a({ href: c.lien_page("ecrire") }, "Écrire et mettre en forme") .. ". Pour qu’une modification du texte soit gardée, cliquez sur « Enregistrer » ou sur « Enregistrer et graver »."),
@@ -211,27 +211,27 @@
         },
         h.p("La case « Graver automatiquement » enregistre et grave 1,5 seconde après la dernière frappe : vous pouvez corriger le texte et voir le résultat sans cliquer. Elle est décochée par défaut et son choix est mémorisé pour chaque document."),
         h.p("Jusqu’à trois gravures peuvent tourner en même temps, y compris plusieurs parties d’un même document et le livre entier. Si vous modifiez et gravez la même partie pendant sa gravure, le texte est enregistré et gravé dès que cette gravure finit ; si toutes les places sont prises, le texte est aussi enregistré et il faut recommencer lorsqu’une gravure se termine. « Arrêter » ne stoppe que la gravure de la page suivie."),
-        h.p("La durée dépend beaucoup du nombre de jours et de la grandeur. Une seule messe demande une à deux minutes la première fois, davantage si l’ordinateur est occupé, puis quelques secondes après une petite modification du texte ; pour un livre entier, la ligne « Le livre contiendra tout le modele (première gravure : plusieurs heures). » prévient au moment de la création."),
+        h.p("La durée dépend beaucoup du nombre de jours et de la grandeur. Une seule messe demande une à deux minutes la première fois, davantage si l’ordinateur est occupé, puis quelques secondes après une petite modification du texte ; pour un livre entier, la ligne « Le livre contiendra tout le modèle (première gravure : plusieurs heures). » prévient au moment de la création."),
       },
     },
     {
       id: "refaire", titre: "Refaire avec les mêmes choix",
       blocs: {
-        h.p("Sur la page d’un modele créé, ouvrez « Versions précédentes, aide » sous le texte, puis cliquez sur le bouton « Nouveau modele avec les mêmes choix ». Un autre document, en préparation, est créé avec les mêmes choix (parties, périodes, jours, pièces, grandeur et mise en page) ; son titre se termine par « (copie) ». Vous pouvez alors changer les choix et cliquer sur « Créer le document »."),
+        h.p("Sur la page d’un document à modèle créé, ouvrez « Versions précédentes, aide » sous le texte, puis cliquez sur le bouton « Nouveau document à modèle avec les mêmes choix ». Un autre document, en préparation, est créé avec les mêmes choix (parties, périodes, jours, pièces, grandeur et mise en page) ; son titre se termine par « (copie) ». Vous pouvez alors changer les choix et cliquer sur « Créer le document »."),
         h.p("Ce bouton ne modifie ni n’écrase le document en cours ; sur l’accueil, « Dupliquer » copie en plus le texte modifié et les chants."),
-        h.p("Un ancien modele écrit d’un seul tenant reste valide, sans plan. « Nouveau modele avec les mêmes choix » en donne la nouvelle forme, avec un plan, sans reprendre les textes que vous aviez modifiés à la main dans l’ancien."),
+        h.p("Un ancien document à modèle écrit d’un seul tenant reste valide, sans plan. « Nouveau document à modèle avec les mêmes choix » en donne la nouvelle forme, avec un plan, sans reprendre les textes que vous aviez modifiés à la main dans l’ancien."),
       },
     },
     {
-      id: "donnees", titre: "Si le modèle Modele n’est pas proposé",
+      id: "donnees", titre: "Si le modèle de document n’est pas proposé",
       blocs: {
-        h.p("Si la page d’accueil affiche « Les données du modele n’ont pas été trouvées : le modele n’est pas proposé. », les dossiers de données du modele manquent. Le formulaire ne propose alors que les documents libres."),
+        h.p("Si la page d’accueil affiche « Les données du modèle n'ont pas été trouvées : le modèle n’est pas proposé. », les dossiers de données du modèle manquent. Le formulaire ne propose alors que les documents libres."),
         h.p("Ouvrez « Détail » sous ce message : il indique le dossier où Scriptorium cherche ses données. Placez-y les quatre dossiers ",
           k("cache/") .. ", " .. k("ordo/") .. ", " .. k("profils/") .. " et ",
           k("ressources/") .. ". Vous pouvez aussi lancer Scriptorium avec l’option " .. k("--donnees DOSSIER") ..
           " pour désigner un autre dossier de données."),
-        h.p("Après avoir placé les dossiers, rechargez la page d’accueil : les modèles « Modele : quelques jours », « Modele : une période » et « Modele : livre entier » apparaissent."),
-        h.p("Si le message dit « Les données du modele sont abîmées (…) » ou « Les chants du modele sont illisibles », recopiez le dossier de données d’origine, puis rechargez la page."),
+        h.p("Après avoir placé les dossiers, rechargez la page d’accueil : les modèles « Document à modèle : quelques jours », « Document à modèle : une période » et « Document à modèle : livre entier » apparaissent."),
+        h.p("Si le message dit « Les données du modèle sont abîmées (…) » ou « Les chants du modèle sont illisibles », recopiez le dossier de données d’origine, puis rechargez la page."),
       },
     },
   }
