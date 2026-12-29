@@ -267,13 +267,30 @@ depot.verifier = (reglages) ->
     error("polices absentes de " .. dossier_polices .. "/ et de l'exécutable : " .. table.concat(manquantes, ", ") .. " (fichiers attendus : " .. table.concat(noms, ", ") .. ")", 0)
   nil
 
-depot.preparer = (sortie, gabc) ->
+-- Prépare le dossier de sortie : efface les dossiers structurels SILE et les
+-- données du manifeste, puis crée les dossiers nécessaires. Pour chaque donnée
+-- requise, la cible est effacée ; le dossier créé est la cible si la source est
+-- un dossier, sinon son parent.
+preparer = (depot_courant, sortie, gabc) ->
   creer_dossier(sortie)
   -- Remplace le tampon de make : « make livre » réécrira alors le dossier.
   ecrire(sortie .. "/.document", "scriptorium.com\n")
-  for _, chemin in ipairs({ gabc, sortie .. "/profils", sortie .. "/packages", sortie .. "/vendor", sortie .. "/fonts", sortie .. "/ressources", sortie .. "/partes" })
+  donnees = (depot_courant and depot_courant.donnees_requises) or {}
+  a_effacer = { gabc, sortie .. "/packages", sortie .. "/vendor", sortie .. "/fonts", sortie .. "/partes" }
+  for _, entree in ipairs(donnees)
+    a_effacer[#a_effacer + 1] = joindre(sortie, entree.chemin)
+  for _, chemin in ipairs(a_effacer)
     effacer(chemin)
-  for _, chemin in ipairs({ gabc, sortie .. "/profils", sortie .. "/packages/scriptorium", sortie .. "/packages/gabc", sortie .. "/fonts", sortie .. "/partes" })
+  a_creer = { gabc, sortie .. "/packages/scriptorium", sortie .. "/packages/gabc", sortie .. "/fonts", sortie .. "/partes" }
+  for _, entree in ipairs(donnees)
+    cible = joindre(sortie, entree.chemin)
+    if entree.resolu and est_dossier(entree.resolu)
+      a_creer[#a_creer + 1] = cible
+    else
+      parent = cible\match "^(.*)/[^/]*$"
+      if parent and parent != ""
+        a_creer[#a_creer + 1] = parent
+  for _, chemin in ipairs(a_creer)
     creer_dossier(chemin)
   nil
 
@@ -478,4 +495,5 @@ depot.charger_generateur = (modele, chemin) ->
     if d.donnees_temp
       base = (d.donnees_temp\gsub "/+$", "") .. "/"
     copier_police(base, spec, sortie)
+  d.preparer = (sortie, gabc) -> preparer(d, sortie, gabc)
   d
