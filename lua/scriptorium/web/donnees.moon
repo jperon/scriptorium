@@ -924,12 +924,12 @@ regroupement_periodes = (racine, reglages) ->
     return fabrique
   return nil
 
--- Met à jour les copies du programme dans le dossier d'un document à modèle généré
--- (packages/, grave, vendor/) depuis l'exécutable, avec le code de mise à
--- jour du générateur. La gravure par Scriptorium lit le Lua de
--- l'exécutable, qui prime sur le dossier du document ; ces copies servent
--- au lanceur « grave » autonome du dossier, qui doit rester capable de
--- graver les parties nouvellement découpées.
+-- Met à jour les copies du programme dans le dossier d'un document à modèle
+-- généré (packages/, grave, vendor/) depuis le modèle configuré, avec le code
+-- de mise à jour du générateur. La gravure par Scriptorium lit le Lua de
+-- l'exécutable, qui prime sur le dossier du document ; ces copies servent au
+-- lanceur « grave » autonome du dossier, qui doit rester capable de graver les
+-- parties nouvellement découpées.
 maj_programme = (base) ->
   if not unix.stat(base .. "/grave") then
     return

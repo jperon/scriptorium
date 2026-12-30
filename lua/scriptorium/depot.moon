@@ -1,8 +1,8 @@
--- Opérations système du générateur de document (module « livre » de scriptorium),
--- réalisées dans l'exécutable : le programme vient de /zip, les polices de
--- <données>/polices/ ou, à défaut, de /zip/sile/polices/, sans shell ni outil
--- externe. Les fonctions attendues sont celles de src/depot.moon (dépôt
--- scriptorium).
+-- Opérations système du générateur de document (module « livre » de
+-- scriptorium), réalisées dans l'exécutable : le paquet SILE vient du modèle
+-- désigné par --modele, les polices de <données>/polices/, du modèle ou, à
+-- défaut, de /zip/sile/polices/, sans shell ni outil externe. Les fonctions
+-- attendues sont celles de src/depot.moon (dépôt scriptorium).
 
 fontes = require("scriptorium.fontes")
 
