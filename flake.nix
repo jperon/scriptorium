@@ -492,7 +492,9 @@ PY
         # complet (données, générateur, paquet SILE) désigné par un chemin ;
         # les fixtures neutres de tests/fixtures ne suffisent pas (un seul
         # jour d'ordo, aucune pièce, pas les polices du modèle), il se lance
-        # hors flake (voir docs/technique.md).
+        # hors flake (voir docs/technique.md). Le test minimal, lui, se
+        # contente des fixtures : tests/web-fumee.sh démarre le serveur et
+        # vérifie quelques pages (bash tests/web-fumee.sh result/bin/scriptorium.com).
 
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''
