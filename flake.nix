@@ -14,7 +14,7 @@
     sile-gabc = {
       # Fetcher git : le schéma « github: » (tarball) ignore submodules=1,
       # et vendor/gabc (gabc-engine) manquerait.
-      url = "git+https://github.com/jperon/sile-gabc?rev=14bc74d103e1d1f07b06820c4a32f594bc5fef27&submodules=1";
+      url = "git+https://github.com/jperon/sile-gabc?rev=7b7c98debf7069f734bbe2389deb471b95b70f3c&submodules=1";
       flake = false;
     };
     sile-lilypond = {
