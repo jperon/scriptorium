@@ -490,8 +490,9 @@ PY
 
         # Interface web : le test tests/web.sh exige un modèle de document
         # complet (données, générateur, paquet SILE) désigné par un chemin ;
-        # aucun modèle n'étant embarqué, il se lance hors flake
-        # (voir docs/technique.md).
+        # les fixtures neutres de tests/fixtures ne suffisent pas (un seul
+        # jour d'ordo, aucune pièce, pas les polices du modèle), il se lance
+        # hors flake (voir docs/technique.md).
 
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''

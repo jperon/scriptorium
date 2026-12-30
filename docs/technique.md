@@ -747,8 +747,9 @@ nix build .#checks.x86_64-linux.natif --cores 2 -j1
 Le test de l'interface web (`tests/web.sh`) : pages du guide d'aide, liens et
 images, refus, gravures, exemples de source du guide (`aide/exemples.lua`)
 gravés sans avertissement. Il prend un modèle de document complet (son paquet
-SILE, son générateur et ses données) ; aucun modèle n'étant embarqué, il n'est
-pas une vérification du flake :
+SILE, son générateur et ses données) ; les fixtures neutres de
+`tests/fixtures` ne suffisent pas (un seul jour d'ordo, aucune pièce, pas les
+polices du modèle), il n'est donc pas une vérification du flake :
 
 ```sh
 bash tests/web.sh result/bin/scriptorium.com CHEMIN_DU_MODELE \
