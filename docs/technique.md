@@ -744,6 +744,13 @@ La même chose, pour le test natif, dans le bac à sable de Nix, avec contrôle 
 nix build .#checks.x86_64-linux.natif --cores 2 -j1
 ```
 
+Le test de fumée minimal `tests/web-fumee.sh` utilise les fixtures neutres et
+reste manuel : il dépend de `git` et `curl` hors du bac à sable Nix.
+
+```sh
+bash tests/web-fumee.sh result/bin/scriptorium.com
+```
+
 Le test de l'interface web (`tests/web.sh`) : pages du guide d'aide, liens et
 images, refus, gravures, exemples de source du guide (`aide/exemples.lua`)
 gravés sans avertissement. Il prend un modèle de document complet (son paquet
