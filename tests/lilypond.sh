@@ -183,7 +183,7 @@ FIN
 
 cat > titre.ly <<'FIN'
 \version "2.24.0"
-\header { title = "Petite mélodie" composer = "scriptorium" }
+\header { title = "Petite mélodie" composer = "Anonyme" }
 \score { \new Staff \relative c' { c4 d e f g a b c } \layout { } }
 FIN
 cat > titre.sil <<'FIN'
