@@ -60,7 +60,20 @@ chemin_paquet = (ctx) ->
   depot = depot_de(ctx)
   if depot and type(depot.paquet_sile) == "string" and depot.paquet_sile != ""
     return (depot.paquet_sile\gsub("/+$", ""))
+  nom = inclusions.nom_paquet_document((ctx and ctx.racine) or ".")
+  if nom
+    return "packages/" .. nom
   return "packages/scriptorium"
+
+-- Nom du module Lua du paquet SILE (« packages.<nom> »).
+module_paquet = (ctx) ->
+  depot = depot_de(ctx)
+  if depot and type(depot.module_sile) == "string" and depot.module_sile != ""
+    return depot.module_sile
+  nom = inclusions.nom_paquet_document((ctx and ctx.racine) or ".")
+  if nom
+    return "packages." .. nom
+  return "packages.scriptorium"
 
 -- Chemin d'une donnée du document : données fusionnées temporaires, puis
 -- chemin relatif du document, puis repli dans le dossier du modèle.
@@ -486,7 +499,8 @@ empreinte_commune_sections = (ctx, ids) ->
       return ""
     return lire(chemin)
   maitre = inclusions.empreinte(ctx.depart, lire_sans_sections, nil, ctx.preambule)
-  versions = (type(scriptorium) == "table" and type(scriptorium.versions) == "table") and scriptorium.versions or {}
+  ok_versions, module_versions = pcall(require, "scriptorium.versions")
+  versions = (ok_versions and type(module_versions) == "table") and module_versions or {}
   texte = table.concat({
     "v1",
     "maitre=" .. tostring(maitre),
@@ -1147,7 +1161,9 @@ graver_run = (options) ->
       pdf = sortie .. nom .. ".pdf"
       preambule = inclusions.preamble(contenu_maitre)
       enveloppe = nom_enveloppe()
-      ecrire(enveloppe, inclusions.enveloppe(preambule, partie, "gravures/" .. sous))
+      ctx.racine = racine
+      ecrire(enveloppe, inclusions.enveloppe(preambule, partie, "gravures/" .. sous,
+        nil, module_paquet(ctx)))
       ctx.sil = enveloppe
       ctx.depart = partie
       ctx.sortie = sortie
@@ -1218,6 +1234,7 @@ graver = setmetatable({
   sections_modifiees: sections_modifiees,
   depot_de: depot_de,
   chemin_paquet: chemin_paquet,
+  module_paquet: module_paquet,
   chemin_donnee: chemin_donnee,
   empreinte_paquets_profils: empreinte_paquets_profils,
   lister_sections: lister_sections,

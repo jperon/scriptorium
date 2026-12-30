@@ -931,16 +931,22 @@ regroupement_periodes = (racine, reglages) ->
 -- au lanceur « grave » autonome du dossier, qui doit rester capable de
 -- graver les parties nouvellement découpées.
 maj_programme = (base) ->
-  est_dossier = (chemin) ->
-    etat = unix.stat(chemin)
-    return etat != nil and unix.S_ISDIR(etat\mode())
-  if not est_dossier(base .. "/packages/scriptorium") and not unix.stat(base .. "/grave") then
+  if not unix.stat(base .. "/grave") then
     return
-  ok, depot = pcall(require, "scriptorium.depot")
+  nom_paquet = inclusions.nom_paquet_document(base)
+  if not nom_paquet then
+    return
+  modele = contexte.modele
+  if type(modele) != "string" or modele == "" then
+    return
+  ok, module_depot = pcall(require, "scriptorium.depot")
   if not ok
     return
-  d = depot("")
-  for _, dossier in ipairs({ base .. "/packages/scriptorium",
+  ok_depot, d = pcall(module_depot, "", modele,
+    { tolerer_donnees_absentes: true })
+  if not ok_depot
+    return
+  for _, dossier in ipairs({ base .. "/packages/" .. nom_paquet,
     base .. "/packages/gabc", base .. "/vendor/gabc" }) do
     if not unix.stat(dossier)
       unix.makedirs(dossier)

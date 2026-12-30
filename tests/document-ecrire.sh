@@ -3,27 +3,44 @@
 # erreurs de manifeste et de données, priorité de --donnees, puis une passe
 # SILE et la boucle grave sur le dossier écrit ; cas d'erreur sans rien effacer.
 #
-#   document-ecrire.sh scriptorium.com [MODELE] [LIBERTINE [EB_GARAMOND [SORTIE]]]
+#   document-ecrire.sh scriptorium.com [FIXTURES | MODELE] [LIBERTINE [EB_GARAMOND [SORTIE]]]
 #
-# MODELE et les données viennent de tests/fixtures par défaut ; un dossier de
-# modèle passé en second argument (avec son manifeste.json et son dossier
-# donnees/ voisin) peut être utilisé à la place.
+# Sans second argument, les fixtures viennent de tests/fixtures du dépôt. Le
+# second argument peut être le dossier des fixtures (contenant modele/ et
+# donnees/), un dossier de modèle (avec son manifeste.json et, à défaut de
+# donnees/ voisin, ses propres données), ou directement le dossier des polices
+# d'essai.
 set -euo pipefail
 
 exe=$(realpath "$1")
 racine=$(cd "$(dirname "$0")/.." && pwd)
-if [ $# -ge 2 ] && [ -d "$2" ] && [ -f "$2/manifeste.json" ]; then
-  modele=$(realpath "$2")
-  polices=${3:-}
-  garamond=${4:-}
-  sortie=${5:-}
-else
-  modele="$racine/tests/fixtures/modele"
-  polices=${2:-}
-  garamond=${3:-}
-  sortie=${4:-}
+modele="$racine/tests/fixtures/modele"
+donnees_base="$racine/tests/fixtures/donnees"
+polices=
+garamond=
+sortie=
+if [ $# -ge 2 ] && [ -d "$2" ]; then
+  if [ -f "$2/manifeste.json" ]; then
+    modele=$(realpath "$2")
+    donnees_base=$(dirname "$modele")/donnees
+    if [ ! -d "$donnees_base/cache" ] && [ -d "$modele/cache" ]; then
+      donnees_base="$modele"
+    fi
+    polices=${3:-}
+    garamond=${4:-}
+    sortie=${5:-}
+  elif [ -f "$2/modele/manifeste.json" ]; then
+    modele=$(realpath "$2/modele")
+    donnees_base=$(realpath "$2/donnees")
+    polices=${3:-}
+    garamond=${4:-}
+    sortie=${5:-}
+  else
+    polices=$2
+    garamond=${3:-}
+    sortie=${4:-}
+  fi
 fi
-donnees_base=$(dirname "$modele")/donnees
 if [ ! -d "$donnees_base/cache" ]; then
   donnees_base="$racine/tests/fixtures/donnees"
 fi
@@ -96,6 +113,16 @@ cat > modele-erreur/manifeste.json <<'FIN'
 {
   "generateur": "generateur.lua",
   "paquet_sile": "paquet-sile",
+  "module_sile": "pas-un-module",
+  "donnees_requises": ["ressources"]
+}
+FIN
+attendre 2 'module_sile' --profil neutre \
+  --modele modele-erreur --donnees donnees -o doc
+cat > modele-erreur/manifeste.json <<'FIN'
+{
+  "generateur": "generateur.lua",
+  "paquet_sile": "paquet-sile",
   "donnees_requises": ["donnee-absente"]
 }
 FIN
@@ -144,13 +171,17 @@ grep -q "Période : Période neutre" doc-periode/livre.sil
 rm -rf doc-periode
 
 # Polices du dossier de données : elles l'emportent sur celles de l'exécutable.
-mkdir donnees/polices
-for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do
-  find -L "$polices" -name "$f.otf" -exec cp --no-preserve=mode {} donnees/polices/ \; -quit
-done
-find -L "$garamond" -name EBGaramond12-Regular.otf -exec \
-  cp --no-preserve=mode {} donnees/polices/EBGaramond-Regular.otf \; -quit
-test -f donnees/polices/EBGaramond-Regular.otf
+if [ -n "$polices" ] && [ -n "$garamond" ]; then
+  mkdir donnees/polices
+  for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do
+    find -L "$polices" -name "$f.otf" -exec cp --no-preserve=mode {} donnees/polices/ \; -quit
+  done
+  find -L "$garamond" -name EBGaramond12-Regular.otf -exec \
+    cp --no-preserve=mode {} donnees/polices/EBGaramond-Regular.otf \; -quit
+  test -f donnees/polices/EBGaramond-Regular.otf
+else
+  echo "document-ecrire : polices d'essai non fournies, polices embarquées seules"
+fi
 
 # Erreurs du générateur : profil, période ou jour inconnus ; sortie protégée.
 attendre 1 'profil absent' "${essai[@]}" --profil inconnu -o doc
@@ -181,7 +212,9 @@ printf 'original-webp\n' > donnees/ressources/illustrations/sans-gravure.webp
 
 attendre 0 'dossier de document' "${essai[@]}" --jours jour-neutre -o doc
 grep -q 'Texte neutre du document\.' doc/livre.sil
-cmp donnees/polices/EBGaramond-Regular.otf doc/fonts/EBGaramond-Regular.otf
+if [ -f donnees/polices/EBGaramond-Regular.otf ]; then
+  cmp donnees/polices/EBGaramond-Regular.otf doc/fonts/EBGaramond-Regular.otf
+fi
 # Lettrines : l'original n'est pas copié quand la paire gravée (PNG et PDF)
 # existe ; sans paire complète, il reste copié. Les données ne changent pas.
 test ! -e doc/ressources/lettrines/avec-paire.png

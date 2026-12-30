@@ -72,8 +72,8 @@ if reglages.modele
 reglages.sortie = (reglages.sortie\gsub "(.)/+$", "%1")
 
 -- Le générateur est chargé au runtime depuis le dossier --modele, avec ses
--- dépendances dans ce dossier ; il lit les noms des parties dans le paquet
--- embarqué (« sile.packages.scriptorium.parties »).
+-- dépendances dans ce dossier ; il lit le paquet SILE du modèle (par exemple
+-- « sile.packages.<nom>.parties ») sous le chemin du modèle.
 package.path = "/zip/.lua/?.lua;/zip/?.lua"
 package.cpath = ""
 ok, depot = pcall -> require("scriptorium.depot") racine, reglages.modele

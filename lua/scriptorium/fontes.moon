@@ -154,6 +154,42 @@ fontes.choisir = (dossiers) ->
 fontes.chemin = (nom, dossiers) ->
   table_polices(dossiers)[nom]
 
+-- Comme fontconfig : casse et espaces ignorées.
+cle = (nom) ->
+  (nom\lower()\gsub("%s+", ""))
+
+-- Face désignée par une spécification « Famille[:style=…] » (style Italic,
+-- Bold, Bold Italic, Semibold…) dans les dossiers de la règle unique : rend
+-- { nom = nom du fichier, chemin = chemin } ou nil.
+fontes.face = (spec, dossiers) ->
+  return nil unless type(spec) == "string" and spec != ""
+  famille, style = spec\match("^([^:]+):style=(.*)$")
+  unless famille
+    famille, style = spec, nil
+  cible = cle(famille)
+  graisse, italique = 400, false
+  if style
+    s = style\lower()
+    if s\find("semibold", 1, true) or s\find("smbd", 1, true)
+      graisse = 600
+    elseif s\find("bold", 1, true)
+      graisse = 700
+    italique = s\find("italic", 1, true) != nil
+  meilleur, score = nil, nil
+  for _, entree in ipairs(fontes.choisir(dossiers))
+    ok, police = pcall(lire, entree.chemin)
+    continue unless ok
+    for _, f in ipairs(police.familles)
+      if cle(f) == cible
+        s = math.abs(police.graisse - graisse)
+        if police.italique != italique
+          s = s + 10000
+        if style and police.style and cle(police.style) != cle(style)
+          s = s + 1000
+        if not score or s < score
+          meilleur, score = { nom: entree.nom, chemin: entree.chemin }, s
+  meilleur
+
 -- Familles des polices retenues par la règle unique, triées.
 fontes.familles_choisies = (dossiers) ->
   vues, r = {}, {}
@@ -187,10 +223,6 @@ fontes.liste = ->
     r[i] = lire(chemin)
   liste = r
   r
-
--- Comme fontconfig : casse et espaces ignorées.
-cle = (nom) ->
-  (nom\lower()\gsub("%s+", ""))
 
 -- Meilleure police de la famille, ou nil si la famille est absente.
 fontes.trouver = (famille, graisse, italique, style) ->

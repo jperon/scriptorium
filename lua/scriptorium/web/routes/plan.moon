@@ -76,16 +76,14 @@ clavis_du_document = (base, depart) ->
   )
   return utilises
 
--- Modules du générateur embarqués (liturgie, gabc_ortho) pour le commentaire
--- exact des lignes \cantus ; le chemin SILE n'est ouvert que le temps du
--- premier chargement.
+-- Modules du générateur (liturgie, gabc_ortho) pour le commentaire exact des
+-- lignes \cantus ; le chemin du moteur GABC est ouvert le temps de charger
+-- liturgie et gabc_ortho, puis gabc_ortho reste en cache.
 
 module_liturgie = () ->
-  ok, module = pcall(require, "liturgie")
-  if ok
-    return module
   ancien = package.path
-  package.path = "/zip/?.lua;/zip/?/init.lua;/zip/sile/?.lua;" .. "/zip/sile/vendor/gabc/?.lua;" .. ancien
+  package.path = "/zip/?.lua;/zip/?/init.lua;/zip/sile/?.lua;" ..
+    "/zip/sile/vendor/gabc/?.lua;" .. ancien
   trouve, resultat = pcall(require, "liturgie")
   if trouve
     pcall(require, "gabc_ortho")

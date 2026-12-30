@@ -131,7 +131,8 @@ if modele
     echec "modèle illisible : " .. modele
   modele = (reel\gsub "(.)/+$", "%1")
   racine_donnees = (dossier\gsub "/*$", "") .. "/"
-  ok, depot = pcall -> require("scriptorium.depot") racine_donnees, modele
+  ok, depot = pcall -> require("scriptorium.depot") racine_donnees, modele,
+    { tolerer_donnees_absentes: true }
   unless ok
     echec tostring depot
   _G.SCRIPTORIUM_DEPOT = depot
@@ -152,7 +153,7 @@ if modele
   -- scriptorium : résoudre « packages.scriptorium » et ses sous-modules
   -- depuis ce dossier (SILE charge le paquet sous ce nom).
   charger_paquet_modele = (nom) ->
-    prefixe = "packages.scriptorium"
+    prefixe = (depot and depot.module_sile) or "packages.scriptorium"
     local relatif
     if nom == prefixe
       relatif = "init"

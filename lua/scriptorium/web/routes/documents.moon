@@ -80,7 +80,7 @@ accueil = (jete) ->
     d.pdf = acces.chemin_apercu(d.nom, etat, reglages) != nil
   requete.html(page_accueil.accueil({
     documents: liste,
-    grandeurs: donnees.grandeurs(contexte.racine),
+    grandeurs: (contexte.depot and donnees.grandeurs(contexte.racine)) or {},
     local_seul: acces.sur_boucle_locale(),
     racine: contexte.racine,
     jete: documents.jete(contexte.racine, jete),

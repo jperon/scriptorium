@@ -15,7 +15,7 @@ Le .sil n'est jamais réécrit : le paquet relit lui-même ses fichiers de
 passe, un document peut donc être édité à la main entre deux gravures.
 
 Un fragment (fichier sans \begin{document}) est gravé seul : la racine est le
-premier dossier ascendant qui contient packages/scriptorium, le maître son
+premier dossier ascendant qui contient packages/<paquet>, le maître son
 livre.sil (ou --maitre) ; une enveloppe temporaire est écrite à la racine et
 effacée à la fin. Sorties, auxiliaires, journal, état et PDF <nom>.pdf vont
 dans gravures/<chemin sous partes/ sans .sil>/ ; les sorties du maître ne
@@ -60,11 +60,23 @@ lire = (chemin) ->
 dirname = (chemin) ->
   chemin\match("^(.*)/[^/]*$") or "."
 
+-- Vrai si « dossier » contient un dossier de document : packages/<paquet>,
+-- avec <paquet> différent de gabc.
+paquet_dans = (dossier) ->
+  ok, repertoire = pcall(unix.opendir, dossier .. "/packages")
+  if not ok or not repertoire
+    return false
+  for nom in repertoire
+    if nom != "." and nom != ".." and nom != "gabc"
+      etat = unix.stat dossier .. "/packages/" .. nom
+      if etat and unix.S_ISDIR etat\mode!
+        return true
+  false
+
 racine_document = (fichier) ->
   dossier = dirname fichier
   while true
-    etat = unix.stat dossier .. "/packages/scriptorium"
-    if etat and unix.S_ISDIR etat\mode!
+    if paquet_dans dossier
       return dossier
     if dossier == "/"
       return nil
@@ -72,8 +84,7 @@ racine_document = (fichier) ->
     if parent == dossier or parent == "."
       if dossier != "/"
         absolu = (require("lfs").currentdir! or ".") .. "/" .. dossier
-        etat_absolu = unix.stat absolu .. "/packages/scriptorium"
-        if etat_absolu and unix.S_ISDIR etat_absolu\mode!
+        if paquet_dans absolu
           return absolu
       return nil
     dossier = parent
@@ -159,7 +170,7 @@ else
   if inclusions.jour_sans_contenu contenu
     echec "Ce jour n’a encore aucun chant : ajoutez-en un depuis le plan (menu ⋯), puis gravez."
   fragment = unix.realpath(sil) or echec "fragment introuvable : " .. sil
-  racine = racine_document(fragment) or echec "racine du document introuvable (aucun dossier packages/scriptorium au-dessus de " .. sil .. ")"
+  racine = racine_document(fragment) or echec "racine du document introuvable (aucun dossier packages/<paquet> au-dessus de " .. sil .. ")"
   relatif = fragment\sub #racine + 2
   unless inclusions.chemin_valide racine, relatif
     echec "chemin de fragment invalide : " .. sil
@@ -191,7 +202,8 @@ if modele
     echec "modèle illisible : " .. modele
   modele = (reel\gsub "(.)/+$", "%1")
   racine_donnees = (racine\gsub "/*$", "") .. "/"
-  ok, depot = pcall -> require("scriptorium.depot") racine_donnees, modele
+  ok, depot = pcall -> require("scriptorium.depot") racine_donnees, modele,
+    { tolerer_donnees_absentes: true }
   unless ok
     echec tostring depot
   options.modele = modele

@@ -36,7 +36,7 @@ traductions = {
   { "^! Could not find file '([^\n]+)'", absent },
   { "^! Could not open %a+ file: ([^\n]+)", absent },
   { "^! gabcfile: cannot find '([^\n]+)'", absent },
-  { "^! scriptorium: GABC illisible : ([^\n]+)", absent },
+  { "^! [%w_%-]+: GABC illisible : ([^\n]+)", absent },
   { "^! GABC invalide : ([^\n]+)", (raison) ->
     "Erreur dans un chant grégorien : " .. raison .. "."
   },

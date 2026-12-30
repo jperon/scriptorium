@@ -779,12 +779,44 @@ M.includes_ly = (texte) ->
       r[#r + 1] = chemin
   return r
 
-module_scriptorium = (options) ->
-  return option(options, "module") == "packages.scriptorium"
+-- Nom du paquet SILE d'un dossier de document : unique sous-dossier de
+-- packages/ autre que gabc, en préférant celui qui porte amorce_sections.lua
+-- ou init.lua. Rend nil si packages/ n'a aucun paquet.
+M.nom_paquet_document = (racine) ->
+  dossier = ((racine or ".")\gsub("/+$", "")) .. "/packages"
+  ok, repertoire = pcall(unix.opendir, dossier)
+  if not ok or not repertoire
+    return nil
+  trouves = {}
+  for nom in repertoire
+    continue if nom == "." or nom == ".." or nom == "gabc"
+    etat = unix.stat(dossier .. "/" .. nom)
+    if etat and unix.S_ISDIR(etat\mode())
+      trouves[#trouves + 1] = nom
+  table.sort(trouves)
+  if #trouves == 0
+    return nil
+  for _, nom in ipairs(trouves)
+    etat = unix.stat(dossier .. "/" .. nom .. "/amorce_sections.lua")
+    if etat and unix.S_ISREG(etat\mode())
+      return nom
+  for _, nom in ipairs(trouves)
+    etat = unix.stat(dossier .. "/" .. nom .. "/init.lua")
+    if etat and unix.S_ISREG(etat\mode())
+      return nom
+  trouves[1]
 
-ajouter_exitus = (ligne, dossier) ->
+-- Nom du module Lua du paquet SILE d'un document (« packages.<nom> »), ou nil.
+M.module_paquet_document = (racine) ->
+  nom = M.nom_paquet_document(racine)
+  nom and ("packages." .. nom) or nil
+
+module_du_paquet = (options, module) ->
+  return option(options, "module") == (module or "packages.scriptorium")
+
+ajouter_exitus = (ligne, dossier, module) ->
   avant, options, apres = ligne\match("^(.-\\use%s*%[)(.-)(%].*)$")
-  if not avant or not module_scriptorium(options)
+  if not avant or not module_du_paquet(options, module)
     return ligne
   existant = options\match("(exitus%s*=%s*)(\"[^\"]*\"|'[^']*'|[^,]*)")
   if existant
@@ -801,16 +833,17 @@ ajouter_exitus = (ligne, dossier) ->
   return avant .. corps .. apres
 
 -- Enveloppe d'un fragment : le préambule du maître avec exitus=dossier ajouté
--- au \use de packages.scriptorium s'il y est, l'inclusion du fragment et la fin
--- du document. Si « corps » est fourni, il remplace le \include.
-M.enveloppe = (preambule, fragment, dossier, corps) ->
+-- au \use du paquet du modèle (« module », par défaut packages.scriptorium)
+-- s'il y est, l'inclusion du fragment et la fin du document. Si « corps » est
+-- fourni, il remplace le \include.
+M.enveloppe = (preambule, fragment, dossier, corps, module) ->
   lignes = lignes_de(preambule or "")
   en_bloc = false
   for i, l in ipairs(lignes)
     code, _, suivant = decouper_ligne(l.texte, en_bloc)
     ligne = l.texte
     if code\find("\\use", 1, true)
-      ligne = ajouter_exitus(ligne, dossier)
+      ligne = ajouter_exitus(ligne, dossier, module)
     en_bloc = suivant
     lignes[i] = ligne .. (l.brut\sub(-1) == "\n" and "\n" or "")
   sortie = table.concat(lignes)

@@ -8,15 +8,6 @@ fontes = require("scriptorium.fontes")
 
 zip = "/zip/sile"
 
--- Faces demandées par le générateur et fichiers attendus dans polices/.
-polices = {
-  ["Linux Libertine O"]: "LinLibertine_R.otf",
-  ["Linux Libertine O:style=Italic"]: "LinLibertine_RI.otf",
-  ["Linux Libertine O:style=Bold"]: "LinLibertine_RB.otf",
-  ["Linux Libertine O:style=Bold Italic"]: "LinLibertine_RBI.otf",
-  ["EB Garamond"]: "EBGaramond-Regular.otf",
-}
-
 marque = "# Versions des fichiers copiés dans ce document\n"
 
 verifie = (resultat, erreur, contexte) ->
@@ -73,8 +64,13 @@ lire = (chemin) ->
 
 -- Lit et valide <modele>/manifeste.json avant toute exécution du générateur.
 -- Les données requises sont cherchées d'abord dans --donnees, puis dans le
--- dossier du modèle.
-valider_manifeste = (modele, racine) ->
+-- dossier du modèle. « module_sile » (facultatif, défaut packages.scriptorium)
+-- est le nom du module Lua du paquet SILE du modèle : le dossier du paquet est
+-- installé sous packages/<dernier élément> et résolu sous ce nom. Quand
+-- tolerer_absences est vrai (serveur web, sile, grave), des données requises
+-- absentes ne sont pas une erreur : elles restent marquées « absente » dans la
+-- liste.
+valider_manifeste = (modele, racine, tolerer_absences) ->
   chemin = joindre(modele, "manifeste.json")
   unless unix.stat chemin
     error("manifeste du modèle absent : " .. chemin, 0)
@@ -90,6 +86,12 @@ valider_manifeste = (modele, racine) ->
       error("manifeste du modèle : un objet JSON est attendu", 0)
   valider_chemin_manifeste "generateur", manifeste.generateur
   valider_chemin_manifeste "paquet_sile", manifeste.paquet_sile
+  module_sile = manifeste.module_sile
+  if module_sile == nil
+    module_sile = "packages.scriptorium"
+  unless type(module_sile) == "string" and module_sile\match("^packages%.[%a_][%w_]*$")
+    error("manifeste du modèle : « module_sile » doit être un nom de module sous packages (par exemple packages.scriptorium)", 0)
+  nom_paquet = module_sile\match("^packages%.(.+)$")
   liste = manifeste.donnees_requises
   unless type(liste) == "table"
     error("manifeste du modèle : « donnees_requises » doit être une liste de chemins relatifs", 0)
@@ -123,12 +125,15 @@ valider_manifeste = (modele, racine) ->
       donnees_requises[#donnees_requises + 1] = { chemin: rel, source: "modele", resolu: chemin_modele }
     else
       absentes[#absentes + 1] = rel
-  if #absentes > 0
+      donnees_requises[#donnees_requises + 1] = { chemin: rel, source: "absente" }
+  if #absentes > 0 and not tolerer_absences
     nom_donnees = racine
     if not nom_donnees or nom_donnees == ""
       nom_donnees = "le dossier courant"
     error("données requises absentes de " .. nom_donnees .. " et de " .. modele .. " : " .. table.concat(absentes, ", "), 0)
-  { manifeste: manifeste, generateur: generateur, paquet_sile: paquet_sile, donnees_requises: donnees_requises }
+  { manifeste: manifeste, generateur: generateur, paquet_sile: paquet_sile,
+    module_sile: module_sile, nom_paquet: nom_paquet,
+    donnees_requises: donnees_requises, donnees_manquantes: absentes }
 
 ecrire = (chemin, contenu) ->
   f, erreur = io.open(chemin, "wb")
@@ -251,20 +256,6 @@ depot.verifier = (reglages) ->
           error("fichier illisible : " .. resolu, 0)
       else
         error("donnée introuvable : " .. resolu, 0)
-  dossier_polices = racine .. "polices"
-  noms = {}
-  for _, nom in pairs(polices)
-    noms[#noms + 1] = nom
-  table.sort(noms)
-  disponibles = {}
-  for _, entree in ipairs(fontes.choisir({ dossier_polices }))
-    disponibles[entree.nom] = entree.chemin
-  manquantes = {}
-  for _, nom in ipairs(noms)
-    unless disponibles[nom]
-      manquantes[#manquantes + 1] = nom
-  if #manquantes > 0
-    error("polices absentes de " .. dossier_polices .. "/ et de l'exécutable : " .. table.concat(manquantes, ", ") .. " (fichiers attendus : " .. table.concat(noms, ", ") .. ")", 0)
   nil
 
 -- Prépare le dossier de sortie : efface les dossiers structurels SILE et les
@@ -281,7 +272,8 @@ preparer = (depot_courant, sortie, gabc) ->
     a_effacer[#a_effacer + 1] = joindre(sortie, entree.chemin)
   for _, chemin in ipairs(a_effacer)
     effacer(chemin)
-  a_creer = { gabc, sortie .. "/packages/scriptorium", sortie .. "/packages/gabc", sortie .. "/fonts", sortie .. "/partes" }
+  nom_paquet = (depot_courant and depot_courant.nom_paquet) or "scriptorium"
+  a_creer = { gabc, sortie .. "/packages/" .. nom_paquet, sortie .. "/packages/gabc", sortie .. "/fonts", sortie .. "/partes" }
   for _, entree in ipairs(donnees)
     cible = joindre(sortie, entree.chemin)
     if entree.resolu and est_dossier(entree.resolu)
@@ -304,11 +296,11 @@ copier_programme = (depot_courant, sortie) ->
   unless est_dossier paquet_sile
     error("paquet SILE du modèle introuvable ou invalide (dossier attendu) : " .. paquet_sile, 0)
   grave = paquet_sile .. "/grave"
-  unless est_fichier grave
-    error("fichier grave absent du paquet SILE du modèle : " .. grave, 0)
-  copier_modules(paquet_sile, sortie .. "/packages/scriptorium")
-  copier(grave, sortie .. "/grave")
-  verifie(unix.chmod(sortie .. "/grave", 493), "chmod impossible", sortie .. "/grave")
+  nom_paquet = depot_courant.nom_paquet or "scriptorium"
+  copier_modules(paquet_sile, sortie .. "/packages/" .. nom_paquet)
+  if est_fichier grave
+    copier(grave, sortie .. "/grave")
+    verifie(unix.chmod(sortie .. "/grave", 493), "chmod impossible", sortie .. "/grave")
   paquet = zip .. "/packages/gabc"
   copier_modules(paquet, sortie .. "/packages/gabc")
   copier(paquet .. "/async-worker.sil", sortie .. "/packages/gabc/async-worker.sil")
@@ -367,10 +359,9 @@ copier_donnees = (depot_courant, sortie, racine, profil) ->
   nil
 
 copier_police = (racine, spec, sortie) ->
-  nom = verifie(polices[spec], "police inconnue de scriptorium.com", spec)
-  source = fontes.chemin(nom, { racine .. "polices" })
-  verifie(source, "police absente", nom)
-  copier(source, sortie .. "/fonts/" .. nom)
+  face = fontes.face(spec, { racine .. "polices" })
+  verifie(face, "police absente", spec)
+  copier(face.chemin, sortie .. "/fonts/" .. face.nom)
 
 depot.versions = (sortie) ->
   versions = require("scriptorium.versions")
@@ -428,7 +419,16 @@ depot.preparer_donnees = (reglages) ->
     for _, entree in ipairs(depot_courant.donnees_requises or {})
       unless chemin_relatif_valide(entree.chemin)
         error("chemin de donnée invalide : " .. tostring(entree.chemin), 0)
-      copier_entree_donnees(entree.resolu, joindre(temp, entree.chemin))
+      cible = joindre(temp, entree.chemin)
+      -- Le dossier du modèle d'abord, puis --donnees par-dessus : un fichier
+      -- de --donnees l'emporte sur celui du modèle du même chemin.
+      source_modele = depot_courant.modele and joindre(depot_courant.modele, entree.chemin)
+      if source_modele and unix.stat source_modele
+        copier_entree_donnees(source_modele, cible)
+      if entree.source == "donnees" and entree.resolu
+        copier_entree_donnees(entree.resolu, cible)
+      elseif not unix.stat(cible)
+        error("donnée introuvable : " .. tostring(entree.resolu or entree.chemin), 0)
     -- Le modèle d'abord, puis --donnees, qui l'emporte fichier par fichier.
     racine_originale = reglages.racine_original or reglages.racine or ""
     bases = {}
@@ -454,22 +454,14 @@ depot.nettoyer_donnees = (reglages) ->
     depot_courant.donnees_temp = nil
   nil
 
--- Charge le générateur compilé en Lua du dossier de modèle « modele ».
 -- Prépende les chemins du modèle (racine, src et paquet SILE) à package.path
--- sans retirer les chemins existants.
-depot.charger_generateur = (modele, chemin) ->
+-- sans retirer les chemins existants ; le serveur web s'en sert pour charger les
+-- modules du générateur qu'il appelle (par exemple la lecture du cache).
+depot.ajouter_chemins = (modele, paquet_sile) ->
   unless type(modele) == "string" and modele != ""
-    error("lecture du générateur impossible : dossier du modèle absent (" .. tostring(chemin) .. ")", 0)
+    error("dossier du modèle absent", 0)
   modele = modele\gsub "/+$", ""
-  chemin = tostring(chemin)
-  paquet_sile = joindre(modele, "sile")
-  manifeste_chemin = joindre(modele, "manifeste.json")
-  if est_fichier manifeste_chemin
-    ok_manifeste, contenu = pcall(lire, manifeste_chemin)
-    if ok_manifeste and type(DecodeJson) == "function"
-      manifeste, erreur = DecodeJson(contenu)
-      if not erreur and type(manifeste) == "table" and type(manifeste.paquet_sile) == "string" and chemin_relatif_valide(manifeste.paquet_sile)
-        paquet_sile = joindre(modele, manifeste.paquet_sile)
+  paquet_sile = paquet_sile or joindre(modele, "sile")
   motifs = {
     modele .. "/?.lua",
     modele .. "/?/init.lua",
@@ -491,6 +483,22 @@ depot.charger_generateur = (modele, chemin) ->
   if ancien != ""
     nouveau = nouveau .. ";" .. ancien
   package.path = nouveau
+
+-- Charge le générateur compilé en Lua du dossier de modèle « modele ».
+depot.charger_generateur = (modele, chemin) ->
+  unless type(modele) == "string" and modele != ""
+    error("lecture du générateur impossible : dossier du modèle absent (" .. tostring(chemin) .. ")", 0)
+  modele = modele\gsub "/+$", ""
+  chemin = tostring(chemin)
+  paquet_sile = joindre(modele, "sile")
+  manifeste_chemin = joindre(modele, "manifeste.json")
+  if est_fichier manifeste_chemin
+    ok_manifeste, contenu = pcall(lire, manifeste_chemin)
+    if ok_manifeste and type(DecodeJson) == "function"
+      manifeste, erreur = DecodeJson(contenu)
+      if not erreur and type(manifeste) == "table" and type(manifeste.paquet_sile) == "string" and chemin_relatif_valide(manifeste.paquet_sile)
+        paquet_sile = joindre(modele, manifeste.paquet_sile)
+  depot.ajouter_chemins(modele, paquet_sile)
   unless est_fichier chemin
     error("lecture du générateur impossible (fichier absent ou illisible) : " .. chemin, 0)
   fichier, erreur_lecture = io.open(chemin, "rb")
@@ -513,17 +521,21 @@ depot.charger_generateur = (modele, chemin) ->
 -- l'exécutable ; « modele » est le dossier du modèle de document externe
 -- désigné par --modele, s'il y en a un. Son manifeste est validé ici, avant
 -- toute exécution du générateur, et exposé avec les chemins résolus.
-(racine, modele) ->
+(racine, modele, options) ->
   d = {}
   for nom, f in pairs(depot)
     d[nom] = f
   d.modele = modele
   if modele and modele != ""
-    valide = valider_manifeste(modele, racine)
+    valide = valider_manifeste(modele, racine, options and options.tolerer_donnees_absentes)
     d.manifeste = valide.manifeste
     d.generateur = valide.generateur
     d.paquet_sile = valide.paquet_sile
+    d.module_sile = valide.module_sile
+    d.nom_paquet = valide.nom_paquet
     d.donnees_requises = valide.donnees_requises
+    d.donnees_manquantes = valide.donnees_manquantes
+  d.ajouter_chemins = () -> depot.ajouter_chemins(modele, d.paquet_sile)
   d.copier_police = (spec, sortie) ->
     base = racine
     if d.donnees_temp

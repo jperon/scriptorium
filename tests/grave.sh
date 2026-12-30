@@ -51,13 +51,13 @@ attendre 0 'point fixe en 1 passe' "$sil" --sections-paralleles 1
 attendre 0 'point fixe en 1 passe' "$sil" --sections-paralleles auto
 
 # Ancien document sans amorce_sections.lua : repli séquentiel silencieux.
-mkdir -p "$travail/ancien/packages/scriptorium"
+mkdir -p "$travail/ancien/packages/monmodele"
 cp --no-preserve=mode "$sil" "$travail/ancien/livre.sil"
 mkdir "$travail/ancien/fonts"
 find -L "$polices" -name 'LinLibertine_R*.otf' -exec cp --no-preserve=mode {} "$travail/ancien/fonts/" \;
 attendre 0 'point fixe en 2 passe' "$travail/ancien/livre.sil" --sections-paralleles 3
 ! grep -q 'amorçage parallèle' "$travail/sortie" || { echo "ancien document : amorçage lancé à tort"; exit 1; }
-test ! -e "$travail/ancien/packages/scriptorium/amorce_sections.lua"
+test ! -e "$travail/ancien/packages/monmodele/amorce_sections.lua"
 
 # Texte d'état : phase sections.
 cat > "$travail/test-etat.lua" <<'FIN'
@@ -478,6 +478,20 @@ eq(env:find("\\include[src=partes/a.sil]", 1, true) ~= nil, true, "include de l'
 eq(env:match("\\end{document}\n$") ~= nil, true, "fin de l'enveloppe")
 local env2 = I.enveloppe("\\begin{document}\n\\use[module=packages.gabc]\n", "x.sil", "g/x")
 eq(env2:find("exitus", 1, true), nil, "pas d'exitus sans packages.scriptorium")
+local env3 = I.enveloppe("\\begin{document}\n\\use[module=packages.monmodele, forma=profils/lutrin.lua]\n",
+  "x.sil", "g/x", nil, "packages.monmodele")
+eq(env3:find("\\use[module=packages.monmodele, forma=profils/lutrin.lua, exitus=g/x]", 1, true) ~= nil,
+  true, "exitus sur un module de paquet personnalisé")
+eq(I.nom_paquet_document("."), nil, "aucun paquet dans un dossier sans packages")
+-- Détection du paquet d'un document (hors gabc)
+local dossier_paquet = "doc-paquet"
+assert(unix.makedirs(dossier_paquet .. "/packages/gabc"))
+assert(unix.makedirs(dossier_paquet .. "/packages/monmodele"))
+local f = assert(io.open(dossier_paquet .. "/packages/monmodele/init.lua", "w"))
+f:write("return {}\n")
+f:close()
+eq(I.nom_paquet_document(dossier_paquet), "monmodele", "paquet détecté")
+eq(I.module_paquet_document(dossier_paquet), "packages.monmodele", "module détecté")
 eq(I.chemin_valide("incl", "partes/a.sil"), true, "chemin valide")
 eq(I.chemin_valide("incl", "partes/absent.sil"), true, "absent mais dans le dossier")
 eq(I.chemin_valide("incl", "dedans.sil"), true, "lien interne admis")
@@ -509,7 +523,7 @@ FIN
 
 # Gravure d'un fragment : enveloppe temporaire à la racine, sorties dans
 # gravures/jour/, état couvrant le fragment, sorties du maître intactes.
-mkdir -p "$travail/partie/packages/scriptorium" "$travail/partie/partes/jour" "$travail/partie/fonts"
+mkdir -p "$travail/partie/packages/monmodele" "$travail/partie/partes/jour" "$travail/partie/fonts"
 cp -r --no-preserve=mode "$travail/fonts/." "$travail/partie/fonts/"
 cat > "$travail/partie/livre.sil" <<'FIN'
 \begin[papersize=a6,class=plain]{document}

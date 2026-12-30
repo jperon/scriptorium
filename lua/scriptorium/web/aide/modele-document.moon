@@ -229,7 +229,8 @@
         h.p("Ouvrez « Détail » sous ce message : il indique le dossier où Scriptorium cherche ses données. Placez-y les quatre dossiers ",
           k("cache/") .. ", " .. k("ordo/") .. ", " .. k("profils/") .. " et ",
           k("ressources/") .. ". Vous pouvez aussi lancer Scriptorium avec l’option " .. k("--donnees DOSSIER") ..
-          " pour désigner un autre dossier de données."),
+          " pour désigner un autre dossier de données, et avec l’option " .. k("--modele DOSSIER") ..
+          " (ou la clé " .. k("modele") .. " de " .. k("scriptorium.json") .. " dans le dossier de données) pour désigner le dossier du modèle de document."),
         h.p("Après avoir placé les dossiers, rechargez la page d’accueil : les modèles « Document à modèle : quelques jours », « Document à modèle : une période » et « Document à modèle : livre entier » apparaissent."),
         h.p("Si le message dit « Les données du modèle sont abîmées (…) » ou « Les chants du modèle sont illisibles », recopiez le dossier de données d’origine, puis rechargez la page."),
       },

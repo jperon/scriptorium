@@ -179,9 +179,15 @@ configurer_modele = (modele) ->
   if not reel
     echec("modèle illisible : " .. modele)
   modele = (reel\gsub("(.)/+$", "%1"))
-  ok, depot = pcall -> require("scriptorium.depot") contexte.racine, modele
+  ok, depot = pcall -> require("scriptorium.depot") contexte.racine, modele,
+    { tolerer_donnees_absentes: true }
   if not ok
     echec(tostring(depot))
+  -- Les modules Lua du générateur (par exemple la lecture du cache des chants)
+  -- sont chargeables par le serveur.
+  ok_chemins, erreur_chemins = pcall(depot.ajouter_chemins)
+  if not ok_chemins
+    echec(tostring(erreur_chemins))
   contexte.modele = modele
   contexte.depot = depot
 

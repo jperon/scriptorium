@@ -414,7 +414,8 @@ graver_sile_partie = (racine, nom, dossier, reglages, e, partie) ->
       module = "packages.lilypond"
     if module and not pre\find(module, 1, true)
       pre = pre .. "\\use[module=" .. module .. "]\n"
-  contenu = inclusions.enveloppe(pre, partie, sous, corps)
+  contenu = inclusions.enveloppe(pre, partie, sous, corps,
+    inclusions.module_paquet_document(ed))
   f = assert(io.open(ed .. "/" .. enveloppe, "wb"))
   assert(f\write(contenu))
   assert(f\close())
