@@ -1,0 +1,49 @@
+name: Publication continue
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+# Le jeton sert à créer et mettre à jour la release.
+permissions:
+  contents: write
+
+# Une seule publication à la fois ; on laisse la construction en cours finir.
+concurrency:
+  group: publication-continue
+  cancel-in-progress: false
+
+jobs:
+  construire:
+    name: Construire et publier
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer les sources
+        uses: actions/checkout@v4
+
+      - name: Installer Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Construire le binaire
+        # La construction compile cosmopolitan et les dépendances : marge large.
+        timeout-minutes: 180
+        run: nix build --cores 2 -j1
+
+      - name: Publier la release rolling
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Créer la release si elle n'existe pas encore.
+          if ! gh release view rolling >/dev/null 2>&1; then
+            gh release create rolling \
+              --target "${{ github.sha }}" \
+              --title "rolling" \
+              --notes "Construction continue depuis master"
+          fi
+          # Téléverser le binaire (remplace l'asset précédent).
+          gh release upload rolling result/bin/scriptorium.com --clobber
