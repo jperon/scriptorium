@@ -62,25 +62,73 @@ lire = (chemin) ->
   f\close()
   s
 
+-- Manifeste implicite d'un projet sans manifeste.json : générateur Lua compilé
+-- sous src/livre.lua ou build/livre.lua, paquet SILE sous sile/packages/<nom>,
+-- données habituelles (cache/, ordo/, profils/, ressources/). Permet de
+-- désigner directement un projet existant de cette forme par son chemin, sans
+-- lui ajouter de fichier.
+manifeste_implicite = (modele, racine) ->
+  generateur = nil
+  for _, candidat in ipairs { "src/livre.lua", "build/livre.lua" }
+    if est_fichier(joindre(modele, candidat))
+      generateur = candidat
+      break
+  paquet, module_sile = nil, nil
+  ok, repertoire = pcall(unix.opendir, joindre(modele, "sile/packages"))
+  if ok and repertoire
+    trouves = {}
+    for nom in repertoire
+      if nom != "." and nom != ".." and nom != "gabc"
+        etat = unix.stat(joindre(modele, "sile/packages/" .. nom))
+        if etat and unix.S_ISDIR(etat\mode())
+          trouves[#trouves + 1] = nom
+    table.sort(trouves)
+    choisi = nil
+    for _, nom in ipairs trouves
+      if est_fichier(joindre(modele, "sile/packages/" .. nom .. "/init.lua"))
+        choisi = nom
+        break
+    choisi = choisi or trouves[1]
+    if choisi
+      paquet = "sile/packages/" .. choisi
+      module_sile = "packages." .. choisi
+  donnees = {}
+  for _, rel in ipairs { "cache", "ordo", "profils", "ressources" }
+    if unix.stat(joindre(modele, rel)) or unix.stat(joindre(racine or "", rel))
+      donnees[#donnees + 1] = rel
+  if generateur and paquet and #donnees > 0
+    return { generateur: generateur, paquet_sile: paquet,
+      module_sile: module_sile, donnees_requises: donnees }
+  nil
+
 -- Lit et valide <modele>/manifeste.json avant toute exécution du générateur.
--- Les données requises sont cherchées d'abord dans --donnees, puis dans le
--- dossier du modèle. « module_sile » (facultatif, défaut packages.scriptorium)
--- est le nom du module Lua du paquet SILE du modèle : le dossier du paquet est
--- installé sous packages/<dernier élément> et résolu sous ce nom. Quand
--- tolerer_absences est vrai (serveur web, sile, grave), des données requises
--- absentes ne sont pas une erreur : elles restent marquées « absente » dans la
--- liste.
+-- Sans manifeste.json, un projet de disposition conventionnelle (voir
+-- manifeste_implicite) est accepté. Les données requises sont cherchées
+-- d'abord dans --donnees, puis dans le dossier du modèle. « module_sile »
+-- (facultatif, défaut packages.scriptorium) est le nom du module Lua du paquet
+-- SILE du modèle : le dossier du paquet est installé sous packages/<dernier
+-- élément> et résolu sous ce nom. Quand tolerer_absences est vrai (serveur
+-- web, sile, grave), des données requises absentes ne sont pas une erreur :
+-- elles restent marquées « absente » dans la liste.
 valider_manifeste = (modele, racine, tolerer_absences) ->
   chemin = joindre(modele, "manifeste.json")
-  unless unix.stat chemin
-    error("manifeste du modèle absent : " .. chemin, 0)
-  unless est_fichier chemin
-    error("le manifeste du modèle n'est pas un fichier : " .. chemin, 0)
-  manifeste, erreur = DecodeJson(lire(chemin))
-  if erreur
-    error("manifeste du modèle illisible (JSON invalide) (" .. tostring(erreur) .. ") : " .. chemin, 0)
-  unless type(manifeste) == "table"
-    error("manifeste du modèle : un objet JSON est attendu", 0)
+  local manifeste
+  if unix.stat chemin
+    unless est_fichier chemin
+      error("le manifeste du modèle n'est pas un fichier : " .. chemin, 0)
+    local erreur
+    manifeste, erreur = DecodeJson(lire(chemin))
+    if erreur
+      error("manifeste du modèle illisible (JSON invalide) (" .. tostring(erreur) .. ") : " .. chemin, 0)
+    unless type(manifeste) == "table"
+      error("manifeste du modèle : un objet JSON est attendu", 0)
+  else
+    manifeste = manifeste_implicite(modele, racine)
+    unless manifeste
+      error("manifeste du modèle absent : " .. chemin ..
+        " (et aucune disposition conventionnelle reconnue : générateur Lua " ..
+        "src/livre.lua ou build/livre.lua, paquet SILE sile/packages/<nom>, " ..
+        "données cache/, ordo/, profils/, ressources/)", 0)
   for cle in pairs manifeste
     unless type(cle) == "string"
       error("manifeste du modèle : un objet JSON est attendu", 0)
@@ -467,6 +515,8 @@ depot.ajouter_chemins = (modele, paquet_sile) ->
     modele .. "/?/init.lua",
     modele .. "/src/?.lua",
     modele .. "/src/?/init.lua",
+    modele .. "/build/?.lua",
+    modele .. "/build/?/init.lua",
     paquet_sile .. "/?.lua",
     paquet_sile .. "/?/init.lua",
     paquet_sile .. "/lua-libraries/?.lua",

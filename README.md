@@ -33,8 +33,10 @@ avec `sh scriptorium.com` (voir le guide et `docs/technique.md`).
 Un document à modèle se compose à partir d'un modèle de document externe désigné
 par son dossier : `--modele DOSSIER` pour `document`, `grave`, `sile` et `web`,
 ou la clé `"modele"` de `<donnees>/scriptorium.json` pour l'interface web. Le
-dossier contient un `manifeste.json` qui décrit le générateur Lua, le paquet
-SILE et les données requises ; le détail est dans
+dossier est décrit par un `manifeste.json` (générateur Lua, paquet SILE et
+données requises) ou, à défaut, par une disposition conventionnelle
+(`src/livre.lua` ou `build/livre.lua`, `sile/packages/<nom>`, données
+`cache/`, `ordo/`, `profils/`, `ressources/`) ; le détail est dans
 [docs/technique.md](docs/technique.md). Aucun modèle n'est embarqué dans
 l'exécutable.
 

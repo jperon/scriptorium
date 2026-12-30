@@ -31,10 +31,12 @@ fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
   (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
 - Un modèle de document est un dossier externe décrit par `manifeste.json`
-  (`generateur`, `paquet_sile`, `module_sile` facultatif, `donnees_requises`),
-  désigné par `--modele` (`document`, `grave`, `sile`, `web`) ou par la clé
-  `modele` de `<donnees>/scriptorium.json` (web). Aucune partie du modèle n'est
-  embarquée dans l'exécutable.
+  (`generateur`, `paquet_sile`, `module_sile` facultatif, `donnees_requises`)
+  ou, à défaut, par la disposition conventionnelle `src/livre.lua` ou
+  `build/livre.lua`, `sile/packages/<nom>`, données `cache/`, `ordo/`,
+  `profils/`, `ressources/` ; désigné par `--modele` (`document`, `grave`,
+  `sile`, `web`) ou par la clé `modele` de `<donnees>/scriptorium.json` (web).
+  Aucune partie du modèle n'est embarquée dans l'exécutable.
 - `web/` : éditeur CodeMirror 6 (`src/editeur.js`, `src/langage.js`,
   `tests/langage.test.js`), afficheur PDF.js (`src/apercu.js`, `src/calcul.js`,
   `src/auto.js`, `tests/calcul.test.js`, `tests/auto.test.js`) ; la dérivation
@@ -58,9 +60,10 @@ fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
   réussi, faite à la fin d'une gravure réussie. « Graver automatiquement » est
   mémorisé dans `reglages.json` ; un document à modèle créé propose « Nouveau
   document à modèle avec les mêmes choix ».
-- `tests/natif.lua`, `tests/document.sh`,
+- `tests/natif.moon`, `tests/document.sh`,
   `tests/document-ecrire.sh`, `tests/grave.sh`, `tests/lilypond.sh`,
-  `tests/scoretk.sh`, `tests/web.sh` ; `externe/`, `build/`, `tmp/` : ignorés par git.
+  `tests/scoretk.sh`, `tests/web.sh`, `tests/parallele.sh` ; `externe/`,
+  `build/`, `tmp/` : ignorés par git.
 - Guide d'aide (`lua/scriptorium/web/aide.moon`,
   `lua/scriptorium/web/aide/*.moon`, `web/aide/`,
   `scripts/captures-aide.py`) et partie technique (commandes, interface web,
@@ -72,7 +75,7 @@ fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
 
 - `nix build --cores 2 -j1` ; `nix build .#checks.x86_64-linux.natif`
 - `nix develop --command scripts/construire.sh`
-- `nix develop --command result/bin/scriptorium.com -i tests/natif.lua`
+- `nix develop --command sh -c 'moonc -o /tmp/natif.lua tests/natif.moon && result/bin/scriptorium.com -i /tmp/natif.lua'`
 
 ## Pièges
 

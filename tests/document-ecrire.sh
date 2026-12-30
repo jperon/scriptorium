@@ -131,6 +131,20 @@ attendre 2 'données requises absentes' --profil neutre \
 rm -rf modele-erreur
 test ! -e doc
 
+# Modèle sans manifeste : disposition conventionnelle reconnue (générateur Lua
+# sous src/, paquet SILE sous sile/packages/<nom>, données dans le modèle).
+mkdir -p modele-implicite/src modele-implicite/sile/packages/scriptorium
+cp --no-preserve=mode "$modele/generateur.lua" modele-implicite/src/livre.lua
+cp --no-preserve=mode "$modele/paquet-sile/init.lua" \
+  modele-implicite/sile/packages/scriptorium/init.lua
+cp -r --no-preserve=mode "$modele/cache" "$modele/ordo" "$modele/profils" \
+  "$modele/ressources" modele-implicite/
+attendre 0 'dossier de document' --profil neutre --modele modele-implicite \
+  --jours jour-neutre -o doc-implicite
+grep -q 'Texte neutre du document\.' doc-implicite/livre.sil
+test -f doc-implicite/packages/scriptorium/init.lua
+rm -rf modele-implicite doc-implicite
+
 # Sans <données>/polices : les polices livrées par l'exécutable suffisent.
 attendre 0 'dossier de document' "${essai[@]}" --jours jour-neutre -o doc
 test ! -e donnees/polices

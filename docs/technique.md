@@ -180,6 +180,14 @@ Le dossier du modèle contient un fichier `manifeste.json` :
   libres restent disponibles et la création d'un document à modèle est refusée
   avec la liste des données absentes.
 
+À défaut de `manifeste.json`, un projet de disposition conventionnelle est
+accepté tel quel : générateur Lua dans `src/livre.lua` ou `build/livre.lua`,
+paquet SILE dans `sile/packages/<nom>` (un seul sous-dossier, ou celui qui
+porte `init.lua`), module `packages.<nom>`, et données `cache/`, `ordo/`,
+`profils/` et `ressources/`. Un dépôt existant de cette forme se désigne donc
+directement par son chemin, sans y ajouter de fichier ; un manifeste reste
+nécessaire pour une autre disposition.
+
 Les chemins du manifeste sont relatifs au dossier du modèle et sans `..` ; le
 dossier du modèle doit exister et être lisible. Le manifeste est validé (JSON,
 champs, fichiers présents) avant toute exécution du générateur. Les polices
