@@ -104,8 +104,8 @@ tous les fragments atteints.
 
 Différences avec le script :
 
-- `sil.etat` porte une empreinte SHA-256 du contenu : un état écrit par le
-  script fait repartir de zéro. Si le contenu change, `livre.aux`,
+- `sil.etat` porte une empreinte SHA-256 du contenu ; un état écrit par le
+  script (lignes `cksum`) pour le même document vaut contenu changé. Dans ce cas, `livre.aux`,
   `pieces-mesures.tsv` et `retournements.tsv` sont gardés comme point de départ
   (effacés seulement s'ils sont vides/illisibles ou si le fragment change) ; en
   cas d'échec SILE ou de non-point-fixe parti d'un autre contenu, une seule

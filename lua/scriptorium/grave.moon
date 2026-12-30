@@ -171,6 +171,8 @@ preparerEtat = (ctx) ->
     ancien_depart = nil
     if ancien
       ancien_depart = ancien\match("^sha256 %S+ (.-)\n?$")
+      -- État du lanceur shell (make livre) : lignes cksum, document en tête.
+      ancien_depart or= ancien\match("^%d+ %d+ ([^\n]+)")
     depart_change = ancien_depart != nil and ancien_depart != ctx.depart
     etat_inconnu = ancien == nil or ancien_depart == nil
     fichiers = { [AUX]: aux, [RET]: ret, ["pieces-mesures.tsv"]: mes }

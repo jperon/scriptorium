@@ -281,6 +281,18 @@ eq(rep4, false, "depart change: reprise")
 eq(autre4, false, "depart change: autre")
 eq(r("docA2/livre.aux"), nil, "aux efface depart change")
 
+-- A : état écrit par le lanceur shell (cksum) -> fichiers gardés
+assert(unix.makedirs("docA4"))
+w("docA4/livre.sil", "\\begin{document}\nZ\n\\end{document}\n")
+local ctx4 = { depart = "docA4/livre.sil", sortie = "docA4/", preambule = nil }
+w("docA4/sil.etat", "3856477085 868 docA4/livre.sil\n987697409 1072 docA4/partes/a.sil\n")
+w("docA4/livre.aux", "AUX4") w("docA4/retournements.tsv", "RET4")
+w("docA4/pieces-mesures.tsv", "MES4")
+local rep6, autre6 = grave.preparerEtat(ctx4)
+eq(rep6, false, "cksum: reprise")
+eq(autre6, true, "cksum: autre")
+eq(r("docA4/livre.aux"), "AUX4", "aux garde etat cksum")
+
 -- A : fichiers vides/illisibles -> effacé
 assert(unix.makedirs("docA3"))
 w("docA3/livre.sil", "\\begin{document}\nY\n\\end{document}\n")
