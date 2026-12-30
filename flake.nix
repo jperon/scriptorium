@@ -441,7 +441,7 @@ PY
             ''
               export HOME=$TMPDIR
               bash ${./tests/document-ecrire.sh} ${scriptorium}/bin/scriptorium.com \
-                ${./tests/fixtures/modele} ${pkgs.libertine}/share/fonts \
+                ${./tests/fixtures} ${pkgs.libertine}/share/fonts \
                 ${pkgs.eb-garamond}/share/fonts $out
             '';
 
@@ -488,7 +488,10 @@ PY
             ${scoretk-programme}/bin/scoretk ${scoretk}/tests/corpus $out
         '';
 
-        # Interface web : à rétablir avec les fixtures neutres.
+        # Interface web : le test tests/web.sh exige un modèle de document
+        # complet (données, générateur, paquet SILE) désigné par un chemin ;
+        # aucun modèle n'étant embarqué, il se lance hors flake
+        # (voir docs/technique.md).
 
         # La boucle de passes, sur un document d'une page.
         grave = pkgs.runCommand "scriptorium-test-grave" { } ''

@@ -3,12 +3,13 @@
 # gravé jusqu'au bout, pièces exclues, arrêt, interruption, refus ; les données
 # d'origine ne changent pas.
 #
-#   web.sh scriptorium.com DEPOT_SCRIPTORIUM LIBERTINE EB_GARAMOND
+#   web.sh scriptorium.com MODELE LIBERTINE EB_GARAMOND
 set -euo pipefail
 set -E
 trap 'echo "web : ligne $LINENO : $BASH_COMMAND" >&2' ERR
 
 exe=$(realpath "$1") depot=$(realpath "$2") polices=$3 garamond=$4
+ici=$(cd "$(dirname "$0")" && pwd)
 
 travail=$(mktemp -d)
 serveur=
@@ -25,15 +26,57 @@ finir () {
 }
 trap finir EXIT
 cd "$travail"
+# Dossier du modèle : si la source n'est pas déjà un modèle avec manifeste, on
+# assemble ici un modèle sans données à partir de son paquet SILE et de son
+# générateur Lua compilé (build/ ou src/) ; les données sont copiées à part
+# dans donnees/, ce qui permet aussi d'essayer l'interface sans données.
+if [ -f "$depot/manifeste.json" ]; then
+  dossier_modele=$depot
+  module_sile_modele=$(sed -n 's/.*"module_sile"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$depot/manifeste.json" | head -n 1)
+  [ -n "$module_sile_modele" ] || module_sile_modele=packages.scriptorium
+  src_generateur=
+  for c in "$depot/src" "$depot/build"; do
+    if [ -f "$c/gabc_cache.lua" ]; then src_generateur=$c; break; fi
+  done
+else
+  dossier_modele="$travail/modele"
+  mkdir -p "$dossier_modele/src" "$dossier_modele/sile/packages"
+  paquet=
+  for d in "$depot"/sile/packages/*; do
+    [ -d "$d" ] || continue
+    [ "${d##*/}" = gabc ] && continue
+    paquet=${d##*/}
+    break
+  done
+  [ -n "$paquet" ] || { echo "web : paquet SILE du modèle introuvable sous $depot/sile/packages" >&2; exit 1; }
+  cp -r --no-preserve=mode "$depot/sile/packages/$paquet" "$dossier_modele/sile/packages/$paquet"
+  generateur=
+  for c in "$depot/build/livre.lua" "$depot/src/livre.lua"; do
+    if [ -f "$c" ]; then generateur=$c; break; fi
+  done
+  [ -n "$generateur" ] || { echo "web : générateur Lua du modèle introuvable (build/livre.lua ou src/livre.lua)" >&2; exit 1; }
+  for f in "$depot"/build/*.lua "$depot"/src/*.lua; do
+    [ -f "$f" ] || continue
+    cp --no-preserve=mode "$f" "$dossier_modele/src/${f##*/}"
+  done
+  cat > "$dossier_modele/manifeste.json" <<FIN
+{"generateur":"src/livre.lua","paquet_sile":"sile/packages/$paquet","module_sile":"packages.$paquet","donnees_requises":["cache","ordo","profils","ressources"]}
+FIN
+  module_sile_modele="packages.$paquet"
+  src_generateur="$dossier_modele/src"
+fi
 mkdir donnees donnees/polices
 for d in cache ordo profils ressources; do
-  cp -r --no-preserve=mode "$depot/$d" donnees/
+  cp -rL --no-preserve=mode "$depot/$d" donnees/
 done
 for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do
   find -L "$polices" -name "$f.otf" -exec cp --no-preserve=mode {} donnees/polices/ \; -quit
 done
 find -L "$garamond" -name EBGaramond12-Regular.otf -exec \
   cp --no-preserve=mode {} donnees/polices/EBGaramond-Regular.otf \; -quit
+if [ -d "$depot/polices" ]; then
+  cp -rL --no-preserve=mode "$depot/polices/." donnees/polices/
+fi
 # Un texte venu des données, à échapper.
 sed -i '0,/titre = "[^"]*"/s//titre = "<script>alert(1)<\/script>"/' donnees/ordo/periodes.lua
 grep -q '<script>' donnees/ordo/periodes.lua
@@ -68,13 +111,15 @@ echec () {
 }
 
 donnees_web=donnees
+option_modele=$dossier_modele
 demarrer () {
-  local i source=$donnees_web
+  local i source=$donnees_web options=()
+  if [ -n "$option_modele" ]; then options=(--modele "$option_modele"); fi
   for _ in 1 2 3 4 5; do
     port=$((20000 + RANDOM % 20000))
     # Dans son propre groupe : à l'arrêt, redbean signale tout son groupe.
     set -m
-    sh "$exe" web --sans-navigateur --donnees "$source" --port "$port" "$@" > serveur.log 2>&1 &
+    sh "$exe" web --sans-navigateur --donnees "$source" "${options[@]}" --port "$port" "$@" > serveur.log 2>&1 &
     serveur=$!
     set +m
     for i in $(seq 100); do
@@ -408,8 +453,8 @@ test -f donnees/documents/essai/livre/livre.sil || echec "livre.sil absent aprè
 ! grep -q '\\lua{' donnees/documents/essai/livre/livre.sil || echec "ligne \\lua dans le livre.sil créé"
 grep -rq '^\\cantus.*}% [^:]* : ' donnees/documents/essai/livre/partes ||
   echec "commentaire de chant absent des fragments"
-test -f donnees/documents/essai/livre/fonts/LinLibertine_R.otf || echec "police du document à modèle absente"
-test -f donnees/documents/essai/livre/fonts/EBGaramond-Regular.otf || echec "police EB Garamond absente"
+test -f donnees/documents/essai/livre/fonts/EBGaramond-Regular.otf || echec "police du document à modèle absente"
+test -f donnees/documents/essai/livre/fonts/MinionPro-Regular.otf || echec "police Minion Pro du modèle absente"
 obtenir 200 '/doc?nom=essai'
 contient '<h1>essai</h1>'
 contient_quitter
@@ -1277,7 +1322,7 @@ contient 'Le livre contiendra 1 jour.'
 poster 303 '/doc?nom=mes-jours' -d profil=manuel -d mode=jours -d jour=Sep15 -d corps=11 -d creer=1
 grep -q '"cree":true' "$docs/mes-jours/reglages.json" || echec "création depuis modele-jours"
 test -f "$docs/mes-jours/livre/livre.sil" || echec "livre.sil absent (modèle jours)"
-sh "$exe" document --donnees "$docs/mes-jours/donnees" --profil manuel-web \
+sh "$exe" document --modele "$dossier_modele" --donnees "$docs/mes-jours/donnees" --profil manuel-web \
   --sections proprium-sanctorum --jours Sep15 -o direct-mes-jours >/dev/null 2>&1 ||
   echec "commande document directe"
 cmp direct-mes-jours/livre.sil "$docs/mes-jours/livre/livre.sil" ||
@@ -1347,8 +1392,8 @@ cmp jour-modifie.sil "$jour_mes" || echec "fragment du jour réécrit par la gra
 pdftotext "$docs/mes-jours/livre/livre.pdf" - | grep -qF 'Titre changé' ||
   echec "titre changé absent du PDF du document à modèle créé"
 test -f "$docs/mes-jours/livre/fonts/ma-police.otf" || echec "police jointe absente de fonts/"
-test -f "$docs/mes-jours/livre/fonts/LinLibertine_R.otf" || echec "police du document à modèle retirée"
-test -f "$docs/mes-jours/livre/fonts/EBGaramond-Regular.otf" || echec "EB Garamond retirée"
+test -f "$docs/mes-jours/livre/fonts/EBGaramond-Regular.otf" || echec "police du document à modèle retirée"
+test -f "$docs/mes-jours/livre/fonts/MinionPro-Regular.otf" || echec "Minion Pro du modèle retirée"
 
 # Un ancien formulaire de préparation renvoyé après création n'écrit rien.
 cp "$src_mes" grad-avant-perte.sil
@@ -2512,8 +2557,22 @@ cat > chants-jour-attendu.sil <<'FIN'
 FIN
 cmp chants-jour-attendu.sil "$chants_doc/partes/jour.sil" ||
   echec "ajout après un chant avec versets mal placé ou mal commenté"
-cmp "$depot/cache/corrections/447.gabc" "$chants_doc/gabc/447.gabc" ||
-  echec "correction du cache non écrite dans gabc/447.gabc"
+cat > lire-correction.lua <<'FIN'
+package.path = arg[1] .. "/?.lua;" .. arg[1] .. "/../?.lua;" .. package.path
+local sqlite = require("lsqlite3")
+local cache = require("gabc_cache")
+local db = assert(sqlite.open(arg[2] .. "/cache/gregobase.sqlite", sqlite.OPEN_READONLY))
+local gabc = cache.read_gabc(db, tonumber(arg[3]), arg[2] .. "/")
+io.write(gabc)
+FIN
+if [ -n "$src_generateur" ] && [ -f "$src_generateur/gabc_cache.lua" ]; then
+  sh "$exe" -i lire-correction.lua "$src_generateur" donnees 447 > attendu-447.gabc
+  cmp attendu-447.gabc "$chants_doc/gabc/447.gabc" ||
+    echec "correction du cache non écrite dans gabc/447.gabc"
+else
+  grep -q '^name:' "$chants_doc/gabc/447.gabc" ||
+    echec "correction du cache non écrite dans gabc/447.gabc"
+fi
 
 # Ajout après un chant avec invocations : après le bloc entier.
 cp chants-jour-orig.sil "$chants_doc/partes/jour.sil"
@@ -3171,10 +3230,11 @@ sh "$exe" -i diagnostic-regression.lua
 # Partition d'un seul système gravée seule depuis un document à modèle : une seule page.
 mkdir -p donnees/documents/gp1/livre/gabc donnees/documents/gp1/livre/partes donnees/documents/gp1/livre/profils
 cp donnees/profils/manuel.lua donnees/documents/gp1/livre/profils/manuel.lua
+cp -r --no-preserve=mode donnees/documents/mes-jours/livre/packages donnees/documents/gp1/livre/
 printf '{"type":"modele","titre":"GP1","mode":"jours","jours":["Adv1"],"cree":true,"profil":"manuel"}\n' > donnees/documents/gp1/reglages.json
-cat > donnees/documents/gp1/livre/livre.sil <<'SILGP'
+cat > donnees/documents/gp1/livre/livre.sil <<SILGP
 \begin[class=plain]{document}
-\use[module=packages.scriptorium, forma=profils/manuel.lua]
+\use[module=$module_sile_modele, forma=profils/manuel.lua]
 \use[module=packages.leaders]
 \use[module=packages.color]
 \use[module=packages.pdf]
@@ -3401,6 +3461,39 @@ obtenir 200 "/doc?nom=$cree"
 ! grep -q 'EB Garamond' message ||
   echec "famille EB Garamond de l'exécutable encore proposée"
 arreter_serveur
+donnees_web=donnees
+
+# Configuration du modèle par <donnees>/scriptorium.json, lue à défaut de
+# --modele ; --modele l'emporte sur ce fichier.
+mkdir -p donnees-config/polices
+for d in cache ordo profils ressources; do
+  ln -s "$travail/donnees/$d" donnees-config/$d
+done
+cp -r --no-preserve=mode donnees/polices/. donnees-config/polices/
+printf '{"modele":"%s"}\n' "$dossier_modele" > donnees-config/scriptorium.json
+option_modele=
+donnees_web=donnees-config
+demarrer
+obtenir 200 /
+contient 'value="modele-jours"'
+! grep -q 'Les données du modèle n' message ||
+  echec "modèle ignoré depuis scriptorium.json"
+arreter_serveur
+option_modele=$dossier_modele
+# Configuration invalide : erreur explicite avant tout démarrage.
+mkdir -p donnees-config-invalide
+printf '{\n' > donnees-config-invalide/scriptorium.json
+rc=0
+sh "$exe" web --sans-navigateur --donnees donnees-config-invalide --port 1 > config.log 2>&1 || rc=$?
+[ "$rc" = 2 ] && grep -q 'configuration invalide' config.log ||
+  echec "configuration invalide non refusée"
+# --modele l'emporte sur la configuration (un modèle présent et valide passe).
+option_modele=
+rc=0
+sh "$exe" web --sans-navigateur --donnees donnees-config --port 1 --modele "$travail/absent" > config.log 2>&1 || rc=$?
+[ "$rc" = 2 ] && grep -q 'modèle absent' config.log ||
+  echec "--modele ne l'emporte pas sur scriptorium.json"
+option_modele=$dossier_modele
 donnees_web=donnees
 
 # Sans argument : le programme copié dans un dossier temporaire ouvre
@@ -3916,7 +4009,7 @@ LUA
 "$exe" -i "$travail/preambule.lua" | grep -q ok || echec "preamble font contenu"
 
 # Un échec d'execve pendant le lancement doit répondre 500, sans faux succès.
-bash "$(dirname "$0")/web-execve.sh" "$exe"
+bash "$ici/web-execve.sh" "$exe"
 
 empreintes > apres
 diff avant apres || echec "données d'origine modifiées"

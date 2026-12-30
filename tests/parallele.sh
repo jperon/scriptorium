@@ -3,7 +3,7 @@
 # plusieurs fragments et le maître d'un même document, refus au-delà, arrêt
 # ciblé et arrêt de tout par /quitter.
 #
-#   parallele.sh scriptorium.com DEPOT_SCRIPTORIUM LIBERTINE EB_GARAMOND
+#   parallele.sh scriptorium.com MODELE LIBERTINE EB_GARAMOND
 set -euo pipefail
 set -E
 trap 'echo "parallele : ligne $LINENO : $BASH_COMMAND" >&2' ERR
@@ -19,15 +19,45 @@ finir () {
 }
 trap finir EXIT
 cd "$travail"
+# Dossier du modèle : si la source n'est pas déjà un modèle avec manifeste, on
+# assemble ici un modèle sans données à partir de son paquet SILE et de son
+# générateur Lua compilé (build/ ou src/) ; les données sont copiées à part
+# dans donnees/.
+if [ -f "$depot/manifeste.json" ]; then
+  dossier_modele=$depot
+else
+  dossier_modele="$travail/modele"
+  mkdir -p "$dossier_modele/src" "$dossier_modele/sile/packages"
+  paquet=
+  for d in "$depot"/sile/packages/*; do
+    [ -d "$d" ] || continue
+    [ "${d##*/}" = gabc ] && continue
+    paquet=${d##*/}
+    break
+  done
+  [ -n "$paquet" ] || { echo "parallele : paquet SILE du modèle introuvable sous $depot/sile/packages" >&2; exit 1; }
+  cp -r --no-preserve=mode "$depot/sile/packages/$paquet" "$dossier_modele/sile/packages/$paquet"
+  for f in "$depot"/build/*.lua "$depot"/src/*.lua; do
+    [ -f "$f" ] || continue
+    cp --no-preserve=mode "$f" "$dossier_modele/src/${f##*/}"
+  done
+  [ -f "$dossier_modele/src/livre.lua" ] || { echo "parallele : générateur Lua du modèle introuvable (build/livre.lua ou src/livre.lua)" >&2; exit 1; }
+  cat > "$dossier_modele/manifeste.json" <<FIN
+{"generateur":"src/livre.lua","paquet_sile":"sile/packages/$paquet","module_sile":"packages.$paquet","donnees_requises":["cache","ordo","profils","ressources"]}
+FIN
+fi
 mkdir donnees donnees/polices
 for d in cache ordo profils ressources; do
-  cp -r --no-preserve=mode "$depot/$d" donnees/
+  cp -rL --no-preserve=mode "$depot/$d" donnees/
 done
 for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do
   find -L "$polices" -name "$f.otf" -exec cp --no-preserve=mode {} donnees/polices/ \; -quit
 done
 find -L "$garamond" -name EBGaramond12-Regular.otf -exec \
   cp --no-preserve=mode {} donnees/polices/EBGaramond-Regular.otf \; -quit
+if [ -d "$depot/polices" ]; then
+  cp -rL --no-preserve=mode "$depot/polices/." donnees/polices/
+fi
 
 echec () {
   echo "parallele : $*"
@@ -42,7 +72,7 @@ demarrer () {
     port=$((30000 + RANDOM % 20000))
     # Dans son propre groupe : à l'arrêt, redbean signale tout son groupe.
     set -m
-    sh "$exe" web --sans-navigateur --donnees "$donnees_web" --port "$port" "$@" > serveur.log 2>&1 &
+    sh "$exe" web --sans-navigateur --donnees "$donnees_web" --modele "$dossier_modele" --port "$port" "$@" > serveur.log 2>&1 &
     serveur=$!
     set +m
     for i in $(seq 100); do
