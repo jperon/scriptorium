@@ -26,20 +26,31 @@ finir () {
 }
 trap finir EXIT
 cd "$travail"
-# Dossier du modèle : si la source n'est pas déjà un modèle avec manifeste, on
-# assemble ici un modèle sans données à partir de son paquet SILE et de son
-# générateur Lua compilé (build/ ou src/) ; les données sont copiées à part
-# dans donnees/, ce qui permet aussi d'essayer l'interface sans données.
+# Dossier du modèle sans données : si la source est un modèle avec manifeste,
+# on en reprend le paquet SILE et le générateur Lua ; sinon on assemble le
+# paquet SILE et le générateur Lua compilé (build/ ou src/). Les données sont
+# copiées à part dans donnees/, ce qui permet aussi d'essayer l'interface sans
+# données.
+dossier_modele="$travail/modele"
+mkdir -p "$dossier_modele"
 if [ -f "$depot/manifeste.json" ]; then
-  dossier_modele=$depot
+  paquet_rel=$(sed -n 's/.*"paquet_sile"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$depot/manifeste.json" | head -n 1)
+  generateur_rel=$(sed -n 's/.*"generateur"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$depot/manifeste.json" | head -n 1)
   module_sile_modele=$(sed -n 's/.*"module_sile"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$depot/manifeste.json" | head -n 1)
   [ -n "$module_sile_modele" ] || module_sile_modele=packages.scriptorium
-  src_generateur=
-  for c in "$depot/src" "$depot/build"; do
-    if [ -f "$c/gabc_cache.lua" ]; then src_generateur=$c; break; fi
+  [ -n "$paquet_rel" ] && [ -n "$generateur_rel" ] || {
+    echo "web : manifeste du modèle incomplet sous $depot" >&2; exit 1; }
+  mkdir -p "$dossier_modele/$(dirname "$paquet_rel")" "$dossier_modele/$(dirname "$generateur_rel")"
+  cp -r --no-preserve=mode "$depot/$paquet_rel" "$dossier_modele/$paquet_rel"
+  for f in "$(dirname "$depot/$generateur_rel")"/*.lua; do
+    [ -f "$f" ] || continue
+    cp --no-preserve=mode "$f" "$dossier_modele/$(dirname "$generateur_rel")/${f##*/}"
   done
+  cat > "$dossier_modele/manifeste.json" <<FIN
+{"generateur":"$generateur_rel","paquet_sile":"$paquet_rel","module_sile":"$module_sile_modele","donnees_requises":["cache","ordo","profils","ressources"]}
+FIN
+  src_generateur="$dossier_modele/$(dirname "$generateur_rel")"
 else
-  dossier_modele="$travail/modele"
   mkdir -p "$dossier_modele/src" "$dossier_modele/sile/packages"
   paquet=
   for d in "$depot"/sile/packages/*; do
@@ -65,17 +76,21 @@ FIN
   module_sile_modele="packages.$paquet"
   src_generateur="$dossier_modele/src"
 fi
+donnees_source=$depot
+if [ ! -d "$donnees_source/cache" ] && [ -d "$(dirname "$depot")/donnees/cache" ]; then
+  donnees_source=$(dirname "$depot")/donnees
+fi
 mkdir donnees donnees/polices
 for d in cache ordo profils ressources; do
-  cp -rL --no-preserve=mode "$depot/$d" donnees/
+  cp -rL --no-preserve=mode "$donnees_source/$d" donnees/
 done
 for f in LinLibertine_R LinLibertine_RI LinLibertine_RB LinLibertine_RBI; do
   find -L "$polices" -name "$f.otf" -exec cp --no-preserve=mode {} donnees/polices/ \; -quit
 done
 find -L "$garamond" -name EBGaramond12-Regular.otf -exec \
   cp --no-preserve=mode {} donnees/polices/EBGaramond-Regular.otf \; -quit
-if [ -d "$depot/polices" ]; then
-  cp -rL --no-preserve=mode "$depot/polices/." donnees/polices/
+if [ -d "$donnees_source/polices" ]; then
+  cp -rL --no-preserve=mode "$donnees_source/polices/." donnees/polices/
 fi
 # Un texte venu des données, à échapper.
 sed -i '0,/titre = "[^"]*"/s//titre = "<script>alert(1)<\/script>"/' donnees/ordo/periodes.lua
