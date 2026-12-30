@@ -285,6 +285,10 @@ M.lancer = (racine, nom, serveur, partie) ->
     if assert(unix.fork()) ~= 0
       unix.exit(0)
     ok, erreur = pcall((->
+      -- Pas de ramasse-miettes jusqu'à execve : un objet hérité du serveur
+      -- (dossier, fichier) refermerait son numéro de descripteur, réattribué
+      -- entre-temps à un verrou, qui serait perdu.
+      collectgarbage("stop")
       -- Aucun descripteur du serveur (écoute, connexion) ne doit survivre.
       for fd = 3, 255
         if fd ~= ecriture

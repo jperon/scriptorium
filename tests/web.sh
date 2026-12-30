@@ -885,6 +885,20 @@ poster 303 '/fichier?nom=libre' -F 'fichier=@joint.gabc;filename=joint.gabc'
 test -f donnees/documents/libre/libre/joint.gabc
 obtenir 200 '/doc?nom=libre'
 contient 'joint.gabc'
+# L'état lu juste après l'enregistrement d'une partition ne doit pas annoncer une
+# gravure interrompue : le verrou doit survivre au lancement. La perte du verrou
+# dépend du moment où passe le ramasse-miettes : ce contrôle ne la voit pas à coup sûr.
+cp donnees/documents/libre/libre/document.sil avant-partition.sil
+sed 's/^\\end{document}/\\gabcfile{joint.gabc}\n&/' avant-partition.sil > cite.sil
+grep -q 'gabcfile{joint' cite.sil || echec "citation d’essai non insérée"
+poster 303 '/doc?nom=libre' --data-urlencode 'source@cite.sil'
+for i in 1 2 3; do
+  poster 303 '/doc?nom=libre&fichier=joint.gabc' --data-urlencode 'source@joint.gabc' -d graver=1
+  obtenir 200 '/etat?nom=libre&fichier=joint.gabc'
+  ! grep -q '"etat":"interrompu"' message || echec "partition : gravure annoncée interrompue dès son lancement"
+  attendre_partie_doc libre joint.gabc fini
+done
+poster 303 '/doc?nom=libre' --data-urlencode 'source@avant-partition.sil'
 poster 303 '/fichier/supprimer?nom=libre' -d fichier=joint.gabc
 test ! -e donnees/documents/libre/libre/joint.gabc
 obtenir 200 '/doc?nom=libre'
