@@ -62,17 +62,17 @@
     "sile-gabc": {
       "flake": false,
       "locked": {
-        "lastModified": 1798396390,
-        "narHash": "sha256-xsNAfTiP7wQ3FixidGwdwdRNeTBTEIzu+QXmpz0U1ow=",
+        "lastModified": 1798607893,
+        "narHash": "sha256-Ho9J8cPCVoh2p29gp+FL2wtW+JdsgUkhPN4Eg48zwOg=",
         "ref": "refs/heads/master",
-        "rev": "5ed983abecad3923f6aef3bb92eb28fcc0b2a7ac",
-        "revCount": 280,
+        "rev": "14bc74d103e1d1f07b06820c4a32f594bc5fef27",
+        "revCount": 281,
         "submodules": true,
         "type": "git",
         "url": "https://github.com/jperon/sile-gabc"
       },
       "original": {
-        "rev": "5ed983abecad3923f6aef3bb92eb28fcc0b2a7ac",
+        "rev": "14bc74d103e1d1f07b06820c4a32f594bc5fef27",
         "submodules": true,
         "type": "git",
         "url": "https://github.com/jperon/sile-gabc"
