@@ -244,7 +244,7 @@ dialog.plan-confirmation::backdrop{background:rgba(0,0,0,.35)}
 .zone-editeur .cm-editor{flex:1;min-height:0}
 .barre-insertion{flex:none;position:relative;margin:0 0 2px}
 .barre-insertion [role=toolbar]{display:flex;gap:2px;flex-wrap:wrap}
-.disposition-document .barre-insertion button{font-size:.8rem;line-height:1.2;height:26px;padding:0 .4rem;white-space:nowrap}
+.disposition-document .barre-insertion button{font-size:.8rem;line-height:1.2;height:26px;padding:0 .25rem;white-space:nowrap}
 .barre-insertion [data-action=gras]{font-weight:700;min-width:1.8rem}
 .barre-insertion [data-action=italique]{font-style:italic;min-width:1.8rem}
 .barre-insertion [data-action=rouge]{color:var(--accent)}
