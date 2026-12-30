@@ -14,7 +14,8 @@ fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
   `scoretk-programme` (vérifications seules), `natif`, `licences`, `contenu`
   (Lua de /zip), `scriptorium` (défaut, application Scriptorium) ; vérifications
   `natif`, `document`, `document-ecrire`, `grave`, `scoretk`, `lilypond` et
-  `web`.
+  `globales` (le test `web`, `tests/web.sh`, exige un modèle de document
+  complet désigné par un chemin et se lance hors flake).
 - `cosmo/scriptorium.c` : redbean inclus tel quel, modules ajoutés à
   `package.preload` ; `cosmo/BUILD.mk` : cible `tool/scriptorium` de l'arbre.
 - `cosmo/scoretk/` : liaison C de scoretk (`src/lib.rs`, `Cargo.lock`),
@@ -29,6 +30,11 @@ fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
   sans effet), sous-processus (`processus`), accès au système du générateur
   (`depot`), cale de sile-lilypond (`lilypond`) ; `scripts/assembler.sh`
   (contenu), `scripts/emballer.sh` (zip reproductible).
+- Un modèle de document est un dossier externe décrit par `manifeste.json`
+  (`generateur`, `paquet_sile`, `module_sile` facultatif, `donnees_requises`),
+  désigné par `--modele` (`document`, `grave`, `sile`, `web`) ou par la clé
+  `modele` de `<donnees>/scriptorium.json` (web). Aucune partie du modèle n'est
+  embarquée dans l'exécutable.
 - `web/` : éditeur CodeMirror 6 (`src/editeur.js`, `src/langage.js`,
   `tests/langage.test.js`), afficheur PDF.js (`src/apercu.js`, `src/calcul.js`,
   `src/auto.js`, `tests/calcul.test.js`, `tests/auto.test.js`) ; la dérivation
@@ -71,8 +77,14 @@ fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
 ## Pièges
 
 - Le générateur est celui du modèle de document externe désigné par un chemin
-  (`src/*.moon`, compilés dans `.lua/`), jamais une copie : ce qui touche au
-  système passe par `lua/scriptorium/depot.moon`, pendant de `src/depot.moon`.
+  (fichier Lua chargé au runtime depuis `--modele`), jamais une copie : ce qui
+  touche au système passe par `lua/scriptorium/depot.moon`, pendant de
+  `src/depot.moon`.
+- Le paquet SILE du modèle est copié dans `<document>/packages/<nom>` (`<nom>` =
+  dernier élément de `module_sile`, défaut `scriptorium`) et détecté par
+  `inclusions.nom_paquet_document` ; les polices demandées par le générateur
+  (`Famille[:style=…]`) sont résolues par les tables `name` des fichiers
+  (`fontes.face`).
 - Un fichier non suivi par git est invisible du flake : `git add` d'abord.
 - Objets liés à cosmopolitan : mêmes options d'ABI que l'arbre, puis
   `tlscc`/`fixupobj` (déjà fait par `compiler` dans `bibliotheques.sh`).

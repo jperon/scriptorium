@@ -22,22 +22,24 @@ qui grave des documents libres ou des documents basés sur un modèle de
 document externe désigné par un chemin.
 
 ```sh
-sh scriptorium.com document --profil lutrin --periode avent -o avent   # écrire
+sh scriptorium.com document --modele /chemin/vers/modele --profil lutrin --periode avent -o avent   # écrire
 sh scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
 ```
 
-`document` fait le même travail que `make document` dans le modèle de document
-externe désigné par un chemin, avec le même générateur (`src/livre.moon`), sans
+`document` écrit un dossier de document autonome en appelant le générateur Lua
+du modèle de document externe désigné par `--modele <dossier>` (obligatoire), sans
 shell ni outil externe. Options :
-`--profil`, `--sections`, `--jours`, `--periode`, `--donnees <dossier>` (défaut :
-le dossier courant), `-o <dossier>`. Les données sont `cache/`, `ordo/`,
-`profils/`, `ressources/` ; `polices/` est facultatif. Les polices nécessaires
-(`LinLibertine_R.otf`, `LinLibertine_RI.otf`, `LinLibertine_RB.otf`,
-`LinLibertine_RBI.otf`, `EBGaramond-Regular.otf`) sont embarquées dans
-l'exécutable ; un fichier du même nom dans `<données>/polices/` l'emporte sur
-celle de l'exécutable. Le programme (application Scriptorium, sile-gabc,
-moteur) vient de l'exécutable. Un dossier de sortie non vide qui n'est pas un
-document est refusé sans rien y toucher.
+`--modele <dossier>`, `--profil`, `--sections`, `--jours`, `--periode`,
+`--donnees <dossier>` (défaut : le dossier courant), `-o <dossier>`. Les données
+sont `cache/`, `ordo/`, `profils/`, `ressources/` ; `polices/` est facultatif.
+Les données du modèle sont cherchées d'abord dans `--donnees`, puis dans le
+dossier du modèle (voir « Modèle de document »). Le moteur SILE, sile-gabc et
+gabc-engine viennent de l'exécutable ; le paquet SILE et le générateur viennent du
+modèle désigné par `--modele`. Les polices nécessaires (`LinLibertine_R.otf`,
+`LinLibertine_RI.otf`, `LinLibertine_RB.otf`, `LinLibertine_RBI.otf`,
+`EBGaramond-Regular.otf`) sont embarquées dans l'exécutable ; un fichier du même
+nom dans `<données>/polices/` l'emporte sur celle de l'exécutable. Un dossier de
+sortie non vide qui n'est pas un document est refusé sans rien y toucher.
 Les liens symboliques de `ressources/` (le dossier lui-même ou dedans) sont
 suivis : le document reçoit leur contenu, jamais un lien. Un lien cassé, en
 boucle ou menant dans le dossier de sortie arrête la commande avant toute
@@ -80,8 +82,8 @@ plus rapide quand le cache de gravure est chaud. Le cache n'est tenu pour
 chaud que si `sil.cache-ok` porte la révision de sile-gabc embarquée (marque
 écrite après un préchauffage ou une passe entière réussie, jamais par un
 fragment) ; cache non vide sans marque : un seul préchauffage. Un document
-ancien sans
-`packages/scriptorium/amorce_sections.lua` reste gravé séquentiellement. Pendant
+ancien sans `packages/<paquet>/amorce_sections.lua` reste gravé séquentiellement.
+Pendant
 les amorces, l'interface web affiche « calcul des sections, N sur M »
 (état `phase = "sections"`). `sile livre.sil` (dans le dossier) fait **une**
 seule passe.
@@ -90,11 +92,11 @@ Un document découpé en fragments (`livre.sil` et ses `\include`, sans
 `\begin{document}` dans les fragments) se grave aussi niveau par niveau :
 `sh scriptorium.com grave partes/…/Adv1.sil` (éventuellement `--maitre AUTRE`
 pour un autre maître que `livre.sil`). La racine est le premier dossier
-ascendant qui contient `packages/scriptorium` ; une enveloppe temporaire y est
-écrite avec le préambule du maître (jusqu'au dernier `\use` qui précède le
-contenu), `exitus=` ajouté au `\use` de `packages.scriptorium`, l'inclusion du
-fragment et `\end{document}`, puis effacée à la fin, erreur ou interruption
-comprise. Ses sorties, auxiliaires, journal (`livre-sile.log` et
+ascendant qui contient un dossier `packages/<paquet>` (autre que `packages/gabc`) ;
+une enveloppe temporaire y est écrite avec le préambule du maître (jusqu'au
+dernier `\use` qui précède le contenu), `exitus=` ajouté au `\use` du paquet du
+modèle, l'inclusion du fragment et `\end{document}`, puis effacée à la fin,
+erreur ou interruption comprise. Ses sorties, auxiliaires, journal (`livre-sile.log` et
 `gravure.log`), état (`etat.json`, `sil.etat`) et PDF `<nom>.pdf` vont dans
 `gravures/<chemin sous partes/ sans .sil>/` ; `tmp-gabc` reste commun et les
 sorties du maître ne sont jamais touchées. `sil.etat` couvre le document et
@@ -115,7 +117,7 @@ Différences avec le script :
   l'emploie d'office si ce shell existe.
 
 - Options de `sile` : `-o sortie.pdf`, `-u module`, `-d drapeau`, `-q`, `-t`,
-  `--fonts=DOSSIER`, `-h`.
+  `--fonts=DOSSIER`, `--modele=CHEMIN`, `-h`.
 - Polices : uniquement celles du dossier `fonts/` à côté du document (ou
   `--fonts`) ; aucune police de l'hôte. Sans `\font`, si « Gentium Plus » (le
   défaut de SILE) n'y est pas : Linux Libertine O, sinon la première.
@@ -130,10 +132,67 @@ Différences avec le script :
 - Hors lancement sans argument et commandes ci-dessus, les autres invocations
   sont celles de redbean (serveur, `-i script.lua`).
 
+## Modèle de document
+
+Un modèle de document est un dossier quelconque fourni à l'exécution ; aucune
+partie d'un modèle n'est embarquée dans l'exécutable. Il est désigné par :
+
+- `--modele CHEMIN` pour les commandes `document`, `grave`, `sile` et `web` ;
+- à défaut, pour `web` seulement, la clé `"modele"` de
+  `<donnees>/scriptorium.json` (objet JSON `{ "modele": "/chemin/vers/modele" }`) ;
+  `--modele` l'emporte sur ce fichier.
+
+`document` exige un modèle. `web` reste utilisable sans modèle pour les
+documents libres : les modèles de document sont alors cachés.
+
+Le dossier du modèle contient un fichier `manifeste.json` :
+
+```json
+{
+  "generateur": "src/livre.lua",
+  "paquet_sile": "sile/packages/monpaquet",
+  "module_sile": "packages.monpaquet",
+  "donnees_requises": ["cache", "ordo", "profils", "ressources"]
+}
+```
+
+- `generateur` (obligatoire) : fichier Lua du générateur, chargé au runtime par
+  `loadfile` et dont la fonction `ecrire(reglages)` écrit le document. Un projet
+  écrit en MoonScript doit donc fournir son générateur compilé en Lua (par
+  exemple le dossier `build/` produit par son `make`). Ses modules voisins sont
+  cherchés dans `<modele>/src/`, à la racine du modèle et dans le paquet SILE. `reglages` porte
+  notamment `racine` (les données fusionnées, terminée par « / »), `profil`,
+  `sortie`, `sections`, `jours`, `periode` et `depot` (l'accès système de
+  `lua/scriptorium/depot.moon` : `verifier`, `preparer`, `copier_programme`,
+  `copier_donnees`, `copier_police`, `versions`, `creer_dossier`,
+  `terminer`).
+- `paquet_sile` (obligatoire) : dossier du paquet SILE du modèle (modules `.lua`
+  et fichier `grave` facultatif), copié dans chaque document écrit sous
+  `packages/<nom>`, où `<nom>` est le dernier élément de `module_sile`.
+- `module_sile` (facultatif, défaut `packages.scriptorium`) : nom du module Lua
+  sous lequel SILE charge ce paquet ; il doit commencer par `packages.` suivi
+  d'un identifiant. Un modèle dont le paquet s'appelle `packages.monpaquet` le
+  déclare ainsi.
+- `donnees_requises` (obligatoire) : liste de chemins relatifs (sans `..`)
+  cherchés d'abord dans `--donnees`, puis dans le dossier du modèle ; les
+  fichiers de `--donnees` l'emportent sur ceux du modèle. En mode web,
+  l'absence de ces données n'empêche pas le serveur de démarrer : les documents
+  libres restent disponibles et la création d'un document à modèle est refusée
+  avec la liste des données absentes.
+
+Les chemins du manifeste sont relatifs au dossier du modèle et sans `..` ; le
+dossier du modèle doit exister et être lisible. Le manifeste est validé (JSON,
+champs, fichiers présents) avant toute exécution du générateur. Les polices
+demandées par le générateur (`Famille` ou `Famille:style=Italic|Bold|Bold Italic|Semibold…`)
+sont résolues par les tables « name » des fichiers `.otf`/`.ttf` de
+`<données>/polices/`, puis des polices embarquées dans l'exécutable (Linux
+Libertine O, EB Garamond). Un document généré contient les modules du paquet SILE
+du modèle et se grave ensuite par `sile` ou `grave` sans modèle.
+
 ## Interface web
 
 ```sh
-sh scriptorium.com web [--donnees DOSSIER] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
+sh scriptorium.com web [--donnees DOSSIER] [--modele CHEMIN] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
 ```
 
 ou simplement `sh scriptorium.com` : l'interface démarre et le navigateur s'ouvre
@@ -160,6 +219,9 @@ que si le système l'enregistre (binfmt) ; sinon, « Exec format error ». Conve
 une copie locale en ELF, à placer à côté de `donnees/` (elle ne tourne alors
 plus que sous Linux) : `sh scriptorium.com --assimilate`.
 
+- Modèle : `--modele CHEMIN`, ou à défaut la clé `"modele"` de
+  `<donnees>/scriptorium.json` (voir « Modèle de document »). Sans modèle
+  configuré, seuls les documents libres sont proposés.
 - Données : `cache/`, `ordo/`, `profils/`, `ressources/` et, facultatif,
   `polices/` (comme pour `document` ; un même nom de fichier l'emporte sur les
   polices embarquées) dans `--donnees` ; par défaut le dossier `donnees/` du dossier
@@ -618,9 +680,10 @@ y est lié, aucun programme `scoretk` n'est nécessaire.
 - `lua/` : ce qui remplace le binaire Rust et les modules absents
   (`justenoughicu`, `justenoughfontconfig`, `rusile`, `bit`, cales Lua 5.4).
 
-Les révisions de sile-gabc, sile-lilypond, scoretk et du modèle de document
-externe désigné par un chemin sont fixées dans `flake.nix` ; pour en essayer
-d'autres : `--override-input <entrée> git+file:///…`.
+Les révisions de sile-gabc, sile-lilypond et scoretk sont fixées dans
+`flake.nix` ; pour en essayer d'autres : `--override-input <entrée> …`. Le
+modèle de document n'est plus une entrée du flake : il est désigné à l'exécution
+par `--modele` ou `scriptorium.json`.
 
 ## Construire
 
@@ -652,8 +715,9 @@ Les documents minuscules de `tests/document` (une passe complète) et
 nix build .#checks.x86_64-linux.document .#checks.x86_64-linux.grave --cores 2 -j1
 ```
 
-L'écriture d'un document (données du modèle de document externe désigné par un
-chemin), ses erreurs et une passe sur le résultat :
+L'écriture d'un document depuis les fixtures neutres du modèle
+(`tests/fixtures/modele`), les erreurs de manifeste et de données, la priorité
+de `--donnees`, puis une passe SILE et la boucle `grave` sur le résultat :
 
 ```sh
 nix build .#checks.x86_64-linux.document-ecrire --cores 2 -j1
@@ -674,10 +738,13 @@ nix build .#checks.x86_64-linux.natif --cores 2 -j1
 
 Le test de l'interface web (`tests/web.sh`) : pages du guide d'aide, liens et
 images, refus, gravures, exemples de source du guide (`aide/exemples.lua`)
-gravés sans avertissement :
+gravés sans avertissement. Il prend un modèle de document complet (son paquet
+SILE, son générateur et ses données) ; aucun modèle n'étant embarqué, il n'est
+pas une vérification du flake :
 
 ```sh
-nix build .#checks.x86_64-linux.web --cores 2 -j1
+bash tests/web.sh result/bin/scriptorium.com CHEMIN_DU_MODELE \
+  LIBERTINE EB_GARAMOND
 ```
 
 Le test des gravures simultanées (`tests/parallele.sh`), avec le même jeu

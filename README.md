@@ -28,6 +28,16 @@ même document et le maître en parallèle ; `--gravures=N` fixe un autre nombre
 Sur Linux, si le double-clic affiche « Exec format error », lancez le fichier
 avec `sh scriptorium.com` (voir le guide et `docs/technique.md`).
 
+## Modèle de document
+
+Un document à modèle se compose à partir d'un modèle de document externe désigné
+par son dossier : `--modele DOSSIER` pour `document`, `grave`, `sile` et `web`,
+ou la clé `"modele"` de `<donnees>/scriptorium.json` pour l'interface web. Le
+dossier contient un `manifeste.json` qui décrit le générateur Lua, le paquet
+SILE et les données requises ; le détail est dans
+[docs/technique.md](docs/technique.md). Aucun modèle n'est embarqué dans
+l'exécutable.
+
 ## L'aide
 
 Le guide illustré est dans l'interface : cliquez sur le lien **Aide** dans le
