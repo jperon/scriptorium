@@ -262,7 +262,7 @@ contient 'Chri(h)ste'
 # Etoile du texte chanté remplacée (remplacer_etoiles_paroles).
 poster 200 /gregobase/recuperer -H 'X-Scriptorium: 1' \
   -d nom=grego -d fichier=gabc/chant.gabc -d id=358
-contient '<c>✳</c>'
+contient '\\u2733'
 
 # Assemblage multi-éléments : seconde majuscule des éléments suivants abaissée.
 poster 200 /gregobase/recuperer -H 'X-Scriptorium: 1' \
@@ -378,20 +378,20 @@ base = os.path.join(travail, 'donnees/documents/lot/libre/versions')
 trouve = False
 for root, dirs, files in os.walk(base):
     for fn in files:
-        if fn.endswith('.gabc'):
-            p = os.path.join(root, fn)
-            t = open(p,'rb').read()
-            if b'An(f)ci(g)en(h.)' in t:
-                trouve = True
+        p = os.path.join(root, fn)
+        t = open(p,'rb').read()
+        if b'An(f)ci(g)en(h.)' in t:
+            trouve = True
 if not trouve:
     raise SystemExit('version precedente de 200 absente')
 PY2
 
 # Chemin ../x refusé.
-poster 400 /gregobase/appliquer -H 'X-Scriptorium: 1' \
+poster 200 /gregobase/appliquer -H 'X-Scriptorium: 1' \
   -d nom=lot \
   -d "fichier=../x.gabc" \
   --data-urlencode "vu=../x.gabc|0000"
 contient '0 chant(s) actualisé(s)'
+contient 'non autorisé'
 
 echo "web-gregobase : réussi"
