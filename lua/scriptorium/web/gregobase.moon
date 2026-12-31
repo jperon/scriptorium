@@ -257,4 +257,82 @@ M.telecharger = (id) ->
   texte = remplacer_etoiles_paroles(nettoyer(body or ""))
   return valider_reponse(texte, id)
 
+
+-- Export GregoBase (index nightly), mis en cache localement.
+chemin_export = (racine) ->
+  racine .. "/gregobase/gregobase.json.gz"
+
+export_frais = (chemin) ->
+  st = unix.stat(chemin)
+  return false unless st and unix.S_ISREG(st\mode())
+  s, _ = st\mtim()
+  age = os.time() - (s or 0)
+  return age >= 0 and age < 21600
+
+lire_export = (chemin) ->
+  f = io.open(chemin, "rb")
+  return nil unless f
+  corps = f\read("a")
+  f\close()
+  return corps
+
+decompresser = (corps) ->
+  if #corps > 60 * 1024 * 1024
+    donnees.refus("L’export GregoBase est trop volumineux.", 502)
+  ok, zlib = pcall(require, "zlib")
+  if not ok
+    donnees.refus("La décompression de l’export GregoBase est impossible.", 502)
+  ok2, inflate = pcall(zlib.inflate)
+  if not ok2
+    donnees.refus("La décompression de l’export GregoBase est impossible.", 502)
+  ok3, texte = pcall(inflate, corps)
+  if not ok3 or type(texte) != "string"
+    donnees.refus("L’export GregoBase est illisible (décompression).", 502)
+  return texte
+
+-- Construit la table id -> gabc assemblé à partir du JSON décompressé.
+index_export = (texte) ->
+  ok, doc = pcall(DecodeJson, texte)
+  if not ok or type(doc) != "table" or type(doc.chants) != "table"
+    donnees.refus("L’export GregoBase a un format inattendu.", 502)
+  r = {}
+  for _, chant in ipairs(doc.chants)
+    if type(chant) == "table"
+      id = tonumber(chant.id)
+      gabc = chant.gabc
+      if id and type(gabc) == "table" and type(gabc.elements) == "table"
+        morceaux = {}
+        for _, el in ipairs(gabc.elements)
+          if type(el) == "table" and el.type == "gabc" and type(el.content) == "string"
+            morceaux[#morceaux + 1] = el.content
+        if #morceaux > 0
+          r[id] = remplacer_etoiles_paroles(assembler_elements(morceaux))
+  return r
+
+M.charger_export = (racine) ->
+  chemin = chemin_export(racine)
+  corps = nil
+  if export_frais(chemin)
+    corps = lire_export(chemin)
+  if not corps
+    adresse = os.getenv("SCRIPTORIUM_GREGOBASE") or M.ADRESSE
+    url = adresse .. "/downloads/gregobase.json.gz"
+    status, headers, body = appeler(url)
+    if status == nil
+      donnees.refus("GregoBase est injoignable : vérifiez la connexion à Internet.", 502)
+    if status != 200
+      donnees.refus("GregoBase a refusé la demande (réponse " .. tostring(status) .. ").", 502)
+    corps = body or ""
+    if #corps > 60 * 1024 * 1024
+      donnees.refus("L’export GregoBase est trop volumineux.", 502)
+    unix.makedirs(racine .. "/gregobase")
+    donnees.ecrire(chemin, corps)
+  texte = decompresser(corps)
+  return index_export(texte)
+
+M.gabc_export = (export_index, id) ->
+  idn = tonumber(id)
+  return nil unless idn
+  return export_index[idn]
+
 return M
