@@ -302,7 +302,8 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   leurs options vues dans un `livre.sil`, et `\cantus{` propose les fichiers
   GABC joints.
   Le source s'édite dans CodeMirror 6 embarqué (`/editeur.js`, servi par
-  l'exécutable, aucun accès réseau) : numéros de lignes, historique, recherche
+  l'exécutable, aucun accès réseau, sauf la récupération d’un chant
+  GregoBase sur clic explicite) : numéros de lignes, historique, recherche
   et remplacement en français, appariement et fermeture des accolades, retrait
   visuel, sélections multiples, coloration SILE avec GABC, LilyPond et Lua,
   thème clair ou sombre. Ctrl+S enregistre sans quitter la page, Ctrl+Entrée
@@ -361,12 +362,16 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   (singulier pour un seul), compté avec le chargeur du livre. Le générateur
   actuel partage `gabc/<id>.gabc` pour toutes les occurrences d'un même
   identifiant : le suffixe `-<n>` n'est pas un autre emplacement et aucune
-  ligne sur d'autres fichiers `-<n>` n'est affichée. Quand le fichier ouvert est
-  `gabc/<id>.gabc` avec un identifiant numérique sans zéro initial inférieur à
-  900000, un lien « Corriger sur GregoBase » en haut de la page copie la
-  partition sans son en-tête (jusqu'à la ligne `%%` comprise) et ouvre
-  `https://gregobase.net/chant/<id>/edit` ; la copie échouée ne l'empêche pas
-  et un message le dit.
+  ligne sur d'autres fichiers `-<n>` n'est affichée. Un champ d'identifiant et
+  le bouton « Récupérer depuis GregoBase » (à côté du lien « Corriger sur
+  GregoBase ») permettent, sur clic explicite seulement, de télécharger le GABC
+  depuis GregoBase (`SCRIPTORIUM_GREGOBASE` remplace l'adresse pour les tests) :
+  le texte reçu remplace le contenu de l'éditeur en une transaction annulable
+  (Ctrl+Z), sans être enregistré, et l'identifiant est mémorisé dans
+  `gregobase.json`. Le lien « Corriger sur GregoBase » copie la partition sans
+  son en-tête (jusqu'à la ligne `%%` comprise) et ouvre
+  `https://gregobase.net/chant/<id>/edit` ; il utilise l'identifiant connu
+  (mémorisé, commentaire d'en-tête, ou nom `gabc/<id>.gabc`).
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
   d'un document éditable (libre ou document à modèle créé) : moitié-moitié au
   départ, séparateur déplaçable à la souris et au clavier, double-clic pour
@@ -605,6 +610,8 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   arrêtée ou interrompue, et se relance.
 - Accès : boucle locale seulement par défaut, en-têtes `Host` et `Origin`
   vérifiés. Pas de mot de passe : `--adresse` ouvre l'interface au réseau.
+  Aucun accès réseau sortant, sauf la récupération d’un chant GregoBase sur
+  clic explicite.
 - Présentation : un seul jeu de variables CSS dans le `:root` du style commun
   de `lua/scriptorium/web/pages.lua` (couleurs en `light-dark()`,
   `color-scheme: light dark`, polices système, rayons, espacements, ombres) ;

@@ -1,6 +1,7 @@
 // Panneau « Plan » de la page d'un document : arbre repliable des niveaux,
 // filtre, pièces d'un jour, état d'aperçu, et séparateur redimensionnable
 // commun aux panneaux (saisie, plan).
+import { ICONES, habiller } from "./icones.js";
 import { LARGEUR_PLAN, borneLargeur, largeurMemorisee } from "./calcul.js";
 import { correspond } from "./recherche.js";
 
@@ -516,8 +517,7 @@ export function initialiserArbre(options = {}) {
       const bouton = document.createElement("button");
       bouton.type = "button";
       bouton.className = "discret plan-annuler";
-      bouton.textContent = "Annuler";
-      bouton.setAttribute("aria-label", "Annuler le retrait");
+      habiller(bouton, ICONES.annulerRetrait.icone, ICONES.annulerRetrait.libelle);
       bouton.addEventListener("click", () => {
         if (!annulation || envoiPlan) return;
         const { rel, genre, empreinte, source, focus } = annulation;
@@ -802,10 +802,10 @@ export function initialiserArbre(options = {}) {
     const boutonRetirer = document.createElement("button");
     boutonRetirer.type = "button";
     boutonRetirer.className = "danger";
-    boutonRetirer.textContent = "Retirer";
+    habiller(boutonRetirer, ICONES.retirer.icone, ICONES.retirer.libelle);
     const boutonAnnuler = document.createElement("button");
     boutonAnnuler.type = "button";
-    boutonAnnuler.textContent = "Annuler";
+    habiller(boutonAnnuler, ICONES.annuler.icone, ICONES.annuler.libelle);
     boutonAnnuler.addEventListener("click", () => {
       dialogueRetrait.fermer(true);
     });
@@ -848,10 +848,10 @@ export function initialiserArbre(options = {}) {
     const boutonAjouter = document.createElement("button");
     boutonAjouter.type = "button";
     boutonAjouter.className = "principal";
-    boutonAjouter.textContent = "Ajouter";
+    habiller(boutonAjouter, ICONES.ajouter.icone, ICONES.ajouter.libelle);
     const boutonAnnuler = document.createElement("button");
     boutonAnnuler.type = "button";
-    boutonAnnuler.textContent = "Annuler";
+    habiller(boutonAnnuler, ICONES.annuler.icone, ICONES.annuler.libelle);
     boutonAnnuler.addEventListener("click", () => {
       dialogueJour.fermer(true);
     });
@@ -992,7 +992,7 @@ export function initialiserArbre(options = {}) {
     const boutonCreer = document.createElement("button");
     boutonCreer.type = "button";
     boutonCreer.className = "plan-creer-chant";
-    boutonCreer.textContent = "Créer et ouvrir";
+    habiller(boutonCreer, ICONES.creerOuvrir.icone, ICONES.creerOuvrir.libelle);
     const creerChant = () => {
       const titre = champTitre.value.trim();
       const genre = champGenre.value.trim();
@@ -1162,7 +1162,7 @@ export function initialiserArbre(options = {}) {
     actions.className = "plan-confirmation-actions";
     const boutonFermer = document.createElement("button");
     boutonFermer.type = "button";
-    boutonFermer.textContent = "Annuler";
+    habiller(boutonFermer, ICONES.annuler.icone, ICONES.annuler.libelle);
     boutonFermer.addEventListener("click", () => fermerDialogueAjoutChant(true));
 
     actions.append(boutonFermer);
@@ -1195,6 +1195,7 @@ export function initialiserArbre(options = {}) {
     const enveloppe = creerElement("span", "plan-actions");
     const bouton = creerElement("button", "plan-menu-bouton", "⋯");
     bouton.type = "button";
+    bouton.title = "Actions pour « " + titre + " »";
     bouton.setAttribute("aria-label", "Actions pour « " + titre + " »");
     bouton.setAttribute("aria-haspopup", "menu");
     bouton.setAttribute("aria-expanded", "false");
@@ -1253,6 +1254,8 @@ export function initialiserArbre(options = {}) {
     for (const action of actions) {
       const item = creerElement("button", "plan-menu-item", action.libelle);
       item.type = "button";
+      item.title = action.libelle;
+      item.setAttribute("aria-label", action.libelle);
       item.setAttribute("role", "menuitem");
       item.tabIndex = -1;
       if (action.desactive) item.disabled = true;
@@ -1484,6 +1487,8 @@ export function initialiserArbre(options = {}) {
         );
         bascule.type = "button";
         bascule.tabIndex = -1;
+        bascule.title = ouvert ? "Replier" : "Déplier";
+        bascule.setAttribute("aria-label", bascule.title);
         bascule.setAttribute("aria-hidden", "true");
         bascule.addEventListener("click", (evenement) => {
           evenement.preventDefault();
@@ -1931,6 +1936,8 @@ export function initialiserArbre(options = {}) {
       const bascule = creerElement("button", "plan-bascule", ouvert ? "▾" : "▸");
       bascule.type = "button";
       bascule.tabIndex = -1;
+      bascule.title = ouvert ? "Replier" : "Déplier";
+      bascule.setAttribute("aria-label", bascule.title);
       bascule.setAttribute("aria-hidden", "true");
       bascule.addEventListener("click", (evenement) => {
         evenement.preventDefault();
@@ -1943,6 +1950,7 @@ export function initialiserArbre(options = {}) {
       const nomBtn = creerElement("button", "plan-titre plan-joint-dossier-nom", nomDossier);
       nomBtn.type = "button";
       nomBtn.title = cheminDossier;
+      nomBtn.setAttribute("aria-label", nomDossier);
       nomBtn.addEventListener("click", (evenement) => {
         evenement.preventDefault();
         if (ouvertsJoints.has(cheminDossier)) ouvertsJoints.delete(cheminDossier);

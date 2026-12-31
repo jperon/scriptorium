@@ -2,6 +2,7 @@
 -- l'utilisateur passe par E (EscapeHtml), attributs compris.
 
 h = require("scriptorium.web.html")
+icones = require("scriptorium.web.icones")
 
 E = (texte) ->
   return EscapeHtml(tostring(texte))
@@ -346,7 +347,7 @@ formulaire_quitter = () ->
   if not M.quitter
     return ""
   return h.form { method: "post", action: "/quitter", class: "quitter",
-    h.button { type: "submit", class: "discret", "Quitter" } }
+    icones.bouton("quitter", { type: "submit", class: "discret" }) }
 
 lien_marque = () ->
   return h.a { class: "marque", href: "/", "Scriptorium" }
@@ -419,8 +420,8 @@ M.confirmer_quitter = (concernes) ->
   return M.page("Une gravure est en cours", {
     h.p(texte),
     h.form { method: "post", action: "/quitter",
-      h.button { type: "submit", name: "confirme", value: "1", class: "danger",
-        "Arrêter la gravure et quitter" } },
+      icones.bouton("confirmer_quitter", { type: "submit", name: "confirme",
+        value: "1", class: "danger", avec_libelle: true }) },
     h.p { h.a { href: "/", "Retour à l'accueil" } },
   })
 
@@ -434,7 +435,7 @@ M.case = (nom, valeur, coche, texte, genre) ->
   }
 
 BULLE_GRAVER = "Compose le document et crée le PDF"
-M.APERCU_VIDE = "Cliquez sur « Enregistrer et graver » : votre document apparaîtra ici."
+M.APERCU_VIDE = "Cliquez sur 🖨 (« Enregistrer et graver ») : votre document apparaîtra ici."
 
 -- Identifiant du formulaire de la page d'un document : les boutons de la barre
 -- s'y rattachent par l'attribut « form », avec ou sans script.
@@ -493,12 +494,6 @@ est_gabc = (chemin) ->
 est_partition_fichier = (chemin) ->
   return type(chemin) == "string" and (chemin\match("%.gabc$") or chemin\match("%.ly$") or chemin\match("%.ily$")) != nil
 
--- Identifiant GregoBase d'une pièce gabc/<id>.gabc : numérique, sans zéro
--- initial, avant les pièces locales (à partir de 900000, absentes du site).
-id_gregobase = (fichier) ->
-  id = fichier and fichier\match("^gabc/([1-9]%d*)%.gabc$")
-  return id and tonumber(id) < 900000 and id or nil
-
 -- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
 -- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
 -- page du fragment désigné. Un GABC s'ouvre dans le niveau courant.
@@ -531,7 +526,7 @@ etat_actions = (etat, graver, pdf, nom, partie, cible_partition) ->
   if graver
     actions[#actions + 1] = h.form { id: "etat-graver", method: "post",
       action: lien("/graver", nom, partie, cible_partition),
-      h.button { type: "submit", title: BULLE_GRAVER, "Graver" } }
+      icones.bouton("graver", { type: "submit", title: BULLE_GRAVER }) }
   actions[#actions + 1] = h.p({ id: "etat-liens", hidden: not pdf and "hidden" or nil },
     h.a({ id: "etat-voir", href: lien("/pdf", nom, partie, cible_partition), "Voir le PDF" }), " · ",
     h.a({ id: "etat-telecharger", href: lien("/pdf", nom, partie, cible_partition) .. "&amp;telecharger=1",
@@ -572,7 +567,7 @@ M.bloc_etat = (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_o
   cible_pdf = cible_partition or partie
   blocs[#blocs + 1] = h.form({ id: "etat-arreter", method: "post",
     action: lien("/arreter", nom, partie, cible_partition), hidden: not en_cours and "hidden" or nil },
-    h.button { type: "submit", class: "danger", "Arrêter" })
+    icones.bouton("arreter", { type: "submit", class: "danger" }))
   blocs[#blocs + 1] = etat_actions(etat, graver, pdf, nom, partie, cible_partition)
   blocs[#blocs + 1] = etat_journal(journal)
   return h.div(blocs)
@@ -725,14 +720,14 @@ fil_ariane = (fil, nom, apercu) ->
 -- suit les boutons d'enregistrement, « fil » le fil d'Ariane d'un niveau.
 barre_vue = (nom, titre, options, aide_page, fil, avec_plan, apercu) ->
   actions = { class: "actions-document",
-    h.button { type: "submit", form: FORMULAIRE, "Enregistrer" },
-    h.button { type: "submit", form: FORMULAIRE, name: "graver", value: "1",
-      class: "principal", title: BULLE_GRAVER, "Enregistrer et graver" },
+    icones.bouton("enregistrer", { type: "submit", form: FORMULAIRE }),
+    icones.bouton("enregistrer_graver", { type: "submit", form: FORMULAIRE,
+      name: "graver", value: "1", class: "principal", title: BULLE_GRAVER }),
   }
   if avec_plan
-    actions[#actions + 1] = h.button { type: "button", id: "bascule-plan",
+    actions[#actions + 1] = icones.bouton("plan", { type: "button", id: "bascule-plan",
       ["aria-pressed"]: "true", ["aria-controls"]: "panneau-plan",
-      title: "Afficher ou masquer le plan", "Plan" }
+      title: "Afficher ou masquer le plan" })
   if options
     actions[#actions + 1] = options
   fil_html = fil_ariane(fil or {}, nom, apercu)
@@ -743,14 +738,14 @@ barre_vue = (nom, titre, options, aide_page, fil, avec_plan, apercu) ->
     titre_barre,
     h.div(actions),
     h.div { class: "onglets-vue", role: "tablist", ["aria-label"]: "Vue",
-      h.button { type: "button", role: "tab", id: "onglet-saisie",
-        ["aria-controls"]: "panneau-saisie", ["aria-selected"]: "true", "Saisie" },
-      h.button { type: "button", role: "tab", id: "onglet-apercu",
-        ["aria-controls"]: "panneau-apercu", ["aria-selected"]: "false", "Aperçu" },
+      icones.bouton("saisie", { type: "button", role: "tab", id: "onglet-saisie",
+        ["aria-controls"]: "panneau-saisie", ["aria-selected"]: "true" }),
+      icones.bouton("apercu", { type: "button", role: "tab", id: "onglet-apercu",
+        ["aria-controls"]: "panneau-apercu", ["aria-selected"]: "false" }),
     },
     h.div { class: "controles-large",
-      h.button { type: "button", id: "afficher-apercu", ["aria-pressed"]: "true",
-        ["aria-controls"]: "panneau-apercu", hidden: "hidden", "Afficher l'aperçu" },
+      icones.bouton("afficher_apercu", { type: "button", id: "afficher-apercu",
+        ["aria-pressed"]: "true", ["aria-controls"]: "panneau-apercu", hidden: "hidden" }),
     },
     formulaire_quitter(),
   }
@@ -772,8 +767,8 @@ barre_apercu = () ->
         title: "Zoom arrière", "−" },
       h.button { type: "button", id: "apercu-zoom-plus", ["aria-label"]: "Zoom avant",
         title: "Zoom avant", "+" },
-      h.button { type: "button", id: "apercu-largeur", "Largeur" },
-      h.button { type: "button", id: "apercu-page-entiere", "Page entière" },
+      icones.bouton("largeur", { type: "button", id: "apercu-largeur" }),
+      icones.bouton("page_entiere", { type: "button", id: "apercu-page-entiere" }),
     },
     h.div { class: "groupe-apercu groupe-apercu-disposition",
       h.button { type: "button", id: "bascule-apercu", ["aria-pressed"]: "false",
@@ -837,7 +832,7 @@ bloc_repartir = (d) ->
       id: "formulaire-repartir",
       h.input { type: "hidden", name: "empreinte",
         value: E(d.repartir_empreinte or "") },
-      h.button({ type: "submit" }, "Répartir en parties"),
+      icones.bouton("repartir", { type: "submit" }),
     },
   }
 
@@ -869,7 +864,7 @@ panneaux_plan = (d, bloc_repartir) ->
           h.input { type: "file", id: "fichier-joint-plan", name: "fichier", required: "required" },
           h.label { ["for"]: "chemin-joint-plan", "Chemin de destination (optionnel)" },
           h.input { type: "text", id: "chemin-joint-plan", name: "chemin", placeholder: "illustrations/photo.jpg" },
-          h.button { type: "submit", "Envoyer" },
+          icones.bouton("envoyer", { type: "submit" }),
         },
       },
     }),
@@ -937,7 +932,7 @@ bloc_refaire = (nom, modele) ->
   h.div({ class: "refaire" },
     h.p({ class: "note" }, "La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
     h.form { method: "post", action: lien("/refaire", nom),
-      h.button { type: "submit", "Nouveau document à modèle avec les mêmes choix" },
+      icones.bouton("refaire", { type: "submit" }),
     })
 
 M.libre = (d) ->
@@ -961,14 +956,23 @@ M.libre = (d) ->
       " Graver automatiquement" },
     h.span { id: "explication-auto", class: "masque-visuel", explication },
   }
-  grego_id = id_gregobase(fichier or d.partie)
+  est_fichier_gabc = est_gabc(source_nom)
+  grego_id = est_fichier_gabc and d.grego_id or nil
   options = case_auto
-  if grego_id
-    options = h.span(case_auto,
-      h.a { href: "https://gregobase.net/chant/" .. grego_id .. "/edit",
-        target: "_blank", rel: "noopener noreferrer", id: "corriger-gregobase",
-        title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site.",
-        "Corriger sur GregoBase" })
+  if est_fichier_gabc
+    champ_id = h.input { type: "number", min: "1", id: "id-gregobase",
+      class: "id-gregobase",
+      value: grego_id and tostring(grego_id) or "",
+      title: "Identifiant GregoBase (le nombre de l’adresse gregobase.net/chant/…)",
+      ["aria-label"]: "Identifiant GregoBase (le nombre de l’adresse gregobase.net/chant/…)" }
+    bouton = icones.bouton("recuperer_gregobase", { type: "button", id: "recuperer-gregobase" })
+    lien_g = icones.lien("corriger_gregobase", { id: "corriger-gregobase",
+      href: grego_id and "https://gregobase.net/chant/" .. grego_id .. "/edit" or nil,
+      hidden: not grego_id and "hidden" or nil, target: "_blank", rel: "noopener noreferrer",
+      title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site." })
+    options = h.span({ class: "options-gabc" }, case_auto,
+      h.span({ id: "bloc-gregobase", class: "bloc-gregobase" },
+        champ_id, bouton, lien_g))
   refaire = bloc_refaire(nom, d.modele)
   saisie = {
     M.erreur_document(erreur),
@@ -1063,7 +1067,7 @@ M.versions = (d) ->
         method: "post",
         action: adresse_versions,
         h.input { type: "hidden", name: "version", value: E(selection.id) },
-        h.button { type: "submit", class: "principal", "Revenir à cette version" },
+        icones.bouton("revenir", { type: "submit", class: "principal" }),
       }
     local contenu
     if d.lignes and d.changees

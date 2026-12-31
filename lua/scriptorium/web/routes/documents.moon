@@ -181,6 +181,10 @@ page_document = (nom, erreur, code, partie, fichier, message, apercu_mode) ->
       if partie
         d.fil = donnees.fil_ariane(contexte.racine, nom, reglages, partie)
         d.titre_niveau = d.fil[#d.fil].titre
+    -- Chant ouvert depuis un niveau (fichier) ou seul (partie).
+    if d.source_nom\match("%.gabc$")
+      base = donnees.dossier_editable(contexte.racine, nom, reglages)
+      d.grego_id = require("scriptorium.web.gregobase").identifiant(base, d.source_nom, d.source or "")
     d.fichiers = donnees.fichiers(contexte.racine, nom, reglages)
     d.polices = donnees.polices(contexte.racine, nom, reglages)
     -- Le panneau de gauche est disponible pour tout document éditable,

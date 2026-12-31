@@ -1,26 +1,25 @@
 // La barre d'insertion : une ligne de boutons au-dessus de l'éditeur, parcourue
 // aux flèches (un seul arrêt de tabulation).
+import { ICONES, habiller } from "./icones.js";
 import { IMAGES } from "./insertion.js";
 
-// [action, libellé, info-bulle]
+// [action, clé d'icône, explication]
 const BOUTONS = [
-  ["titre", "Titre", "Titre centré"],
-  ["gras", "G", "Gras"],
-  ["italique", "I", "Italique"],
-  ["rouge", "Rouge", "Texte en rouge"],
-  ["chant", "Chant", "Chant grégorien (bloc GABC)"],
-  ["musique", "Musique", "Musique (bloc LilyPond)"],
-  ["image", "Image", "Insérer une image jointe"],
-  ["saut", "Saut", "Saut de page"],
+  ["titre", "titre", "Titre centré"],
+  ["gras", "gras"],
+  ["italique", "italique"],
+  ["rouge", "rouge", "Texte en rouge"],
+  ["chant", "chant", "Chant grégorien (bloc GABC)"],
+  ["musique", "musique", "Musique (bloc LilyPond)"],
+  ["image", "image", "Insérer une image jointe"],
+  ["saut", "saut", "Saut de page"],
 ];
 
-function bouton(libelle, titre) {
+function bouton(cle, explication) {
   const b = document.createElement("button");
   b.type = "button";
-  b.textContent = libelle;
-  b.title = titre;
-  b.setAttribute("aria-label", titre);
-  return b;
+  const { icone, libelle } = ICONES[cle];
+  return habiller(b, icone, libelle, explication);
 }
 
 // Sans image jointe : montrer le champ d'envoi.
@@ -57,8 +56,8 @@ export function creerBarre(fichiers, inserer, options) {
     declencheur.setAttribute("aria-expanded", "false");
   };
 
-  const boutons = BOUTONS.map(([action, libelle, titre], rang) => {
-    const b = bouton(libelle, titre);
+  const boutons = BOUTONS.map(([action, cle, explication], rang) => {
+    const b = bouton(cle, explication);
     b.dataset.action = action;
     b.tabIndex = rang === 0 ? 0 : -1;
     b.addEventListener("click", () => {
@@ -85,7 +84,12 @@ export function creerBarre(fichiers, inserer, options) {
   declencheur.setAttribute("aria-expanded", "false");
 
   for (const fichier of images) {
-    const b = bouton(fichier, `Insérer ${fichier}`);
+    // Le nom du fichier reste visible : l'aide invite à cliquer sur ce nom.
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = `${ICONES.image.icone} ${fichier}`;
+    b.title = `Insérer ${fichier}`;
+    b.setAttribute("aria-label", `Insérer ${fichier}`);
     b.addEventListener("click", () => {
       fermer();
       inserer("image", fichier);
@@ -115,12 +119,12 @@ export function creerBarre(fichiers, inserer, options) {
     titre.type = "text";
     titre.placeholder = "Titre (optionnel)";
     titre.setAttribute("aria-label", "Titre de la partition");
-    const creer = bouton("Créer", "Créer la partition");
-    const annuler = bouton("Annuler", "Annuler");
+    const creer = bouton("creer", "Créer la partition");
+    const annuler = bouton("annuler");
     panneau.append(etiquetteType, type, titre, creer, annuler);
     enveloppe.appendChild(panneau);
 
-    const b = bouton("+ Partition", "Créer une partition et l’insérer");
+    const b = bouton("partition", "Créer une partition et l’insérer");
     b.dataset.action = "partition";
     b.tabIndex = -1;
     b.setAttribute("aria-expanded", "false");

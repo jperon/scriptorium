@@ -2,6 +2,7 @@
 
 h = require "scriptorium.web.html"
 documents = require "scriptorium.web.documents"
+icones = require "scriptorium.web.icones"
 modeles = require "scriptorium.web.modeles"
 pages = require "scriptorium.web.pages"
 
@@ -30,11 +31,10 @@ menu = (d) ->
         h.label { "Nouveau titre ",
           h.input { type: "text", name: "titre", value: E(d.titre), required: "required",
             maxlength: "100" } },
-        h.button { type: "submit", "Renommer" },
+        icones.bouton("renommer", { type: "submit" }),
       }),
-      formulaire("/dupliquer", d, { h.button { type: "submit", "Dupliquer" } }),
-      formulaire("/corbeille", d, { h.button { type: "submit", class: "danger",
-        "Mettre à la corbeille" } }),
+      formulaire("/dupliquer", d, { icones.bouton("dupliquer", { type: "submit" }) }),
+      formulaire("/corbeille", d, { icones.bouton("corbeille", { type: "submit", class: "danger" }) }),
     },
   }
 
@@ -43,10 +43,10 @@ menu = (d) ->
 actions = (d, local_seul) ->
   if d.editable and not local_seul
     return h.p { class: "note", "S’ouvre seulement sur l’ordinateur où tourne Scriptorium." }
-  libelle = d.type == "modele" and not d.editable and "Continuer" or "Ouvrir"
+  cle = d.type == "modele" and not d.editable and "continuer" or "ouvrir"
   h.div { class: "actions-ligne",
-    h.a({ class: "bouton", href: lien("/doc", d.nom), libelle }),
-    (d.pdf and h.a({ class: "bouton", href: lien("/pdf", d.nom) .. "&amp;apercu=1", "PDF" }) or ""),
+    icones.lien(cle, { href: lien("/doc", d.nom) }),
+    (d.pdf and icones.lien("pdf", { href: lien("/pdf", d.nom) .. "&amp;apercu=1" }) or ""),
     menu(d),
   }
 
@@ -114,7 +114,7 @@ nouveau = (d) ->
         maxlength: "100", placeholder: "Messe de Noël", autocomplete: "off" },
       h.fieldset { h.legend("Modèle"), h.div(cartes) },
       avec_modele and choix_grandeur(d.grandeurs) or "",
-      h.button { type: "submit", class: "principal", "Créer" },
+      icones.bouton("creer", { type: "submit", class: "principal", avec_libelle: true }),
     },
     avec_modele and "" or sans_modele(d.racine),
   }
@@ -125,7 +125,7 @@ M.accueil = (d) ->
     d.jete and h.p({ class: "message", role: "status",
       "Le document a été mis à la corbeille. Rien n’est effacé : il se trouve dans le dossier " .. E(d.jete) }) or "",
     #d.documents > 0 and h.p({ class: "actions-ligne",
-      h.a { class: "bouton", href: "#nouveau-document", "Nouveau document" } }) or "",
+      icones.lien("nouveau_document", { href: "#nouveau-document" }) }) or "",
     h.h2 "Vos documents",
     liste(d),
     h.h2({ id: "nouveau-document" }, "Nouveau document"),
@@ -136,8 +136,8 @@ M.confirmer_corbeille = (nom, titre) ->
   pages.page "Mettre à la corbeille ?", {
     h.p "« " .. E(titre) .. " » quittera la liste. Son dossier sera déplacé dans la corbeille, sans rien effacer.",
     h.form { method: "post", action: lien("/corbeille", nom),
-      h.button { type: "submit", name: "confirme", value: "1", class: "danger",
-        "Mettre à la corbeille" } },
+      icones.bouton("confirmer_corbeille", { type: "submit", name: "confirme",
+        value: "1", class: "danger", avec_libelle: true }) },
     h.p { h.a { href: "/", "Annuler" } },
   }
 

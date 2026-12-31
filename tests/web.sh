@@ -190,7 +190,7 @@ contient () {
 }
 contient_quitter () {
   contient 'action="/quitter"'
-  contient '>Quitter<'
+  contient 'title="Quitter"'
 }
 # Requête de plage : 206, en-têtes et octets comparés au fichier.
 verifier_plage () {
@@ -411,8 +411,8 @@ contient 'id="formulaire-doc"'
 contient 'id="resume-gravure"'
 contient 'Le livre contiendra tout le modèle (première gravure : plusieurs heures).'
 contient 'class="modele"'
-contient '>Créer le document<'
-contient '>Enregistrer les choix<'
+contient 'title="Créer le document"'
+contient 'title="Enregistrer les choix"'
 contient 'src="/confort.js"'
 ! grep -q 'id="panneau-apercu"' message || echec "aperçu présent sur la page de préparation"
 ! grep -q 'id="panneau-saisie"' message || echec "panneau de saisie présent sur la page de préparation"
@@ -1331,8 +1331,8 @@ contient 'Nouveau document à modèle : Mes jours'
 contient 'id="resume-gravure"'
 contient 'Aucun jour choisi pour l’instant.'
 contient 'src="/confort.js"'
-contient '>Créer le document<'
-contient '>Enregistrer les choix<'
+contient 'title="Créer le document"'
+contient 'title="Enregistrer les choix"'
 ! grep -q 'id="panneau-apercu"' message || echec "aperçu sur la page de préparation"
 ! grep -q 'role="separator"' message || echec "séparateur sur la page de préparation"
 ! grep -q 'href="/suivi' message || echec "lien Suivi sur la page de préparation"
@@ -1498,8 +1498,8 @@ contient 'préparation'
 test ! -e "$docs/ancien/livre" || echec "ancien document à modèle modifié par /graver"
 obtenir 200 /
 contient 'Document à modèle (à créer)'
-contient '>Continuer<'
-contient '>Ouvrir<'
+contient 'title="Continuer"'
+contient 'title="Ouvrir"'
 contient 'href="/pdf?nom=ancien&amp;apercu=1"'
 get_code=$(curl -s --max-time 30 -o morceau -w '%{http_code}' "$url/pdf?nom=ancien&apercu=1")
 [ "$get_code" = 200 ] || echec "ancien PDF du document à modèle : code $get_code"
@@ -1822,21 +1822,21 @@ grep -qF 'target="_blank"' message ||
   echec "lien GregoBase sans nouvel onglet"
 grep -qF 'rel="noopener noreferrer"' message ||
   echec "lien GregoBase sans rel"
-grep -qF 'title="Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site."' message ||
+grep -qF 'title="Corriger sur GregoBase — Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site."' message ||
   echec "bulle du lien GregoBase absente"
-grep -qF '>Corriger sur GregoBase<' message ||
+grep -qF 'aria-label="Corriger sur GregoBase"' message ||
   echec "libellé du lien GregoBase absent"
 types
 pas_autofermants
 # Pièces sans page GregoBase : pas de lien.
 obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil&fichier=gabc/12-2.gabc'
-! grep -q 'id="corriger-gregobase"' message ||
+! grep -q 'href="https://gregobase.net/chant/' message ||
   echec "lien GregoBase pour gabc/12-2.gabc"
 obtenir 200 '/doc?nom=arbre&partie=partes/jour.sil'
-! grep -q 'id="corriger-gregobase"' message ||
+! grep -q 'href="https://gregobase.net/chant/' message ||
   echec "lien GregoBase pour un fragment .sil"
 obtenir 200 '/doc?nom=arbre'
-! grep -q 'id="corriger-gregobase"' message ||
+! grep -q 'href="https://gregobase.net/chant/' message ||
   echec "lien GregoBase pour le maître .sil"
 types
 pas_autofermants
@@ -1864,7 +1864,7 @@ verifier_lien () {
     grep -qF "href=\"https://gregobase.net/chant/$id/edit\"" message ||
       echec "lien GregoBase absent ou mal ciblé pour $id"
   else
-    ! grep -q 'id="corriger-gregobase"' message ||
+    ! grep -q 'href="https://gregobase.net/chant/' message ||
       echec "lien GregoBase présent pour $id"
   fi
 }
@@ -1879,7 +1879,7 @@ verifier_lien present 899999
 verifier_lien absent 900000
 verifier_lien absent 900001
 obtenir 200 '/doc?nom=grego-lien'
-! grep -q 'id="corriger-gregobase"' message ||
+! grep -q 'href="https://gregobase.net/chant/' message ||
   echec "lien GregoBase pour le maître .sil"
 types
 pas_autofermants
@@ -3349,7 +3349,7 @@ obtenir 200 /aide
 contient 'href="/aide?page=premier"'
 obtenir 200 '/aide?page=lexique'
 ! grep -q 'action="/quitter"' message || echec "bouton Quitter visible hors boucle locale"
-! grep -q '>Quitter<' message || echec "bouton Quitter visible hors boucle locale"
+! grep -q 'title="Quitter"' message || echec "bouton Quitter visible hors boucle locale"
 poster 403 /quitter -d ''
 contient 'boucle locale'
 obtenir 200 /
@@ -3430,7 +3430,7 @@ demarrer
 obtenir 200 /
 contient 'value="vide"'
 contient 'Les données du modèle n'
-contient 'Créer'
+contient 'title="Créer"'
 pas_autofermants
 ! grep -q '<select' message || echec "sélecteur proposé sans données du modèle"
 poster 303 /documents -d nom=sans -d type=libre
