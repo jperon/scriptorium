@@ -50,6 +50,9 @@ jobs:
           fi
           # Téléverser le binaire (remplace l'asset précédent).
           gh release upload rolling result/bin/scriptorium.com --clobber
+          # L'étiquette de la release suit le commit publié.
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/rolling" \
+            -f sha="$GITHUB_SHA" -F force=true --silent
 
       - name: Publier la release versionnée
         if: startsWith(github.ref, 'refs/tags/v')
