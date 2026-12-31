@@ -86,6 +86,132 @@ suite_element = (texte) ->
   corps = texte\match("^%%%%[^\n]*\n(.*)$")
   return corps
 
+-- Seconde majuscule d'un début de pièce ramenée en minuscule (comme
+-- gabc_cache.read_gabc) : « SAn(g)ctus » -> « San(g)ctus ».
+minuscule_debut = (chunk) ->
+  (chunk\gsub("^(%s*%b()%s*)(%u)(%u)", ((avant, a, b) -> avant .. a .. b\lower!), 1))
+
+-- Remplace les astérisques de division du texte chanté par ✳ (U+2733).
+-- Port de gabc_cache.remplacer_etoiles_paroles (réutilisé si exporté).
+remplacer_etoiles_paroles_local = (gabc) ->
+  local entete, corps
+  if gabc\sub(1, 2) == "%%"
+    entete = "%%"
+    corps = gabc\sub(3)
+  else
+    separation = gabc\find("\n%%", 1, true)
+    return gabc unless separation
+    entete = gabc\sub(1, separation + 2)
+    corps = gabc\sub(separation + 3)
+  sortie = {}
+  i = 1
+  profondeur = 0
+  dans_c = false
+  commentaire = false
+  debut_ligne = 1
+  while i <= #corps
+    c = corps\sub(i, i)
+    if c == "\n"
+      commentaire = false
+      debut_ligne = i + 1
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif commentaire
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif c == "\\"
+      sortie[#sortie + 1] = c
+      if i < #corps
+        sortie[#sortie + 1] = corps\sub(i + 1, i + 1)
+        i += 2
+      else
+        i += 1
+    elseif c == "%"
+      commentaire = true
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif c == "<" and profondeur == 0
+      reste = corps\sub(i)
+      tag = reste\match("^<([%a]+)>")
+      fermeture = reste\match("^</([%a]+)>")
+      nom = (tag or fermeture) and (tag or fermeture)\lower()
+      if fermeture and nom == "c"
+        dans_c = false
+        sortie[#sortie + 1] = c
+        i += 1
+      elseif tag and nom == "c"
+        dans_c = true
+        sortie[#sortie + 1] = c
+        i += 1
+      elseif tag and (nom == "sp" or nom == "v" or nom == "alt")
+        _, fin = corps\find("</" .. nom .. ">", i + 1, true)
+        if fin
+          bloc = corps\sub(i, fin)
+          sortie[#sortie + 1] = bloc
+          dernier_saut = nil
+          for p in bloc\gmatch("()\n")
+            dernier_saut = p
+          if dernier_saut
+            debut_ligne = i + dernier_saut
+          i = fin + 1
+        else
+          sortie[#sortie + 1] = corps\sub(i)
+          i = #corps + 1
+      else
+        sortie[#sortie + 1] = c
+        i += 1
+    elseif c == "("
+      profondeur += 1
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif c == ")" and profondeur > 0
+      profondeur -= 1
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif c == "*"
+      run = 0
+      while i + run <= #corps and corps\sub(i + run, i + run) == "*"
+        run += 1
+      fin_ligne = corps\find("\n", i, true) or (#corps + 1)
+      ligne = corps\sub(debut_ligne, fin_ligne - 1)
+      ligne = ligne\gsub("%%.*", "")
+      if profondeur == 0 and ligne\find("(", 1, true)
+        if dans_c
+          sortie[#sortie + 1] = string.rep("✳", run)
+        else
+          sortie[#sortie + 1] = "<c>" .. string.rep("✳", run) .. "</c>"
+      else
+        sortie[#sortie + 1] = string.rep("*", run)
+      i += run
+    else
+      sortie[#sortie + 1] = c
+      i += 1
+  entete .. table.concat(sortie)
+
+ok_cache, cache_gabc = pcall(require, "gabc_cache")
+remplacer_etoiles_paroles = if ok_cache and type(cache_gabc) == "table" and type(cache_gabc.remplacer_etoiles_paroles) == "function"
+  cache_gabc.remplacer_etoiles_paroles
+else
+  remplacer_etoiles_paroles_local
+
+-- Assemble des éléments GABC (chacun avec son en-tête) comme read_gabc :
+-- seul l'en-tête du premier est gardé, les suivants sont décapités puis
+-- leur début à double majuscule est ramené en minuscule.
+assembler_elements = (elements) ->
+  parties = {}
+  for i, texte in ipairs(elements)
+    if i == 1
+      parties[#parties + 1] = texte\gsub("\n$", "")
+    else
+      suite = suite_element(texte)
+      if suite
+        suite = minuscule_debut(suite)
+        parties[#parties + 1] = suite\gsub("^\n+", "")\gsub("\n$", "")
+  table.concat(parties, "\n") .. "\n"
+
+M.assembler_elements = assembler_elements
+M.remplacer_etoiles_paroles = remplacer_etoiles_paroles
+
 valider_reponse = (texte, id) ->
   if type(texte) != "string" or texte\match("^%s*$") or not a_separateur(texte)
     donnees.refus("La réponse de GregoBase ne ressemble pas à un chant GABC.", 502)
@@ -129,17 +255,96 @@ M.telecharger = (id) ->
           donnees.refus("GregoBase n’a pas pu fournir l’élément " .. i .. " du chant " .. id .. ".", 502)
         texte = nettoyer(b or "")
         texte = valider_reponse(texte, id)
-        if i == 1
-          parties[#parties + 1] = texte\gsub("\n$", "")
-        else
-          suite = suite_element(texte)
-          if suite
-            parties[#parties + 1] = suite\gsub("^\n+", "")\gsub("\n$", "")
-      texte = table.concat(parties, "\n") .. "\n"
+        parties[#parties + 1] = texte
+      texte = remplacer_etoiles_paroles(assembler_elements(parties))
       return valider_reponse(texte, id)
   if status != 200
     donnees.refus("GregoBase a refusé la demande (réponse " .. tostring(status) .. ").", 502)
-  texte = nettoyer(body or "")
+  texte = remplacer_etoiles_paroles(nettoyer(body or ""))
   return valider_reponse(texte, id)
+
+
+-- Export GregoBase (index nightly), mis en cache localement.
+chemin_export = (racine) ->
+  racine .. "/gregobase/gregobase.json.gz"
+
+export_frais = (chemin) ->
+  st = unix.stat(chemin)
+  return false unless st and unix.S_ISREG(st\mode())
+  s, _ = st\mtim()
+  age = os.time() - (s or 0)
+  return age >= 0 and age < 21600
+
+lire_export = (chemin) ->
+  f = io.open(chemin, "rb")
+  return nil unless f
+  corps = f\read("a")
+  f\close()
+  return corps
+
+decompresser = (corps) ->
+  if #corps > 60 * 1024 * 1024
+    donnees.refus("L’export GregoBase est trop volumineux.", 502)
+  ok, zlib = pcall(require, "zlib")
+  if not ok
+    donnees.refus("La décompression de l’export GregoBase est impossible.", 502)
+  ok2, inflate = pcall(zlib.inflate)
+  if not ok2
+    donnees.refus("La décompression de l’export GregoBase est impossible.", 502)
+  ok3, texte = pcall(inflate, corps)
+  if not ok3 or type(texte) != "string"
+    donnees.refus("L’export GregoBase est illisible (décompression).", 502)
+  return texte
+
+-- Construit la table id -> éléments GABC à partir du JSON décompressé.
+index_export = (texte) ->
+  ok, doc = pcall(DecodeJson, texte)
+  if not ok or type(doc) != "table" or type(doc.chants) != "table"
+    donnees.refus("L’export GregoBase a un format inattendu.", 502)
+  r = {}
+  for _, chant in ipairs(doc.chants)
+    if type(chant) == "table"
+      id = tonumber(chant.id)
+      gabc = chant.gabc
+      if id and type(gabc) == "table" and type(gabc.elements) == "table"
+        morceaux = {}
+        for _, el in ipairs(gabc.elements)
+          if type(el) == "table" and el.type == "gabc" and type(el.content) == "string"
+            -- La plupart des éléments de l'export n'ont ni en-tête ni « %% ».
+            contenu = nettoyer(el.content)
+            morceaux[#morceaux + 1] = contenu\find("%%", 1, true) and contenu or "%%\n" .. contenu
+        if #morceaux > 0
+          r[id] = morceaux
+  return r
+
+M.charger_export = (racine) ->
+  chemin = chemin_export(racine)
+  corps = nil
+  if export_frais(chemin)
+    corps = lire_export(chemin)
+  if not corps
+    adresse = os.getenv("SCRIPTORIUM_GREGOBASE") or M.ADRESSE
+    url = adresse .. "/downloads/gregobase.json.gz"
+    status, body = appeler(url)
+    if status == nil
+      donnees.refus("GregoBase est injoignable : vérifiez la connexion à Internet.", 502)
+    if status != 200
+      donnees.refus("GregoBase a refusé la demande (réponse " .. tostring(status) .. ").", 502)
+    corps = body or ""
+    if #corps > 60 * 1024 * 1024
+      donnees.refus("L’export GregoBase est trop volumineux.", 502)
+    -- Mis en cache seulement après lecture : un export illisible n'y reste pas.
+    index = index_export(decompresser(corps))
+    unix.makedirs(racine .. "/gregobase")
+    donnees.ecrire(chemin, corps)
+    return index
+  return index_export(decompresser(corps))
+
+M.gabc_export = (export_index, id) ->
+  idn = tonumber(id)
+  return nil unless idn
+  morceaux = export_index[idn]
+  return nil unless morceaux
+  remplacer_etoiles_paroles(assembler_elements(morceaux))
 
 return M

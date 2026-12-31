@@ -973,6 +973,11 @@ M.libre = (d) ->
     options = h.span({ class: "options-gabc" }, case_auto,
       h.span({ id: "bloc-gregobase", class: "bloc-gregobase" },
         champ_id, bouton, lien_g))
+  else
+    href = "/gregobase/actualiser?nom=" .. E(nom)
+    if partie and partie != ""
+      href = href .. "&amp;partie=" .. E(partie)
+    options = h.span(case_auto, " ", icones.lien("actualiser_gregobase", { href: href }))
   refaire = bloc_refaire(nom, d.modele)
   saisie = {
     M.erreur_document(erreur),
@@ -1085,5 +1090,102 @@ M.versions = (d) ->
       ["aria-label"]: "Texte de la version en lecture seule",
     }, contenu)
   return M.page(titre_page, elements, nil)
+
+
+-- Actualisation GregoBase ---------------------------------------------------
+
+M.gregobase_actualiser = (d) ->
+  nom = d.nom
+  titre_page = "Actualiser les GABC depuis GregoBase — " .. (d.titre or nom)
+  retour = h.p { h.a { href: lien("/doc", nom, d.partie), "Retour au document" } }
+  texte = if d.total == 0
+    "Aucun chant GABC n’est cité par ce niveau."
+  else
+    "Ce niveau cite " .. d.total .. " chant(s) GABC, dont " .. d.avec_id .. " avec un identifiant GregoBase" .. (d.sans_id > 0 and (" (" .. d.sans_id .. " sans identifiant)") or "") .. "."
+  elements = {
+    retour,
+    h.p(texte),
+    h.p({ class: "note" }, "La comparaison lit l’export de GregoBase (mis à jour la nuit précédente). Pour l’état immédiat d’un seul chant, utilisez « Récupérer depuis GregoBase » dans son éditeur."),
+  }
+  if d.total > 0
+    elements[#elements + 1] = h.form {
+      method: "post",
+      action: "/gregobase/comparer?nom=" .. E(nom) .. (d.partie and "&amp;partie=" .. E(d.partie) or ""),
+      icones.bouton("comparer_gregobase", { type: "submit", class: "principal", avec_libelle: true }),
+    }
+  M.page(titre_page, elements)
+
+-- Texte d'un chant dont les mots changés sont surlignés.
+texte_marque = (mots, changes) ->
+  return h.p({ class: "note" }, "Texte trop long pour montrer les différences.") unless mots
+  morceaux = {}
+  for i, mot in ipairs(mots)
+    morceaux[i] = changes[i] and mot != "\n" and "<mark>" .. E(mot) .. "</mark>" or E(mot)
+  h.pre({ class: "version-texte" }, (table.concat(morceaux, " ")\gsub(" ?\n ?", "\n")))
+
+M.gregobase_comparer = (d) ->
+  nom = d.nom
+  titre_page = "Actualiser les GABC depuis GregoBase — " .. (d.titre or nom)
+  retour = h.p { h.a { href: lien("/doc", nom, d.partie), "Retour au document" } }
+  elements = { retour }
+  if #d.differences == 0
+    elements[#elements + 1] = h.p("Aucune différence trouvée avec GregoBase.")
+  else
+    elements[#elements + 1] = h.p(#d.differences .. " chant(s) différent(s) par rapport à GregoBase. Les mots surlignés sont ceux qui changent.")
+    items = {}
+    for _, diff in ipairs(d.differences)
+      coche = diff.coche and "checked" or nil
+      mention = diff.statut and h.span({ class: "note" }, " — " .. E(diff.statut)) or ""
+      details = h.details {
+        h.summary("Voir les différences"),
+        h.p("Ici :"),
+        texte_marque(diff.ici[1], diff.ici[2]),
+        h.p("GregoBase (ce qui sera enregistré) :"),
+        texte_marque(diff.gregobase[1], diff.gregobase[2]),
+      }
+      items[#items + 1] = h.li {
+        h.label {
+          h.input { type: "checkbox", name: "fichier", value: E(diff.fichier), checked: coche },
+          " ",
+          h.strong(E(diff.incipit)),
+        },
+        " ",
+        h.span({ class: "note" }, "(" .. E(diff.fichier) .. ", GregoBase " .. E(tostring(diff.id)) .. ")"),
+        mention,
+        " ",
+        icones.lien("ouvrir", { href: lien("/doc", nom, d.partie, diff.fichier) }),
+        h.input { type: "hidden", name: "vu", value: E(diff.fichier .. "|" .. diff.empreinte) },
+        details,
+      }
+    action = "/gregobase/appliquer?nom=" .. E(nom) .. (d.partie and "&amp;partie=" .. E(d.partie) or "")
+    elements[#elements + 1] = h.form { method: "post", action: action,
+      h.ul({ class: "versions-liste" }, items),
+      icones.bouton("enregistrer_coches", { type: "submit", class: "principal", avec_libelle: true }),
+    }
+  if #(d.sans_id or {}) > 0
+    elements[#elements + 1] = h.p({ class: "note" }, "Sans identifiant GregoBase (" .. #d.sans_id .. ") : " .. E(table.concat(d.sans_id, ", ")) .. ".")
+  if #(d.absents or {}) > 0
+    abs = [ (a.fichier .. " (" .. tostring(a.id) .. ")") for a in *d.absents ]
+    elements[#elements + 1] = h.p({ class: "note" }, "Absent(s) de l’export GregoBase : " .. E(table.concat(abs, ", ")) .. ".")
+  M.page(titre_page, elements)
+
+M.gregobase_appliquer = (d) ->
+  nom = d.nom
+  titre_page = "Actualisation GregoBase — " .. (d.titre or nom)
+  retour = h.p { h.a { href: lien("/doc", nom, d.partie), "Retour au document" } }
+  elements = { retour }
+  n = #(d.actualises or {})
+  elements[#elements + 1] = h.p(n .. " chant(s) actualisé(s), " .. #(d.ignores or {}) .. " ignoré(s).")
+  if n > 0
+    items = [ h.li(E(f)) for f in *d.actualises ]
+    elements[#elements + 1] = h.h2("Actualisés")
+    elements[#elements + 1] = h.ul(items)
+    elements[#elements + 1] = h.p({ class: "note" },
+      "L’ancienne version de chaque chant est conservée : ouvrez un chant puis « Versions précédentes » pour revenir en arrière.")
+  if #(d.ignores or {}) > 0
+    items = [ h.li(E(it.fichier) .. " — " .. E(it.raison)) for it in *d.ignores ]
+    elements[#elements + 1] = h.h2("Ignorés")
+    elements[#elements + 1] = h.ul(items)
+  M.page(titre_page, elements)
 
 return M
