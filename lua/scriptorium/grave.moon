@@ -216,7 +216,7 @@ environnement = (racine, exclure_extra) ->
     ajouts.FONTCONFIG_FILE = racine .. "/fonts.conf"
   for _, dossier in ipairs({ ajouts.HOME, ajouts.XDG_CACHE_HOME, ajouts.TMPDIR })
     assert(unix.makedirs(dossier))
-  exclure = { GABC_ASYNC: true, SCRIPTORIUM_PASSE: true }
+  exclure = { GABC_ASYNC: true, GRADUALE_PASSE: true }
   for _, nom in ipairs(exclure_extra or {})
     exclure[nom] = true
   r = {}
@@ -345,7 +345,7 @@ lancer_script_lua = (script, arguments) ->
 passe = (ctx, numero, asynchrone, options, cpus) ->
   env = { table.unpack(ctx.env) }
   env[#env + 1] = "GABC_ASYNC=" .. (asynchrone and "1" or "0")
-  env[#env + 1] = "SCRIPTORIUM_PASSE=" .. numero
+  env[#env + 1] = "GRADUALE_PASSE=" .. numero
   arguments = { SCRIPTORIUM_EXE, "sile" }
   modele = ctx.modele or (ctx.depot and ctx.depot.modele)
   if modele
@@ -759,7 +759,7 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
     return false unless sec
     sdir = tmpbase .. "/" .. sec.id
     preparer_sdir(document, sdir)
-    env = environnement(sdir, { "SCRIPTORIUM_SYNC", "SCRIPTORIUM_SECTION_CIBLE", "SCRIPTORIUM_SECTION_FOLIO" })
+    env = environnement(sdir, { "SCRIPTORIUM_SYNC", "GRADUALE_SECTION_CIBLE", "GRADUALE_SECTION_FOLIO" })
     logfd = assert(unix.open(sdir .. "/livre-sile.log",
       unix.O_WRONLY | unix.O_CREAT | unix.O_TRUNC, 420))
     pid = assert(unix.fork())
@@ -774,9 +774,9 @@ amorce_sections = (ctx, passe, plan, sections, avancementSections, reprise, a_ca
       unix.close(logfd)
       e = [v for v in *env]
       e[#e + 1] = "GABC_ASYNC=0"
-      e[#e + 1] = "SCRIPTORIUM_PASSE=" .. tostring(passe)
-      e[#e + 1] = "SCRIPTORIUM_SECTION_CIBLE=" .. sec.id
-      e[#e + 1] = "SCRIPTORIUM_SECTION_FOLIO=" .. tostring(math.floor(sec.folio))
+      e[#e + 1] = "GRADUALE_PASSE=" .. tostring(passe)
+      e[#e + 1] = "GRADUALE_SECTION_CIBLE=" .. sec.id
+      e[#e + 1] = "GRADUALE_SECTION_FOLIO=" .. tostring(math.floor(sec.folio))
       arguments = { SCRIPTORIUM_EXE, "sile" }
       modele = ctx.modele or (ctx.depot and ctx.depot.modele)
       if modele
@@ -1225,6 +1225,7 @@ graver_run = (options) ->
 
 graver = setmetatable({
   amorce_encore_utile: amorce_encore_utile,
+  amorce_sections: amorce_sections,
   lire_sections: lire_sections,
   preparerEtat: preparerEtat,
   empreinte_amorce_globale: empreinte_amorce_globale,

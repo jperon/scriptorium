@@ -429,6 +429,39 @@ print("reprise-froid : ok")
 FIN
 (cd "$travail" && sh "$exe" -i test-reprise-froid.lua)
 
+# Amorçage parallèle : chaque processus reçoit, sous les noms que lit le paquet
+# du document, sa section, son folio et la passe.
+cat > "$travail/test-amorce-env.lua" <<'FIN'
+package.path = "/zip/.lua/?.lua;/zip/.lua/?/init.lua;" .. package.path
+local grave = require("scriptorium.grave")
+local function w(p,s) local f=assert(io.open(p,"wb")) f:write(s) f:close() end
+local function r(p) local f=io.open(p,"rb") if not f then return nil end local s=f:read("a") f:close() return s end
+local function eq(a,b,m) if a~=b then error((m or "").." attendu="..tostring(b).." obtenu="..tostring(a)) end end
+
+local dir = unix.getcwd() .. "/doc-amorce"
+assert(unix.makedirs(dir .. "/paquet"))
+w(dir .. "/livre.sil", "\\begin{document}\nA\n\\end{document}\n")
+w(dir .. "/livre.aux", "return {}\n")
+w(dir .. "/paquet/amorce_sections.lua", "-- fusion factice\n")
+local faux = dir .. "/faux.sh"
+w(faux, "#!/bin/sh\necho \"$GRADUALE_SECTION_CIBLE $GRADUALE_SECTION_FOLIO $GRADUALE_PASSE\" > "
+  .. dir .. "/recu-$GRADUALE_SECTION_CIBLE\n")
+unix.chmod(faux, 493)
+
+local ancien = SCRIPTORIUM_EXE
+SCRIPTORIUM_EXE = faux
+local sections = { { id = "s1", folio = 3, len = 2 }, { id = "s2", folio = 17, len = 1 } }
+local ctx = { depart = dir .. "/livre.sil", sil = "livre.sil", sortie = dir .. "/", racine = dir,
+  depot = { paquet_sile = dir .. "/paquet" } }
+local res = grave.amorce_sections(ctx, 2, { n = 2 }, sections)
+SCRIPTORIUM_EXE = ancien
+eq(res, "ok", "amorce")
+eq(r(dir .. "/recu-s1"), "s1 3 2\n", "section 1")
+eq(r(dir .. "/recu-s2"), "s2 17 2\n", "section 2")
+print("amorce-env : ok")
+FIN
+(cd "$travail" && sh "$exe" -i test-amorce-env.lua)
+
 # Inclusions : liste, commentaires, guillemets, options, cycle, manquant,
 # préambule, enveloppe et chemins valides (dont lien symbolique sortant).
 mkdir -p "$travail/incl/partes" "$travail/dehors"

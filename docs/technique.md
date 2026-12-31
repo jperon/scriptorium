@@ -707,7 +707,10 @@ y est lié, aucun programme `scoretk` n'est nécessaire.
   (`justenoughicu`, `justenoughfontconfig`, `rusile`, `bit`, cales Lua 5.4).
 
 Les révisions de sile-gabc, sile-lilypond et scoretk sont fixées dans
-`flake.nix` ; pour en essayer d'autres : `--override-input <entrée> …`. Le
+`flake.nix` ; pour en essayer d'autres : `--override-input <entrée> …`. Une
+gravure se sert toujours de la version embarquée, même si le dossier du document
+en contient une autre : après chaque correctif de sile-gabc, mettre à jour sa
+`rev` dans `flake.nix`, puis `nix flake lock`. Le
 modèle de document n'est plus une entrée du flake : il est désigné à l'exécution
 par `--modele` ou `scriptorium.json`.
 
