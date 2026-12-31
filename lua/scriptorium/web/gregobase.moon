@@ -2,6 +2,7 @@
 -- Aucun accès réseau ailleurs que M.telecharger.
 
 donnees = require("scriptorium.web.donnees")
+processus = require("scriptorium.processus")
 
 M = {}
 
@@ -92,20 +93,25 @@ valider_reponse = (texte, id) ->
     donnees.refus("La réponse de GregoBase est trop volumineuse.", 502)
   return texte
 
+-- Rend l'état et le corps, ou nil. Le serveur n'a pas TLS : la requête part
+-- d'un processus fils.
 appeler = (url) ->
-  ok, status, headers, body = pcall(Fetch, url)
-  if not ok
-    return nil, status
-  if status == nil
-    -- Fetch a rendu nil, erreur
-    return nil, headers
-  return status, headers, body
+  morceaux = {}
+  processus.executer(SCRIPTORIUM_EXE,
+    { SCRIPTORIUM_EXE, "-i", "--", "/zip/.lua/scriptorium-web-telecharger.lua", url },
+    unix.environ(), false, (morceau) -> morceaux[#morceaux + 1] = morceau)
+  etat, corps = table.concat(morceaux)\match("^(%d+)\n(.*)$")
+  etat = tonumber(etat)
+  if etat and etat != 0
+    return etat, corps
+  Log(kLogWarn, "GregoBase : " .. tostring(corps))
+  nil
 
 M.telecharger = (id) ->
   id = M.valider_id(id)
   adresse = os.getenv("SCRIPTORIUM_GREGOBASE") or M.ADRESSE
   url = adresse .. "/chant/" .. id .. "/gabc"
-  status, headers, body = appeler(url)
+  status, body = appeler(url)
   if status == nil
     donnees.refus("GregoBase est injoignable : vérifiez la connexion à Internet.", 502)
   if status == 404
@@ -116,7 +122,7 @@ M.telecharger = (id) ->
       n = math.min(tonumber(n) or 1, 40)
       parties = {}
       for i = 1, n
-        s, h, b = appeler(url .. "?elem=" .. i)
+        s, b = appeler(url .. "?elem=" .. i)
         if s == nil
           donnees.refus("GregoBase est injoignable : vérifiez la connexion à Internet.", 502)
         if s != 200

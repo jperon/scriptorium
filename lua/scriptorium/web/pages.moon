@@ -970,9 +970,9 @@ M.libre = (d) ->
       href: grego_id and "https://gregobase.net/chant/" .. grego_id .. "/edit" or nil,
       hidden: not grego_id and "hidden" or nil, target: "_blank", rel: "noopener noreferrer",
       title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site." })
-    options = h.span(case_auto,
+    options = h.span({ class: "options-gabc" }, case_auto,
       h.span({ id: "bloc-gregobase", class: "bloc-gregobase" },
-        champ_id, " ", bouton, " ", lien_g))
+        champ_id, bouton, lien_g))
   refaire = bloc_refaire(nom, d.modele)
   saisie = {
     M.erreur_document(erreur),
