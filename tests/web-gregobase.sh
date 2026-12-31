@@ -108,6 +108,10 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
 PY
 python3 "$travail/grego.py" "$port_grego" >"$travail/grego.log" 2>&1 &
 grego=$!
+for _ in $(seq 100); do
+  (exec 3<>"/dev/tcp/127.0.0.1/$port_grego") 2>/dev/null && break
+  sleep 0.05
+done
 
 demarrer () {
   local essai i
@@ -189,7 +193,16 @@ apres=$(sha256sum "$travail/donnees/documents/grego/libre/gabc/chant.gabc" | awk
 # Identifiant mémorisé : rechargement de /doc.
 obtenir 200 '/doc?nom=grego&fichier=gabc/chant.gabc'
 contient 'value="356"'
-contient 'corriger-gregobase'
+contient 'href="https://gregobase.net/chant/356/edit"'
+
+# Chant ouvert seul (partie, sans fichier).
+obtenir 200 '/doc?nom=grego&partie=gabc/chant.gabc'
+contient 'value="356"'
+poster 200 /gregobase/recuperer -H 'X-Scriptorium: 1' \
+  -d nom=grego -d partie=gabc/chant.gabc -d fichier= -d id=356
+contient '"id":356'
+poster 400 /gregobase/recuperer -H 'X-Scriptorium: 1' \
+  -d nom=grego -d fichier= -d id=356
 
 # Id inexistant (GregoBase renvoie 404).
 poster 404 /gregobase/recuperer -H 'X-Scriptorium: 1' \

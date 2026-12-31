@@ -773,7 +773,7 @@ function initialiserAfficheur() {
     chargerDocument(false);
   } else {
     afficherMessage(
-      "Cliquez sur « Enregistrer et graver » : votre document apparaîtra ici.",
+      "Cliquez sur 🖨 (« Enregistrer et graver ») : votre document apparaîtra ici.",
     );
   }
   return api;

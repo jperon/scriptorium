@@ -435,7 +435,7 @@ M.case = (nom, valeur, coche, texte, genre) ->
   }
 
 BULLE_GRAVER = "Compose le document et crée le PDF"
-M.APERCU_VIDE = "Cliquez sur « Enregistrer et graver » : votre document apparaîtra ici."
+M.APERCU_VIDE = "Cliquez sur 🖨 (« Enregistrer et graver ») : votre document apparaîtra ici."
 
 -- Identifiant du formulaire de la page d'un document : les boutons de la barre
 -- s'y rattachent par l'attribut « form », avec ou sans script.
@@ -956,7 +956,7 @@ M.libre = (d) ->
       " Graver automatiquement" },
     h.span { id: "explication-auto", class: "masque-visuel", explication },
   }
-  est_fichier_gabc = est_gabc(fichier)
+  est_fichier_gabc = est_gabc(source_nom)
   grego_id = est_fichier_gabc and d.grego_id or nil
   options = case_auto
   if est_fichier_gabc

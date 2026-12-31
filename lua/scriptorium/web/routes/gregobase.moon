@@ -13,10 +13,13 @@ M.routes = () ->
           ["/gregobase/recuperer"]: (nom, p) ->
             reglages = acces.exiger_editable(nom)
             partie = acces.valider_partie(nom, reglages, p)
+            -- Chant ouvert depuis un niveau (fichier) ou seul (partie).
             fichier = p.fichier[1]
-            if not fichier or fichier == "" or not fichier\match("%.gabc$")
+            seul = not fichier or fichier == ""
+            fichier = partie or "" if seul
+            if not fichier\match("%.gabc$")
               donnees.refus("Ce n’est pas un chant GABC.", 400)
-            donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
+            donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier) unless seul
             id = gregobase.valider_id(p.id[1])
             texte = gregobase.telecharger(id)
             base = donnees.dossier_editable(contexte.racine, nom, reglages)
