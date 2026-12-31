@@ -38,7 +38,6 @@ test("icônes de la barre d'insertion, avec variante texte", () => {
     gras: "G",
     italique: "I",
     rouge: "🖍︎",
-    chant: "🎼︎",
     musique: "🎵︎",
     image: "🖼︎",
     saut: "⤓",
@@ -53,4 +52,15 @@ test("icônes de la barre d'insertion, avec variante texte", () => {
     assert.equal(ICONES[cle].icone, icone, cle);
     assert.ok(ICONES[cle].libelle, cle);
   }
+});
+
+test("chant : portée grégorienne dessinée, de quatre lignes", () => {
+  const { icone, libelle } = ICONES.chant;
+  assert.match(icone, /^<svg [^>]*aria-hidden="true">.*<\/svg>$/);
+  assert.equal(icone.match(/M0 [\d.]+H22/g).length, 4);
+  const b = fauxBouton();
+  habiller(b, icone, libelle);
+  assert.equal(b.innerHTML, icone);
+  assert.equal(b.textContent, "");
+  assert.equal(b["aria-label"], "Chant");
 });

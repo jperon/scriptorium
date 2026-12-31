@@ -40,12 +40,12 @@ form:has(input[value=periodes][name=mode]:checked) .bloc-jours{display:none}
 .resume{font-weight:bold}
 .mise-en-page input,.mise-en-page select{display:block}
 #recherche-jours input{width:100%}
-button.icone,.bouton.icone{--cote-icone:2.2rem;padding:0;line-height:1;white-space:nowrap;flex:none;text-align:center}
+button.icone,.bouton.icone{--cote-icone:2.2rem;box-sizing:border-box;padding:0;line-height:1;white-space:nowrap;flex:none;text-align:center}
 .disposition-document button.icone,.disposition-document .bouton.icone{--cote-icone:1.75rem;margin:0}
 button.icone,.bouton.icone,.entete .quitter button.icone,.disposition-document .barre-insertion button.icone,.disposition-document .barre-apercu button.icone{width:var(--cote-icone);height:var(--cote-icone);min-width:0;min-height:0;padding:0;font-size:1rem}
 .entete .quitter button.icone{font-size:1.35rem}
-.options-gabc{display:inline-flex;align-items:center}
-#bloc-gregobase{display:inline-flex;align-items:center;gap:.2rem;margin-left:.5rem}
+.options-barre{display:inline-flex;align-items:center;gap:.4rem}
+#bloc-gregobase{display:inline-flex;align-items:center;gap:.2rem}
 #bloc-gregobase input{width:4.6rem;height:1.75rem;box-sizing:border-box;margin:0;padding:0 .3rem;font-size:.85rem}
 a.bouton.icone:not([hidden]){display:inline-flex;align-items:center;justify-content:center}
 button.icone:focus-visible,.bouton.icone:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
