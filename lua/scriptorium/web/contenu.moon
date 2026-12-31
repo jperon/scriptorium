@@ -2,6 +2,7 @@
 
 h = require "scriptorium.web.html"
 donnees = require "scriptorium.web.donnees"
+icones = require "scriptorium.web.icones"
 pages = require "scriptorium.web.pages"
 
 E, case, lien = pages.E, pages.case, pages.lien
@@ -187,9 +188,9 @@ formulaire = (d) ->
     liste_deroulante("profil", d.grandeurs, r.profil),
     mise_en_page(d),
     h.div({ class: "actions-formulaire",
-      h.button({ type: "submit", class: "principal", name: "creer", value: "1",
-        "Créer le document" }),
-      h.button({ type: "submit", "Enregistrer les choix" }),
+      icones.bouton("creer_document", { type: "submit", class: "principal",
+        name: "creer", value: "1", avec_libelle: true }),
+      icones.bouton("enregistrer_choix", { type: "submit" }),
     }),
   })
 
@@ -216,7 +217,7 @@ M.pieces = (d) ->
     h.p({ h.a({ href: lien("/doc", d.nom), "Retour au document " .. E(d.titre) }) }),
     h.form({ method: "post", action: lien("/pieces", d.nom) .. "&amp;jour=" .. E(EscapeParam(d.jour.key)),
       h.fieldset(bloc),
-      h.button({ type: "submit", "Enregistrer" }),
+      icones.bouton("enregistrer", { type: "submit" }),
     }),
     h.p({ class: "note", "Le choix vaut pour ce jour ; gardez au moins une pièce." }),
   })
