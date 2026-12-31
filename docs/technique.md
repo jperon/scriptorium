@@ -371,7 +371,18 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   `gregobase.json`. Le lien « Corriger sur GregoBase » copie la partition sans
   son en-tête (jusqu'à la ligne `%%` comprise) et ouvre
   `https://gregobase.net/chant/<id>/edit` ; il utilise l'identifiant connu
-  (mémorisé, commentaire d'en-tête, ou nom `gabc/<id>.gabc`).
+  (mémorisé, commentaire d'en-tête, ou nom `gabc/<id>.gabc`). Le bouton « ⟳
+  Actualiser les GABC depuis GregoBase » (barre d'un document ou d'une partie,
+  pas sur un GABC) compare les chants cités à l'export nocturne de GregoBase
+  (`/downloads/gregobase.json.gz`, mis en cache dans
+  `<données>/gregobase/gregobase.json.gz` pour 6 h ; > 60 Mo ou JSON inattendu =
+  refus 502) : la page de préparation n'accède pas au réseau, « Comparer » lit
+  l'export et n'affiche que les différences après normalisation (musique seule,
+  casse/accents du premier mot, étoiles, tildes de tête de mot ignorés) ;
+  l'application n'écrit que les fichiers cochés, membres de la liste recalculée
+  et inchangés depuis la comparaison (empreinte), en conservant une version
+  précédente. L'export date de la nuit précédente ; la récupération d'un seul
+  chant donne l'état immédiat.
 - Vue côte à côte (écran ≥ 60 rem) de la saisie et de l'aperçu PDF sur la page
   d'un document éditable (libre ou document à modèle créé) : moitié-moitié au
   départ, séparateur déplaçable à la souris et au clavier, double-clic pour
@@ -610,8 +621,8 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   arrêtée ou interrompue, et se relance.
 - Accès : boucle locale seulement par défaut, en-têtes `Host` et `Origin`
   vérifiés. Pas de mot de passe : `--adresse` ouvre l'interface au réseau.
-  Aucun accès réseau sortant, sauf la récupération d’un chant GregoBase sur
-  clic explicite.
+  Aucun accès réseau sortant, sauf la récupération d’un chant GregoBase ou de
+  son export sur clic explicite.
 - Présentation : un seul jeu de variables CSS dans le `:root` du style commun
   de `lua/scriptorium/web/pages.lua` (couleurs en `light-dark()`,
   `color-scheme: light dark`, polices système, rayons, espacements, ombres) ;
