@@ -67,11 +67,6 @@ M.normaliser = (gabc) ->
   -- étoiles
   s = s\gsub("<c>✳</c>", "*")
   s = s\gsub("✳", "*")
-  -- tildes en tête de mot : début ou après un espace (hors parens traité après)
-  -- On enlève ~ quand il est en tête de mot dans le texte chanté.
-  -- Approximation simple : ~ précédé du début, d'un espace ou d'une ponctuation de mot.
-  s = s\gsub("(^|[%s])~", "%1")
-
   chars = [c for c in utf8_chars(s)]
 
   -- Détecte la fin de la clef initiale : premier groupe (...) au début.
@@ -216,19 +211,11 @@ M.fusionner = (local_, distant) ->
   _, corps_d = separer(distant)
   -- garde forme d'étoile du local
   corps = corps_d
-  a_etoile = (t) -> t\find("<c>✳</c>", 1, true) or t\find("✳", 1, true) or t\find("*", 1, true)
-  if a_etoile(corps_l)
-    local style
-    if corps_l\find("<c>✳</c>", 1, true)
-      style = "<c>✳</c>"
-    elseif corps_l\find("✳", 1, true)
-      style = "✳"
-    else
-      style = "*"
-    corps = corps\gsub("<c>✳</c>", "*")
-    corps = corps\gsub("✳", "*")
-    if style != "*"
-      corps = corps\gsub("%*", style)
+  unless corps_l\find("<c>✳</c>", 1, true)
+    if corps_l\find("✳", 1, true)
+      corps = corps\gsub("<c>✳</c>", "✳")
+    elseif corps_l\find("*", 1, true)
+      corps = corps\gsub("<c>✳</c>", "*")\gsub("✳", "*")
   -- premier mot : garder graphie locale si seule casse/accent diffère
   mot_l, _, _ = extraire_premier_mot(corps_l)
   mot_d, positions_d, chars_d = extraire_premier_mot(corps)

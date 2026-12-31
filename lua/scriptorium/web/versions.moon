@@ -245,4 +245,14 @@ M.diff_lignes = (actuel, choisi) ->
       j = j - 1
   b, changees
 
+-- Même comparaison mot à mot, pour un GABC dont toute la musique tient sur
+-- une ligne : rend les mots (« \n » pour une fin de ligne) et leurs marques.
+en_mots = (texte) ->
+  (texte\gsub("\r", "")\gsub("\n", " \1 ")\gsub("[ \t]+", "\n"))
+
+M.diff_mots = (actuel, choisi) ->
+  mots, changes = M.diff_lignes(en_mots(actuel), en_mots(choisi))
+  return nil unless mots
+  [mot == "\1" and "\n" or mot for mot in *mots], changes
+
 M

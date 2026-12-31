@@ -2,6 +2,7 @@
 -- Aucun accès réseau ailleurs que M.telecharger.
 
 donnees = require("scriptorium.web.donnees")
+processus = require("scriptorium.processus")
 
 M = {}
 
@@ -218,20 +219,25 @@ valider_reponse = (texte, id) ->
     donnees.refus("La réponse de GregoBase est trop volumineuse.", 502)
   return texte
 
+-- Rend l'état et le corps, ou nil. Le serveur n'a pas TLS : la requête part
+-- d'un processus fils.
 appeler = (url) ->
-  ok, status, headers, body = pcall(Fetch, url)
-  if not ok
-    return nil, status
-  if status == nil
-    -- Fetch a rendu nil, erreur
-    return nil, headers
-  return status, headers, body
+  morceaux = {}
+  processus.executer(SCRIPTORIUM_EXE,
+    { SCRIPTORIUM_EXE, "-i", "--", "/zip/.lua/scriptorium-web-telecharger.lua", url },
+    unix.environ(), false, (morceau) -> morceaux[#morceaux + 1] = morceau)
+  etat, corps = table.concat(morceaux)\match("^(%d+)\n(.*)$")
+  etat = tonumber(etat)
+  if etat and etat != 0
+    return etat, corps
+  Log(kLogWarn, "GregoBase : " .. tostring(corps))
+  nil
 
 M.telecharger = (id) ->
   id = M.valider_id(id)
   adresse = os.getenv("SCRIPTORIUM_GREGOBASE") or M.ADRESSE
   url = adresse .. "/chant/" .. id .. "/gabc"
-  status, headers, body = appeler(url)
+  status, body = appeler(url)
   if status == nil
     donnees.refus("GregoBase est injoignable : vérifiez la connexion à Internet.", 502)
   if status == 404
@@ -242,7 +248,7 @@ M.telecharger = (id) ->
       n = math.min(tonumber(n) or 1, 40)
       parties = {}
       for i = 1, n
-        s, h, b = appeler(url .. "?elem=" .. i)
+        s, b = appeler(url .. "?elem=" .. i)
         if s == nil
           donnees.refus("GregoBase est injoignable : vérifiez la connexion à Internet.", 502)
         if s != 200
@@ -290,7 +296,7 @@ decompresser = (corps) ->
     donnees.refus("L’export GregoBase est illisible (décompression).", 502)
   return texte
 
--- Construit la table id -> gabc assemblé à partir du JSON décompressé.
+-- Construit la table id -> éléments GABC à partir du JSON décompressé.
 index_export = (texte) ->
   ok, doc = pcall(DecodeJson, texte)
   if not ok or type(doc) != "table" or type(doc.chants) != "table"
@@ -304,9 +310,11 @@ index_export = (texte) ->
         morceaux = {}
         for _, el in ipairs(gabc.elements)
           if type(el) == "table" and el.type == "gabc" and type(el.content) == "string"
-            morceaux[#morceaux + 1] = el.content
+            -- La plupart des éléments de l'export n'ont ni en-tête ni « %% ».
+            contenu = nettoyer(el.content)
+            morceaux[#morceaux + 1] = contenu\find("%%", 1, true) and contenu or "%%\n" .. contenu
         if #morceaux > 0
-          r[id] = remplacer_etoiles_paroles(assembler_elements(morceaux))
+          r[id] = morceaux
   return r
 
 M.charger_export = (racine) ->
@@ -317,7 +325,7 @@ M.charger_export = (racine) ->
   if not corps
     adresse = os.getenv("SCRIPTORIUM_GREGOBASE") or M.ADRESSE
     url = adresse .. "/downloads/gregobase.json.gz"
-    status, headers, body = appeler(url)
+    status, body = appeler(url)
     if status == nil
       donnees.refus("GregoBase est injoignable : vérifiez la connexion à Internet.", 502)
     if status != 200
@@ -325,14 +333,18 @@ M.charger_export = (racine) ->
     corps = body or ""
     if #corps > 60 * 1024 * 1024
       donnees.refus("L’export GregoBase est trop volumineux.", 502)
+    -- Mis en cache seulement après lecture : un export illisible n'y reste pas.
+    index = index_export(decompresser(corps))
     unix.makedirs(racine .. "/gregobase")
     donnees.ecrire(chemin, corps)
-  texte = decompresser(corps)
-  return index_export(texte)
+    return index
+  return index_export(decompresser(corps))
 
 M.gabc_export = (export_index, id) ->
   idn = tonumber(id)
   return nil unless idn
-  return export_index[idn]
+  morceaux = export_index[idn]
+  return nil unless morceaux
+  remplacer_etoiles_paroles(assembler_elements(morceaux))
 
 return M

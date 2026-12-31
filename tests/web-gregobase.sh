@@ -152,6 +152,10 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
 PY
 python3 "$travail/grego.py" "$port_grego" "$travail/export.json.gz" "$travail/export.count" >"$travail/grego.log" 2>&1 &
 grego=$!
+for _ in $(seq 100); do
+  (exec 3<>"/dev/tcp/127.0.0.1/$port_grego") 2>/dev/null && break
+  sleep 0.05
+done
 
 demarrer () {
   local essai i
@@ -233,7 +237,16 @@ apres=$(sha256sum "$travail/donnees/documents/grego/libre/gabc/chant.gabc" | awk
 # Identifiant mémorisé : rechargement de /doc.
 obtenir 200 '/doc?nom=grego&fichier=gabc/chant.gabc'
 contient 'value="356"'
-contient 'corriger-gregobase'
+contient 'href="https://gregobase.net/chant/356/edit"'
+
+# Chant ouvert seul (partie, sans fichier).
+obtenir 200 '/doc?nom=grego&partie=gabc/chant.gabc'
+contient 'value="356"'
+poster 200 /gregobase/recuperer -H 'X-Scriptorium: 1' \
+  -d nom=grego -d partie=gabc/chant.gabc -d fichier= -d id=356
+contient '"id":356'
+poster 400 /gregobase/recuperer -H 'X-Scriptorium: 1' \
+  -d nom=grego -d fichier= -d id=356
 
 # Id inexistant (GregoBase renvoie 404).
 poster 404 /gregobase/recuperer -H 'X-Scriptorium: 1' \
@@ -300,10 +313,15 @@ cat > "$travail/donnees/documents/lot/libre/document.sil" <<'SIL'
 \begin[papersize=a5]{document}
 \use[module=packages.gabc]
 \cantus{gabc/100.gabc}
-\cantus{gabc/200.gabc}
+\include[src=partes/a.sil]
 \cantus{gabc/300.gabc}
 \end{document}
 SIL
+
+# Le chant 200 est cité par une sous-partie, pas par le maître.
+mkdir -p "$travail/donnees/documents/lot/libre/partes"
+printf '%s\n' '\begin{document}' '\cantus{gabc/200.gabc}' '\end{document}' \
+  > "$travail/donnees/documents/lot/libre/partes/a.sil"
 
 # Mémorise l'empreinte de 200 (comme récupéré précédemment) pour qu'il soit coché.
 emp200=$(python3 -c "import hashlib; t=open('$travail/donnees/documents/lot/libre/gabc/200.gabc','rb').read(); print(hashlib.sha256(t).hexdigest())")
@@ -320,7 +338,10 @@ export = {"chants":[
     {"type":"gabc","content":"name:Populus;\n%%\n(c4) Pó(g)pu(g)lus(g) Do(h)mi(i)nus(j) *(::)\n"}
   ]}},
   {"id":200,"incipit":"Ancien","gabc":{"elements":[
-    {"type":"gabc","content":"name:Ancien;\n%%\n(c4) An(f)ci(g)en(g.) (::)\n"}
+    # Comme dans l'export réel : ni en-tête ni « %% », et plusieurs éléments.
+    {"type":"tex","content":"ignoré"},
+    {"type":"gabc","content":"(c4) An(f)ci(g)en(g.) (::)\r\n"},
+    {"type":"gabc","content":"(c4) 2. Se(f)cún(g)dus(g.) (::)"}
   ]}},
   {"id":300,"incipit":"Autre","gabc":{"elements":[
     {"type":"gabc","content":"name:Autre;\n%%\n(c4) Au(f)tre(g) chant(g.) (::)\n"}
@@ -367,6 +388,8 @@ contient '0 ignoré(s)'
 
 # 200 a été mis à jour.
 grep -q 'An(f)ci(g)en(g.)' "$travail/donnees/documents/lot/libre/gabc/200.gabc" || echec "200 non mis à jour"
+grep -q '2. Se(f)cún(g)dus(g.)' "$travail/donnees/documents/lot/libre/gabc/200.gabc" || echec "second élément de 200 perdu"
+grep -q '^name:Ancien;' "$travail/donnees/documents/lot/libre/gabc/200.gabc" || echec "en-tête de 200 perdu"
 # 300 inchangé.
 grep -q 'Au(f)tre(g) chant(h.)' "$travail/donnees/documents/lot/libre/gabc/300.gabc" || echec "300 modifié alors que non coché"
 

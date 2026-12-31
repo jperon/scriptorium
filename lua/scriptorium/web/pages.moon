@@ -2,6 +2,7 @@
 -- l'utilisateur passe par E (EscapeHtml), attributs compris.
 
 h = require("scriptorium.web.html")
+icones = require("scriptorium.web.icones")
 
 E = (texte) ->
   return EscapeHtml(tostring(texte))
@@ -346,7 +347,7 @@ formulaire_quitter = () ->
   if not M.quitter
     return ""
   return h.form { method: "post", action: "/quitter", class: "quitter",
-    h.button { type: "submit", class: "discret", "Quitter" } }
+    icones.bouton("quitter", { type: "submit", class: "discret" }) }
 
 lien_marque = () ->
   return h.a { class: "marque", href: "/", "Scriptorium" }
@@ -419,8 +420,8 @@ M.confirmer_quitter = (concernes) ->
   return M.page("Une gravure est en cours", {
     h.p(texte),
     h.form { method: "post", action: "/quitter",
-      h.button { type: "submit", name: "confirme", value: "1", class: "danger",
-        "Arrêter la gravure et quitter" } },
+      icones.bouton("confirmer_quitter", { type: "submit", name: "confirme",
+        value: "1", class: "danger", avec_libelle: true }) },
     h.p { h.a { href: "/", "Retour à l'accueil" } },
   })
 
@@ -434,7 +435,7 @@ M.case = (nom, valeur, coche, texte, genre) ->
   }
 
 BULLE_GRAVER = "Compose le document et crée le PDF"
-M.APERCU_VIDE = "Cliquez sur « Enregistrer et graver » : votre document apparaîtra ici."
+M.APERCU_VIDE = "Cliquez sur 🖨 (« Enregistrer et graver ») : votre document apparaîtra ici."
 
 -- Identifiant du formulaire de la page d'un document : les boutons de la barre
 -- s'y rattachent par l'attribut « form », avec ou sans script.
@@ -525,7 +526,7 @@ etat_actions = (etat, graver, pdf, nom, partie, cible_partition) ->
   if graver
     actions[#actions + 1] = h.form { id: "etat-graver", method: "post",
       action: lien("/graver", nom, partie, cible_partition),
-      h.button { type: "submit", title: BULLE_GRAVER, "Graver" } }
+      icones.bouton("graver", { type: "submit", title: BULLE_GRAVER }) }
   actions[#actions + 1] = h.p({ id: "etat-liens", hidden: not pdf and "hidden" or nil },
     h.a({ id: "etat-voir", href: lien("/pdf", nom, partie, cible_partition), "Voir le PDF" }), " · ",
     h.a({ id: "etat-telecharger", href: lien("/pdf", nom, partie, cible_partition) .. "&amp;telecharger=1",
@@ -566,7 +567,7 @@ M.bloc_etat = (nom, etat, pdf, apercu, graver, partie, source, maitre, fichier_o
   cible_pdf = cible_partition or partie
   blocs[#blocs + 1] = h.form({ id: "etat-arreter", method: "post",
     action: lien("/arreter", nom, partie, cible_partition), hidden: not en_cours and "hidden" or nil },
-    h.button { type: "submit", class: "danger", "Arrêter" })
+    icones.bouton("arreter", { type: "submit", class: "danger" }))
   blocs[#blocs + 1] = etat_actions(etat, graver, pdf, nom, partie, cible_partition)
   blocs[#blocs + 1] = etat_journal(journal)
   return h.div(blocs)
@@ -719,14 +720,14 @@ fil_ariane = (fil, nom, apercu) ->
 -- suit les boutons d'enregistrement, « fil » le fil d'Ariane d'un niveau.
 barre_vue = (nom, titre, options, aide_page, fil, avec_plan, apercu) ->
   actions = { class: "actions-document",
-    h.button { type: "submit", form: FORMULAIRE, "Enregistrer" },
-    h.button { type: "submit", form: FORMULAIRE, name: "graver", value: "1",
-      class: "principal", title: BULLE_GRAVER, "Enregistrer et graver" },
+    icones.bouton("enregistrer", { type: "submit", form: FORMULAIRE }),
+    icones.bouton("enregistrer_graver", { type: "submit", form: FORMULAIRE,
+      name: "graver", value: "1", class: "principal", title: BULLE_GRAVER }),
   }
   if avec_plan
-    actions[#actions + 1] = h.button { type: "button", id: "bascule-plan",
+    actions[#actions + 1] = icones.bouton("plan", { type: "button", id: "bascule-plan",
       ["aria-pressed"]: "true", ["aria-controls"]: "panneau-plan",
-      title: "Afficher ou masquer le plan", "Plan" }
+      title: "Afficher ou masquer le plan" })
   if options
     actions[#actions + 1] = options
   fil_html = fil_ariane(fil or {}, nom, apercu)
@@ -737,14 +738,14 @@ barre_vue = (nom, titre, options, aide_page, fil, avec_plan, apercu) ->
     titre_barre,
     h.div(actions),
     h.div { class: "onglets-vue", role: "tablist", ["aria-label"]: "Vue",
-      h.button { type: "button", role: "tab", id: "onglet-saisie",
-        ["aria-controls"]: "panneau-saisie", ["aria-selected"]: "true", "Saisie" },
-      h.button { type: "button", role: "tab", id: "onglet-apercu",
-        ["aria-controls"]: "panneau-apercu", ["aria-selected"]: "false", "Aperçu" },
+      icones.bouton("saisie", { type: "button", role: "tab", id: "onglet-saisie",
+        ["aria-controls"]: "panneau-saisie", ["aria-selected"]: "true" }),
+      icones.bouton("apercu", { type: "button", role: "tab", id: "onglet-apercu",
+        ["aria-controls"]: "panneau-apercu", ["aria-selected"]: "false" }),
     },
     h.div { class: "controles-large",
-      h.button { type: "button", id: "afficher-apercu", ["aria-pressed"]: "true",
-        ["aria-controls"]: "panneau-apercu", hidden: "hidden", "Afficher l'aperçu" },
+      icones.bouton("afficher_apercu", { type: "button", id: "afficher-apercu",
+        ["aria-pressed"]: "true", ["aria-controls"]: "panneau-apercu", hidden: "hidden" }),
     },
     formulaire_quitter(),
   }
@@ -766,8 +767,8 @@ barre_apercu = () ->
         title: "Zoom arrière", "−" },
       h.button { type: "button", id: "apercu-zoom-plus", ["aria-label"]: "Zoom avant",
         title: "Zoom avant", "+" },
-      h.button { type: "button", id: "apercu-largeur", "Largeur" },
-      h.button { type: "button", id: "apercu-page-entiere", "Page entière" },
+      icones.bouton("largeur", { type: "button", id: "apercu-largeur" }),
+      icones.bouton("page_entiere", { type: "button", id: "apercu-page-entiere" }),
     },
     h.div { class: "groupe-apercu groupe-apercu-disposition",
       h.button { type: "button", id: "bascule-apercu", ["aria-pressed"]: "false",
@@ -831,7 +832,7 @@ bloc_repartir = (d) ->
       id: "formulaire-repartir",
       h.input { type: "hidden", name: "empreinte",
         value: E(d.repartir_empreinte or "") },
-      h.button({ type: "submit" }, "Répartir en parties"),
+      icones.bouton("repartir", { type: "submit" }),
     },
   }
 
@@ -863,7 +864,7 @@ panneaux_plan = (d, bloc_repartir) ->
           h.input { type: "file", id: "fichier-joint-plan", name: "fichier", required: "required" },
           h.label { ["for"]: "chemin-joint-plan", "Chemin de destination (optionnel)" },
           h.input { type: "text", id: "chemin-joint-plan", name: "chemin", placeholder: "illustrations/photo.jpg" },
-          h.button { type: "submit", "Envoyer" },
+          icones.bouton("envoyer", { type: "submit" }),
         },
       },
     }),
@@ -931,7 +932,7 @@ bloc_refaire = (nom, modele) ->
   h.div({ class: "refaire" },
     h.p({ class: "note" }, "La grandeur et la mise en page se choisissent à la création et ne changent plus ensuite."),
     h.form { method: "post", action: lien("/refaire", nom),
-      h.button { type: "submit", "Nouveau document à modèle avec les mêmes choix" },
+      icones.bouton("refaire", { type: "submit" }),
     })
 
 M.libre = (d) ->
@@ -955,7 +956,7 @@ M.libre = (d) ->
       " Graver automatiquement" },
     h.span { id: "explication-auto", class: "masque-visuel", explication },
   }
-  est_fichier_gabc = est_gabc(fichier)
+  est_fichier_gabc = est_gabc(source_nom)
   grego_id = est_fichier_gabc and d.grego_id or nil
   options = case_auto
   if est_fichier_gabc
@@ -964,27 +965,19 @@ M.libre = (d) ->
       value: grego_id and tostring(grego_id) or "",
       title: "Identifiant GregoBase (le nombre de l’adresse gregobase.net/chant/…)",
       ["aria-label"]: "Identifiant GregoBase (le nombre de l’adresse gregobase.net/chant/…)" }
-    bouton = h.button { type: "button", id: "recuperer-gregobase",
-      title: "Récupérer depuis GregoBase",
-      ["aria-label"]: "Récupérer depuis GregoBase", "⬇" }
-    lien_g = ""
-    if grego_id
-      lien_g = h.a { href: "https://gregobase.net/chant/" .. grego_id .. "/edit",
-        target: "_blank", rel: "noopener noreferrer", id: "corriger-gregobase",
-        title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site.",
-        "Corriger sur GregoBase" }
-    options = h.span(case_auto,
+    bouton = icones.bouton("recuperer_gregobase", { type: "button", id: "recuperer-gregobase" })
+    lien_g = icones.lien("corriger_gregobase", { id: "corriger-gregobase",
+      href: grego_id and "https://gregobase.net/chant/" .. grego_id .. "/edit" or nil,
+      hidden: not grego_id and "hidden" or nil, target: "_blank", rel: "noopener noreferrer",
+      title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site." })
+    options = h.span({ class: "options-gabc" }, case_auto,
       h.span({ id: "bloc-gregobase", class: "bloc-gregobase" },
-        champ_id, " ", bouton, " ", lien_g))
+        champ_id, bouton, lien_g))
   else
     href = "/gregobase/actualiser?nom=" .. E(nom)
     if partie and partie != ""
       href = href .. "&amp;partie=" .. E(partie)
-    options = h.span(case_auto,
-      " ",
-      h.a { href: href, class: "bouton discret",
-        title: "Actualiser les GABC depuis GregoBase",
-        ["aria-label"]: "Actualiser les GABC depuis GregoBase", "⟳" })
+    options = h.span(case_auto, " ", icones.lien("actualiser_gregobase", { href: href }))
   refaire = bloc_refaire(nom, d.modele)
   saisie = {
     M.erreur_document(erreur),
@@ -1079,7 +1072,7 @@ M.versions = (d) ->
         method: "post",
         action: adresse_versions,
         h.input { type: "hidden", name: "version", value: E(selection.id) },
-        h.button { type: "submit", class: "principal", "Revenir à cette version" },
+        icones.bouton("revenir", { type: "submit", class: "principal" }),
       }
     local contenu
     if d.lignes and d.changees
@@ -1118,19 +1111,17 @@ M.gregobase_actualiser = (d) ->
     elements[#elements + 1] = h.form {
       method: "post",
       action: "/gregobase/comparer?nom=" .. E(nom) .. (d.partie and "&amp;partie=" .. E(d.partie) or ""),
-      h.button { type: "submit", class: "principal", "Comparer avec GregoBase" },
+      icones.bouton("comparer_gregobase", { type: "submit", class: "principal", avec_libelle: true }),
     }
   M.page(titre_page, elements)
 
-diff_details = (lignes, changees) ->
-  return h.p({ class: "note" }, "Texte trop long pour montrer les différences.") unless lignes and changees
+-- Texte d'un chant dont les mots changés sont surlignés.
+texte_marque = (mots, changes) ->
+  return h.p({ class: "note" }, "Texte trop long pour montrer les différences.") unless mots
   morceaux = {}
-  for i, ligne in ipairs(lignes)
-    morceau = E(ligne)
-    if changees[i]
-      morceau = '<mark class="ligne-changee">' .. morceau .. "</mark>"
-    morceaux[#morceaux + 1] = morceau
-  h.pre({ class: "version-texte" }, table.concat(morceaux, "\n"))
+  for i, mot in ipairs(mots)
+    morceaux[i] = changes[i] and mot != "\n" and "<mark>" .. E(mot) .. "</mark>" or E(mot)
+  h.pre({ class: "version-texte" }, (table.concat(morceaux, " ")\gsub(" ?\n ?", "\n")))
 
 M.gregobase_comparer = (d) ->
   nom = d.nom
@@ -1140,14 +1131,17 @@ M.gregobase_comparer = (d) ->
   if #d.differences == 0
     elements[#elements + 1] = h.p("Aucune différence trouvée avec GregoBase.")
   else
-    elements[#elements + 1] = h.p(#d.differences .. " chant(s) différent(s) par rapport à GregoBase. Les lignes sur fond coloré montrent ce qui sera enregistré.")
+    elements[#elements + 1] = h.p(#d.differences .. " chant(s) différent(s) par rapport à GregoBase. Les mots surlignés sont ceux qui changent.")
     items = {}
     for _, diff in ipairs(d.differences)
       coche = diff.coche and "checked" or nil
       mention = diff.statut and h.span({ class: "note" }, " — " .. E(diff.statut)) or ""
       details = h.details {
         h.summary("Voir les différences"),
-        diff_details(diff.lignes, diff.changees),
+        h.p("Ici :"),
+        texte_marque(diff.ici[1], diff.ici[2]),
+        h.p("GregoBase (ce qui sera enregistré) :"),
+        texte_marque(diff.gregobase[1], diff.gregobase[2]),
       }
       items[#items + 1] = h.li {
         h.label {
@@ -1159,14 +1153,14 @@ M.gregobase_comparer = (d) ->
         h.span({ class: "note" }, "(" .. E(diff.fichier) .. ", GregoBase " .. E(tostring(diff.id)) .. ")"),
         mention,
         " ",
-        h.a { href: lien("/doc", nom, d.partie, diff.fichier), "Éditeur" },
+        icones.lien("ouvrir", { href: lien("/doc", nom, d.partie, diff.fichier) }),
         h.input { type: "hidden", name: "vu", value: E(diff.fichier .. "|" .. diff.empreinte) },
         details,
       }
     action = "/gregobase/appliquer?nom=" .. E(nom) .. (d.partie and "&amp;partie=" .. E(d.partie) or "")
     elements[#elements + 1] = h.form { method: "post", action: action,
       h.ul({ class: "versions-liste" }, items),
-      h.button { type: "submit", class: "principal", "Enregistrer les chants cochés" },
+      icones.bouton("enregistrer_coches", { type: "submit", class: "principal", avec_libelle: true }),
     }
   if #(d.sans_id or {}) > 0
     elements[#elements + 1] = h.p({ class: "note" }, "Sans identifiant GregoBase (" .. #d.sans_id .. ") : " .. E(table.concat(d.sans_id, ", ")) .. ".")

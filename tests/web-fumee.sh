@@ -91,12 +91,23 @@ poster () {
 contient () {
   grep -q -- "$1" "$travail/reponse" || echec "« $1 » absent de la réponse"
 }
+# Tout bouton (hors boutons-liens) porte une icône, un title et un aria-label.
+verifier_boutons () {
+  local tags
+  tags=$(grep -o '<button [^>]*>' "$travail/reponse" | grep -v 'class="lien"' || true)
+  while IFS= read -r tag; do
+    [ -n "$tag" ] || continue
+    echo "$tag" | grep -q 'title="' || echec "bouton sans title : $tag"
+    echo "$tag" | grep -q 'aria-label="' || echec "bouton sans aria-label : $tag"
+  done <<< "$tags"
+}
 
 demarrer
 
 obtenir 200 /
 contient 'Aucun document'
 contient 'href="/aide"'
+verifier_boutons
 
 obtenir 200 /aide
 contient 'href="/aide?page=premier"'
@@ -108,5 +119,6 @@ poster 303 /documents -d nom=fumee -d profil=neutre
 obtenir 200 '/doc?nom=fumee'
 contient 'Nouveau document à modèle : fumee'
 contient 'id="formulaire-doc"'
+verifier_boutons
 
 echo "web-fumee : réussi (port $port)"

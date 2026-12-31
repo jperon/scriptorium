@@ -81,10 +81,13 @@ M.routes = () ->
           ["/gregobase/recuperer"]: (nom, p) ->
             reglages = acces.exiger_editable(nom)
             partie = acces.valider_partie(nom, reglages, p)
+            -- Chant ouvert depuis un niveau (fichier) ou seul (partie).
             fichier = p.fichier[1]
-            if not fichier or fichier == "" or not fichier\match("%.gabc$")
+            seul = not fichier or fichier == ""
+            fichier = partie or "" if seul
+            if not fichier\match("%.gabc$")
               donnees.refus("Ce n’est pas un chant GABC.", 400)
-            donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
+            donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier) unless seul
             id = gregobase.valider_id(p.id[1])
             texte = gregobase.telecharger(id)
             base = donnees.dossier_editable(contexte.racine, nom, reglages)
@@ -114,7 +117,8 @@ M.routes = () ->
                 continue
               if compare.normaliser(texte_local) != compare.normaliser(distant)
                 fusion = compare.fusionner(texte_local, distant)
-                lignes, changees = versions.diff_lignes(texte_local, fusion)
+                retires, marques_retires = versions.diff_mots(fusion, texte_local)
+                ajoutes, marques_ajoutes = versions.diff_mots(texte_local, fusion)
                 emp_local = donnees.empreinte(texte_local)
                 emp_memo = empreinte_memorisee(base, src)
                 local statut, coche
@@ -133,8 +137,8 @@ M.routes = () ->
                   id: id,
                   incipit: incipit\match("^%s*(.-)%s*$") or incipit,
                   fusion: fusion,
-                  lignes: lignes,
-                  changees: changees,
+                  ici: { retires, marques_retires },
+                  gregobase: { ajoutes, marques_ajoutes },
                   empreinte: emp_local,
                   statut: statut,
                   coche: coche,
@@ -201,8 +205,6 @@ M.routes = () ->
                 ignores[#ignores + 1] = { fichier: fichier, raison: "absent de l’export GregoBase" }
                 continue
               fusion = compare.fusionner(texte_local, distant)
-              -- valider avant écriture
-              donnees.valider_fichier(contexte.racine, nom, reglages, partie, fichier)
               ok, err = pcall(donnees.enregistrer_fichier, contexte.racine, nom, fusion, reglages, fichier, { forcer: true })
               if not ok
                 ignores[#ignores + 1] = { fichier: fichier, raison: "enregistrement refusé" }
