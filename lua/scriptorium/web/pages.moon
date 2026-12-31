@@ -494,12 +494,6 @@ est_gabc = (chemin) ->
 est_partition_fichier = (chemin) ->
   return type(chemin) == "string" and (chemin\match("%.gabc$") or chemin\match("%.ly$") or chemin\match("%.ily$")) != nil
 
--- Identifiant GregoBase d'une pièce gabc/<id>.gabc : numérique, sans zéro
--- initial, avant les pièces locales (à partir de 900000, absentes du site).
-id_gregobase = (fichier) ->
-  id = fichier and fichier\match("^gabc/([1-9]%d*)%.gabc$")
-  return id and tonumber(id) < 900000 and id or nil
-
 -- Cible du lien « Aller à la ligne » : la page courante si l'erreur désigne
 -- le fichier édité, le maître sans partie s'il désigne le maître, sinon la
 -- page du fragment désigné. Un GABC s'ouvre dans le niveau courant.
@@ -962,14 +956,23 @@ M.libre = (d) ->
       " Graver automatiquement" },
     h.span { id: "explication-auto", class: "masque-visuel", explication },
   }
-  grego_id = id_gregobase(fichier or d.partie)
+  est_fichier_gabc = est_gabc(fichier)
+  grego_id = est_fichier_gabc and d.grego_id or nil
   options = case_auto
-  if grego_id
+  if est_fichier_gabc
+    champ_id = h.input { type: "number", min: "1", id: "id-gregobase",
+      class: "id-gregobase",
+      value: grego_id and tostring(grego_id) or "",
+      title: "Identifiant GregoBase (le nombre de l’adresse gregobase.net/chant/…)",
+      ["aria-label"]: "Identifiant GregoBase (le nombre de l’adresse gregobase.net/chant/…)" }
+    bouton = icones.bouton("recuperer_gregobase", { type: "button", id: "recuperer-gregobase" })
+    lien_g = icones.lien("corriger_gregobase", { id: "corriger-gregobase",
+      href: grego_id and "https://gregobase.net/chant/" .. grego_id .. "/edit" or nil,
+      hidden: not grego_id and "hidden" or nil, target: "_blank", rel: "noopener noreferrer",
+      title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site." })
     options = h.span(case_auto,
-      h.a { href: "https://gregobase.net/chant/" .. grego_id .. "/edit",
-        target: "_blank", rel: "noopener noreferrer", id: "corriger-gregobase",
-        title: "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site.",
-        "Corriger sur GregoBase" })
+      h.span({ id: "bloc-gregobase", class: "bloc-gregobase" },
+        champ_id, " ", bouton, " ", lien_g))
   refaire = bloc_refaire(nom, d.modele)
   saisie = {
     M.erreur_document(erreur),

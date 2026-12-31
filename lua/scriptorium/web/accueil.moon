@@ -43,10 +43,10 @@ menu = (d) ->
 actions = (d, local_seul) ->
   if d.editable and not local_seul
     return h.p { class: "note", "S’ouvre seulement sur l’ordinateur où tourne Scriptorium." }
-  libelle = d.type == "modele" and not d.editable and "Continuer" or "Ouvrir"
+  cle = d.type == "modele" and not d.editable and "continuer" or "ouvrir"
   h.div { class: "actions-ligne",
-    h.a({ class: "bouton", href: lien("/doc", d.nom), libelle }),
-    (d.pdf and h.a({ class: "bouton", href: lien("/pdf", d.nom) .. "&amp;apercu=1", "PDF" }) or ""),
+    icones.lien(cle, { href: lien("/doc", d.nom) }),
+    (d.pdf and icones.lien("pdf", { href: lien("/pdf", d.nom) .. "&amp;apercu=1" }) or ""),
     menu(d),
   }
 
@@ -125,7 +125,7 @@ M.accueil = (d) ->
     d.jete and h.p({ class: "message", role: "status",
       "Le document a été mis à la corbeille. Rien n’est effacé : il se trouve dans le dossier " .. E(d.jete) }) or "",
     #d.documents > 0 and h.p({ class: "actions-ligne",
-      h.a { class: "bouton", href: "#nouveau-document", "Nouveau document" } }) or "",
+      icones.lien("nouveau_document", { href: "#nouveau-document" }) }) or "",
     h.h2 "Vos documents",
     liste(d),
     h.h2({ id: "nouveau-document" }, "Nouveau document"),

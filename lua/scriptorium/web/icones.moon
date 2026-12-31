@@ -30,13 +30,19 @@ ICONES = {
   ajouter: { "➕", "Ajouter" },
   retirer: { "🗑", "Retirer" },
   annuler: { "✖", "Annuler" },
+  recuperer_gregobase: { "⬇", "Récupérer depuis GregoBase" },
+  corriger_gregobase: { "📝", "Corriger sur GregoBase" },
+  ouvrir: { "📂", "Ouvrir" },
+  continuer: { "📂", "Continuer" },
+  pdf: { "📄", "PDF" },
+  nouveau_document: { "➕", "Nouveau document" },
 }
 
 M = { ICONES: ICONES }
 
 -- attributs.title, s'il existe, est l'explication gardée après le libellé ;
 -- avec_libelle garde le libellé visible à côté de l'icône (actions risquées).
-M.bouton = (cle, attributs) ->
+element = (balise, cle, attributs) ->
   entree = ICONES[cle]
   error "Icône inconnue : #{cle}" unless entree
   icone, libelle = entree[1], entree[2]
@@ -50,8 +56,15 @@ M.bouton = (cle, attributs) ->
   avec_libelle = attrs.avec_libelle
   attrs.avec_libelle = nil
   if avec_libelle
-    return h.button(attrs, icone .. " " .. libelle)
+    return h[balise](attrs, icone .. " " .. libelle)
   attrs.class = attrs.class and "#{attrs.class} icone" or "icone"
-  h.button(attrs, icone)
+  h[balise](attrs, icone)
+
+M.bouton = (cle, attributs) -> element("button", cle, attributs)
+
+-- Lien présenté comme un bouton.
+M.lien = (cle, attributs) ->
+  attributs.class = "bouton"
+  element("a", cle, attributs)
 
 M

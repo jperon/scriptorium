@@ -198,6 +198,7 @@
             "gregobase.selapa.net") ..
           ") offre beaucoup de chants déjà saisis en GABC. Vous pouvez copier le code d’un chant et le coller dans votre document à la place de l’exemple, en gardant la partie qui commence par la clé, comme " ..
           k("(c4)") .. " ou " .. k("(c3)") .. "."),
+        h.p("Quand vous modifiez un chant, vous pouvez aussi indiquer son numéro GregoBase (le nombre dans l’adresse du chant sur le site) puis cliquer sur « Récupérer depuis GregoBase ». Le texte reçu remplace celui de l’éditeur, sans être enregistré : relisez-le, puis enregistrez si cela vous convient (Ctrl+Z annule)."),
       },
     },
   }
