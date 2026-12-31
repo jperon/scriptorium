@@ -41,7 +41,7 @@
       blocs: {
         h.ol({
           c.etape("Cliquez dans la grande zone de texte à gauche, puis remplacez les mots du modèle par les vôtres.",
-            "le curseur clignote dans le texte. Les numéros de ligne sont à gauche ; au-dessus, la barre « Titre », « G », « I », « Rouge », « Chant », « Musique », « Image », « Saut » insère des commandes à votre place."),
+            "le curseur clignote dans le texte. Les numéros de ligne sont à gauche ; au-dessus, la barre « Titre », « G », « I », « Rouge », « Grégorien (gabc) », « Musique (ly) », « Image », « Saut » insère des commandes à votre place."),
           c.etape("Pour corriger une faute, sélectionnez le mot et tapez le bon."),
           c.etape("Pour enregistrer sans graver tout de suite, cliquez sur « Enregistrer » (ou appuyez sur Ctrl+S).",
             "le message « Enregistré. » s’affiche quelques instants sous le texte."),

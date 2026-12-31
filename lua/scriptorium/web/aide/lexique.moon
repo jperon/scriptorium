@@ -42,7 +42,7 @@
           terme("Barre", "Trait vertical qui sépare les phrases du chant : , ; : et :: (double barre de fin)."),
           terme("Épisème", "Petit trait horizontal tracé au-dessus ou au-dessous d’une note grégorienne pour l’allonger ; il s’écrit avec _ en GABC."),
           terme("Point d’augmentation", "Point placé après une note grégorienne pour l’allonger ; il s’écrit avec . en GABC."),
-          terme("LilyPond", "Langage de partition moderne utilisé dans le bloc créé par le bouton « Musique » ; il écrit notes, durées, altérations, mesures et paroles."),
+          terme("LilyPond", "Langage de partition moderne utilisé dans le bloc créé par le bouton « Musique (ly) » ; il écrit notes, durées, altérations, mesures et paroles."),
           terme("Lettres de note", "En GABC, les lettres a à m donnent la hauteur des notes ; a est la plus basse et m la plus haute."),
           terme("Syllabe", "Partie d’un mot imprimée sous une note ou un neume. En GABC, elle s’écrit juste avant ses notes entre parenthèses."),
         }),

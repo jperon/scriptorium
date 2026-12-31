@@ -18,7 +18,7 @@
     {
       id: "bloc", titre: "Le bloc de musique",
       blocs: {
-        h.p("Pour écrire une partition moderne, cliquez sur le bouton « Musique » de la barre. Il ajoute la ligne ",
+        h.p("Pour écrire une partition moderne, cliquez sur le bouton « Musique (ly) » de la barre. Il ajoute la ligne ",
           k("\\use[module=packages.lilypond]") .. " en tête du document si elle manque, puis ouvre un bloc :"),
         h.p(k("\\begin[type=lilypond]{raw}") .. " … " .. k("\\end{raw}") .. "."),
         h.p("La musique à l’intérieur est écrite en LilyPond, un langage de partition. Gardez le mot ",

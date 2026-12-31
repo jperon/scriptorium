@@ -31,7 +31,7 @@
     {
       id: "principe", titre: "Le principe du GABC",
       blocs: {
-        h.p("Un chant grégorien s’écrit avec un texte et des notes en lettres, dans un bloc créé par le bouton « Chant » de la barre. Le bouton ajoute la ligne " ..
+        h.p("Un chant grégorien s’écrit avec un texte et des notes en lettres, dans un bloc créé par le bouton « Grégorien (gabc) » de la barre. Le bouton ajoute la ligne " ..
           k("\\use[module=packages.gabc]") .. " en tête du document si elle manque, puis ouvre le bloc par " ..
           k("\\begin[initial=none]{gabc}") .. " et le ferme par " .. k("\\end{gabc}") .. "."),
         h.p("À l’intérieur de ce bloc, chaque syllabe du texte est suivie immédiatement de ses notes entre parenthèses : " ..
@@ -151,7 +151,7 @@
           h.li("Oubli de " .. k("\\use[module=packages.gabc]") ..
             " : le message dit " ..
             k("Commande inconnue : « \\gabc ». Ajoutez « \\use[module=packages.gabc] » en tête du document.") ..
-            " Utilisez le bouton « Chant », qui l’ajoute."),
+            " Utilisez le bouton « Grégorien (gabc) », qui l’ajoute."),
           h.li("Oubli de " .. k("\\end{gabc}") .. " : le message dit " ..
             k("Un « \\begin » n'a pas son « \\end », ou une accolade « } » est en trop.") ..
             " Ajoutez la ligne " .. k("\\end{gabc}") .. " après les notes."),

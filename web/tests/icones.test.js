@@ -62,5 +62,5 @@ test("chant : portée grégorienne dessinée, de quatre lignes", () => {
   habiller(b, icone, libelle);
   assert.equal(b.innerHTML, icone);
   assert.equal(b.textContent, "");
-  assert.equal(b["aria-label"], "Chant");
+  assert.equal(b["aria-label"], "Grégorien (gabc)");
 });
