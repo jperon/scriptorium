@@ -42,6 +42,7 @@ import {
 import { tags } from "@lezer/highlight";
 import { langueGabc, langueLy, langueSile } from "./langage.js";
 import { creerBarre } from "./barre.js";
+import { ICONES, habiller } from "./icones.js";
 import { sourceCompletion } from "./completion.js";
 import { inserer } from "./insertion.js";
 import { marqueErreur, marquer, position } from "./erreur.js";
@@ -612,9 +613,8 @@ function initialiser() {
     if (outil) {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = "↔ PDF";
-      b.title = "Montrer cette ligne dans l’aperçu (Ctrl+clic dans le code)";
-      b.setAttribute("aria-label", "Montrer cette ligne dans l’aperçu");
+      habiller(b, ICONES.pdf.icone, ICONES.pdf.libelle,
+        "Montrer cette ligne dans l’aperçu (Ctrl+clic dans le code)");
       b.tabIndex = -1;
       b.addEventListener("click", () => {
         const ligneObj = vue.state.doc.lineAt(vue.state.selection.main.head);

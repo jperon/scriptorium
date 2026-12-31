@@ -15,6 +15,7 @@
           c.etape("Regardez en haut de la page.",
             "le lien « Documents », le lien « Aide » et, sur l’ordinateur où tourne Scriptorium, le bouton « Quitter » (à gauche, près de « Documents » ; sur la page d’un document, il est à droite)."),
         }),
+        h.p({ class: "note" }, "Les boutons portent une icône : le nom de chacun s’affiche au survol."),
         h.p({ class: "note" }, "Si un message ressemblant à « Exec format error » apparaît après un double-clic, ouvrez la page " ..
           h.a({ href: c.lien_page("problemes") }, "Quand quelque chose ne va pas") .. "."),
         c.figure("accueil.webp", "La page d’accueil de Scriptorium, avec la liste des documents et le formulaire « Nouveau document »."),

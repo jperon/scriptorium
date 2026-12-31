@@ -40,4 +40,6 @@ form:has(input[value=periodes][name=mode]:checked) .bloc-jours{display:none}
 .resume{font-weight:bold}
 .mise-en-page input,.mise-en-page select{display:block}
 #recherche-jours input{width:100%}
+button.icone,.bouton.icone,.entete .quitter button.icone,.disposition-document button.icone,.disposition-document .barre-insertion button.icone,.disposition-document .barre-apercu button.icone{width:2.2rem;height:2.2rem;min-width:2.2rem;min-height:2.2rem;padding:0;line-height:1;white-space:nowrap;flex:none;text-align:center}
+button.icone:focus-visible,.bouton.icone:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 ]]

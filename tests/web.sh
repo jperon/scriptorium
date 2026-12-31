@@ -190,7 +190,7 @@ contient () {
 }
 contient_quitter () {
   contient 'action="/quitter"'
-  contient '>Quitter<'
+  contient 'title="Quitter"'
 }
 # Requête de plage : 206, en-têtes et octets comparés au fichier.
 verifier_plage () {
@@ -411,8 +411,8 @@ contient 'id="formulaire-doc"'
 contient 'id="resume-gravure"'
 contient 'Le livre contiendra tout le modèle (première gravure : plusieurs heures).'
 contient 'class="modele"'
-contient '>Créer le document<'
-contient '>Enregistrer les choix<'
+contient 'title="Créer le document"'
+contient 'title="Enregistrer les choix"'
 contient 'src="/confort.js"'
 ! grep -q 'id="panneau-apercu"' message || echec "aperçu présent sur la page de préparation"
 ! grep -q 'id="panneau-saisie"' message || echec "panneau de saisie présent sur la page de préparation"
@@ -1331,8 +1331,8 @@ contient 'Nouveau document à modèle : Mes jours'
 contient 'id="resume-gravure"'
 contient 'Aucun jour choisi pour l’instant.'
 contient 'src="/confort.js"'
-contient '>Créer le document<'
-contient '>Enregistrer les choix<'
+contient 'title="Créer le document"'
+contient 'title="Enregistrer les choix"'
 ! grep -q 'id="panneau-apercu"' message || echec "aperçu sur la page de préparation"
 ! grep -q 'role="separator"' message || echec "séparateur sur la page de préparation"
 ! grep -q 'href="/suivi' message || echec "lien Suivi sur la page de préparation"
@@ -3349,7 +3349,7 @@ obtenir 200 /aide
 contient 'href="/aide?page=premier"'
 obtenir 200 '/aide?page=lexique'
 ! grep -q 'action="/quitter"' message || echec "bouton Quitter visible hors boucle locale"
-! grep -q '>Quitter<' message || echec "bouton Quitter visible hors boucle locale"
+! grep -q 'title="Quitter"' message || echec "bouton Quitter visible hors boucle locale"
 poster 403 /quitter -d ''
 contient 'boucle locale'
 obtenir 200 /
@@ -3430,7 +3430,7 @@ demarrer
 obtenir 200 /
 contient 'value="vide"'
 contient 'Les données du modèle n'
-contient 'Créer'
+contient 'title="Créer"'
 pas_autofermants
 ! grep -q '<select' message || echec "sélecteur proposé sans données du modèle"
 poster 303 /documents -d nom=sans -d type=libre
