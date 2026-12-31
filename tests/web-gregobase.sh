@@ -88,6 +88,35 @@ class H(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corps)
             return
+        if self.path == '/chant/358/gabc':
+            # Etoile dans le texte chante : doit devenir <c>✳</c>.
+            corps = b"name:Star;\n%%\n(c4) A(g)men(g) *(::)\n"
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain')
+            self.end_headers()
+            self.wfile.write(corps)
+            return
+        if self.path == '/chant/260/gabc':
+            corps = b'This chant has 2 GABC elements: choose one with &elem=1 to 2'
+            self.send_response(400)
+            self.send_header('Content-Type', 'text/plain')
+            self.end_headers()
+            self.wfile.write(corps)
+            return
+        if self.path == '/chant/260/gabc?elem=1':
+            corps = b"name:Sanctus;\n%%\n(c4) SAn(g)ctus(g.) (::)\n"
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain')
+            self.end_headers()
+            self.wfile.write(corps)
+            return
+        if self.path == '/chant/260/gabc?elem=2':
+            corps = b"name:Sanctus;\n%%\n(c4) BE(g)ne(g)dic(g.) (::)\n"
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain')
+            self.end_headers()
+            self.wfile.write(corps)
+            return
         if self.path == '/chant/777/gabc':
             corps = b"pas de separateur"
             self.send_response(200)
@@ -214,5 +243,16 @@ poster 200 /gregobase/recuperer -H 'X-Scriptorium: 1' \
 contient '"id":259'
 contient 'Ky(f)ri(g)e'
 contient 'Chri(h)ste'
+
+# Etoile du texte chanté remplacée (remplacer_etoiles_paroles).
+poster 200 /gregobase/recuperer -H 'X-Scriptorium: 1' \
+  -d nom=grego -d fichier=gabc/chant.gabc -d id=358
+contient '<c>✳</c>'
+
+# Assemblage multi-éléments : seconde majuscule des éléments suivants abaissée.
+poster 200 /gregobase/recuperer -H 'X-Scriptorium: 1' \
+  -d nom=grego -d fichier=gabc/chant.gabc -d id=260
+contient 'SAn(g)ctus'
+contient 'Be(g)ne(g)dic'
 
 echo "web-gregobase : réussi"

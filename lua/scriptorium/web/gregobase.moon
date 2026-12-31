@@ -85,6 +85,132 @@ suite_element = (texte) ->
   corps = texte\match("^%%%%[^\n]*\n(.*)$")
   return corps
 
+-- Seconde majuscule d'un début de pièce ramenée en minuscule (comme
+-- gabc_cache.read_gabc) : « SAn(g)ctus » -> « San(g)ctus ».
+minuscule_debut = (chunk) ->
+  (chunk\gsub("^(%s*%b()%s*)(%u)(%u)", ((avant, a, b) -> avant .. a .. b\lower!), 1))
+
+-- Remplace les astérisques de division du texte chanté par ✳ (U+2733).
+-- Port de gabc_cache.remplacer_etoiles_paroles (réutilisé si exporté).
+remplacer_etoiles_paroles_local = (gabc) ->
+  local entete, corps
+  if gabc\sub(1, 2) == "%%"
+    entete = "%%"
+    corps = gabc\sub(3)
+  else
+    separation = gabc\find("\n%%", 1, true)
+    return gabc unless separation
+    entete = gabc\sub(1, separation + 2)
+    corps = gabc\sub(separation + 3)
+  sortie = {}
+  i = 1
+  profondeur = 0
+  dans_c = false
+  commentaire = false
+  debut_ligne = 1
+  while i <= #corps
+    c = corps\sub(i, i)
+    if c == "\n"
+      commentaire = false
+      debut_ligne = i + 1
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif commentaire
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif c == "\\"
+      sortie[#sortie + 1] = c
+      if i < #corps
+        sortie[#sortie + 1] = corps\sub(i + 1, i + 1)
+        i += 2
+      else
+        i += 1
+    elseif c == "%"
+      commentaire = true
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif c == "<" and profondeur == 0
+      reste = corps\sub(i)
+      tag = reste\match("^<([%a]+)>")
+      fermeture = reste\match("^</([%a]+)>")
+      nom = (tag or fermeture) and (tag or fermeture)\lower()
+      if fermeture and nom == "c"
+        dans_c = false
+        sortie[#sortie + 1] = c
+        i += 1
+      elseif tag and nom == "c"
+        dans_c = true
+        sortie[#sortie + 1] = c
+        i += 1
+      elseif tag and (nom == "sp" or nom == "v" or nom == "alt")
+        _, fin = corps\find("</" .. nom .. ">", i + 1, true)
+        if fin
+          bloc = corps\sub(i, fin)
+          sortie[#sortie + 1] = bloc
+          dernier_saut = nil
+          for p in bloc\gmatch("()\n")
+            dernier_saut = p
+          if dernier_saut
+            debut_ligne = i + dernier_saut
+          i = fin + 1
+        else
+          sortie[#sortie + 1] = corps\sub(i)
+          i = #corps + 1
+      else
+        sortie[#sortie + 1] = c
+        i += 1
+    elseif c == "("
+      profondeur += 1
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif c == ")" and profondeur > 0
+      profondeur -= 1
+      sortie[#sortie + 1] = c
+      i += 1
+    elseif c == "*"
+      run = 0
+      while i + run <= #corps and corps\sub(i + run, i + run) == "*"
+        run += 1
+      fin_ligne = corps\find("\n", i, true) or (#corps + 1)
+      ligne = corps\sub(debut_ligne, fin_ligne - 1)
+      ligne = ligne\gsub("%%.*", "")
+      if profondeur == 0 and ligne\find("(", 1, true)
+        if dans_c
+          sortie[#sortie + 1] = string.rep("✳", run)
+        else
+          sortie[#sortie + 1] = "<c>" .. string.rep("✳", run) .. "</c>"
+      else
+        sortie[#sortie + 1] = string.rep("*", run)
+      i += run
+    else
+      sortie[#sortie + 1] = c
+      i += 1
+  entete .. table.concat(sortie)
+
+ok_cache, cache_gabc = pcall(require, "gabc_cache")
+remplacer_etoiles_paroles = if ok_cache and type(cache_gabc) == "table" and type(cache_gabc.remplacer_etoiles_paroles) == "function"
+  cache_gabc.remplacer_etoiles_paroles
+else
+  remplacer_etoiles_paroles_local
+
+-- Assemble des éléments GABC (chacun avec son en-tête) comme read_gabc :
+-- seul l'en-tête du premier est gardé, les suivants sont décapités puis
+-- leur début à double majuscule est ramené en minuscule.
+assembler_elements = (elements) ->
+  parties = {}
+  for i, texte in ipairs(elements)
+    if i == 1
+      parties[#parties + 1] = texte\gsub("\n$", "")
+    else
+      suite = suite_element(texte)
+      if suite
+        suite = minuscule_debut(suite)
+        parties[#parties + 1] = suite\gsub("^\n+", "")\gsub("\n$", "")
+  table.concat(parties, "\n") .. "\n"
+
+M.assembler_elements = assembler_elements
+M.remplacer_etoiles_paroles = remplacer_etoiles_paroles
+
 valider_reponse = (texte, id) ->
   if type(texte) != "string" or texte\match("^%s*$") or not a_separateur(texte)
     donnees.refus("La réponse de GregoBase ne ressemble pas à un chant GABC.", 502)
@@ -123,17 +249,12 @@ M.telecharger = (id) ->
           donnees.refus("GregoBase n’a pas pu fournir l’élément " .. i .. " du chant " .. id .. ".", 502)
         texte = nettoyer(b or "")
         texte = valider_reponse(texte, id)
-        if i == 1
-          parties[#parties + 1] = texte\gsub("\n$", "")
-        else
-          suite = suite_element(texte)
-          if suite
-            parties[#parties + 1] = suite\gsub("^\n+", "")\gsub("\n$", "")
-      texte = table.concat(parties, "\n") .. "\n"
+        parties[#parties + 1] = texte
+      texte = remplacer_etoiles_paroles(assembler_elements(parties))
       return valider_reponse(texte, id)
   if status != 200
     donnees.refus("GregoBase a refusé la demande (réponse " .. tostring(status) .. ").", 502)
-  texte = nettoyer(body or "")
+  texte = remplacer_etoiles_paroles(nettoyer(body or ""))
   return valider_reponse(texte, id)
 
 return M
