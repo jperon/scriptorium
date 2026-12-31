@@ -355,9 +355,11 @@ function initialiser() {
 
   // Copie synchrone : une copie différée échouerait dès que le nouvel onglet
   // prend la main.
-  const lienGrego = document.getElementById("corriger-gregobase");
-  if (lienGrego) {
-    lienGrego.addEventListener("click", () => {
+  const blocGrego = document.getElementById("bloc-gregobase");
+  if (blocGrego) {
+    blocGrego.addEventListener("click", (e) => {
+      const lien = e.target.closest("#corriger-gregobase");
+      if (!lien) return;
       const copie = document.createElement("textarea");
       copie.value = sansEntete(window.editeurScriptorium.contenu());
       copie.style.position = "fixed";
@@ -717,6 +719,94 @@ function initialiser() {
     adresse.hash = "#ligne-" + String(r.l);
     window.location.href = adresse.pathname + adresse.search + adresse.hash;
   });
+
+  const boutonGrego = document.getElementById("recuperer-gregobase");
+  const champGrego = document.getElementById("id-gregobase");
+  if (boutonGrego && champGrego) {
+    const messageDoc = () => document.getElementById("message-document");
+    const majLienGrego = (id) => {
+      if (!id) return;
+      let lien = document.getElementById("corriger-gregobase");
+      const href = "https://gregobase.net/chant/" + id + "/edit";
+      if (!lien) {
+        lien = document.createElement("a");
+        lien.id = "corriger-gregobase";
+        lien.target = "_blank";
+        lien.rel = "noopener noreferrer";
+        lien.title =
+          "Copie la partition et ouvre sa page de modification sur GregoBase. La connexion se fait sur le site.";
+        lien.textContent = "Corriger sur GregoBase";
+        const bloc = document.getElementById("bloc-gregobase");
+        if (bloc) {
+          bloc.appendChild(document.createTextNode(" "));
+          bloc.appendChild(lien);
+        }
+      }
+      lien.href = href;
+    };
+    const recupererGrego = async () => {
+      const id = (champGrego.value || "").trim();
+      const msg = messageDoc();
+      if (!id) {
+        if (msg) msg.textContent = "Indiquez l’identifiant GregoBase (le nombre de l’adresse).";
+        return;
+      }
+      boutonGrego.disabled = true;
+      champGrego.disabled = true;
+      if (msg) msg.textContent = "Récupération depuis GregoBase…";
+      try {
+        const params = new URLSearchParams();
+        params.set("nom", nom);
+        if (partie) params.set("partie", partie);
+        params.set("fichier", fichier);
+        params.set("id", id);
+        const reponse = await fetch("/gregobase/recuperer", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+            "X-Scriptorium": "1",
+          },
+          body: params.toString(),
+        });
+        const texte = await reponse.text();
+        let data = null;
+        try { data = JSON.parse(texte); } catch (_e) {}
+        if (!reponse.ok) {
+          let message = "Impossible de récupérer le chant.";
+          if (data && data.message) message = data.message;
+          else if (!data) {
+            const doc = new DOMParser().parseFromString(texte, "text/html");
+            const err = doc.querySelector(".erreur");
+            if (err && err.textContent.trim()) message = err.textContent.trim();
+          }
+          if (msg) msg.textContent = message;
+          return;
+        }
+        const nouveau = data && typeof data.texte === "string" ? data.texte : "";
+        const idRecu = data && data.id ? data.id : id;
+        vue.dispatch({
+          changes: { from: 0, to: vue.state.doc.length, insert: nouveau },
+          scrollIntoView: true,
+          userEvent: "input",
+        });
+        champGrego.value = String(idRecu);
+        majLienGrego(idRecu);
+        if (msg) msg.textContent = "Chant " + idRecu + " récupéré : relisez, puis enregistrez (Ctrl+Z pour annuler).";
+      } catch (_e) {
+        if (msg) msg.textContent = "Impossible de récupérer le chant.";
+      } finally {
+        boutonGrego.disabled = false;
+        champGrego.disabled = false;
+      }
+    };
+    boutonGrego.addEventListener("click", recupererGrego);
+    champGrego.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        recupererGrego();
+      }
+    });
+  }
 
   form.addEventListener("submit", () => {
     synchroniser();

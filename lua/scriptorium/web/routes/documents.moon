@@ -167,6 +167,9 @@ page_document = (nom, erreur, code, partie, fichier, message, apercu_mode) ->
       d.source_nom = fichier
       d.source = donnees.lire_fichier(contexte.racine, nom, reglages, fichier)
       ext = donnees.extension_fichier(fichier)
+      if ext == ".gabc"
+        base = donnees.dossier_editable(contexte.racine, nom, reglages)
+        d.grego_id = require("scriptorium.web.gregobase").identifiant(base, fichier, d.source or "")
       if ext == ".ly"
         nom_f = fichier\match("([^/]+)$") or fichier
         d.titre_piece = nom_f

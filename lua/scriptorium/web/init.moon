@@ -301,6 +301,7 @@ routes = {
 for _, module_route in ipairs({ require("scriptorium.web.routes.partition"),
     require("scriptorium.web.routes.plan"),
     require("scriptorium.web.routes.gravure"),
+    require("scriptorium.web.routes.gregobase"),
     require("scriptorium.web.routes.documents") }) do
   for methode, r in pairs(module_route.routes()) do
     for chemin, handler in pairs(r) do
