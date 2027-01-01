@@ -66,6 +66,43 @@ chemin_curl() {
   fi
 }
 
+# curl enveloppé : transforme les --data-urlencode "champ=valeur" dont la valeur
+# contient un octet non ASCII ou un retour à la ligne, en "champ@fichier"
+# (fichier temporaire, sans retour ajouté), pour que curl natif sous Windows
+# reçoive l'UTF-8 via un fichier plutôt que dans la ligne de commande.
+curl() {
+  local -a args=()
+  local prev="" arg champ valeur fichier nonascii
+  for arg in "$@"; do
+    if [ "$prev" = "--data-urlencode" ]; then
+      case "$arg" in
+        *=*)
+          champ=${arg%%=*}
+          valeur=${arg#*=}
+          nonascii=$(printf '%s' "$valeur" | LC_ALL=C tr -d '\000-\177')
+          case "$valeur" in
+            *$'\n'*) nonascii="x" ;;
+          esac
+          if [ -n "$nonascii" ]; then
+            fichier=$(mktemp)
+            printf '%s' "$valeur" > "$fichier"
+            args+=("$champ@$(chemin_curl "$fichier")")
+            prev=""
+            continue
+          fi
+          ;;
+      esac
+    fi
+    args+=("$arg")
+    prev="$arg"
+  done
+  if [ "${#args[@]}" -gt 0 ]; then
+    command curl "${args[@]}"
+  else
+    command curl
+  fi
+}
+
 git_http_backend=${GIT_HTTP_BACKEND:-}
 if [ -z "$git_http_backend" ] && command -v git >/dev/null 2>&1; then
   exec_path=$(git --exec-path 2>/dev/null || true)
@@ -120,8 +157,24 @@ trap 'exit 143' TERM
 echec () {
   echo "suivi : $*" >&2
   if [ -f "$travail/reponse" ]; then
-    echo "--- réponse (début) ---" >&2
-    head -c 400 "$travail/reponse" >&2 || true
+    echo "--- réponse ---" >&2
+    awk '
+      BEGIN { bloc = 0 }
+      {
+        l = tolower($0)
+        if (l ~ /<script/) { bloc = 1 }
+        if (l ~ /<style/) { bloc = 1 }
+        if (bloc == 1) {
+          if (l ~ /<\/script>/) { bloc = 0 }
+          if (l ~ /<\/style>/) { bloc = 0 }
+          next
+        }
+        print
+      }
+    ' "$travail/reponse" 2>/dev/null |
+      sed 's/<[^>]*>//g' |
+      tr -s ' \t\r\n' ' ' |
+      cut -c 1-600 >&2 || true
     echo >&2
   fi
   if [ -f "$travail/serveur.log" ]; then
