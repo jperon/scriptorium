@@ -93,18 +93,23 @@ rendu_diff = (diff) ->
     blocs[#blocs + 1] = h.ul(resume)
   if texte != ""
     lignes = { class: "diff" }
+    dans_entete = false
     for ligne in (texte .. "\n")\gmatch("(.-)\n")
       cls = "diff-ctx"
       prefixe = ligne\sub(1, 1)
-      if ligne\match("^@@")
+      if ligne\match("^diff ")
+        dans_entete = true
+        cls = "diff-meta"
+      elseif ligne\match("^@@")
+        dans_entete = false
         cls = "diff-hunk"
-      elseif ligne\match("^%+%+%+") or ligne\match("^%-%-%-")
+      elseif dans_entete and ((ligne\match("^%+%+%+") or ligne\match("^%-%-%-") or ligne\match("^index ") or ligne\match("^Binary ") or ligne\match("^new file ") or ligne\match("^deleted file ") or ligne\match("^rename ") or ligne\match("^old mode ") or ligne\match("^new mode ") or ligne\match("^similarity ") or ligne\match("^dissimilarity ")))
         cls = "diff-meta"
       elseif prefixe == "+"
         cls = "diff-add"
       elseif prefixe == "-"
         cls = "diff-del"
-      elseif ligne\match("^diff ") or ligne\match("^index ") or ligne\match("^Binary ")
+      elseif ligne\match("^Binary ") or ligne\match("^\\ No newline")
         cls = "diff-meta"
       lignes[#lignes + 1] = h.div { class: cls, E(ligne) }
     blocs[#blocs + 1] = h.div(lignes)
@@ -113,10 +118,10 @@ rendu_diff = (diff) ->
 style_diff = [[
 .diff{border:1px solid var(--bordure);border-radius:var(--rayon-petit);overflow:auto;background:var(--fond-champ);font-family:var(--police-chasse);font-size:.8rem;line-height:1.45;margin:var(--espace-3) 0}
 .diff>div{padding:0 .5rem;white-space:pre-wrap;overflow-wrap:anywhere;border-left:4px solid transparent}
-.diff-add{background:light-dark(#eaf6ea,#1f3a24);border-left-color:#3a8a3a;color:var(--texte)}
-.diff-del{background:light-dark(#fdeaea,#3a2020);border-left-color:#c44;color:var(--texte)}
-.diff-hunk{background:var(--fond-doux);color:var(--texte-doux)}
-.diff-meta{color:var(--texte-doux)}
+.diff>div.diff-add{background:light-dark(#eaf6ea,#1f3a24);border-left-color:#3a8a3a;color:var(--texte)}
+.diff>div.diff-del{background:light-dark(#fdeaea,#3a2020);border-left-color:#c44;color:var(--texte)}
+.diff>div.diff-hunk{background:var(--fond-doux);color:var(--texte-doux);border-left-color:transparent}
+.diff>div.diff-meta{color:var(--texte-doux);border-left-color:transparent}
 .diff-resume{margin:var(--espace-2) 0}
 .genre-nouveau{color:light-dark(#256b2b,#7bc47f);font-weight:600}
 .genre-supprime{color:light-dark(#9b1c1c,#f19595);font-weight:600}
@@ -126,7 +131,8 @@ style_diff = [[
 .liste-fichiers{list-style:none;padding:0;margin:var(--espace-2) 0}
 .liste-fichiers li{padding:.2rem 0;border-bottom:1px solid var(--fond-doux);display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:baseline}
 .liste-fichiers .chemin{font-family:var(--police-chasse);font-size:.9rem}
-.actions-ligne{margin-left:auto;display:flex;gap:.4rem;flex-wrap:wrap}
+.actions-ligne{margin-left:auto;display:flex;gap:.4rem;flex-wrap:wrap;align-items:baseline}
+.form-ligne{display:inline;margin:0}
 .bloc-conflit{border:1px solid var(--erreur);border-left:4px solid var(--erreur);background:var(--erreur-fond);padding:var(--espace-3);border-radius:var(--rayon-petit);margin:var(--espace-3) 0}
 .historique-versions li{padding:.2rem 0}
 ]]
@@ -165,32 +171,37 @@ M.page_suivi = (d) ->
   if #fichiers == 0
     corps[#corps + 1] = h.p { class: "note", "Aucun fichier modifié." }
   else
-    corps[#corps + 1] = h.form { method: "post", action: "/suivi/enregistrer?nom=" .. E(d.nom),
-      (() ->
-        liste = { class: "liste-fichiers" }
-        for _, f in ipairs(fichiers)
-          chemin = f.chemin or ""
-          actions = { class: "actions-ligne" }
-          actions[#actions + 1] = h.a { href: "/suivi/differences?nom=" .. E(d.nom) .. "&chemin=" .. encoder_url(chemin), "Voir les différences" }
-          if peut_abandonner(f.genre)
-            actions[#actions + 1] = h.button { type: "submit", class: "discret danger", name: "abandonner_un", value: E(chemin), formmethod: "post", formaction: "/suivi/abandonner-confirmer?nom=" .. E(d.nom), "Abandonner" }
-          else
-            actions[#actions + 1] = h.span { class: "note", "Nouveau : abandon impossible (pas encore enregistré)." }
-          contenu_label = {
-            h.input { type: "checkbox", name: "chemin", value: E(chemin), checked: "checked" },
-            " ",
-            h.span { class: "chemin", E((f.ancien and f.ancien != "" and (f.ancien .. " → " .. chemin) or chemin)) },
-            " ",
-            h.span { class: genre_classe(f.genre), E(libelle_genre(f.genre)) },
+    id_form_enregistrement = "form-enregistrement"
+    abandonnables = {}
+    corps[#corps + 1] = (() ->
+      liste = { class: "liste-fichiers" }
+      for _, f in ipairs(fichiers)
+        chemin = f.chemin or ""
+        actions = { class: "actions-ligne" }
+        actions[#actions + 1] = h.a { href: "/suivi/differences?nom=" .. E(d.nom) .. "&chemin=" .. encoder_url(chemin), "Voir les différences" }
+        if peut_abandonner(f.genre)
+          abandonnables[#abandonnables + 1] = chemin
+          actions[#actions + 1] = h.form { method: "post", action: "/suivi/abandonner-confirmer?nom=" .. E(d.nom), class: "form-ligne",
+            h.input { type: "hidden", name: "chemin", value: E(chemin) }
+            h.button { type: "submit", class: "discret danger", "Abandonner" }
           }
-          li = {
-            h.label(contenu_label),
-            h.span(actions),
-          }
-          liste[#liste + 1] = h.li(li)
-        h.ul(liste)
-      )(),
-      h.p { h.a { href: "/suivi/differences?nom=" .. E(d.nom), "Voir toutes les différences" } },
+        else
+          actions[#actions + 1] = h.span { class: "note", "Nouveau : abandon impossible (pas encore enregistré)." }
+        contenu_label = {
+          h.input { type: "checkbox", name: "chemin", value: E(chemin), checked: "checked", form: id_form_enregistrement },
+          " ",
+          h.span { class: "chemin", E((f.ancien and f.ancien != "" and (f.ancien .. " → " .. chemin) or chemin)) },
+          " ",
+          h.span { class: genre_classe(f.genre), E(libelle_genre(f.genre)) },
+        }
+        liste[#liste + 1] = h.li {
+          h.label(contenu_label),
+          h.span(actions),
+        }
+      h.ul(liste)
+    )()
+    corps[#corps + 1] = h.p { h.a { href: "/suivi/differences?nom=" .. E(d.nom), "Voir toutes les différences" } }
+    corps[#corps + 1] = h.form { id: id_form_enregistrement, method: "post", action: "/suivi/enregistrer?nom=" .. E(d.nom),
       h.fieldset {
         h.legend "Enregistrer une version (commit)"
         h.p { class: "note", "Enregistre les fichiers cochés dans l’historique du dépôt. Rien n’est envoyé automatiquement." }
@@ -204,15 +215,24 @@ M.page_suivi = (d) ->
         h.input { type: "text", id: "auteur-courriel", name: "courriel", value: E(d.auteur and d.auteur.courriel or ""), required: "required" }
         h.p { class: "note", "Le nom et le courriel seront visibles par les personnes qui ont accès au dépôt." }
         h.button { type: "submit", class: "principal", title: "Enregistrer une version (commit)", "Enregistrer une version" }
-      },
-      h.fieldset {
-        h.legend "Abandonner les modifications cochées"
-        h.p { class: "note", "Remet les fichiers cochés à l’état de la dernière version enregistrée. C’est définitif. Un fichier nouveau (jamais enregistré) ne peut pas être abandonné ici." }
-        h.button { type: "submit", class: "danger", formmethod: "post", formaction: "/suivi/abandonner-confirmer?nom=" .. E(d.nom), "Abandonner les fichiers cochés…" }
-      },
+      }
     }
+    if #abandonnables > 0
+      corps[#corps + 1] = h.form { method: "post", action: "/suivi/abandonner-confirmer?nom=" .. E(d.nom),
+        h.fieldset {
+          h.legend "Abandonner les modifications"
+          h.p { class: "note", "Remet tous les fichiers modifiés (sauf les nouveaux jamais enregistrés) à l’état de la dernière version enregistrée. C’est définitif." }
+          (() ->
+            champs = {}
+            for _, chemin in ipairs(abandonnables)
+              champs[#champs + 1] = h.input { type: "hidden", name: "chemin", value: E(chemin) }
+            h.div(champs)
+          )(),
+          h.button { type: "submit", class: "danger", "Abandonner toutes les modifications…" }
+        }
+      }
 
-  corps[#corps + 1] = h.h2 "Historique des versions (partagées)"
+  corps[#corps + 1] = h.h2 "Historique des versions"
   commits = d.commits or {}
   if #commits == 0
     corps[#corps + 1] = h.p { class: "note", "Aucune version enregistrée pour le moment." }
@@ -294,13 +314,11 @@ M.page_version = (d) ->
     h.button { type: "submit", class: "principal", title: "Annuler cette version (revert)", "Annuler cette version" }
   }
 
-  if c and not c.pousse
-    corps[#corps + 1] = h.form { method: "post", action: "/suivi/reculer-confirmer?nom=" .. E(d.nom) .. "&id=" .. E(d.id),
-      h.p "« Revenir à cette version » remet le document à cet état et retire de l’historique les versions plus récentes qui n’ont pas été envoyées. Les modifications non enregistrées seront perdues."
-      h.button { type: "submit", class: "danger", title: "Revenir à cette version (reset)", "Revenir à cette version…" }
-    }
-  else
-    corps[#corps + 1] = h.p { class: "note", "Cette version a déjà été envoyée (ou son état est inconnu) : on ne peut pas revenir en arrière en effaçant l’historique. Utilisez « Annuler cette version » pour la corriger sans réécrire l’historique." }
+  corps[#corps + 1] = h.form { method: "post", action: "/suivi/reculer-confirmer?nom=" .. E(d.nom) .. "&id=" .. E(d.id),
+    h.p "« Revenir à cette version » remet le document à cet état et retire de l’historique les versions plus récentes. Les modifications non enregistrées seront perdues."
+    h.p { class: "note", "Possible seulement si aucune version déjà envoyée ne serait retirée. Sinon, utilisez « Annuler cette version »." }
+    h.button { type: "submit", class: "danger", title: "Revenir à cette version (reset)", "Revenir à cette version…" }
+  }
 
   pages.page("Version — " .. d.titre, corps)
 
@@ -326,7 +344,7 @@ M.page_confirmer_abandon = (d) ->
       )(),
       h.button { type: "submit", class: "danger", "Abandonner définitivement" },
       " ",
-      h.a { href: lien_suivi(d.nom), "Annuler" },
+      h.a { href: lien_suivi(d.nom), "Ne rien faire" },
     },
   }
   pages.page("Abandonner des modifications — " .. d.titre, corps)
@@ -339,11 +357,11 @@ M.page_confirmer_reculer = (d) ->
     h.p { h.strong "Attention : retour en arrière définitif." },
     h.p "Le document sera remis à l’état de cette version :",
     h.p { h.code(E(d.id)) .. (c and (" — " .. E(c.sujet or "")) or "") },
-    h.p "Les versions plus récentes qui n’ont pas encore été envoyées seront retirées de l’historique, et les modifications non enregistrées seront perdues. Cette action est refusée si des versions envoyées seraient perdues.",
+    h.p "Les versions plus récentes seront retirées de l’historique, et les modifications non enregistrées seront perdues. Cette action est refusée si des versions déjà envoyées seraient retirées.",
     h.form { method: "post", action: "/suivi/reculer?nom=" .. E(d.nom) .. "&id=" .. E(d.id),
       h.button { type: "submit", class: "danger", title: "Revenir à cette version (reset)", "Revenir définitivement à cette version" },
       " ",
-      h.a { href: "/suivi/version?nom=" .. E(d.nom) .. "&id=" .. E(d.id), "Annuler" },
+      h.a { href: "/suivi/version?nom=" .. E(d.nom) .. "&id=" .. E(d.id), "Ne rien faire" },
     },
   }
   pages.page("Revenir à une version — " .. d.titre, corps)

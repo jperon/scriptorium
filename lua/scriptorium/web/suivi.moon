@@ -340,6 +340,12 @@ auteur_depot = (racine, nom_auteur, courriel) ->
   M.enregistrer_auteur(racine, nom, mail)
   { nom: nom, courriel: mail }
 
+longueur_texte = (texte) ->
+  n = utf8.len(texte)
+  if not n
+    donnees.refus("Le message contient un texte invalide (encodage).")
+  n
+
 message_valide = (message) ->
   msg = type(message) == "string" and message or ""
   msg = msg\gsub("\r\n", "\n")\gsub("\r", "\n")
@@ -350,7 +356,7 @@ message_valide = (message) ->
     reste = (reste or "")\gsub("^%s+", "")\gsub("%s+$", "")
     if premiere == ""
       donnees.refus("Le message est nécessaire pour enregistrer une version.")
-    if #premiere > 200
+    if longueur_texte(premiere) > 200
       donnees.refus("Le message est trop long (200 caractères au plus pour la première ligne).")
     if reste == ""
       return premiere
@@ -358,7 +364,7 @@ message_valide = (message) ->
   msg = msg\match("^%s*(.-)%s*$") or ""
   if msg == ""
     donnees.refus("Le message est nécessaire pour enregistrer une version.")
-  if #msg > 200
+  if longueur_texte(msg) > 200
     donnees.refus("Le message est trop long (200 caractères au plus).")
   msg
 

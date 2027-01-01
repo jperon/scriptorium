@@ -215,6 +215,11 @@ M.routes = () ->
         if not etat
           donnees.refus(err or "Impossible de lire l’état du dépôt.", 500)
         chemins = suivi.filtrer_chemins(chemins, etat)
+        for _, f in ipairs(etat.fichiers or {})
+          if f.genre == "nouveau"
+            for _, c in ipairs(chemins)
+              if c == f.chemin
+                donnees.refus("Ce fichier est nouveau (pas encore enregistré) et ne peut pas être abandonné ici : " .. c .. ".")
         requete.html(pages_suivi.page_confirmer_abandon({
           nom: nom,
           titre: documents.titre(reglages, nom),
@@ -226,6 +231,15 @@ M.routes = () ->
         chemins = recuperer_chemins(p)
         if #chemins == 0
           donnees.refus("Choisissez au moins un fichier à abandonner.")
+        _r, _d, etat, err = suivi.etat_depot(contexte.racine, nom)
+        if not etat
+          donnees.refus(err or "Impossible de lire l’état du dépôt.", 500)
+        chemins = suivi.filtrer_chemins(chemins, etat)
+        for _, f in ipairs(etat.fichiers or {})
+          if f.genre == "nouveau"
+            for _, c in ipairs(chemins)
+              if c == f.chemin
+                donnees.refus("Ce fichier est nouveau (pas encore enregistré) et ne peut pas être abandonné ici : " .. c .. ".")
         suivi.abandonner_modifications(contexte.racine, nom, { chemins: chemins })
         requete.rediriger("/suivi/git?nom=" .. nom)
 
