@@ -168,7 +168,7 @@ M.dupliquer = (racine, nom) ->
         src = cible .. "/" .. e_original.source
         dst = cible .. "/" .. e_copie.source
         if unix.stat(src) and not unix.stat(dst)
-          assert(unix.rename(src, dst))
+          assert(systeme.renommer(src, dst))
     else
       ignorer = (relatif, est_dossier) ->
         if relatif == ""

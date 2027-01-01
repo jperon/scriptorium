@@ -3,6 +3,7 @@
 -- existant. Sans HTML.
 
 depot_git = require "scriptorium.depot_git"
+systeme = require "scriptorium.systeme"
 contexte = require "scriptorium.web.contexte"
 donnees = require "scriptorium.web.donnees"
 documents = require "scriptorium.web.documents"
@@ -189,7 +190,7 @@ creer_document_pour = (tmp, racine, base, titre, adresse, source, confirmer) ->
       -- créer le dossier du document puis y placer l'arbre cloné
       if unix.mkdir(dossier_doc)
         libre = dossier_doc .. "/libre"
-        ok_ren, err_ren = unix.rename(tmp, libre)
+        ok_ren, err_ren = systeme.renommer(tmp, libre)
         if ok_ren
           nom_doc = candidat
           break

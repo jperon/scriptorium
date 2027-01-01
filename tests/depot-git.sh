@@ -40,6 +40,24 @@ echec_sh() {
   exit 1
 }
 
+windows=0
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) windows=1 ;;
+esac
+python=python3
+if [ "$windows" = 1 ] && ! command -v python3 >/dev/null 2>&1; then
+  python=python
+fi
+export PYTHONUTF8=1
+# Les chemins donnés au Python natif passent par cygpath -w sous Windows.
+chemin_python() {
+  if [ "$windows" = 1 ]; then
+    cygpath -w "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
 if [ ! -f "$scriptorium_com" ]; then
   echec_sh "scriptorium.com absent ($scriptorium_com)"
 fi
@@ -50,8 +68,8 @@ if [ "$embarque" = 0 ]; then
     fi
   done
 fi
-if ! command -v python3 >/dev/null 2>&1; then
-  echec_sh "python3 absent pour le serveur HTTP local"
+if ! command -v "$python" >/dev/null 2>&1; then
+  echec_sh "python3/python absent pour le serveur HTTP local"
 fi
 if ! command -v git >/dev/null 2>&1; then
   echec_sh "git de l'hôte absent pour le dépôt nu du serveur"
@@ -87,6 +105,15 @@ trap nettoyage EXIT
 mkdir -p "$travail/home" "$travail/srv" "$travail/compile/scriptorium" || echec_sh "dossiers d'essai impossibles"
 export HOME="$travail/home"
 
+# Sous MSYS/Git Bash, on lance une copie nommée .exe directement.
+exe_lance=$scriptorium_com
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*)
+    exe_lance=$travail/scriptorium.exe
+    cp "$scriptorium_com" "$exe_lance" || echec_sh "copie de l'exécutable"
+    ;;
+esac
+
 for depot_nu in depot.git fork.git; do
   if ! hote init --bare -b main "$travail/srv/$depot_nu" >/dev/null 2>&1; then
     if ! hote init --bare "$travail/srv/$depot_nu" >/dev/null 2>&1 ||
@@ -101,14 +128,14 @@ done
 printf 'depot-git : dépôts nus du serveur : réussi\n'
 
 fichier_port="$travail/port"
-python3 "$script_dir/git-http.py" "$backend" "$travail/srv" "$fichier_port" \
+"$python" "$(chemin_python "$script_dir/git-http.py")" "$(chemin_python "$backend")" "$(chemin_python "$travail/srv")" "$(chemin_python "$fichier_port")" \
   >"$travail/serveur.log" 2>&1 &
 serveur_pid=$!
 port=""
 attente=0
 while [ "$attente" -lt 30 ]; do
   if [ -s "$fichier_port" ]; then
-    port=$(cat "$fichier_port")
+    port=$(cat "$fichier_port" | tr -d '\r\n')
     break
   fi
   if ! kill -0 "$serveur_pid" 2>/dev/null; then
@@ -149,10 +176,10 @@ if [ "$embarque" = 1 ]; then
 else
   export SCRIPTORIUM_GIT="$dossier_git"
 fi
-if ! sh "$scriptorium_com" -i "$travail/compile/depot_git_test.lua" \
+if ! "$exe_lance" -i "$travail/compile/depot_git_test.lua" \
     "$dossier_git" "$travail" "$port" "$travail/compile"; then
   if [ -s "$travail/serveur.log" ]; then
-    printf '%s\n' "--- journal du serveur ---" >&2
+    printf '%s\n' "--- journal du serveur git ---" >&2
     cat "$travail/serveur.log" >&2
   fi
   echec_sh "test Lua depot-git"

@@ -7,6 +7,8 @@
 -- phrase claire pour un musicien et « details » la fin de la sortie
 -- d'erreur, sans jeton.
 
+systeme = require "scriptorium.systeme"
+
 M = {}
 
 ARBRE_VIDE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -249,6 +251,8 @@ effacer = (chemin) ->
       effacer(chemin .. "/" .. nom)
     ok = unix.rmdir(chemin)
     return ok and true or false
+  if unix.S_ISREG(mode)
+    unix.chmod chemin, (mode & 4095) | 128
   ok = unix.unlink(chemin)
   ok and true or false
 
@@ -568,7 +572,14 @@ preparer_interne = (outils, source) ->
   if not copie_ok
     effacer(temporaire)
     return nil, fabriquer_erreur("git", "La copie des programmes git a échoué.", detail_copie)
-  renomme, erreur_renommage = unix.rename temporaire, cible
+  -- Un appel simultané a pu poser la cible complète pendant la copie.
+  if git_prepare_valide(cible, windows)
+    effacer(temporaire)
+    unless creer_dossier(home)
+      if not est_dossier(home)
+        return nil, fabriquer_erreur("git", "Le dossier personnel de git ne peut pas être créé.", "")
+    return objet_git(cible, home, windows, source_effective)
+  renomme, erreur_renommage = systeme.renommer temporaire, cible
   if not renomme
     -- Un appel simultané a posé la cible complète entre-temps.
     if git_prepare_valide(cible, windows)
@@ -1256,10 +1267,10 @@ M.cloner = (git, adresse, cible, options) ->
       acces: "Le clonage a été refusé pour des raisons d'accès : vérifiez le jeton."
       reseau: "Le dépôt est injoignable : vérifiez votre connexion ou l'adresse."
     }, options.jeton, options.utilisateur)
-  renomme, erreur_renommage = unix.rename temporaire, cible
+  renomme, erreur_renommage = systeme.renommer temporaire, cible
   if not renomme and est_dossier_reel(cible) and dossier_vide(cible)
     unix.rmdir(cible)
-    renomme, erreur_renommage = unix.rename temporaire, cible
+    renomme, erreur_renommage = systeme.renommer temporaire, cible
   if not renomme
     effacer(temporaire)
     return nil, fabriquer_erreur("git", "Le clonage terminé ne peut pas être mis en place.", tostring(erreur_renommage))
