@@ -41,7 +41,10 @@
       id: "branches", titre: "Essayer une variante (branches)",
       blocs: {
         h.p("Une branche est une variante du document, pour essayer sans toucher au reste."),
-        h.p("Créez une branche, travaillez dessus, puis comparez-la ou revenez à la branche principale. La branche principale sert à regarder ; pour enregistrer, créez une branche."),
+        h.p("Créez une branche avec « Créer une branche » : les modifications en cours sont emportées sur la nouvelle branche."),
+        h.p("La branche principale sert à regarder ; pour enregistrer, créez une branche."),
+        h.p("Utilisez « Comparer » pour voir ce qu’une branche change par rapport à une autre ; en inversant les deux branches, les lignes ajoutées deviennent retirées."),
+        h.p("« Supprimer… » demande confirmation : les versions propres à la branche sont annoncées avant la suppression."),
       },
     },
   }
