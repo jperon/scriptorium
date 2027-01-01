@@ -362,12 +362,13 @@ M.lancer = (racine, nom, serveur, partie) ->
       env[#env + 1] = "SCRIPTORIUM_SYNC=1"
       env[#env + 1] = "SCRIPTORIUM_GRAVURES=" .. tostring(n)
       if systeme.windows()
+        env[#env + 1] = "SCRIPTORIUM_DETACHE=1"
         env[#env + 1] = "SCRIPTORIUM_VERROU_FD=" .. tostring(ecriture)
         env[#env + 1] = "SCRIPTORIUM_PLACE=" .. tostring(place_numero)
         unix.close(place)
         unix.close(verrou_cible)
         unix.close(verrou_document)
-      _, erreur_exec = unix.execve(SCRIPTORIUM_EXE, arguments, env)
+      _, erreur_exec = systeme.execve(SCRIPTORIUM_EXE, arguments, env)
       error("execve : " .. tostring(erreur_exec), 0)
     ))
     if not ok
@@ -658,10 +659,26 @@ M.superviser = (racine, nom, serveur, partie) ->
   -- Ne rien laisser du groupe (passes, ouvriers).
   unix.kill(-fils, unix.SIGKILL)
   reussi = unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
+  fin_fils = nil
+  if unix.WIFEXITED(statut)
+    fin_fils = "code " .. tostring(unix.WEXITSTATUS(statut))
+  elseif unix.WIFSIGNALED(statut)
+    fin_fils = "signal " .. tostring(unix.WTERMSIG(statut))
   etat = { etat: arret or (reussi and "fini" or "echec"),
     texte_sha256: empreinte }
   if etat.etat == "echec"
-    message = dernier_message(donnees.lire(cible .. "/gravure.log"))
+    journal_chemin = cible .. "/gravure.log"
+    journal_texte = donnees.lire(journal_chemin) or ""
+    message = dernier_message(journal_texte)
+    -- Si SILE n'a rien écrit, le journal ne doit pas rester vide : on y note
+    -- comment le fils a fini.
+    if fin_fils and journal_texte\match("^%s*$")
+      f = io.open(journal_chemin, "a")
+      if f
+        f\write(fin_fils .. "\n")
+        f\close()
+        journal_texte = fin_fils .. "\n"
+        message = dernier_message(journal_texte)
     e = donnees.editable(reglages)
     if message and e
       source = partie or e.source
@@ -675,7 +692,8 @@ M.superviser = (racine, nom, serveur, partie) ->
           etat.ligne, etat.colonne, etat.fichier = ligne, colonne, partie
       if traduction
         etat.message, etat.origine = abreger(traduction), abreger(message)
-    etat.message = etat.message or abreger(message) or "la gravure s'est arrêtée sans message : recommencez ; le journal donne le détail."
+    suffixe = fin_fils and (" (" .. fin_fils .. ")") or ""
+    etat.message = etat.message or abreger(message) or ("la gravure s'est arrêtée sans message" .. suffixe .. " : recommencez ; le journal donne le détail.")
   elseif etat.etat == "fini"
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
     -- relu tout de suite, et reste affiché pendant la gravure suivante.

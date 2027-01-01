@@ -123,4 +123,38 @@ M.relier = (source, destination) ->
 -- Expose la copie de repli pour les tests.
 M.copier_repli = copier_repli
 
+-- Sous Windows, setsid() ne fait que poser, dans ce processus, un drapeau
+-- « sans console » appliqué aux processus créés ensuite (fork le garde, execve
+-- le remet à zéro dans le nouveau programme) : chaque programme de la chaîne
+-- doit l'appeler lui-même, sinon ses fils reçoivent une console et l'execve
+-- suivant (scriptorium.com sile) meurt avant sa première instruction.
+M.garder_detache = ->
+  if M.windows()
+    env = os.getenv("SCRIPTORIUM_DETACHE")
+    if env and env != ""
+      unix.setsid()
+  return
+
+-- Comme unix.execve (ne revient qu'en cas d'échec, rend nil, erreur), mais sous
+-- Windows EACCES (win32 5) peut survenir juste après la mort du père dans le
+-- double fork, l'ancien processus restant connu un court instant : réessayer
+-- suffit.
+M.execve = (programme, arguments, environnement) ->
+  unless M.windows()
+    return unix.execve(programme, arguments, environnement)
+  maintenant = ->
+    s, ns = unix.clock_gettime()
+    if ns == nil
+      return s
+    s + ns / 1000000000
+  debut = maintenant()
+  while true
+    ok, err = unix.execve(programme, arguments, environnement)
+    errnum = errno_de(err)
+    if errnum != unix.EACCES
+      return ok, err
+    if maintenant() - debut >= 3
+      return ok, err
+    unix.nanosleep(0, 20000000)
+
 return M

@@ -882,5 +882,12 @@ vers la forme `/D/…` par `lua/scriptorium/systeme.moon` (`chemin`, `convertir`
 les renommages passent par `systeme.renommer` (réessais courts sous Windows) ;
 les liens symboliques passent par `systeme.relier` (copie de repli sous
 Windows) ; sous Windows, le processus de gravure reprend les verrous avant de
-signaler « pret ». Sous macOS, éviter `timeout`, `cp --no-preserve` et
+signaler « pret ». Deux pièges propres à la gravure en arrière-plan sous
+Windows : `unix.setsid()` ne pose qu'un drapeau « sans console » dans le
+processus courant, que `fork` garde mais `execve` remet à zéro dans le nouveau
+programme, si bien que chaque programme de la chaîne appelle
+`systeme.garder_detache()` au démarrage (seulement si `SCRIPTORIUM_DETACHE`
+est non vide) ; et `unix.execve` peut rendre EACCES (win32 5) juste après la
+mort du père dans le double fork, d'où `systeme.execve` qui réessaie toutes
+les 20 ms pendant 3 s. Sous macOS, éviter `timeout`, `cp --no-preserve` et
 `realpath` dans les scripts.
