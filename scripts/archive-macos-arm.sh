@@ -53,7 +53,8 @@ fi
 exec "$loader" "$dir/scriptorium.com" "$@"
 SCRIPTORIUM_LAUNCHER
 
-sed -i "s/__APE_VERSION__/${ape_version}/" "$work/scriptorium-macos-arm64/scriptorium"
+sed "s/__APE_VERSION__/${ape_version}/" "$work/scriptorium-macos-arm64/scriptorium" > "$work/scriptorium-macos-arm64/scriptorium.nouveau"
+mv "$work/scriptorium-macos-arm64/scriptorium.nouveau" "$work/scriptorium-macos-arm64/scriptorium"
 chmod +x "$work/scriptorium-macos-arm64/scriptorium" "$work/scriptorium-macos-arm64/ape"
 
 mkdir -p "$(dirname "$output")"

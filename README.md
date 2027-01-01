@@ -43,6 +43,9 @@ Sous Linux et macOS, le binaire universel se lance aussi avec `sh ./scriptorium.
 sous Windows il n'y a pas de `sh` : renommer le fichier en `.exe` ou prendre
 le fichier Windows. Les binaires dédiés évitent l'étape `sh` et, sous macOS
 Apple Silicon, le chargeur est copié une fois dans le dossier temporaire.
+Sous macOS Apple Silicon, le binaire universel exige les outils en ligne de
+commande de Xcode (`xcode-select --install`), car il compile son chargeur au
+premier lancement ; l'archive dédiée n'en a pas besoin.
 
 ## Modèle de document
 
