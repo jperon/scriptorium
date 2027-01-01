@@ -370,6 +370,134 @@ contient 'reçu'
 # le fichier doit être mis à jour
 grep -q 'collaborateur' "$travail/donnees/documents/$nom/libre/README.txt" || echec "la réception n'a pas mis à jour le fichier"
 
+# --- Réception refusée avec modifications non enregistrées ---
+echo "local pas enregistre" >> "$travail/donnees/documents/$nom/libre/README.txt"
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom" -d "retenir=1")
+[ "$code" = "409" ] || echec "réception avec modifs non enregistrées : code $code attendu 409"
+contient 'enregistr'
+# annuler la modif locale
+git -C "$travail/donnees/documents/$nom/libre" checkout -- README.txt
+
+# --- Conflit sans aucun changement ---
+# Le collaborateur modifie la même ligne que nous allons modifier localement
+collab -C "$collab_dir" pull -q origin main >/dev/null 2>&1 || true
+cat > "$collab_dir/livre.sil" <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=fr]
+Texte du collaborateur.
+\end{document}
+SIL
+git -C "$collab_dir" add livre.sil
+git -C "$collab_dir" commit -q -m "conflit collaborateur"
+collab -C "$collab_dir" push -q origin main || echec "push conflit collaborateur échoué"
+
+# modification locale de la même zone
+cat > "$travail/donnees/documents/$nom/libre/livre.sil" <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=fr]
+Texte local différent.
+\end{document}
+SIL
+poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=livre.sil" --data-urlencode "message=Version locale conflit" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+
+# recevoir => conflit
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom" -d "retenir=1")
+[ "$code" = "409" ] || echec "réception en conflit : code $code attendu 409"
+contient 'Conflit'
+# le fichier local ne doit pas avoir changé
+grep -q 'Texte local différent' "$travail/donnees/documents/$nom/libre/livre.sil" || echec "le fichier local a changé malgré le conflit"
+grep -q 'Texte du collaborateur' "$travail/donnees/documents/$nom/libre/livre.sil" && echec "le fichier contient le texte distant après conflit"
+# --- Envoi refusé quand la branche distante a avancé ---
+branche=$(git -C "$travail/donnees/documents/$nom/libre" branch --show-current)
+# le collaborateur pousse sur la même branche de travail
+collab -C "$collab_dir" fetch -q origin || true
+collab -C "$collab_dir" checkout -q -b "$branche" "origin/$branche" 2>/dev/null || collab -C "$collab_dir" checkout -q "$branche"
+echo "concurrent" >> "$collab_dir/README.txt"
+git -C "$collab_dir" add README.txt
+git -C "$collab_dir" commit -q -m "avance distante"
+collab -C "$collab_dir" push -q origin "$branche" || echec "push branche concurrente échoué"
+# notre envoi doit être refusé (branche distante a avancé)
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" -d "retenir=1")
+[ "$code" = "409" ] || [ "$code" = "400" ] || echec "envoi refusé (branche avancée) : code $code attendu 409/400"
+contient 'Recev'
+
+
+# --- Scénario points 3 et 7 (document séparé) ---
+# Nouveau document pour ne pas dépendre de l'état précédent.
+poster 303 /suivi/recuperer --data-urlencode "adresse=$url_git" --data "titre=Partage2" --data "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "nom_auteur=Auteur Test" --data "courriel=auteur@example.com" --data "confirmer=0" --data "retenir=1" -D "$travail/entetes2"
+grep -qi '^location: /doc?nom=' "$travail/entetes2" || echec "récupération doc2 échouée"
+nom2=$(grep -i '^location:' "$travail/entetes2" | tr -d '\r' | sed 's/.*nom=//')
+[ -n "$nom2" ] || echec "nom2 absent"
+
+# envoyer une version sur origin pour créer la branche de travail
+echo "base" >> "$travail/donnees/documents/$nom2/libre/README.txt"
+poster 303 "/suivi/enregistrer?nom=$nom2" --data-urlencode "chemin=README.txt" --data-urlencode "message=base2" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+poster 200 "/suivi/envoyer?nom=$nom2" -d "retenir=1"
+contient 'envoy'
+
+# point 7 : la fourche avance, recevoir doit la prendre
+poster 303 "/suivi/fourche?nom=$nom2" --data-urlencode "adresse=$url_fourche"
+poster 200 "/suivi/envoyer?nom=$nom2" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1" || true
+branche2=$(git -C "$travail/donnees/documents/$nom2/libre" branch --show-current)
+collab_dir4="$travail/collab4"
+collab clone "$url_fourche" "$collab_dir4" >/dev/null 2>&1 || echec "clone collab4 échoué"
+git -C "$collab_dir4" config user.name Collab4
+git -C "$collab_dir4" config user.email collab4@example.com
+collab -C "$collab_dir4" fetch -q origin || true
+collab -C "$collab_dir4" checkout -q -b "$branche2" "origin/$branche2" 2>/dev/null || collab -C "$collab_dir4" checkout -q -b "$branche2" origin/main
+echo "depuis fourche 2" >> "$collab_dir4/README.txt"
+git -C "$collab_dir4" add README.txt
+git -C "$collab_dir4" commit -q -m "avance fourche"
+collab -C "$collab_dir4" push -q origin "$branche2" || echec "push fourche collab4 échoué"
+# recevoir : doit récupérer aussi la fourche
+poster 200 "/suivi/recevoir?nom=$nom2" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1"
+contient 'reçu'
+grep -q 'depuis fourche 2' "$travail/donnees/documents/$nom2/libre/README.txt" || echec "point 7: version de la fourche non reçue"
+
+# point 3 : avance fourche puis conflit origin/main
+collab_dir5="$travail/collab5"
+collab clone "$url_fourche" "$collab_dir5" >/dev/null 2>&1 || echec "clone collab5 échoué"
+git -C "$collab_dir5" config user.name Collab5
+git -C "$collab_dir5" config user.email collab5@example.com
+collab -C "$collab_dir5" fetch -q origin || true
+collab -C "$collab_dir5" checkout -q "$branche2" 2>/dev/null || collab -C "$collab_dir5" checkout -q -b "$branche2" "origin/$branche2"
+echo "ok fourche" > "$collab_dir5/note_ok.txt"
+git -C "$collab_dir5" add note_ok.txt
+git -C "$collab_dir5" commit -q -m "note ok"
+collab -C "$collab_dir5" push -q origin "$branche2" || echec "push note ok échoué"
+# conflit sur main
+collab_dir6="$travail/collab6"
+collab clone "$url_git" "$collab_dir6" >/dev/null 2>&1 || echec "clone collab6 échoué"
+git -C "$collab_dir6" config user.name Collab6
+git -C "$collab_dir6" config user.email collab6@example.com
+cat > "$collab_dir6/livre.sil" <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=fr]
+Conflit main.
+\end{document}
+SIL
+git -C "$collab_dir6" add livre.sil
+git -C "$collab_dir6" commit -q -m "conflit main"
+collab -C "$collab_dir6" push -q origin main || echec "push conflit main échoué"
+# conflit local
+cat > "$travail/donnees/documents/$nom2/libre/livre.sil" <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=fr]
+Conflit local.
+\end{document}
+SIL
+poster 303 "/suivi/enregistrer?nom=$nom2" --data-urlencode "chemin=livre.sil" --data-urlencode "message=conflit local" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom2" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1")
+[ "$code" = "409" ] || echec "point 3 : code $code attendu 409"
+contient 'Conflit'
+contient 'déjà été reçues'
+[ -f "$travail/donnees/documents/$nom2/libre/note_ok.txt" ] || echec "point 3: la première fusion (fourche) n'a pas été conservée"
+poster 303 "/suivi/fourche-retirer?nom=$nom2" -d ''
+
 # --- Réception même site, jeton saisi, « retenir » décochée ---
 poster 303 /suivi/recuperer --data-urlencode "adresse=$url_git" --data "titre=Partage3" --data "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "nom_auteur=Auteur Test" --data "courriel=auteur@example.com" --data "confirmer=0" --data "retenir=1" -D "$travail/entetes3"
 grep -qi '^location: /doc?nom=' "$travail/entetes3" || echec "récupération doc3 échouée"
@@ -382,7 +510,6 @@ git -C "$collab_dir_b" config user.name CollabB
 git -C "$collab_dir_b" config user.email collabb@example.com
 collab -C "$collab_dir_b" fetch -q origin || true
 branche_b=$(git -C "$travail/donnees/documents/$nom3/libre" branch --show-current)
-collab -C "$collab_dir_b" fetch -q origin || true
 collab -C "$collab_dir_b" checkout -q -b "$branche_b" "origin/$branche_b" 2>/dev/null || collab -C "$collab_dir_b" checkout -q -b "$branche_b" origin/main
 echo "nouveaute fourche seule" >> "$collab_dir_b/livre.sil"
 git -C "$collab_dir_b" add livre.sil
@@ -390,6 +517,7 @@ git -C "$collab_dir_b" commit -q -m "nouveaute fourche seule"
 collab -C "$collab_dir_b" push -q origin "$branche_b" || echec "push fourche seule échoué"
 poster 303 "/suivi/jeton-oublier?nom=$nom3" --data-urlencode "adresse=$url_git"
 poster 200 "/suivi/recevoir?nom=$nom3" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi"
+contient 'reçu'
 grep -q 'nouveaute fourche seule' "$travail/donnees/documents/$nom3/libre/livre.sil" || echec "la nouveauté de la copie personnelle n'a pas été reçue"
 poster 303 "/suivi/fourche-retirer?nom=$nom3" -d ''
 
