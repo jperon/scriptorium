@@ -285,7 +285,7 @@ grep -q '"etat":"fini"' "$travail/reponse" || echec "gravure non terminée"
 
 # PDF valide.
 obtenir 200 "/pdf?nom=$nom&apercu=1"
-"$python" -c "b=open('$travail/reponse','rb').read(); assert b.startswith(b'%PDF'), b[:8]"
+"$python" -c "import sys; b=open(sys.argv[1],'rb').read(); assert b.startswith(b'%PDF'), b[:8]" "$(chemin_python "$travail/reponse")"
 
 # Aucun fichier modifié après gravure.
 obtenir 200 "/suivi/git?nom=$nom"
@@ -557,13 +557,13 @@ contient 'nouveau.txt'
 rm -f "$travail/donnees/documents/$nom/libre/nouveau.txt"
 
 # Point 3 : empreinte périmée refusée (412), fichier inchangé ; bonne empreinte et sans empreinte acceptées.
-emp_doc=$("$python" -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$travail/donnees/documents/$nom/libre/livre.sil")
+emp_doc=$("$python" -c "import hashlib,sys; sys.stdout.write(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$travail/donnees/documents/$nom/libre/livre.sil")
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=PERDU" --data-urlencode "empreinte=0000mauvaise")
 [ "$code" = "412" ] || echec "empreinte fausse : code $code attendu 412"
 grep -q 'PERDU' "$travail/donnees/documents/$nom/libre/livre.sil" && echec "fichier écrasé malgré empreinte fausse"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$travail/donnees/documents/$nom/libre/livre.sil" --data-urlencode "empreinte=$emp_doc")
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$(chemin_curl "$travail/donnees/documents/$nom/libre/livre.sil")" --data-urlencode "empreinte=$emp_doc")
 [ "$code" = "204" ] || echec "bonne empreinte : code $code attendu 204"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$travail/donnees/documents/$nom/libre/livre.sil")
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$(chemin_curl "$travail/donnees/documents/$nom/libre/livre.sil")")
 [ "$code" = "204" ] || echec "sans empreinte : code $code attendu 204"
 
 # Point 4 : message de 200 caractères accentués accepté (comptage en caractères).
