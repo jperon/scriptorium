@@ -406,7 +406,7 @@ PY
           name = "git-cosmo-${arch}-2.98.0";
           src = lib.fileset.toSource {
             root = ./.;
-            fileset = lib.fileset.unions [ ./scripts/git.sh ];
+            fileset = lib.fileset.unions [ ./scripts/git.sh ./scripts/git-windows.patch ];
           };
           nativeBuildInputs = [
             pkgs.gnumake
