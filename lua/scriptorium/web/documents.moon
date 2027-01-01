@@ -1,6 +1,7 @@
 -- Gestion des documents depuis l'accueil : titres, identifiants de dossier,
 -- liste, renommer, dupliquer, mettre à la corbeille. Rien n'est jamais effacé.
 
+systeme = require("scriptorium.systeme")
 donnees = require("scriptorium.web.donnees")
 
 M = {}
@@ -195,7 +196,7 @@ M.jeter = (racine, nom) ->
   while unix.stat(corbeille .. "/" .. cible)
     rang = rang + 1
     cible = base .. "-" .. rang
-  assert(unix.rename(donnees.dossier(racine, nom), corbeille .. "/" .. cible))
+  assert(systeme.renommer(donnees.dossier(racine, nom), corbeille .. "/" .. cible))
   return cible
 
 -- Chemin d'un document jeté, si ce nom désigne bien un dossier de la corbeille.

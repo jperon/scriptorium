@@ -3,6 +3,7 @@
 -- gravure.log, donnees/ (données dérivées) et livre/ (document écrit).
 -- Les fichiers d'origine (cache/, ordo/, profils/) ne sont que lus.
 
+systeme = require("scriptorium.systeme")
 inclusions = require("scriptorium.inclusions")
 modeles = require("scriptorium.web.modeles")
 repartir_module = require("scriptorium.repartir")
@@ -32,7 +33,7 @@ M.ecrire = (chemin, contenu) ->
   f = assert(io.open(tmp, "wb"))
   assert(f\write(contenu))
   assert(f\close())
-  assert(unix.rename(tmp, chemin))
+  assert(systeme.renommer(tmp, chemin))
 
 -- Création exclusive d'un fichier (vide ou avec contenu) : échoue si le
 -- chemin existe déjà, lien symbolique compris.
@@ -68,7 +69,7 @@ M.copier_atomique = (source, destination) ->
     assert(sortie\write(bloc))
   assert(sortie\close())
   assert(entree\close())
-  assert(unix.rename(tmp, destination))
+  assert(systeme.renommer(tmp, destination))
 
 table_lua = (chemin) ->
   f = loadfile(chemin)
@@ -1033,7 +1034,7 @@ M.repartir = (racine, nom, reglages, partie) ->
     if unix.stat(destination, unix.AT_SYMLINK_NOFOLLOW)
       abandon("Répartition abandonnée, le document n’a pas été modifié : un " .. "fichier existe déjà à l’emplacement prévu (« " .. fichier.chemin .. " »).", 409)
     creer_dossiers(destination\match("^(.*)/[^/]+$") or base)
-    if not unix.rename(tmp .. "/" .. fichier.chemin, destination)
+    if not systeme.renommer(tmp .. "/" .. fichier.chemin, destination)
       abandon("Mise en place des parties impossible (« " .. fichier.chemin .. " ») : répartition abandonnée, le document n’a pas été modifié.", 500)
     deplaces[#deplaces + 1] = fichier.chemin
   ok_maitre, erreur_maitre = pcall(() ->

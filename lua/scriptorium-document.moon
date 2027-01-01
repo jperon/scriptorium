@@ -25,6 +25,8 @@ options = {
   ["--periode"]: "periode", ["--donnees"]: "donnees", ["--modele"]: "modele",
   ["-o"]: "sortie", ["--sortie"]: "sortie",
 }
+systeme = require "scriptorium.systeme"
+
 i = 1
 while arg[i]
   a = arg[i]
@@ -39,7 +41,10 @@ while arg[i]
   if not valeur
     i += 1
     valeur = arg[i] or echec "valeur manquante pour " .. a
-  reglages[cle] = valeur
+  if cle == "donnees" or cle == "modele" or cle == "sortie"
+    reglages[cle] = systeme.chemin(valeur)
+  else
+    reglages[cle] = valeur
   i += 1
 
 if not reglages.profil or reglages.profil == ""
