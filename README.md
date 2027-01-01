@@ -28,6 +28,21 @@ même document et le maître en parallèle ; `--gravures=N` fixe un autre nombre
 Sur Linux, si le double-clic affiche « Exec format error », lancez le fichier
 avec `sh scriptorium.com` (voir le guide et `docs/technique.md`).
 
+## Télécharger
+
+| Machine | Fichier | Premier lancement |
+|---|---|---|
+| Toutes plateformes | `scriptorium.com` | `sh scriptorium.com` |
+| Linux x86_64 | `scriptorium-linux-x86_64` | `chmod +x scriptorium-linux-x86_64`, puis `./scriptorium-linux-x86_64` |
+| Linux ARM64 | `scriptorium-linux-arm64` | `chmod +x scriptorium-linux-arm64`, puis `./scriptorium-linux-arm64` |
+| macOS Intel | `scriptorium-macos-x86_64` | `chmod +x scriptorium-macos-x86_64`, puis `./scriptorium-macos-x86_64` ; si macOS refuse, retirer la quarantaine (`xattr -d com.apple.quarantine …`) |
+| macOS Apple Silicon | `scriptorium-macos-arm64.tar.gz` | décompresser, puis `chmod +x scriptorium-macos-arm64/scriptorium` et lancer `./scriptorium-macos-arm64/scriptorium` |
+| Windows | `scriptorium-windows-x86_64.exe` | double-clic ; l'avertissement SmartScreen peut demander « Exécuter quand même » |
+
+Le binaire universel `scriptorium.com` fonctionne partout avec `sh scriptorium.com`.
+Les binaires dédiés évitent l'étape `sh` et, sous macOS Apple Silicon, le chargeur
+est copié une fois dans le dossier temporaire.
+
 ## Modèle de document
 
 Un document à modèle se compose à partir d'un modèle de document externe désigné

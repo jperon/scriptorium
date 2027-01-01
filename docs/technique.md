@@ -889,3 +889,26 @@ les liens symboliques passent par `systeme.relier` (copie de repli sous
 Windows) ; sous Windows, le processus de gravure reprend les verrous avant de
 signaler « pret ». Sous macOS, éviter `timeout`, `cp --no-preserve` et
 `realpath` dans les scripts.
+
+## Releases
+
+La construction continue et les releases sont pilotées par les workflows
+`.github/workflows/construire.yml`, `verifications.yml` et `rolling.yml`.
+
+- `construire.yml` (réutilisable) construit `scriptorium.com`, assimile les
+  variantes dédiées par plateforme avec `scripts/assimiler.sh`, puis lance
+  `tests/web-fumee.sh` sur six machines (universel puis dédié). Sous macOS
+  Apple Silicon, l'essai du dédié efface les chargeurs `.ape-*` et place un
+  faux `cc` en tête du `PATH`, pour prouver que Xcode n'est pas nécessaire.
+- `macos-arm` produit `scriptorium-macos-arm64.tar.gz` : le binaire
+  universel, le chargeur `ape` compilé depuis `ape-m1.c` de cosmocc, et un
+  script `scriptorium` qui installe ce chargeur dans
+  `${TMPDIR:-${HOME:-.}}/.ape-<version>` (version lue dans l'en-tête du
+  `.com`) avant de l'exécuter.
+- `rolling.yml` publie les variantes, `SHA256SUMS`, et
+  `git-sources.tar.gz` (sources de git 2.98.0, correctifs et `scripts/git.sh`)
+  sur la release `rolling` (master) ou versionnée (étiquettes `v*`).
+
+`scripts/assimiler.sh <scriptorium.com> <dossier>` exige `ASSIMILATE` et
+produit les cinq variantes assimilées/copiées, en contrôlant les nombres
+magiques et la lisibilité de `/zip`.

@@ -116,7 +116,16 @@ demarrer () {
     port=$((20000 + RANDOM % 20000))
     url=http://127.0.0.1:$port
     set -m
-    sh "$exe" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
+    case "$(uname -s 2>/dev/null)" in
+      MINGW*|MSYS*|CYGWIN*) "$exe" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 & ;;
+      *)
+        if [ "$(head -c 2 "$exe" 2>/dev/null)" = "MZ" ]; then
+          sh "$exe" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
+        else
+          "$exe" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
+        fi
+        ;;
+    esac
     serveur=$!
     set +m
     for i in $(seq 100); do

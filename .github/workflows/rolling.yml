@@ -8,49 +8,105 @@ on:
       - 'v*'
   workflow_dispatch:
 
-# Le jeton sert à créer et mettre à jour la release.
 permissions:
-  contents: write
+  contents: read
 
-# Une seule publication à la fois ; on laisse la construction en cours finir.
 concurrency:
   group: publication-continue
   cancel-in-progress: false
 
 jobs:
   construire:
-    name: Construire et publier
+    name: Construction
+    uses: ./.github/workflows/construire.yml
+
+  publier:
+    name: Publier
+    needs: construire
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - name: Éviter les CRLF
+        shell: bash
+        run: git config --global core.autocrlf false
+
       - name: Récupérer les sources
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Installer Nix
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@v32
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Construire le binaire
-        # La construction compile cosmopolitan et les dépendances : marge large.
-        timeout-minutes: 180
-        run: nix build --cores 2 -j1
+      - name: Télécharger les variantes
+        uses: actions/download-artifact@v8
+        with:
+          name: scriptorium-variantes
+
+      - name: Extraire les variantes
+        shell: bash
+        run: tar -xf variantes.tar
+
+      - name: Télécharger l'archive macOS ARM
+        uses: actions/download-artifact@v8
+        with:
+          name: scriptorium-macos-arm64
+
+      - name: Construire l'archive des sources de git
+        run: nix build .#git-sources --out-link result-git-sources
+
+      - name: Préparer la publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf release
+          mkdir release
+          for f in scriptorium.com scriptorium-linux-x86_64 scriptorium-linux-arm64 \
+                   scriptorium-macos-x86_64 scriptorium-windows-x86_64.exe; do
+            cp "$f" "release/$f"
+          done
+          cp scriptorium-macos-arm64.tar.gz release/
+          cp result-git-sources release/git-sources.tar.gz
+          cd release
+          sha256sum -- * > SHA256SUMS
+
+      - name: Notes de release
+        id: notes
+        shell: bash
+        run: |
+          cat > /tmp/notes.txt <<'EOF'
+          Quel fichier télécharger :
+
+          - scriptorium.com : binaire universel (toutes plateformes).
+          - scriptorium-linux-x86_64 : Linux x86_64.
+          - scriptorium-linux-arm64 : Linux ARM64.
+          - scriptorium-macos-x86_64 : macOS Intel.
+          - scriptorium-macos-arm64.tar.gz : macOS Apple Silicon (décompresser, puis lancer ./scriptorium).
+          - scriptorium-windows-x86_64.exe : Windows (x86_64 ; Windows ARM par émulation).
+          - git-sources.tar.gz : sources de git embarqué (GPLv2).
+
+          Premier lancement : sous Linux et macOS, donner le droit d'exécution ;
+          sous macOS, lever la quarantaine si besoin ; sous Windows, accepter
+          l'avertissement SmartScreen.
+          EOF
+          echo "path=/tmp/notes.txt" >> "$GITHUB_OUTPUT"
 
       - name: Publier la release rolling
         if: github.ref == 'refs/heads/master'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Créer la release si elle n'existe pas encore.
           if ! gh release view rolling >/dev/null 2>&1; then
             gh release create rolling \
               --target "${{ github.sha }}" \
               --title "rolling" \
-              --notes "Construction continue depuis master"
+              --notes-file "${{ steps.notes.outputs.path }}"
           fi
-          # Téléverser le binaire (remplace l'asset précédent).
-          gh release upload rolling result/bin/scriptorium.com --clobber
-          # L'étiquette de la release suit le commit publié.
+          gh release upload rolling release/* --clobber
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/rolling" \
             -f sha="$GITHUB_SHA" -F force=true --silent
 
@@ -58,4 +114,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --target "$GITHUB_SHA" --title "$GITHUB_REF_NAME" --notes "Version $GITHUB_REF_NAME" result/bin/scriptorium.com
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --target "$GITHUB_SHA" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file "${{ steps.notes.outputs.path }}" \
+            release/*
