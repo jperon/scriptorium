@@ -94,7 +94,7 @@ jobs:
 
       - name: Tester la portabilité
         shell: bash
-        run: bash tests/git.sh git-portable --reseau
+        run: bash tests/git.sh git-portable --http --reseau
 
   flake:
     name: Tests du flake
