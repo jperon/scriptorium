@@ -220,6 +220,12 @@ controle("lien demande gitlab", M.lien_demande("https://gitlab.example.fr/g/r.gi
 controle("lien demande codeberg", M.lien_demande("https://codeberg.org/o/r.git", "https://codeberg.org/o/r.git", "feature", "main") == "https://codeberg.org/o/r/compare/main...feature")
 controle("lien demande gitea", M.lien_demande("https://gitea.example.com/o/r", "https://gitea.example.com/o/r", "feature", "main") == "https://gitea.example.com/o/r/compare/main...feature")
 controle("lien demande forge inconnue", M.lien_demande("https://example.com/o/r.git", "https://example.com/o/r.git", "feature", "main") == "https://example.com/o/r")
+controle("lien demande gitlab depuis une fourche", M.lien_demande("https://gitlab.example.fr/g/r.git", "https://gitlab.example.fr/moi/r.git", "feature/x", "main") == "https://gitlab.example.fr/moi/r/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fx")
+controle("lien demande gitea depuis une fourche", M.lien_demande("https://gitea.example.com/o/r.git", "https://gitea.example.com/moi/r.git", "feature", "main") == "https://gitea.example.com/o/r/compare/main...moi:feature")
+controle("lien demande forgejo depuis une fourche", M.lien_demande("https://forgejo.example.com/o/r.git", "https://forgejo.example.com/moi/r.git", "feature", "main") == "https://forgejo.example.com/o/r/compare/main...moi:feature")
+controle("lien demande codeberg depuis une fourche", M.lien_demande("https://codeberg.org/o/r.git", "https://codeberg.org/moi/r.git", "feature", "main") == "https://codeberg.org/o/r/compare/main...moi:feature")
+controle("lien demande sur des hôtes différents : dépôt poussé", M.lien_demande("https://github.com/o/r.git", "https://gitlab.example.fr/moi/r.git", "feature", "main") == "https://gitlab.example.fr/moi/r")
+controle("lien demande gitea sur des hôtes différents : dépôt poussé", M.lien_demande("https://gitea.example.com/o/r.git", "https://example.com/moi/r.git", "feature", "main") == "https://example.com/moi/r")
 
 -- ---------------------------------------------------------------------------
 -- Préparation
@@ -284,11 +290,12 @@ controle("exclure remplace son bloc sans doublon", contient_texte(contenu_exclud
 ecrire(joindre(initial, "café.sil"), "café accentué première version\n")
 ecrire(joindre(initial, "dossier avec espaces/fichier musique.sil"), "partition accentuée\n")
 ecrire(joindre(initial, "simple.txt"), "un\ndeux\n")
+ecrire(joindre(initial, " espace.gabc"), "espace en tête\n")
 id_graine = avec_ok("validation initiale complète", () -> M.valider(git, initial, {
   message: "graine"
   nom: NOM
   courriel: COURRIEL
-  chemins: { "café.sil", "dossier avec espaces/fichier musique.sil", "simple.txt" }
+  chemins: { "café.sil", "dossier avec espaces/fichier musique.sil", "simple.txt", " espace.gabc" }
 }))
 controle("identifiant de la validation initiale", type(id_graine) == "string" and #id_graine == 40 and id_graine\match("^[%x]+$") != nil, tostring(id_graine))
 
@@ -351,6 +358,7 @@ controle("état cloné : branche, amont, avances", etat.branche == "main" and et
 -- État avec accents et espaces, abandon choisi
 
 ajouter(joindre(clone1, "café.sil"), "ligne modifiée\n")
+ajouter(joindre(clone1, " espace.gabc"), "ligne modifiée\n")
 ecrire(joindre(clone1, "nouveau fichier.sil"), "nouveau\n")
 unix.unlink(joindre(clone1, "simple.txt"))
 ecrire(joindre(clone1, ".tmp/cache.txt"), "cache\n")
@@ -361,13 +369,15 @@ entree_nouveau = trouver_entree(etat, "nouveau fichier.sil")
 controle("état : nouveau fichier avec espaces nouveau", entree_nouveau and entree_nouveau.genre == "nouveau")
 entree_simple = trouver_entree(etat, "simple.txt")
 controle("état : simple.txt supprimé", entree_simple and entree_simple.genre == "supprime")
+entree_espace = trouver_entree(etat, " espace.gabc")
+controle("état : fichier dont le nom commence par une espace", entree_espace and entree_espace.genre == "modifie", erreur_texte(entree_espace))
 aucun_cache = true
 for _, entree in ipairs etat.fichiers
   if contient_texte(entree.chemin, ".tmp")
     aucun_cache = false
 controle("état : le dossier .tmp exclus n'apparaît pas", aucun_cache)
-avec_ok("abandonner le modifié et le supprimé", () -> M.abandonner(git, clone1, { "café.sil", "simple.txt" }))
-controle("abandon : contenus restaurés", lire(joindre(clone1, "café.sil")) == "café accentué première version\n" and lire(joindre(clone1, "simple.txt")) == "un\ndeux\n")
+avec_ok("abandonner le modifié et le supprimé", () -> M.abandonner(git, clone1, { "café.sil", "simple.txt", " espace.gabc" }))
+controle("abandon : contenus restaurés", lire(joindre(clone1, "café.sil")) == "café accentué première version\n" and lire(joindre(clone1, "simple.txt")) == "un\ndeux\n" and lire(joindre(clone1, " espace.gabc")) == "espace en tête\n")
 avec_echec("abandonner un fichier nouveau est refusé", "refuse", () -> M.abandonner(git, clone1, { "nouveau fichier.sil" }))
 controle("abandon refusé : le nouveau fichier est toujours là", lire(joindre(clone1, "nouveau fichier.sil")) == "nouveau\n")
 unix.unlink(joindre(clone1, "nouveau fichier.sil"))
