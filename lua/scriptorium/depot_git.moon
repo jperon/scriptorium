@@ -473,6 +473,9 @@ git_prepare_valide = (racine, windows) ->
     return false
   if not est_fichier(joindre(exec, "git-remote-https"))
     return false
+  -- Sous Windows, git invoque ses sous-commandes par leur nom exact (sans
+  -- « .exe ») dans GIT_EXEC_PATH : une installation ancienne qui n'aurait que
+  -- les noms avec « .exe » doit donc être refaite.
   if windows
     if not est_fichier(joindre(exec, "git.exe"))
       return false
@@ -500,22 +503,35 @@ objet_git = (racine, home, windows, source) ->
   }
 
 trouver_source_git = (source) ->
+  windows = hote_windows()
   for _, exec in ipairs {
     joindre(source, "libexec/git-core")
     joindre(source, "git-core")
     joindre(source, "libexec")
     source
   }
-    if est_fichier(joindre(exec, "git")) and est_fichier(joindre(exec, "git-remote-http"))
-      https = joindre(exec, "git-remote-https")
-      if not est_fichier(https)
-        https = nil
+    git_nom = "git"
+    if not est_fichier(joindre(exec, git_nom)) and windows and est_fichier(joindre(exec, "git.exe"))
+      git_nom = "git.exe"
+    http_nom = "git-remote-http"
+    if not est_fichier(joindre(exec, http_nom)) and windows and est_fichier(joindre(exec, "git-remote-http.exe"))
+      http_nom = "git-remote-http.exe"
+    if est_fichier(joindre(exec, git_nom)) and est_fichier(joindre(exec, http_nom))
+      https_nom = "git-remote-https"
+      if not est_fichier(joindre(exec, https_nom))
+        if windows and est_fichier(joindre(exec, "git-remote-https.exe"))
+          https_nom = "git-remote-https.exe"
+        else
+          https_nom = nil
+      https = nil
+      if https_nom
+        https = joindre(exec, https_nom)
       ca = nil
       for _, candidat in ipairs { joindre(source, "share/ca-bundle.crt"), joindre(source, "ca-bundle.crt") }
         if est_fichier(candidat)
           ca = candidat
           break
-      return { exec: exec, git: joindre(exec, "git"), http: joindre(exec, "git-remote-http"), https: https, ca: ca }
+      return { exec: exec, git: joindre(exec, git_nom), http: joindre(exec, http_nom), https: https, ca: ca }
   return nil
 
 preparer_interne = (outils, source) ->
@@ -547,6 +563,8 @@ preparer_interne = (outils, source) ->
     { trouve.https or trouve.http, "libexec/git-core/git-remote-https", 493 }
   }
   if windows
+    -- git cherche ses sous-commandes par leur nom exact (sans « .exe ») :
+    -- chaque programme est donc installé sous les deux noms.
     copies[#copies + 1] = { trouve.git, "libexec/git-core/git.exe", 493 }
     copies[#copies + 1] = { trouve.http, "libexec/git-core/git-remote-http.exe", 493 }
     copies[#copies + 1] = { trouve.https or trouve.http, "libexec/git-core/git-remote-https.exe", 493 }
