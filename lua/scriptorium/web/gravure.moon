@@ -304,7 +304,11 @@ M.lancer = (racine, nom, serveur, partie) ->
       for fd = 3, 255
         if fd ~= ecriture
           unix.close(fd)
-      -- Les verrous survivent à execve : leurs descripteurs restent ouverts.
+      -- Les verrous survivent à execve. Sous Windows, quand le parent est
+      -- déjà mort (double fork), l'ancien processus reste attardé après
+      -- execve jusqu'à la fin du nouveau, avec tous ses descripteurs ouverts :
+      -- il faut donc fermer les verrous avant execve et laisser le superviseur
+      -- les reprendre.
       place, numero = nil, 1
       while numero <= n and not place
         place = verrouiller(racine .. "/documents/.verrou-" .. numero)
@@ -314,12 +318,14 @@ M.lancer = (racine, nom, serveur, partie) ->
         unix.exit(0)
       place_numero = numero - 1
       assert(unix.makedirs(cible))
-      if not verrouiller(cible .. "/.verrou-gravure")
+      verrou_cible = verrouiller(cible .. "/.verrou-gravure")
+      if not verrou_cible
         unix.write(ecriture, "cible")
         unix.exit(0)
       -- Lecture partagée : les gravures du même document coexistent, mais
       -- excluent toute modification tant qu'elles tournent.
-      if not verrouiller(dossier .. "/.verrou", unix.F_RDLCK)
+      verrou_document = verrouiller(dossier .. "/.verrou", unix.F_RDLCK)
+      if not verrou_document
         unix.write(ecriture, "modification")
         unix.exit(0)
       unix.unlink(cible .. "/arreter")
@@ -342,8 +348,11 @@ M.lancer = (racine, nom, serveur, partie) ->
         unix.sigaction(signal, unix.SIG_DFL)
       -- Le pipe porte l’état du lancement. Sous POSIX, FD_CLOEXEC le ferme si
       -- execve réussit ; sinon, l’erreur est écrite avant la sortie du fils.
-      -- Sous Windows, les verrous sont perdus à execve : on garde le tube
-      -- ouvert pour que le superviseur confirme leur reprise (« pret »).
+      -- Sous Windows, on garde le tube ouvert pour que le superviseur confirme
+      -- la reprise des verrous (« pret »). L'ancien processus, attardé après
+      -- execve quand le parent est déjà mort, garde aussi les verrous ouverts :
+      -- on les ferme juste avant execve pour que le superviseur puisse les
+      -- reprendre.
       if not systeme.windows()
         assert(unix.fcntl(ecriture, unix.F_SETFD, unix.FD_CLOEXEC))
       assert(unix.write(ecriture, "exec"))
@@ -355,6 +364,9 @@ M.lancer = (racine, nom, serveur, partie) ->
       if systeme.windows()
         env[#env + 1] = "SCRIPTORIUM_VERROU_FD=" .. tostring(ecriture)
         env[#env + 1] = "SCRIPTORIUM_PLACE=" .. tostring(place_numero)
+        unix.close(place)
+        unix.close(verrou_cible)
+        unix.close(verrou_document)
       _, erreur_exec = unix.execve(SCRIPTORIUM_EXE, arguments, env)
       error("execve : " .. tostring(erreur_exec), 0)
     ))
@@ -367,7 +379,9 @@ M.lancer = (racine, nom, serveur, partie) ->
   unix.close(ecriture)
   unix.wait(relais)
   -- Accumulation jusqu'à EOF : sous Windows, « exec » et « pret » peuvent
-  -- arriver dans une seule lecture.
+  -- arriver dans une seule lecture. Sous Windows, on s'arrête dès que la
+  -- réponse vaut « execpret » : l'ancien processus, attardé après execve,
+  -- garde le tube ouvert jusqu'à la fin de la gravure.
   morceaux = {}
   while true
     fragment = lire_reponse(lecture)
@@ -376,6 +390,8 @@ M.lancer = (racine, nom, serveur, partie) ->
     if fragment == ""
       break
     morceaux[#morceaux + 1] = fragment
+    if systeme.windows() and table.concat(morceaux) == "execpret"
+      break
   reponse = table.concat(morceaux)
   unix.close(lecture)
   demarre = false
@@ -559,8 +575,12 @@ M.superviser = (racine, nom, serveur, partie) ->
   dossier = donnees.dossier(racine, nom)
   reglages = donnees.reglages(racine, nom)
   cible = dossier_cible(racine, nom, partie, reglages)
-  -- Sous Windows, les verrous pris avant execve sont perdus : le superviseur
-  -- les reprend (réessais courts, 5 s au plus) avant de signaler « pret ».
+  -- Sous Windows, les verrous pris avant execve sont fermés par le lanceur
+  -- (quand le parent est déjà mort, l'ancien processus reste attardé après
+  -- execve jusqu'à la fin du nouveau et garderait ses descripteurs ouverts) :
+  -- le superviseur les reprend ici. Entre la libération et la reprise, une
+  -- autre gravure peut prendre la place ; on réessaie donc 5 s au plus avant
+  -- d'échouer proprement.
   fd_verrou = os.getenv("SCRIPTORIUM_VERROU_FD")
   place_verrou = os.getenv("SCRIPTORIUM_PLACE")
   if systeme.windows() and fd_verrou and place_verrou

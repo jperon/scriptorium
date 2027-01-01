@@ -182,4 +182,72 @@ grep -q '"etat"[[:space:]]*:[[:space:]]*"fini"' "$travail/reponse" || { diagnost
 curl -s --max-time 10 -o "$travail/pdf" "$url/pdf?nom=libre1"
 head -c 4 "$travail/pdf" | grep -q '^%PDF' || echec "PDF invalide"
 
+# Arrêt d'une gravure : document libre qui dure, arrêt, puis verrous rendus.
+cat > "$travail/lent.sil" <<'SIL'
+\begin[papersize=a5]{document}
+\begin{script}
+local fin = os.time() + 60
+while os.time() < fin do end
+\end{script}
+Lent
+\end{document}
+SIL
+poster 303 /documents -d nom=lent -d type=libre
+poster 303 "/doc?nom=lent" --data-urlencode "source@-" < "$travail/lent.sil"
+debut=$(date +%s)
+poster 303 "/graver?nom=lent" -d ''
+duree=$(($(date +%s) - debut))
+[ "$duree" -lt 10 ] || echec "/graver (lent) a pris ${duree}s (attendu < 10 s)"
+
+i=0
+while [ "$i" -lt 30 ]; do
+  obtenir 200 "/etat?nom=lent"
+  if grep -q '"etat"[[:space:]]*:[[:space:]]*"en-cours"' "$travail/reponse"; then
+    break
+  fi
+  if grep -q '"etat"[[:space:]]*:[[:space:]]*"echec"' "$travail/reponse"; then
+    cat "$travail/reponse" >&2
+    echec "gravure lente en échec au lieu d'être en cours"
+  fi
+  sleep 1
+  i=$((i + 1))
+done
+obtenir 200 "/etat?nom=lent"
+grep -q '"etat"[[:space:]]*:[[:space:]]*"en-cours"' "$travail/reponse" || echec "gravure lente pas en cours"
+
+debut=$(date +%s)
+poster 303 "/arreter?nom=lent" -d ''
+i=0
+while [ "$i" -lt 20 ]; do
+  obtenir 200 "/etat?nom=lent"
+  if grep -q '"etat"[[:space:]]*:[[:space:]]*"arrete"' "$travail/reponse"; then
+    break
+  fi
+  sleep 1
+  i=$((i + 1))
+done
+duree=$(($(date +%s) - debut))
+obtenir 200 "/etat?nom=lent"
+grep -q '"etat"[[:space:]]*:[[:space:]]*"arrete"' "$travail/reponse" || echec "gravure lente non arrêtée (état : $(cat "$travail/reponse"))"
+[ "$duree" -lt 20 ] || echec "arrêt a pris ${duree}s (attendu < 20 s)"
+
+# Les verrous sont rendus : une nouvelle gravure réussit.
+poster 303 "/graver?nom=libre1" -d ''
+i=0
+while [ "$i" -lt 60 ]; do
+  obtenir 200 "/etat?nom=libre1"
+  if grep -q '"etat"[[:space:]]*:[[:space:]]*"fini"' "$travail/reponse"; then
+    break
+  fi
+  if grep -q '"etat"[[:space:]]*:[[:space:]]*"echec"' "$travail/reponse"; then
+    cat "$travail/reponse" >&2
+    diagnostic_gravure
+    echec "gravure après arrêt échouée (verrous non rendus ?)"
+  fi
+  sleep 1
+  i=$((i + 1))
+done
+obtenir 200 "/etat?nom=libre1"
+grep -q '"etat"[[:space:]]*:[[:space:]]*"fini"' "$travail/reponse" || { diagnostic_gravure; echec "gravure après arrêt non terminée"; }
+
 echo "web-fumee : réussi (port $port)"
