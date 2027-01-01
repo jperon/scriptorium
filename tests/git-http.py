@@ -11,6 +11,7 @@
 import base64
 import http.server
 import os
+import socketserver
 import subprocess
 import sys
 
@@ -96,7 +97,14 @@ def main():
         do_GET = _go
         do_POST = _go
 
-    serveur = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    # Évite la résolution inverse du nom, très lente sur macOS et Windows.
+    class ServeurSansResolutionInverse(http.server.ThreadingHTTPServer):
+        def server_bind(self):
+            socketserver.TCPServer.server_bind(self)
+            self.server_name = "127.0.0.1"
+            self.server_port = self.server_address[1]
+
+    serveur = ServeurSansResolutionInverse(("127.0.0.1", 0), Handler)
     with open(fichier_port, "w", encoding="ascii") as fichier:
         fichier.write("%d\n" % serveur.server_address[1])
     serveur.serve_forever()
