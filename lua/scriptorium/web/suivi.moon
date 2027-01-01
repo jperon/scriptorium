@@ -299,4 +299,204 @@ M.etat_depot = (racine, nom) ->
     return reglages, d, nil, message_erreur(err, "Impossible de lire l’état du dépôt.")
   return reglages, d, etat, nil
 
+M.dossier_libre = dossier_libre
+
+M.id_valide = (id) ->
+  type(id) == "string" and #id >= 7 and #id <= 64 and id\match("^[0-9a-f]+$") != nil
+
+M.exiger_id = (id) ->
+  if not M.id_valide(id)
+    donnees.refus("Identifiant de version invalide.")
+  id
+
+-- Vérifie qu'un chemin demandé figure bien dans la liste d'état rendue.
+M.chemin_dans_etat = (chemin, etat) ->
+  return false if type(chemin) != "string" or chemin == ""
+  for _, f in ipairs(etat.fichiers or {})
+    if f.chemin == chemin
+      return true
+  return false
+
+M.filtrer_chemins = (demandes, etat) ->
+  r = {}
+  vus = {}
+  for _, chemin in ipairs(demandes or {})
+    continue if type(chemin) != "string" or chemin == "" or vus[chemin]
+    unless M.chemin_dans_etat(chemin, etat)
+      donnees.refus("Fichier inconnu ou non modifié : " .. chemin .. ".")
+    vus[chemin] = true
+    r[#r + 1] = chemin
+  r
+
+auteur_depot = (racine, nom_auteur, courriel) ->
+  nom = type(nom_auteur) == "string" and (nom_auteur\match("^%s*(.-)%s*$")) or ""
+  mail = type(courriel) == "string" and (courriel\match("^%s*(.-)%s*$")) or ""
+  if nom == "" or mail == ""
+    donnees.refus("Le nom et le courriel sont nécessaires pour enregistrer une version. Ils seront publics dans l’historique du dépôt.")
+  if nom\find("%c") or mail\find("%c")
+    donnees.refus("Le nom ou le courriel contient un caractère invalide.")
+  if mail\find("%s") or not mail\find("@", 1, true) or mail\find("[<>]", 1)
+    donnees.refus("Le courriel n’est pas valable.")
+  M.enregistrer_auteur(racine, nom, mail)
+  { nom: nom, courriel: mail }
+
+message_valide = (message) ->
+  msg = type(message) == "string" and message or ""
+  msg = msg\gsub("\r\n", "\n")\gsub("\r", "\n")
+  if msg\match("\n")
+    -- garder la première ligne comme titre, le reste comme détail
+    premiere, reste = msg\match("^([^\n]*)\n(.*)$")
+    premiere = (premiere or "")\match("^%s*(.-)%s*$") or ""
+    reste = (reste or "")\gsub("^%s+", "")\gsub("%s+$", "")
+    if premiere == ""
+      donnees.refus("Le message est nécessaire pour enregistrer une version.")
+    if #premiere > 200
+      donnees.refus("Le message est trop long (200 caractères au plus pour la première ligne).")
+    if reste == ""
+      return premiere
+    return premiere .. "\n\n" .. reste
+  msg = msg\match("^%s*(.-)%s*$") or ""
+  if msg == ""
+    donnees.refus("Le message est nécessaire pour enregistrer une version.")
+  if #msg > 200
+    donnees.refus("Le message est trop long (200 caractères au plus).")
+  msg
+
+M.lister_historique = (racine, nom, page) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  page = math.max(1, math.floor(tonumber(page) or 1))
+  taille = 30
+  depuis = (page - 1) * taille
+  -- on demande une de plus pour savoir s'il y a une suite
+  liste, err = depot_git.historique(g, libre, { nombre: taille + 1, depuis: depuis })
+  if not liste
+    return reglages, d, nil, message_erreur(err, "Impossible de lire l’historique.")
+  suite = #liste > taille
+  if suite
+    table.remove(liste, #liste)
+  return reglages, d, { commits: liste, page: page, suite: suite }, nil
+
+M.montrer_version = (racine, nom, id) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  M.exiger_id(id)
+  diff, err = depot_git.montrer(g, libre, id)
+  if not diff
+    return reglages, d, nil, message_erreur(err, "Impossible de lire cette version.")
+  -- détails du commit
+  liste, _ = depot_git.historique(g, libre, { nombre: 1, depuis: 0, reference: id })
+  commit = liste and liste[1] or nil
+  return reglages, d, { diff: diff, commit: commit, id: id }, nil
+
+M.diff_travail = (racine, nom, chemin) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  opts = { max: 200 * 1024 }
+  if chemin and chemin != ""
+    opts.chemin = chemin
+  diff, err = depot_git.diff(g, libre, opts)
+  if not diff
+    return reglages, d, nil, message_erreur(err, "Impossible de lire les différences.")
+  return reglages, d, diff, nil
+
+M.diff_versions = (racine, nom, de, a, chemin) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  M.exiger_id(de)
+  M.exiger_id(a)
+  opts = { de: de, a: a, max: 200 * 1024 }
+  if chemin and chemin != ""
+    opts.chemin = chemin
+  diff, err = depot_git.diff(g, libre, opts)
+  if not diff
+    return reglages, d, nil, message_erreur(err, "Impossible de lire les différences.")
+  return reglages, d, diff, nil
+
+maj_empreinte_si_editable = (racine, nom, reglages) ->
+  if donnees.editable(reglages)
+    ok, err = pcall(donnees.maj_empreinte, racine, nom, reglages)
+    if not ok
+      -- ne pas bloquer l'opération git déjà faite ; signaler au journal
+      pcall(() -> Log(kLogWarn, "empreinte après opération git : " .. tostring(err)))
+
+M.enregistrer_version = (racine, nom, opts) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  etat, err = depot_git.etat(g, libre)
+  if not etat
+    donnees.refus(message_erreur(err, "Impossible de lire l’état du dépôt."), 500)
+  chemins = M.filtrer_chemins(opts.chemins, etat)
+  if #chemins == 0
+    donnees.refus("Choisissez au moins un fichier à enregistrer.")
+  message = message_valide(opts.message)
+  auteur = auteur_depot(racine, opts.nom_auteur, opts.courriel)
+  id, errv = depot_git.valider(g, libre, {
+    chemins: chemins,
+    message: message,
+    nom: auteur.nom,
+    courriel: auteur.courriel,
+  })
+  if not id
+    donnees.refus(message_erreur(errv, "L’enregistrement a échoué."), 500)
+  return id
+
+M.abandonner_modifications = (racine, nom, opts) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  etat, err = depot_git.etat(g, libre)
+  if not etat
+    donnees.refus(message_erreur(err, "Impossible de lire l’état du dépôt."), 500)
+  chemins = M.filtrer_chemins(opts.chemins, etat)
+  if #chemins == 0
+    donnees.refus("Choisissez au moins un fichier à abandonner.")
+  -- refuser l'abandon de fichiers nouveaux non validés ? depot_git le refuse.
+  gravure = require "scriptorium.web.gravure"
+  gravure.exclusivement(racine, nom, () ->
+    ok, err2 = depot_git.abandonner(g, libre, chemins)
+    if not ok
+      donnees.refus(message_erreur(err2, "L’abandon a échoué."), 500)
+    maj_empreinte_si_editable(racine, nom, reglages)
+  )
+  return true
+
+M.annuler_version = (racine, nom, opts) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  M.exiger_id(opts.id)
+  auteur = auteur_depot(racine, opts.nom_auteur, opts.courriel)
+  gravure = require "scriptorium.web.gravure"
+  return gravure.exclusivement(racine, nom, () ->
+    ok, err = depot_git.revenir(g, libre, opts.id, { nom: auteur.nom, courriel: auteur.courriel })
+    if not ok
+      if type(err) == "table" and err.cause == "conflit"
+        return nil, err
+      donnees.refus(message_erreur(err, "L’annulation a échoué."), 500)
+    maj_empreinte_si_editable(racine, nom, reglages)
+    return true, nil
+  )
+
+M.reculer_version = (racine, nom, opts) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  M.exiger_id(opts.id)
+  gravure = require "scriptorium.web.gravure"
+  gravure.exclusivement(racine, nom, () ->
+    ok, err = depot_git.reculer(g, libre, opts.id, { garder: false })
+    if not ok
+      if type(err) == "table" and err.cause == "pousse"
+        donnees.refus("Cette version a déjà été envoyée (ou des versions envoyées seraient perdues) : le retour en arrière est refusé pour ne pas réécrire l’historique partagé. Utilisez plutôt « Annuler cette version ».", 409)
+      donnees.refus(message_erreur(err, "Le retour à cette version a échoué."), 500)
+    maj_empreinte_si_editable(racine, nom, reglages)
+  )
+  return true
+
 return M

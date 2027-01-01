@@ -11,8 +11,131 @@ M = {}
 lien_doc = (nom) ->
   "/doc?nom=" .. E(nom)
 
+lien_suivi = (nom) ->
+  "/suivi/git?nom=" .. E(nom)
+
+encoder_url = (s) ->
+  (tostring(s)\gsub("([^%w%-%._~])", (c) -> string.format("%%%02X", string.byte(c))))
+
+M.erreur_recuperation = (message, adresse) ->
+  href = "/"
+  if type(adresse) == "string" and adresse != ""
+    href = "/?adresse=" .. encoder_url(adresse)
+  pages.page("Récupération impossible", {
+    pages.erreur(message),
+    h.p { h.a { href: href, "Retour à l’accueil" } },
+  }, nil, "documents")
+
+M.encart_confirmation = (nom) ->
+  h.div { class: "erreur confirmation-gravure", role: "alert",
+    h.p { h.strong("Confirmation demandée avant de graver.") },
+    h.p "Ce document a été récupéré depuis un dépôt partagé. Un document peut contenir des programmes qui s’exécutent à la gravure. N’acceptez que si vous faites confiance à sa provenance.",
+    h.form { method: "post", action: "/suivi/confirmer?nom=" .. E(nom),
+      icones.bouton("confirmer_gravure", { type: "submit", class: "principal", avec_libelle: true }) },
+  }
+
+libelle_genre = (genre) ->
+  switch genre
+    when "nouveau"
+      "nouveau"
+    when "supprime"
+      "supprimé"
+    when "renomme"
+      "renommé"
+    when "conflit"
+      "conflit"
+    else
+      "modifié"
+
+genre_classe = (genre) ->
+  switch genre
+    when "nouveau"
+      "genre-nouveau"
+    when "supprime"
+      "genre-supprime"
+    when "renomme"
+      "genre-renomme"
+    when "conflit"
+      "genre-conflit"
+    else
+      "genre-modifie"
+
+peut_abandonner = (genre) ->
+  genre != "nouveau"
+
+date_locale = (temps) ->
+  if type(temps) != "number" or temps <= 0
+    return "date inconnue"
+  t = os.date("*t", temps)
+  string.format("%04d-%02d-%02d %02d:%02d", t.year, t.month, t.day, t.hour, t.min)
+
+rendu_diff = (diff) ->
+  texte = diff and diff.texte or ""
+  fichiers = diff and diff.fichiers or {}
+  if texte == "" and #fichiers == 0
+    return h.p { class: "note", "Aucune différence." }
+  blocs = {}
+  if diff and diff.tronque
+    blocs[#blocs + 1] = h.p { class: "note", "Affichage tronqué : le détail est trop grand." }
+  if #fichiers > 0
+    resume = { class: "diff-resume" }
+    for _, f in ipairs(fichiers)
+      nom = f.chemin or ""
+      etiquette = if f.ancien and f.ancien != "" and f.ancien != nom
+        (f.ancien .. " → " .. nom)
+      else
+        nom
+      meta = if f.binaire
+        " (fichier binaire)"
+      else
+        " (+" .. tostring(f.ajouts or 0) .. " / -" .. tostring(f.retraits or 0) .. ")"
+      resume[#resume + 1] = h.li(h.code(E(etiquette)) .. E(meta))
+    blocs[#blocs + 1] = h.ul(resume)
+  if texte != ""
+    lignes = { class: "diff" }
+    for ligne in (texte .. "\n")\gmatch("(.-)\n")
+      cls = "diff-ctx"
+      prefixe = ligne\sub(1, 1)
+      if ligne\match("^@@")
+        cls = "diff-hunk"
+      elseif ligne\match("^%+%+%+") or ligne\match("^%-%-%-")
+        cls = "diff-meta"
+      elseif prefixe == "+"
+        cls = "diff-add"
+      elseif prefixe == "-"
+        cls = "diff-del"
+      elseif ligne\match("^diff ") or ligne\match("^index ") or ligne\match("^Binary ")
+        cls = "diff-meta"
+      lignes[#lignes + 1] = h.div { class: cls, E(ligne) }
+    blocs[#blocs + 1] = h.div(lignes)
+  return h.div(blocs)
+
+style_diff = [[
+.diff{border:1px solid var(--bordure);border-radius:var(--rayon-petit);overflow:auto;background:var(--fond-champ);font-family:var(--police-chasse);font-size:.8rem;line-height:1.45;margin:var(--espace-3) 0}
+.diff>div{padding:0 .5rem;white-space:pre-wrap;overflow-wrap:anywhere;border-left:4px solid transparent}
+.diff-add{background:light-dark(#eaf6ea,#1f3a24);border-left-color:#3a8a3a;color:var(--texte)}
+.diff-del{background:light-dark(#fdeaea,#3a2020);border-left-color:#c44;color:var(--texte)}
+.diff-hunk{background:var(--fond-doux);color:var(--texte-doux)}
+.diff-meta{color:var(--texte-doux)}
+.diff-resume{margin:var(--espace-2) 0}
+.genre-nouveau{color:light-dark(#256b2b,#7bc47f);font-weight:600}
+.genre-supprime{color:light-dark(#9b1c1c,#f19595);font-weight:600}
+.genre-renomme{color:light-dark(#8a5100,#e0a44a);font-weight:600}
+.genre-conflit{color:light-dark(#9b1c1c,#f19595);font-weight:700}
+.genre-modifie{color:var(--texte-doux);font-weight:600}
+.liste-fichiers{list-style:none;padding:0;margin:var(--espace-2) 0}
+.liste-fichiers li{padding:.2rem 0;border-bottom:1px solid var(--fond-doux);display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:baseline}
+.liste-fichiers .chemin{font-family:var(--police-chasse);font-size:.9rem}
+.actions-ligne{margin-left:auto;display:flex;gap:.4rem;flex-wrap:wrap}
+.bloc-conflit{border:1px solid var(--erreur);border-left:4px solid var(--erreur);background:var(--erreur-fond);padding:var(--espace-3);border-radius:var(--rayon-petit);margin:var(--espace-3) 0}
+.historique-versions li{padding:.2rem 0}
+]]
+
+M.style_diff = style_diff
+
 M.page_suivi = (d) ->
   corps = {
+    h.style(style_diff),
     h.p { h.a { href: lien_doc(d.nom), "Retour au document" } },
   }
   if d.erreur
@@ -37,15 +160,82 @@ M.page_suivi = (d) ->
     h.dd(h.code(E(d.depot.source or "document.sil"))),
   }
 
-  corps[#corps + 1] = h.h2 "Fichiers modifiés depuis le dernier enregistrement"
+  corps[#corps + 1] = h.h2 "Modifications en cours"
   fichiers = d.fichiers or {}
   if #fichiers == 0
     corps[#corps + 1] = h.p { class: "note", "Aucun fichier modifié." }
   else
-    liste = { class: "fichiers-modifies" }
-    for _, f in ipairs(fichiers)
-      liste[#liste + 1] = h.li(h.code(E(f.chemin)) .. " — " .. E(f.genre or "modifié"))
+    corps[#corps + 1] = h.form { method: "post", action: "/suivi/enregistrer?nom=" .. E(d.nom),
+      (() ->
+        liste = { class: "liste-fichiers" }
+        for _, f in ipairs(fichiers)
+          chemin = f.chemin or ""
+          actions = { class: "actions-ligne" }
+          actions[#actions + 1] = h.a { href: "/suivi/differences?nom=" .. E(d.nom) .. "&chemin=" .. encoder_url(chemin), "Voir les différences" }
+          if peut_abandonner(f.genre)
+            actions[#actions + 1] = h.button { type: "submit", class: "discret danger", name: "abandonner_un", value: E(chemin), formmethod: "post", formaction: "/suivi/abandonner-confirmer?nom=" .. E(d.nom), "Abandonner" }
+          else
+            actions[#actions + 1] = h.span { class: "note", "Nouveau : abandon impossible (pas encore enregistré)." }
+          contenu_label = {
+            h.input { type: "checkbox", name: "chemin", value: E(chemin), checked: "checked" },
+            " ",
+            h.span { class: "chemin", E((f.ancien and f.ancien != "" and (f.ancien .. " → " .. chemin) or chemin)) },
+            " ",
+            h.span { class: genre_classe(f.genre), E(libelle_genre(f.genre)) },
+          }
+          li = {
+            h.label(contenu_label),
+            h.span(actions),
+          }
+          liste[#liste + 1] = h.li(li)
+        h.ul(liste)
+      )(),
+      h.p { h.a { href: "/suivi/differences?nom=" .. E(d.nom), "Voir toutes les différences" } },
+      h.fieldset {
+        h.legend "Enregistrer une version (commit)"
+        h.p { class: "note", "Enregistre les fichiers cochés dans l’historique du dépôt. Rien n’est envoyé automatiquement." }
+        h.label { ["for"]: "message-version", "Message (obligatoire, une ligne, 200 caractères au plus)" }
+        h.input { type: "text", id: "message-version", name: "message", maxlength: "200", required: "required", value: E(d.message_brouillon or "") }
+        h.label { ["for"]: "detail-version", "Détail (facultatif)" }
+        h.textarea { id: "detail-version", name: "detail", rows: "3", cols: "60", E(d.detail_brouillon or "") }
+        h.label { ["for"]: "auteur-nom", "Votre nom (public dans l’historique)" }
+        h.input { type: "text", id: "auteur-nom", name: "nom_auteur", value: E(d.auteur and d.auteur.nom or ""), required: "required" }
+        h.label { ["for"]: "auteur-courriel", "Votre courriel (public dans l’historique)" }
+        h.input { type: "text", id: "auteur-courriel", name: "courriel", value: E(d.auteur and d.auteur.courriel or ""), required: "required" }
+        h.p { class: "note", "Le nom et le courriel seront visibles par les personnes qui ont accès au dépôt." }
+        h.button { type: "submit", class: "principal", title: "Enregistrer une version (commit)", "Enregistrer une version" }
+      },
+      h.fieldset {
+        h.legend "Abandonner les modifications cochées"
+        h.p { class: "note", "Remet les fichiers cochés à l’état de la dernière version enregistrée. C’est définitif. Un fichier nouveau (jamais enregistré) ne peut pas être abandonné ici." }
+        h.button { type: "submit", class: "danger", formmethod: "post", formaction: "/suivi/abandonner-confirmer?nom=" .. E(d.nom), "Abandonner les fichiers cochés…" }
+      },
+    }
+
+  corps[#corps + 1] = h.h2 "Historique des versions (partagées)"
+  commits = d.commits or {}
+  if #commits == 0
+    corps[#corps + 1] = h.p { class: "note", "Aucune version enregistrée pour le moment." }
+  else
+    liste = { class: "historique-versions" }
+    for _, c in ipairs(commits)
+      marque = c.pousse and "" or " — pas encore envoyée"
+      liste[#liste + 1] = h.li {
+        h.a { href: "/suivi/version?nom=" .. E(d.nom) .. "&id=" .. E(c.id), h.code(E(c.court or c.id\sub(1, 7))) },
+        " ",
+        h.span(E(c.sujet or "")),
+        h.span { class: "note", " — " .. E(c.auteur or "?") .. ", " .. E(date_locale(c.temps)) .. E(marque) },
+      }
     corps[#corps + 1] = h.ul(liste)
+    nav = {}
+    page = d.page or 1
+    if page > 1
+      nav[#nav + 1] = h.a { href: lien_suivi(d.nom) .. "&page=" .. tostring(page - 1), "← Plus récentes" }
+      nav[#nav + 1] = " "
+    if d.suite
+      nav[#nav + 1] = h.a { href: lien_suivi(d.nom) .. "&page=" .. tostring(page + 1), "Plus anciennes →" }
+    if #nav > 0
+      corps[#corps + 1] = h.p(nav)
 
   if d.local_seul
     corps[#corps + 1] = h.h2 "Réglages"
@@ -75,24 +265,178 @@ M.page_suivi = (d) ->
 
   pages.page("Suivi — " .. d.titre, corps)
 
-M.encart_confirmation = (nom) ->
-  h.div { class: "erreur confirmation-gravure", role: "alert",
-    h.p { h.strong("Confirmation demandée avant de graver.") },
-    h.p "Ce document a été récupéré depuis un dépôt partagé. Un document peut contenir des programmes qui s’exécutent à la gravure. N’acceptez que si vous faites confiance à sa provenance.",
-    h.form { method: "post", action: "/suivi/confirmer?nom=" .. E(nom),
-      icones.bouton("confirmer_gravure", { type: "submit", class: "principal", avec_libelle: true }) },
+M.page_version = (d) ->
+  corps = {
+    h.style(style_diff),
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+  }
+  c = d.commit
+  if c
+    corps[#corps + 1] = h.dl {
+      h.dt("Version"), h.dd(h.code(E(c.id))),
+      h.dt("Auteur"), h.dd(E((c.auteur or "?") .. " <" .. (c.courriel or "") .. ">")),
+      h.dt("Date"), h.dd(E(date_locale(c.temps))),
+      h.dt("Message"), h.dd(h.pre(E((c.sujet or "") .. ((c.corps and c.corps != "") and ("\n\n" .. c.corps) or "")))),
+      h.dt("État"), h.dd(c.pousse and "déjà envoyée" or "pas encore envoyée"),
+    }
+  else
+    corps[#corps + 1] = h.p { "Détails indisponibles pour l’identifiant ", h.code(E(d.id)), "." }
+  corps[#corps + 1] = h.h2 "Différences de cette version"
+  corps[#corps + 1] = rendu_diff(d.diff)
+
+  corps[#corps + 1] = h.h2 "Actions"
+  corps[#corps + 1] = h.form { method: "post", action: "/suivi/annuler?nom=" .. E(d.nom) .. "&id=" .. E(d.id),
+    h.p "« Annuler cette version » crée une nouvelle version qui inverse ses changements. L’historique est conservé."
+    h.label { ["for"]: "auteur-nom-ann", "Votre nom" }
+    h.input { type: "text", id: "auteur-nom-ann", name: "nom_auteur", value: E(d.auteur_nom or ""), required: "required" }
+    h.label { ["for"]: "auteur-courriel-ann", "Votre courriel" }
+    h.input { type: "text", id: "auteur-courriel-ann", name: "courriel", value: E(d.auteur_courriel or ""), required: "required" }
+    h.button { type: "submit", class: "principal", title: "Annuler cette version (revert)", "Annuler cette version" }
   }
 
-encoder_url = (s) ->
-  (tostring(s)\gsub("([^%w%-%._~])", (c) -> string.format("%%%02X", string.byte(c))))
+  if c and not c.pousse
+    corps[#corps + 1] = h.form { method: "post", action: "/suivi/reculer-confirmer?nom=" .. E(d.nom) .. "&id=" .. E(d.id),
+      h.p "« Revenir à cette version » remet le document à cet état et retire de l’historique les versions plus récentes qui n’ont pas été envoyées. Les modifications non enregistrées seront perdues."
+      h.button { type: "submit", class: "danger", title: "Revenir à cette version (reset)", "Revenir à cette version…" }
+    }
+  else
+    corps[#corps + 1] = h.p { class: "note", "Cette version a déjà été envoyée (ou son état est inconnu) : on ne peut pas revenir en arrière en effaçant l’historique. Utilisez « Annuler cette version » pour la corriger sans réécrire l’historique." }
 
-M.erreur_recuperation = (message, adresse) ->
-  href = "/"
-  if type(adresse) == "string" and adresse != ""
-    href = "/?adresse=" .. encoder_url(adresse)
-  pages.page("Récupération impossible", {
-    pages.erreur(message),
-    h.p { h.a { href: href, "Retour à l’accueil" } },
-  }, nil, "documents")
+  pages.page("Version — " .. d.titre, corps)
+
+M.page_confirmer_abandon = (d) ->
+  fichiers = d.chemins or {}
+  corps = {
+    h.style(style_diff),
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+    h.p "Vous allez abandonner les modifications de ces fichiers. Les modifications seront perdues définitivement.",
+    h.ul((() ->
+      r = {}
+      for _, chemin in ipairs(fichiers)
+        r[#r + 1] = h.li(h.code(E(chemin)))
+      r
+    )()),
+    h.p { class: "note", "Un fichier nouveau qui n’a jamais été enregistré dans une version ne peut pas être abandonné ici (git refuse cet abandon) : il faudrait le supprimer vous-même si vous ne le voulez plus." },
+    h.form { method: "post", action: "/suivi/abandonner?nom=" .. E(d.nom),
+      (() ->
+        inputs = {}
+        for _, chemin in ipairs(fichiers)
+          inputs[#inputs + 1] = h.input { type: "hidden", name: "chemin", value: E(chemin) }
+        h.div(inputs)
+      )(),
+      h.button { type: "submit", class: "danger", "Abandonner définitivement" },
+      " ",
+      h.a { href: lien_suivi(d.nom), "Annuler" },
+    },
+  }
+  pages.page("Abandonner des modifications — " .. d.titre, corps)
+
+M.page_confirmer_reculer = (d) ->
+  c = d.commit
+  corps = {
+    h.style(style_diff),
+    h.p { h.a { href: "/suivi/version?nom=" .. E(d.nom) .. "&id=" .. E(d.id), "Retour à la version" } },
+    h.p { h.strong "Attention : retour en arrière définitif." },
+    h.p "Le document sera remis à l’état de cette version :",
+    h.p { h.code(E(d.id)) .. (c and (" — " .. E(c.sujet or "")) or "") },
+    h.p "Les versions plus récentes qui n’ont pas encore été envoyées seront retirées de l’historique, et les modifications non enregistrées seront perdues. Cette action est refusée si des versions envoyées seraient perdues.",
+    h.form { method: "post", action: "/suivi/reculer?nom=" .. E(d.nom) .. "&id=" .. E(d.id),
+      h.button { type: "submit", class: "danger", title: "Revenir à cette version (reset)", "Revenir définitivement à cette version" },
+      " ",
+      h.a { href: "/suivi/version?nom=" .. E(d.nom) .. "&id=" .. E(d.id), "Annuler" },
+    },
+  }
+  pages.page("Revenir à une version — " .. d.titre, corps)
+
+M.page_confirmer_annuler = (d) ->
+  c = d.commit
+  corps = {
+    h.style(style_diff),
+    h.p { h.a { href: "/suivi/version?nom=" .. E(d.nom) .. "&id=" .. E(d.id), "Retour à la version" } },
+    h.p "Vous allez créer une nouvelle version qui annule les changements de cette version :",
+    h.p { h.code(E(d.id)) .. (c and (" — " .. E(c.sujet or "")) or "") },
+    h.p "L’historique existant est conservé (une version inverse est ajoutée).",
+  }
+  if d.conflit
+    corps[#corps + 1] = h.div { class: "bloc-conflit",
+      h.p { h.strong "Conflit : l’annulation n’a pas été appliquée." },
+      h.p(E(d.conflit.message or "Cette version entre en conflit avec des changements plus récents.")),
+      if d.conflit.fichiers and #d.conflit.fichiers > 0
+        h.div {
+          h.p "Fichiers concernés :"
+          h.ul((() ->
+            r = {}
+            for _, f in ipairs(d.conflit.fichiers)
+              r[#r + 1] = h.li(h.code(E(f)))
+            r
+          )()),
+        }
+      else
+        nil,
+      h.p "Aucun changement n’a été fait au document.",
+    }
+  corps[#corps + 1] = h.form { method: "post", action: "/suivi/annuler?nom=" .. E(d.nom) .. "&id=" .. E(d.id),
+    h.input { type: "hidden", name: "confirme", value: "1" }
+    h.label { ["for"]: "auteur-nom-ann2", "Votre nom" }
+    h.input { type: "text", id: "auteur-nom-ann2", name: "nom_auteur", value: E(d.auteur_nom or ""), required: "required" }
+    h.label { ["for"]: "auteur-courriel-ann2", "Votre courriel" }
+    h.input { type: "text", id: "auteur-courriel-ann2", name: "courriel", value: E(d.auteur_courriel or ""), required: "required" }
+    h.button { type: "submit", class: "principal", "Annuler cette version (créer une version inverse)" },
+    " ",
+    h.a { href: "/suivi/version?nom=" .. E(d.nom) .. "&id=" .. E(d.id), "Retour" },
+  }
+  pages.page("Annuler une version — " .. d.titre, corps)
+
+M.page_differences = (d) ->
+  corps = {
+    h.style(style_diff),
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+  }
+  if d.de and d.a
+    corps[#corps + 1] = h.p { "Différences entre ", h.code(E(d.de)), " et ", h.code(E(d.a)), (d.chemin and d.chemin != "") and (" — fichier " .. h.code(E(d.chemin))) or "" }
+  else
+    suffixe = if (d.chemin and d.chemin != "") then (" — fichier " .. h.code(E(d.chemin))) else " (par rapport à la dernière version enregistrée)."
+    corps[#corps + 1] = h.p { "Modifications en cours", suffixe }
+  if d.erreur_diff
+    corps[#corps + 1] = pages.erreur(d.erreur_diff)
+  else
+    corps[#corps + 1] = rendu_diff(d.diff)
+
+  commits = d.commits or {}
+  if #commits >= 2
+    corps[#corps + 1] = h.h2 "Comparer deux versions"
+    corps[#corps + 1] = h.form { method: "get", action: "/suivi/differences",
+      h.input { type: "hidden", name: "nom", value: E(d.nom) }
+      h.p "Choisissez une version « avant » et une version « après », puis affichez les différences."
+      h.div {
+        h.div {
+          h.p(h.strong("Avant"))
+          h.ul((() ->
+            r = {}
+            for i, c in ipairs(commits)
+              r[#r + 1] = h.li(h.label {
+                h.input { type: "radio", name: "de", value: E(c.id), checked: (d.de == c.id or (not d.de and i == 2)) and "checked" or nil },
+                " ", h.code(E(c.court or c.id\sub(1, 7))), " ", E(c.sujet or ""), h.span { class: "note", " — " .. E(date_locale(c.temps)) }
+              })
+            r
+          )()),
+        }
+        h.div {
+          h.p(h.strong("Après"))
+          h.ul((() ->
+            r = {}
+            for i, c in ipairs(commits)
+              r[#r + 1] = h.li(h.label {
+                h.input { type: "radio", name: "a", value: E(c.id), checked: (d.a == c.id or (not d.a and i == 1)) and "checked" or nil },
+                " ", h.code(E(c.court or c.id\sub(1, 7))), " ", E(c.sujet or ""), h.span { class: "note", " — " .. E(date_locale(c.temps)) }
+              })
+            r
+          )()),
+        }
+      }
+      h.button { type: "submit", class: "principal", "Voir les différences entre ces deux versions" }
+    }
+
+  pages.page("Différences — " .. d.titre, corps)
 
 return M
