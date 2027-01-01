@@ -269,6 +269,19 @@ M.page_suivi = (d) ->
       h.input { type: "checkbox", name: "retenir", value: "1", checked: "checked" },
       " Retenir le jeton jusqu’à la fermeture de Scriptorium"
     }
+    if d.fourche
+      form_recevoir[#form_recevoir + 1] = h.p { class: "note", "Copie personnelle : " .. E(d.fourche) }
+      unless d.jeton_fourche
+        form_recevoir[#form_recevoir + 1] = h.label { ["for"]: "jeton-recv-fourche", "Jeton de la copie personnelle (si nécessaire)" }
+        form_recevoir[#form_recevoir + 1] = h.input { type: "password", id: "jeton-recv-fourche", name: "jeton_fourche", autocomplete: "off" }
+        form_recevoir[#form_recevoir + 1] = h.label { ["for"]: "util-recv-fourche", "Nom d’utilisateur (copie personnelle)" }
+        form_recevoir[#form_recevoir + 1] = h.input { type: "text", id: "util-recv-fourche", name: "utilisateur_fourche", value: E(d.utilisateur_fourche or "") }
+        form_recevoir[#form_recevoir + 1] = h.label {
+          h.input { type: "checkbox", name: "retenir_fourche", value: "1", checked: "checked" },
+          " Retenir le jeton de la copie personnelle"
+        }
+      else
+        form_recevoir[#form_recevoir + 1] = h.p { class: "note", "Un jeton est retenu pour la copie personnelle." }
     form_recevoir[#form_recevoir + 1] = h.div {
       h.button { type: "submit", class: "principal", onclick: "this.disabled=true;this.textContent='En cours…';this.form.submit()", "Recevoir les nouveautés" }
     }
@@ -564,14 +577,19 @@ M.page_envoi = (d) ->
 
 M.page_conflit_reception = (d) ->
   err = d.conflit or {}
+  recus = d.recus or 0
   corps = {
     h.style(style_diff),
     h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
     h.div { class: "bloc-conflit",
-      h.p { h.strong "Conflit : les nouveautés n’ont pas été appliquées." },
-      h.p "Vos changements et les nouveautés reçues se contredisent. Aucun changement n’a été fait à votre document."
+      h.p { h.strong "Conflit : certaines nouveautés n’ont pas pu être appliquées." },
+      h.p "Vos changements et les nouveautés reçues se contredisent."
     }
   }
+  if recus > 0
+    corps[#corps + 1] = h.p "Des nouveautés ont déjà été reçues (" .. tostring(recus) .. " version(s)), mais la suite n’a pas pu être appliquée."
+  else
+    corps[#corps + 1] = h.p "Aucun changement n’a été fait à votre document."
   fichiers = err.fichiers or {}
   if #fichiers > 0
     liste = {}
@@ -585,14 +603,35 @@ M.page_conflit_reception = (d) ->
 M.page_acces_origine = (d) ->
   corps = {
     h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
-    h.p { h.strong "L’envoi a été refusé : vous n’avez pas le droit d’écrire sur ce dépôt." },
-    h.p "Pour proposer vos changements, créez votre copie personnelle du dépôt (une « fourche », fork) sur le site du dépôt partagé. C’est votre espace à vous."
-    h.p "Ensuite, collez l’adresse de votre copie personnelle ci-dessous. Les envois iront vers votre copie ; les nouveautés continueront à venir du dépôt partagé."
-    h.form { method: "post", action: "/suivi/fourche?nom=" .. E(d.nom),
-      h.label { ["for"]: "adresse-fourche2", "Adresse de ma copie personnelle (https)" }
-      h.input { type: "text", id: "adresse-fourche2", name: "adresse", value: "" }
-      h.button { type: "submit", class: "principal", "Enregistrer la copie personnelle" }
-    }
+  }
+  if d.jeton_fourni
+    corps[#corps + 1] = h.p { h.strong "L’envoi a été refusé : le jeton a été refusé." }
+    corps[#corps + 1] = h.p "Vérifiez le jeton, puis réessayez."
+  else
+    corps[#corps + 1] = h.p { h.strong "L’envoi a été refusé : un jeton est nécessaire." }
+    corps[#corps + 1] = h.p "Ce dépôt demande un jeton d’accès. Saisissez-le, puis réessayez."
+  -- formulaire pour réessayer avec jeton
+  form_retry = { method: "post", action: "/suivi/envoyer?nom=" .. E(d.nom) }
+  form_retry[#form_retry + 1] = h.label { ["for"]: "jeton-retry", "Jeton d’accès" }
+  form_retry[#form_retry + 1] = h.input { type: "password", id: "jeton-retry", name: "jeton", autocomplete: "off" }
+  form_retry[#form_retry + 1] = h.label { ["for"]: "util-retry", "Nom d’utilisateur (si nécessaire)" }
+  form_retry[#form_retry + 1] = h.input { type: "text", id: "util-retry", name: "utilisateur", value: "" }
+  form_retry[#form_retry + 1] = h.label {
+    h.input { type: "checkbox", name: "retenir", value: "1", checked: "checked" },
+    " Retenir le jeton jusqu’à la fermeture de Scriptorium"
+  }
+  form_retry[#form_retry + 1] = h.div {
+    h.button { type: "submit", class: "principal", "Réessayer l’envoi" }
+  }
+  corps[#corps + 1] = h.form(form_retry)
+
+  corps[#corps + 1] = h.h2 "Si vous n’avez pas le droit d’écrire sur ce dépôt"
+  corps[#corps + 1] = h.p "Créez votre copie personnelle du dépôt (une « fourche », fork) sur le site du dépôt partagé. C’est votre espace à vous."
+  corps[#corps + 1] = h.p "Ensuite, collez l’adresse de votre copie personnelle ci-dessous. Les envois iront vers votre copie ; les nouveautés continueront à venir du dépôt partagé."
+  corps[#corps + 1] = h.form { method: "post", action: "/suivi/fourche?nom=" .. E(d.nom),
+    h.label { ["for"]: "adresse-fourche2", "Adresse de ma copie personnelle (https)" }
+    h.input { type: "text", id: "adresse-fourche2", name: "adresse", value: "" }
+    h.button { type: "submit", class: "principal", "Enregistrer la copie personnelle" }
   }
   pages.page("Envoi refusé — " .. d.titre, corps)
 
@@ -612,6 +651,8 @@ M.page_reception = (d) ->
     corps[#corps + 1] = h.p "Nouveautés reçues : " .. tostring(d.recus) .. " version(s)."
   else
     corps[#corps + 1] = h.p "Déjà à jour : aucune nouveauté à recevoir."
+  if d.avertissement_fourche
+    corps[#corps + 1] = pages.erreur(d.avertissement_fourche)
   pages.page("Réception — " .. d.titre, corps)
 
 return M

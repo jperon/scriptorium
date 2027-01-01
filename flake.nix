@@ -685,6 +685,16 @@ PY
             touch $out
           '';
 
+        # Test du module jetons (mémoire partagée, concurrence).
+        jetons = pkgs.runCommand "scriptorium-test-jetons"
+          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            moonc -o jetons.lua ${./tests/jetons.moon}
+            sh ${scriptorium}/bin/scriptorium.com -i jetons.lua
+            touch $out
+          '';
+
         # Contrôle permanent des noms globaux dans le code MoonScript.
         globales = pkgs.runCommand "scriptorium-test-globales"
           { nativeBuildInputs = [ pkgs.luajitPackages.moonscript pkgs.luajitPackages.luacheck ]; }

@@ -60,11 +60,11 @@ page_suivi = (nom, opts) ->
       d.erreur_etat = err
     d.sils = suivi.sources_disponibles(contexte.racine, nom)
     page = tonumber(opts and opts.page or 1) or 1
-    _r2, _d2, h, herr = suivi.lister_historique(contexte.racine, nom, page)
-    if h
-      d.commits = h.commits
-      d.page = h.page
-      d.suite = h.suite
+    _r2, _d2, hist, herr = suivi.lister_historique(contexte.racine, nom, page)
+    if hist
+      d.commits = hist.commits
+      d.page = hist.page
+      d.suite = hist.suite
     elseif not d.erreur_etat
       d.erreur_etat = herr
   requete.html(pages_suivi.page_suivi(d))
@@ -118,9 +118,9 @@ M.routes = () ->
           chemin: chemin,
         }
         -- historique pour le sélecteur
-        _r, _dep, h = suivi.lister_historique(contexte.racine, nom, 1)
-        if h
-          d.commits = h.commits
+        _r, _dep, histo = suivi.lister_historique(contexte.racine, nom, 1)
+        if histo
+          d.commits = histo.commits
         local res, err
         if d.de and d.a
           _r2, _d2, res, err = suivi.diff_versions(contexte.racine, nom, d.de, d.a, chemin)
@@ -318,7 +318,10 @@ M.routes = () ->
         jeton = p.jeton[1]
         utilisateur = p.utilisateur[1]
         retenir = p.retenir[1] == "1"
-        ok, res = pcall(suivi.recevoir, contexte.racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir })
+        jeton_fourche = p.jeton_fourche[1]
+        utilisateur_fourche = p.utilisateur_fourche[1]
+        retenir_fourche = p.retenir_fourche[1] == "1"
+        ok, res = pcall(suivi.recevoir, contexte.racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir, jeton_fourche: jeton_fourche, utilisateur_fourche: utilisateur_fourche, retenir_fourche: retenir_fourche })
         if not ok
           err = res
           if type(err) == "table"
@@ -326,12 +329,15 @@ M.routes = () ->
             return
           error(err, 0)
         if res.conflit
-          requete.html(pages_suivi.page_conflit_reception({ nom: nom, titre: titre, conflit: res.conflit }), 409)
+          requete.html(pages_suivi.page_conflit_reception({ nom: nom, titre: titre, conflit: res.conflit, recus: res.recus, avertissement_fourche: res.avertissement_fourche }), 409)
           return
         if res.principal_inconnu
-          requete.html(pages.page("Réception — " .. titre, { h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } }, h.p("La branche principale du dépôt partagé est inconnue. Le dépôt partagé est peut-être encore vide."), h.p("Si c’est le cas, envoyez d’abord vos versions.") }), 200)
+          corps = { h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } }, h.p("La branche principale du dépôt partagé est inconnue. Le dépôt partagé est peut-être encore vide."), h.p("Si c’est le cas, envoyez d’abord vos versions.") }
+          if res.avertissement_fourche
+            corps[#corps + 1] = pages.erreur(res.avertissement_fourche)
+          requete.html(pages.page("Réception — " .. titre, corps), 200)
           return
-        requete.html(pages_suivi.page_reception({ nom: nom, titre: titre, recus: res.recus }))
+        requete.html(pages_suivi.page_reception({ nom: nom, titre: titre, recus: res.recus, avertissement_fourche: res.avertissement_fourche }))
 
       ["/suivi/envoyer"]: (nom, p) ->
         acces.exiger_libre()
@@ -352,9 +358,9 @@ M.routes = () ->
         erreur = err
         if not resultat
           if type(erreur) == "table" and erreur.cause == "acces_origin"
-            requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre }), 403)
+            requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre, jeton_fourni: erreur.jeton_fourni, jeton_refuse: erreur.jeton_refuse }), 403)
             return
-          if type(erreur) == "table" and erreur.cause == "pousse"
+          if type(erreur) == "table" and (erreur.cause == "pousse" or erreur.cause == "retard")
             requete.html(pages_suivi.page_pousse_refusee({ nom: nom, titre: titre }), 409)
             return
           if type(erreur) == "table"

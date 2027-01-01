@@ -543,21 +543,75 @@ M.recevoir = (racine, nom, opts) ->
   if #(etat.fichiers or {}) > 0
     donnees.refus("Des modifications ne sont pas encore enregistrées. Enregistrez-les ou abandonnez-les avant de recevoir les nouveautés.", 409)
 
+  -- fetch (réseau) hors verrou pour ne pas bloquer la gravure
+  ok_fetch, err_fetch = depot_git.recuperer(g, libre, { distant: "origin", jeton: jeton, utilisateur: utilisateur, delai: 120 })
+  if not ok_fetch
+    oublier_si_acces(err_fetch, origine)
+    donnees.refus(message_erreur(err_fetch, "La récupération des nouveautés a échoué."), 500)
+
+  -- fourche : récupérer aussi si elle existe (jeton propre)
+  avertissement_fourche = nil
+  fourche = M.adresse_fourche(d)
+  if fourche
+    jeton_fourche = (opts and opts.jeton_fourche) or nil
+    utilisateur_fourche = (opts and opts.utilisateur_fourche) or nil
+    if (not jeton_fourche or jeton_fourche == "")
+      memo_f = M.lire_jeton(fourche)
+      if memo_f
+        jeton_fourche = memo_f.jeton
+        utilisateur_fourche = memo_f.utilisateur if (not utilisateur_fourche or utilisateur_fourche == "")
+    ok_ff, err_ff = depot_git.recuperer(g, libre, { distant: "fourche", jeton: jeton_fourche, utilisateur: utilisateur_fourche, delai: 120 })
+    if not ok_ff
+      oublier_si_acces(err_ff, fourche)
+      avertissement_fourche = "La copie personnelle n’a pas pu être contactée : " .. message_erreur(err_ff, "erreur inconnue") .. " Les nouveautés du dépôt partagé ont quand même été cherchées."
+
   gravure = require "scriptorium.web.gravure"
   resultat = gravure.exclusivement(racine, nom, () ->
-    tete_avant = etat.tete
-    ok_fetch, err_fetch = depot_git.recuperer(g, libre, { distant: "origin", jeton: jeton, utilisateur: utilisateur, delai: 120 })
-    if not ok_fetch
-      oublier_si_acces(err_fetch, origine)
-      donnees.refus(message_erreur(err_fetch, "La récupération des nouveautés a échoué."), 500)
+    -- relire l'état sous verrou
+    etat2, err_etat2 = depot_git.etat(g, libre)
+    if not etat2
+      donnees.refus(message_erreur(err_etat2, "Impossible de lire l’état du dépôt."), 500)
+    if #(etat2.fichiers or {}) > 0
+      donnees.refus("Des modifications ne sont pas encore enregistrées. Enregistrez-les ou abandonnez-les avant de recevoir les nouveautés.", 409)
 
+    tete_avant = etat2.tete
     auteur = auteur_memo(racine)
     recus = 0
-    conflits = nil
+    avance = false
+    conflit = nil
+    erreur_fin = nil
+    principal_inconnu = false
 
-    -- d'abord la branche de travail distante si elle existe
-    branche = etat.branche
-    if branche and branche != ""
+    finaliser = () ->
+      if avance and d.confirmer
+        d.a_confirmer = true
+        donnees.enregistrer(racine, nom, reglages)
+      if avance
+        maj_empreinte_si_editable(racine, nom, reglages)
+
+    branche = etat2.branche
+    -- d'abord la branche de travail de la fourche si elle existe
+    if fourche and branche and branche != "" and (not conflit) and (not erreur_fin)
+      ref_fourche = "fourche/" .. branche
+      if ref_existe(g, libre, "refs/remotes/" .. ref_fourche)
+        tete0 = tete_avant
+        resf, errf = depot_git.mettre_a_jour(g, libre, { reference: ref_fourche, nom: auteur.nom, courriel: auteur.courriel })
+        if not resf
+          oublier_si_acces(errf, fourche)
+          if type(errf) == "table" and errf.cause == "conflit"
+            conflit = errf
+          elseif type(errf) == "table" and errf.cause == "modifie"
+            donnees.refus(message_erreur(errf, "Des modifications non enregistrées empêchent la réception."), 409)
+          else
+            avertissement_fourche = "La copie personnelle n’a pas pu être fusionnée : " .. message_erreur(errf, "erreur inconnue")
+        elseif resf.avance
+          avance = true
+          tete1 = resf.tete or tete0
+          recus += compter_recus(g, libre, tete0, tete1)
+          tete_avant = tete1
+
+    -- ensuite la branche de travail distante (origin) si elle existe
+    if branche and branche != "" and (not conflit) and (not erreur_fin)
       ref_branche = "origin/" .. branche
       if ref_existe(g, libre, "refs/remotes/" .. ref_branche)
         tete0 = tete_avant
@@ -565,44 +619,61 @@ M.recevoir = (racine, nom, opts) ->
         if not res1
           oublier_si_acces(err1, origine)
           if type(err1) == "table" and err1.cause == "conflit"
-            return { conflit: err1 }
-          if type(err1) == "table" and err1.cause == "modifie"
+            conflit = err1
+          elseif type(err1) == "table" and err1.cause == "modifie"
             donnees.refus(message_erreur(err1, "Des modifications non enregistrées empêchent la réception."), 409)
-          donnees.refus(message_erreur(err1, "La mise à jour a échoué."), 500)
-        if res1.avance
+          else
+            erreur_fin = err1
+        elseif res1.avance
+          avance = true
           tete1 = res1.tete or tete0
           recus += compter_recus(g, libre, tete0, tete1)
           tete_avant = tete1
 
-    -- puis la branche principale de l'origine
-    res2, err2 = depot_git.mettre_a_jour(g, libre, { nom: auteur.nom, courriel: auteur.courriel })
-    if not res2
-      oublier_si_acces(err2, origine)
-      if type(err2) == "table" and err2.cause == "conflit"
-        return { conflit: err2 }
-      if type(err2) == "table" and err2.cause == "absent"
-        -- dépôt distant vide / branche principale inconnue : pas une erreur fatale
-        -- si on a déjà reçu quelque chose via la branche de travail
-        if recus > 0
-          res2 = { avance: false, deja: true }
+    -- puis la branche principale de l'origine (sauf si déjà bloqué)
+    unless conflit or erreur_fin
+      res2, err2 = depot_git.mettre_a_jour(g, libre, { nom: auteur.nom, courriel: auteur.courriel })
+      if not res2
+        oublier_si_acces(err2, origine)
+        if type(err2) == "table" and err2.cause == "conflit"
+          conflit = err2
+        elseif type(err2) == "table" and err2.cause == "absent"
+          -- dépôt distant vide / branche principale inconnue
+          if not avance
+            principal_inconnu = true
+        elseif type(err2) == "table" and err2.cause == "modifie"
+          donnees.refus(message_erreur(err2, "Des modifications non enregistrées empêchent la réception."), 409)
         else
-          return { principal_inconnu: true, recus: recus }
-      else
-        donnees.refus(message_erreur(err2, "La mise à jour a échoué."), 500)
-    if res2 and res2.avance
-      recus += compter_recus(g, libre, tete_avant, res2.tete or tete_avant)
+          erreur_fin = err2
+      elseif res2.avance
+        avance = true
+        recus += compter_recus(g, libre, tete_avant, res2.tete or tete_avant)
 
-    if recus > 0 and d.confirmer
-      d.a_confirmer = true
-      donnees.enregistrer(racine, nom, reglages)
-    maj_empreinte_si_editable(racine, nom, reglages)
-    return { recus: recus }
+    finaliser()
+    if erreur_fin
+      donnees.refus(message_erreur(erreur_fin, "La mise à jour a échoué."), 500)
+    if conflit
+      return { conflit: conflit, recus: recus, avance: avance, avertissement_fourche: avertissement_fourche }
+    if principal_inconnu
+      return { principal_inconnu: true, recus: recus, avertissement_fourche: avertissement_fourche }
+    return { recus: recus, avance: avance, avertissement_fourche: avertissement_fourche }
   )
 
   if retenir and jeton and jeton != "" and origine
     M.retenir_jeton(origine, utilisateur or "", jeton, true)
   elseif not retenir and origine
     jetons.oublier(origine)
+  fourche = M.adresse_fourche(d)
+  if fourche
+    jeton_fourche = (opts and opts.jeton_fourche) or nil
+    utilisateur_fourche = (opts and opts.utilisateur_fourche) or nil
+    retenir_fourche = opts and opts.retenir_fourche
+    if retenir_fourche and jeton_fourche and jeton_fourche != ""
+      M.retenir_jeton(fourche, utilisateur_fourche or "", jeton_fourche, true)
+    elseif retenir_fourche == false and jeton_fourche == nil
+      false
+    elseif not retenir_fourche and jeton_fourche and jeton_fourche != ""
+      jetons.oublier(fourche)
 
   resultat
 
@@ -632,11 +703,14 @@ M.envoyer = (racine, nom, opts) ->
     if not ok_d
       donnees.refus(message_erreur(err_d, "Impossible de régler l’adresse du dépôt partagé."), 500)
 
+  jeton_fourni = jeton and jeton != ""
   res, err = depot_git.pousser(g, libre, { distant: distant, jeton: jeton, utilisateur: utilisateur, delai: 120 })
   if not res
     oublier_si_acces(err, adresse)
     if type(err) == "table" and err.cause == "acces" and distant == "origin" and not M.adresse_fourche(d)
-      return nil, { cause: "acces_origin" }
+      return nil, { cause: "acces_origin", jeton_fourni: jeton_fourni, jeton_refuse: jeton_fourni }
+    if type(err) == "table" and err.cause == "retard"
+      return nil, { cause: "retard", message: message_erreur(err, "L’envoi a été refusé.") }
     if type(err) == "table" and err.cause == "pousse"
       return nil, { cause: "pousse", message: message_erreur(err, "L’envoi a été refusé.") }
     return nil, err

@@ -284,8 +284,8 @@ classer = (texte, resultat) ->
   baisse = chaine(texte)\lower()
   if resultat and resultat.delai_depasse
     return "delai"
-  if contient(baisse, "non-fast-forward")
-    return "pousse"
+  if contient(baisse, "non-fast-forward") or contient(baisse, "fetch first")
+    return "retard"
   if contient(baisse, "authentication failed") or contient(baisse, "authorization failed") or
      contient(baisse, "could not read username") or contient(baisse, "invalid username") or
      contient(baisse, "access denied") or contient(baisse, "permission denied") or
@@ -2143,12 +2143,25 @@ M.pousser = (git, dossier, options) ->
   refspec = branche_valide .. ":" .. branche_valide
   resultat = executer(git, dossier, { "push", "--set-upstream", distant, refspec }, options_lancer)
   if resultat.code != 0
-    return echec_depuis(resultat, {
+    texte_refus = nettoyer_details(chaine(resultat.erreurs) .. "\n" .. chaine(resultat.sortie), options.jeton, options.utilisateur)
+    lignes_remote = {}
+    for _, ligne in ipairs(separer_lignes(texte_refus))
+      l = ligne\match("^remote:%s*(.*)$") or ligne\match("^remote:(.*)$")
+      if l
+        l = nettoyer(l)
+        if l != ""
+          lignes_remote[#lignes_remote + 1] = l
+    explication_remote = ""
+    if #lignes_remote > 0
+      explication_remote = " Explication du serveur : " .. table.concat(lignes_remote, " | ")\sub(1, 300)
+    messages = {
       acces: "L'envoi a été refusé pour des raisons d'accès : vérifiez le jeton. Si ce dépôt n'est pas votre copie personnelle, utilisez « fourche »."
-      pousse: "L'envoi a été refusé parce que la version distante a avancé : récupérez d'abord ses changements, puis réessayez."
-      refuse: "L'envoi a été refusé par le dépôt distant."
+      retard: "L'envoi a été refusé parce que la version distante a avancé : récupérez d'abord ses changements, puis réessayez."
+      pousse: "L'envoi a été refusé par le serveur." .. explication_remote
+      refuse: "L'envoi a été refusé par le serveur." .. explication_remote
       reseau: "Le dépôt distant est injoignable : vérifiez votre connexion ou l'adresse."
-    }, options.jeton, options.utilisateur)
+    }
+    return echec_depuis(resultat, messages, options.jeton, options.utilisateur)
   lien = nil
   hote_dist = hote_de(url)
   for _, ligne in ipairs separer_lignes(chaine(resultat.erreurs) .. "\n" .. chaine(resultat.sortie))

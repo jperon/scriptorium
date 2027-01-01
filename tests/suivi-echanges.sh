@@ -62,6 +62,43 @@ chemin_curl() {
   fi
 }
 
+# curl enveloppé : transforme les --data-urlencode "champ=valeur" dont la valeur
+# contient un octet non ASCII ou un retour à la ligne, en "champ@fichier"
+# (fichier temporaire, sans retour ajouté), pour que curl natif sous Windows
+# reçoive l'UTF-8 via un fichier plutôt que dans la ligne de commande.
+curl() {
+  local -a args=()
+  local prev="" arg champ valeur fichier nonascii
+  for arg in "$@"; do
+    if [ "$prev" = "--data-urlencode" ]; then
+      case "$arg" in
+        *=*)
+          champ=${arg%%=*}
+          valeur=${arg#*=}
+          nonascii=$(printf '%s' "$valeur" | LC_ALL=C tr -d '\000-\177')
+          case "$valeur" in
+            *$'\n'*) nonascii="x" ;;
+          esac
+          if [ -n "$nonascii" ]; then
+            fichier=$(mktemp "${travail}/curl.XXXXXX")
+            printf '%s' "$valeur" > "$fichier"
+            args+=("$champ@$(chemin_curl "$fichier")")
+            prev=""
+            continue
+          fi
+          ;;
+      esac
+    fi
+    args+=("$arg")
+    prev="$arg"
+  done
+  if [ "${#args[@]}" -gt 0 ]; then
+    command curl "${args[@]}"
+  else
+    command curl
+  fi
+}
+
 git_http_backend=${GIT_HTTP_BACKEND:-}
 if [ -z "$git_http_backend" ] && command -v git >/dev/null 2>&1; then
   exec_path=$(git --exec-path 2>/dev/null || true)
@@ -179,6 +216,7 @@ collab() {
 }
 
 mkdir "$travail/donnees"
+collab_dir="$travail/collab"
 
 # Sous MSYS/Git Bash, on lance une copie nommée .exe directement.
 case "$(uname -s 2>/dev/null)" in
@@ -194,10 +232,10 @@ demarrer () {
     port=$((20000 + (RANDOM % 20000)))
     url=http://127.0.0.1:$port
     set -m
-    if [ "$exe_lance" != "$exe" ]; then
-      "$exe_lance" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
-    else
+    if [ "$exe_lance" = "$exe" ] && [ "$(head -c 2 "$exe" 2>/dev/null)" = "MZ" ]; then
       sh "$exe" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
+    else
+      "$exe_lance" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
     fi
     serveur=$!
     set +m
@@ -287,9 +325,9 @@ obtenir 200 "/suivi/git?nom=$nom"
 # --- Oublier le jeton ---
 poster 303 "/suivi/jeton-oublier?nom=$nom" --data-urlencode "adresse=$url_git"
 obtenir 200 "/suivi/git?nom=$nom"
-contient "Jeton d" 
+contient "Jeton d"
 
-# --- Mauvais jeton refusé puis redemandé ---
+# --- Mauvais jeton refusé puis redemandé (point 8) ---
 cat > "$travail/donnees/documents/$nom/libre/livre.sil" <<'SIL'
 \begin[papersize=a5,class=plain]{document}
 \nofolios
@@ -299,15 +337,15 @@ Texte partagé modifié trois fois.
 SIL
 poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=livre.sil" --data-urlencode "message=Version locale 3" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" --data-urlencode "jeton=MAUVAIS" --data-urlencode "utilisateur=moi" --data "retenir=1")
-[ "$code" = "400" ] || [ "$code" = "403" ] || [ "$code" = "500" ] || true
+[ "$code" = "403" ] || [ "$code" = "400" ] || echec "mauvais jeton : code $code attendu 403/400"
+contient 'refus'
+contient 'jeton'
+contient 'Réessayer'
 # après refus d'accès le jeton ne doit plus être retenu
 obtenir 200 "/suivi/git?nom=$nom"
-contient "Jeton d" 
-# Remettre le bon jeton pour la suite
-# (le mauvais jeton a été oublié)
+contient "Jeton d"
 
 # --- Deuxième collaborateur (git ordinaire) envoie sur la branche principale, puis réception ---
-collab_dir="$travail/collab"
 collab clone "$url_git" "$collab_dir" >/dev/null 2>&1 || echec "clone collaborateur échoué"
 git -C "$collab_dir" config user.name Collab
 git -C "$collab_dir" config user.email collab@example.com
@@ -376,6 +414,81 @@ collab -C "$collab_dir" push -q origin "$branche" || echec "push branche concurr
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" -d "retenir=1")
 [ "$code" = "409" ] || [ "$code" = "400" ] || echec "envoi refusé (branche avancée) : code $code attendu 409/400"
 contient 'Recev'
+
+# --- Scénario points 3 et 7 (document séparé) ---
+# Nouveau document pour ne pas dépendre de l'état précédent.
+poster 303 /suivi/recuperer --data-urlencode "adresse=$url_git" --data "titre=Partage2" --data "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "nom_auteur=Auteur Test" --data "courriel=auteur@example.com" --data "confirmer=0" --data "retenir=1" -D "$travail/entetes2"
+grep -qi '^location: /doc?nom=' "$travail/entetes2" || echec "récupération doc2 échouée"
+nom2=$(grep -i '^location:' "$travail/entetes2" | tr -d '\r' | sed 's/.*nom=//')
+[ -n "$nom2" ] || echec "nom2 absent"
+
+# envoyer une version sur origin pour créer la branche de travail
+echo "base" >> "$travail/donnees/documents/$nom2/libre/README.txt"
+poster 303 "/suivi/enregistrer?nom=$nom2" --data-urlencode "chemin=README.txt" --data-urlencode "message=base2" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+poster 200 "/suivi/envoyer?nom=$nom2" -d "retenir=1"
+contient 'envoy'
+
+# point 7 : la fourche avance, recevoir doit la prendre
+poster 303 "/suivi/fourche?nom=$nom2" --data-urlencode "adresse=$url_fourche"
+poster 200 "/suivi/envoyer?nom=$nom2" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1" || true
+branche2=$(git -C "$travail/donnees/documents/$nom2/libre" branch --show-current)
+collab_dir4="$travail/collab4"
+collab clone "$url_fourche" "$collab_dir4" >/dev/null 2>&1 || echec "clone collab4 échoué"
+git -C "$collab_dir4" config user.name Collab4
+git -C "$collab_dir4" config user.email collab4@example.com
+collab -C "$collab_dir4" fetch -q origin || true
+collab -C "$collab_dir4" checkout -q -b "$branche2" "origin/$branche2" 2>/dev/null || collab -C "$collab_dir4" checkout -q -b "$branche2" origin/main
+echo "depuis fourche 2" >> "$collab_dir4/README.txt"
+git -C "$collab_dir4" add README.txt
+git -C "$collab_dir4" commit -q -m "avance fourche"
+collab -C "$collab_dir4" push -q origin "$branche2" || echec "push fourche collab4 échoué"
+# recevoir : doit récupérer aussi la fourche
+poster 200 "/suivi/recevoir?nom=$nom2" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1"
+contient 'reçu'
+grep -q 'depuis fourche 2' "$travail/donnees/documents/$nom2/libre/README.txt" || echec "point 7: version de la fourche non reçue"
+
+# point 3 : avance fourche puis conflit origin/main
+collab_dir5="$travail/collab5"
+collab clone "$url_fourche" "$collab_dir5" >/dev/null 2>&1 || echec "clone collab5 échoué"
+git -C "$collab_dir5" config user.name Collab5
+git -C "$collab_dir5" config user.email collab5@example.com
+collab -C "$collab_dir5" fetch -q origin || true
+collab -C "$collab_dir5" checkout -q "$branche2" 2>/dev/null || collab -C "$collab_dir5" checkout -q -b "$branche2" "origin/$branche2"
+echo "ok fourche" > "$collab_dir5/note_ok.txt"
+git -C "$collab_dir5" add note_ok.txt
+git -C "$collab_dir5" commit -q -m "note ok"
+collab -C "$collab_dir5" push -q origin "$branche2" || echec "push note ok échoué"
+# conflit sur main
+collab_dir6="$travail/collab6"
+collab clone "$url_git" "$collab_dir6" >/dev/null 2>&1 || echec "clone collab6 échoué"
+git -C "$collab_dir6" config user.name Collab6
+git -C "$collab_dir6" config user.email collab6@example.com
+cat > "$collab_dir6/livre.sil" <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=fr]
+Conflit main.
+\end{document}
+SIL
+git -C "$collab_dir6" add livre.sil
+git -C "$collab_dir6" commit -q -m "conflit main"
+collab -C "$collab_dir6" push -q origin main || echec "push conflit main échoué"
+# conflit local
+cat > "$travail/donnees/documents/$nom2/libre/livre.sil" <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\nofolios
+\font[family=Linux Libertine O,size=11pt,language=fr]
+Conflit local.
+\end{document}
+SIL
+poster 303 "/suivi/enregistrer?nom=$nom2" --data-urlencode "chemin=livre.sil" --data-urlencode "message=conflit local" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom2" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1")
+[ "$code" = "409" ] || echec "point 3 : code $code attendu 409"
+contient 'Conflit'
+contient 'déjà été reçues'
+[ -f "$travail/donnees/documents/$nom2/libre/note_ok.txt" ] || echec "point 3: la première fusion (fourche) n'a pas été conservée"
+poster 303 "/suivi/fourche-retirer?nom=$nom2" -d ''
+
 # --- Jeton absent des fichiers, journal, pages et /proc/*/cmdline ---
 # Le jeton a été utilisé plusieurs fois. Vérifier qu'il n'a fuité nulle part.
 jeton_b64=$("$python" -c "import base64; print(base64.b64encode(b'moi:JETON_SECRET_TEST_9f3a').decode())")

@@ -633,12 +633,12 @@ avec_ok("pousser la divergence du second clone", () -> M.pousser(git, clone2, {
   jeton: "jeton"
   utilisateur: "moi"
 }))
-err_non_ff = avec_echec("poussée divergente du premier clone", "pousse", () -> M.pousser(git, clone1, {
+err_non_ff = avec_echec("poussée divergente du premier clone", "retard", () -> M.pousser(git, clone1, {
   branche: "partagee"
   jeton: "jeton"
   utilisateur: "moi"
 }))
-controle("refus non-fast-forward : message de récupération, sans jeton", contient_texte(err_non_ff.message, "récupérez") and sans_jeton(err_non_ff), erreur_texte(err_non_ff))
+controle("refus non-fast-forward : cause retard, message de récupération, sans jeton", contient_texte(err_non_ff.message, "récupérez") and sans_jeton(err_non_ff), erreur_texte(err_non_ff))
 etat = avec_ok("état après le refus non-fast-forward", () -> M.etat(git, clone1))
 controle("refus non-fast-forward : tête inchangée", etat.tete == id_div1)
 

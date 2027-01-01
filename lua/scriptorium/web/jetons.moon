@@ -4,7 +4,7 @@
 M = {}
 
 TAILLE = 16 * 1024
-EN_TETE = 16 -- pid verrou (4) + horodatage (8) + longueur (4)
+EN_TETE = 24 -- mot 0: verrou (8), mot 1: horodatage (8), offset 16: longueur (4), payload à 24
 MAX_ENTREES = 32
 ATTENTE_NS = 10000000
 ESSAIS_MAX = 200
@@ -44,51 +44,37 @@ lire_u32 = (debut) ->
 ecrire_u32 = (debut, n) ->
   ecrire_octets(debut, string.pack("<I4", n))
 
-lire_f64 = (debut) ->
-  s = lire_octets(debut, 8)
-  return nil unless s and #s == 8
-  (string.unpack("<d", s))
-
-ecrire_f64 = (debut, n) ->
-  ecrire_octets(debut, string.pack("<d", n))
-
 prendre_verrou = ->
   return false unless disponible
   pid = unix.getpid()
   for _ = 1, ESSAIS_MAX
-    detenteur = lire_u32(0)
-    return false unless detenteur
-    if detenteur == 0
-      ecrire_u32(0, pid)
-      ecrire_f64(4, maintenant())
-      -- vérification simple : si on lit bien notre pid, on continue
-      lu = lire_u32(0)
-      if lu == pid
-        return true
-    else
-      -- verrou stale : processus mort ou trop vieux
-      age = maintenant() - (lire_f64(4) or 0)
+    ok, old = memoire\cmpxchg(0, 0, pid)
+    if ok
+      memoire\store(1, math.floor(maintenant()))
+      return true
+    if type(old) == "number" and old > 0
+      age = maintenant() - ((memoire\load(1) or 0))
       vivant = false
-      ok_kill, res = pcall(unix.kill, detenteur, 0)
+      ok_kill, res = pcall(unix.kill, old, 0)
       if ok_kill and res
         vivant = true
       if (not vivant) or age > 5
-        ecrire_u32(0, pid)
-        ecrire_f64(4, maintenant())
-        lu = lire_u32(0)
-        if lu == pid
+        ok2, _ = memoire\cmpxchg(0, old, pid)
+        if ok2
+          memoire\store(1, math.floor(maintenant()))
           return true
     pcall(unix.nanosleep, 0, ATTENTE_NS)
   false
 
 lacher_verrou = ->
   return false unless disponible
-  ecrire_u32(0, 0)
+  pid = unix.getpid()
+  pcall(() -> memoire\cmpxchg(0, pid, 0))
   true
 
 lire_table = ->
   return {} unless disponible
-  n = lire_u32(12)
+  n = lire_u32(16)
   return {} unless n and n > 0 and n <= (TAILLE - EN_TETE)
   texte = lire_octets(EN_TETE, n)
   return {} unless texte and #texte == n
@@ -102,7 +88,7 @@ ecrire_table = (t) ->
   ok, texte = pcall(EncodeJson, t)
   return false unless ok and type(texte) == "string"
   return false if #texte > (TAILLE - EN_TETE)
-  ecrire_u32(12, #texte)
+  ecrire_u32(16, #texte)
   ecrire_octets(EN_TETE, texte)
   true
 
@@ -125,15 +111,14 @@ M.demarrer = ->
   unless ok and mem
     return false
   memoire = mem
-  -- initialiser seulement si vide
   ok_init = pcall(() ->
-    pid = lire_u32(0)
-    if pid == nil
-      error("lecture impossible")
-    if pid == 0 and (lire_u32(12) or 0) == 0
-      ecrire_u32(0, 0)
-      ecrire_f64(4, 0)
-      ecrire_u32(12, 0)
+    -- initialiser seulement si vide
+    lock = memoire\load(0)
+    n = lire_u32(16)
+    if lock == 0 and (n == nil or n == 0)
+      memoire\store(0, 0)
+      memoire\store(1, 0)
+      ecrire_u32(16, 0)
   )
   unless ok_init
     memoire = nil
@@ -166,13 +151,11 @@ M.retenir = (adresse, utilisateur, jeton) ->
   util = type(utilisateur) == "string" and utilisateur or ""
   ok = avec_verrou(() ->
     t = lire_table()
-    -- borner le nombre d'entrées
     n = 0
     for _ in pairs(t)
       n += 1
     unless t[origine]
       if n >= MAX_ENTREES
-        -- supprimer une entrée arbitraire (la première)
         for k in pairs(t)
           t[k] = nil
           break
