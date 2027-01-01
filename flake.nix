@@ -388,6 +388,69 @@ PY
         '';
       };
 
+      # git 2.98.0 portable : un binaire par architecture (compilé par
+      # scripts/git.sh avec cosmocc), réunis en APE dans la dérivation finale.
+      # Le correctif de git et les sources de git ne sont jamais recopiés
+      # dans le dépôt : ce sont des fetchurl aux empreintes fixées.
+      gitSources = pkgs.fetchurl {
+        url = "https://www.kernel.org/pub/software/scm/git/git-2.98.0.tar.gz";
+        sha256 = "c11dc31fe699c007d646d1d109be63afceb6da1e0c33b71b6e0e7bab4b95bca7";
+      };
+      gitCorrectif = pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/ahgamut/superconfigure/7c3859baa528abeaeedf2acb8cc0fda27f645fe2/web/git/minimal.diff";
+        sha256 = "e37233c897a110390b56d0ee7b55e470c410b2d681cf2e3bb7b495494c6740d3";
+      };
+      gitPourArch =
+        arch:
+        stdenv.mkDerivation {
+          name = "git-cosmo-${arch}-2.98.0";
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [ ./scripts/git.sh ];
+          };
+          nativeBuildInputs = [
+            pkgs.gnumake
+            pkgs.gnutar
+            pkgs.gzip
+            pkgs.patch
+            pkgs.perl
+            pkgs.xz
+            (pkgs.python3.withPackages (ps: [
+              ps.jinja2
+              ps.jsonschema
+            ]))
+          ];
+          dontConfigure = true;
+          # Ni strip ni patchelf sur un exécutable cosmopolitan.
+          dontFixup = true;
+          buildPhase = ''
+            bash scripts/git.sh ${arch} ${cosmocc} ${pkgs.zlib.src} \
+              ${pkgs.mbedtls.src} ${pkgs.curl.src} ${gitSources} \
+              ${gitCorrectif} $out
+          '';
+          installPhase = "true";
+        };
+      gitX86_64 = gitPourArch "x86_64";
+      gitAarch64 = gitPourArch "aarch64";
+      git = pkgs.runCommand "git-2.98.0-cosmo" { dontFixup = true; } ''
+        mkdir -p $out/libexec/git-core $out/share $out/licences
+        sh ${cosmocc}/bin/apelink \
+          -l ${cosmocc}/bin/ape-x86_64.elf -l ${cosmocc}/bin/ape-aarch64.elf \
+          -M ${cosmocc}/bin/ape-m1.c \
+          -o $out/libexec/git-core/git ${gitX86_64}/git ${gitAarch64}/git
+        sh ${cosmocc}/bin/apelink \
+          -l ${cosmocc}/bin/ape-x86_64.elf -l ${cosmocc}/bin/ape-aarch64.elf \
+          -M ${cosmocc}/bin/ape-m1.c \
+          -o $out/libexec/git-core/git-remote-http \
+          ${gitX86_64}/git-remote-http ${gitAarch64}/git-remote-http
+        cp $out/libexec/git-core/git-remote-http \
+          $out/libexec/git-core/git-remote-https
+        cp ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt $out/share/ca-bundle.crt
+        cp -r ${gitX86_64}/licences/. $out/licences/
+        chmod 755 $out/libexec/git-core/git $out/libexec/git-core/git-remote-http \
+          $out/libexec/git-core/git-remote-https
+      '';
+
       # Polices du test : une OpenType à contours CFF et une TrueType.
       polices = {
         SCRIPTORIUM_POLICE_OTF = "${pkgs.libertinus}/share/fonts/opentype/LibertinusSerif-Regular.otf";
@@ -503,6 +566,16 @@ PY
             ${pkgs.libertine}/share/fonts $out
         '';
 
+        # git portable : tests/git.sh sans réseau, avec python3 et le git
+        # de nixpkgs (son git-http-backend sert les contrôles HTTP locaux).
+        git = pkgs.runCommand "scriptorium-test-git"
+          { nativeBuildInputs = [ pkgs.python3 pkgs.git ]; }
+          ''
+            export HOME=$TMPDIR
+            bash ${./tests}/git.sh ${git} --http
+            touch $out
+          '';
+
         # Contrôle permanent des noms globaux dans le code MoonScript.
         globales = pkgs.runCommand "scriptorium-test-globales"
           { nativeBuildInputs = [ pkgs.luajitPackages.moonscript pkgs.luajitPackages.luacheck ]; }
@@ -527,6 +600,7 @@ PY
           scoretk-lib
           scoretk-programme
           policesModele
+          git
           ;
       };
 
