@@ -91,38 +91,13 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: cosmocc-ape-m1
+          path: ape-m1
 
       - name: Fabriquer l'archive macOS ARM
         shell: bash
         run: |
           set -euo pipefail
-          universal=scriptorium.com
-          [ -e "$universal" ] || { echo "universel introuvable" >&2; exit 1; }
-          ape_version=$(python3 -I -c 'import re,sys; d=open(sys.argv[1],"rb").read(8192); m=re.search(rb"\\.ape-[0-9]+\\.[0-9]+", d); print(m.group().decode())' "$universal")
-          [ -n "$ape_version" ] || { echo "version ape introuvable" >&2; exit 1; }
-          cc -O -o ape ape-m1/ape-m1.c
-          rm -rf scriptorium-macos-arm64
-          mkdir -p scriptorium-macos-arm64
-          cp "$universal" scriptorium-macos-arm64/scriptorium.com
-          cp ape scriptorium-macos-arm64/ape
-          python3 - "$ape_version" <<'PY'
-          import sys
-          v = sys.argv[1]
-          lines = [
-              "#!/bin/sh",
-              'dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)',
-              'loader="${TMPDIR:-${HOME:-.}}/' + v + '"',
-              'if [ ! -x "$loader" ]; then',
-              '  tmp="${loader}.tmp.$$"',
-              '  cp "$dir/ape" "$tmp" && chmod +x "$tmp" && mv "$tmp" "$loader"',
-              'fi',
-              'exec "$loader" "$dir/scriptorium.com" "$@"',
-          ]
-          with open("scriptorium-macos-arm64/scriptorium", "w") as f:
-              f.write("\n".join(lines) + "\n")
-          PY
-          chmod +x scriptorium-macos-arm64/scriptorium scriptorium-macos-arm64/ape
-          tar -czf scriptorium-macos-arm64.tar.gz scriptorium-macos-arm64
+          bash scripts/archive-macos-arm.sh scriptorium.com ape-m1/ape-m1.c scriptorium-macos-arm64.tar.gz
 
       - name: Téléverser l'archive macOS ARM
         uses: actions/upload-artifact@v7
@@ -215,6 +190,10 @@ jobs:
         shell: bash
         run: bash tests/web-fumee.sh "${{ steps.binaires.outputs.universel }}"
 
+      - name: Suivi avec le binaire universel
+        shell: bash
+        run: bash tests/suivi.sh "${{ steps.binaires.outputs.universel }}"
+
       - name: Essai avec le binaire dédié
         shell: bash
         run: |
@@ -228,3 +207,7 @@ jobs:
           else
             bash tests/web-fumee.sh "${{ steps.binaires.outputs.dedie }}"
           fi
+
+      - name: Suivi avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi.sh "${{ steps.binaires.outputs.dedie }}"

@@ -22,8 +22,8 @@ qui grave des documents libres ou des documents basés sur un modèle de
 document externe désigné par un chemin.
 
 ```sh
-sh scriptorium.com document --modele /chemin/vers/modele --profil lutrin --periode avent -o avent   # écrire
-sh scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
+sh ./scriptorium.com document --modele /chemin/vers/modele --profil lutrin --periode avent -o avent   # écrire
+sh ./scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
 ```
 
 `document` écrit un dossier de document autonome en appelant le générateur Lua
@@ -90,7 +90,7 @@ seule passe.
 
 Un document découpé en fragments (`livre.sil` et ses `\include`, sans
 `\begin{document}` dans les fragments) se grave aussi niveau par niveau :
-`sh scriptorium.com grave partes/…/Adv1.sil` (éventuellement `--maitre AUTRE`
+`sh ./scriptorium.com grave partes/…/Adv1.sil` (éventuellement `--maitre AUTRE`
 pour un autre maître que `livre.sil`). La racine est le premier dossier
 ascendant qui contient un dossier `packages/<paquet>` (autre que `packages/gabc`) ;
 une enveloppe temporaire y est écrite avec le préambule du maître (jusqu'au
@@ -200,10 +200,10 @@ du modèle et se grave ensuite par `sile` ou `grave` sans modèle.
 ## Interface web
 
 ```sh
-sh scriptorium.com web [--donnees DOSSIER] [--modele CHEMIN] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
+sh ./scriptorium.com web [--donnees DOSSIER] [--modele CHEMIN] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
 ```
 
-ou simplement `sh scriptorium.com` : l'interface démarre et le navigateur s'ouvre
+ou simplement `sh ./scriptorium.com` : l'interface démarre et le navigateur s'ouvre
 sur `http://127.0.0.1:<port>/` (`--sans-navigateur` ne l'ouvre pas). Sans
 `--port`, le premier port libre de 8080 à 8099 est pris ; avec `--port`, le
 port demandé. On y crée un document en lui donnant un titre libre et en
@@ -225,7 +225,7 @@ serveur écoute au réseau.
 Double-clic sous Linux : le format portable (APE) n'est exécutable directement
 que si le système l'enregistre (binfmt) ; sinon, « Exec format error ». Convertir
 une copie locale en ELF, à placer à côté de `donnees/` (elle ne tourne alors
-plus que sous Linux) : `sh scriptorium.com --assimilate`.
+plus que sous Linux) : `sh ./scriptorium.com --assimilate`.
 
 - Modèle : `--modele CHEMIN`, ou à défaut la clé `"modele"` de
   `<donnees>/scriptorium.json` (voir « Modèle de document »). Sans modèle

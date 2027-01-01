@@ -105,6 +105,8 @@ jobs:
               --target "${{ github.sha }}" \
               --title "rolling" \
               --notes-file "${{ steps.notes.outputs.path }}"
+          else
+            gh release edit rolling --notes-file "${{ steps.notes.outputs.path }}"
           fi
           gh release upload rolling release/* --clobber
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/rolling" \
