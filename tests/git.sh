@@ -56,15 +56,18 @@ nettoyage() {
 trap nettoyage EXIT
 
 if [ "$windows" = 1 ]; then
-  converti=$(cygpath -u "$(cygpath -m "$travail")") || exit 1
-  case "$converti" in
-    /[A-Za-z]/*) ;;
+  # cygpath -u rend /tmp/… car /tmp est un point de montage MSYS ; git (cosmopolitan) attend /C/Users/…
+  m=$(cygpath -m -l "$travail") || exit 1
+  case "$m" in
+    [A-Za-z]:/*) ;;
     *)
-      printf 'git : chemin de travail inattendu sous Windows : %s\n' "$converti" >&2
+      printf 'git : chemin de travail inattendu sous Windows : %s\n' "$m" >&2
       exit 1
       ;;
   esac
-  travail=$converti
+  lettre=${m%%:*}
+  reste=${m#*:}
+  travail=/${lettre}${reste}
   journal="$travail/journal"
   # Les chemins /c/… doivent arriver tels quels à git (cosmopolitan les
   # comprend), sans conversion de MSYS.
