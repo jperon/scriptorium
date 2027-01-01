@@ -22,6 +22,10 @@ ok_require, M = pcall(require, "scriptorium.depot_git")
 if not ok_require or type(M) != "table"
   echec("chargement de scriptorium.depot_git : " .. tostring(M))
 
+windows = do
+  ok_h, nom_h = pcall(GetHostOs)
+  ok_h and nom_h == "WINDOWS"
+
 compteur = 0
 controle = (nom, condition, details) ->
   compteur += 1
@@ -272,8 +276,11 @@ unix.makedirs(joindre(travail, "faux-depot"), 493)
 ecrire(joindre(travail, "faux-depot/.git"), "fichier\n")
 controle("est_depot faux si .git est un fichier", M.est_depot(joindre(travail, "faux-depot")) == false)
 unix.makedirs(joindre(travail, "faux-lien"), 493)
-unix.symlink(joindre(initial, ".git"), joindre(travail, "faux-lien/.git"))
-controle("est_depot faux si .git est un lien", M.est_depot(joindre(travail, "faux-lien")) == false)
+if windows
+  print("depot-git : est_depot faux si .git est un lien : ignoré sous Windows")
+else
+  unix.symlink(joindre(initial, ".git"), joindre(travail, "faux-lien/.git"))
+  controle("est_depot faux si .git est un lien", M.est_depot(joindre(travail, "faux-lien")) == false)
 
 contenu_exclude = lire(joindre(initial, ".git/info/exclude"))
 controle("exclusions écrites à l'initialisation", contient_texte(contenu_exclude, "# --- Scriptorium : debut ---") and contient_texte(contenu_exclude, ".tmp/"), contenu_exclude)
@@ -302,12 +309,15 @@ controle("identifiant de la validation initiale", type(id_graine) == "string" an
 r = M.lancer(git, { "-C", initial, "log", "--format=%H" }, { max: 5 })
 controle("lancer borne la sortie lue (max)", r.code == 0 and #r.sortie <= 5, tostring(#r.sortie))
 
-symlink_ok = unix.symlink("café.sil", joindre(initial, "lien-musique"))
-controle("lien symbolique d'essai créé", symlink_ok ~= nil and symlink_ok ~= false, tostring(symlink_ok))
-r = M.lancer(git, { "-c", "core.symlinks=true", "-C", initial, "add", "--", "lien-musique" }, {})
-controle("lien symbolique indexé comme un lien", r.code == 0, tostring(r.erreurs))
-r = M.lancer(git, { "-c", "core.symlinks=true", "-C", initial, "-c", "user.name=" .. NOM, "-c", "user.email=" .. COURRIEL, "commit", "-m", "lien symbolique", "--", "lien-musique" }, {})
-controle("lien symbolique validé comme un lien", r.code == 0, tostring(r.erreurs))
+if windows
+  print("depot-git : lien symbolique versionné : ignoré sous Windows")
+else
+  symlink_ok = unix.symlink("café.sil", joindre(initial, "lien-musique"))
+  controle("lien symbolique d'essai créé", symlink_ok ~= nil and symlink_ok ~= false, tostring(symlink_ok))
+  r = M.lancer(git, { "-c", "core.symlinks=true", "-C", initial, "add", "--", "lien-musique" }, {})
+  controle("lien symbolique indexé comme un lien", r.code == 0, tostring(r.erreurs))
+  r = M.lancer(git, { "-c", "core.symlinks=true", "-C", initial, "-c", "user.name=" .. NOM, "-c", "user.email=" .. COURRIEL, "commit", "-m", "lien symbolique", "--", "lien-musique" }, {})
+  controle("lien symbolique validé comme un lien", r.code == 0, tostring(r.erreurs))
 
 avec_ok("régler le distant origin", () -> M.regler_distant(git, initial, "origin", adresse_http))
 controle("lire le distant origin", M.distant(git, initial, "origin") == adresse_http)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fumée du suivi git (étape 1) : récupération d'un dépôt distant, gravure,
-# confirmation, suivi d'un document existant, erreurs.
+# Fumée du suivi git : récupération d'un dépôt distant, gravure,
+# confirmation, suivi d'un document existant, versions, erreurs.
 #
 #   suivi.sh scriptorium.com [DOSSIER_GIT]
 set -euo pipefail
@@ -11,20 +11,73 @@ if [ $# -lt 1 ] || [ $# -gt 2 ]; then
   echo "suivi : usage : $0 scriptorium.com [DOSSIER_GIT]" >&2
   exit 2
 fi
-exe=$(realpath "$1")
+exe=$1
+# Chemin absolu sans realpath (absent de certains macOS).
+case "$exe" in
+  /*) ;;
+  */*) exe="$(cd "$(dirname "$exe")" && pwd)/$(basename "$exe")" ;;
+  *) exe="$(pwd)/$exe" ;;
+esac
+[ -e "$exe" ] || { echo "suivi : exécutable introuvable : $exe" >&2; exit 2; }
 racine=$(git rev-parse --show-toplevel 2>/dev/null) || {
   echo "suivi : racine du dépôt introuvable" >&2
   exit 2
 }
+
 git_source=${2:-${SCRIPTORIUM_GIT:-}}
 if [ -n "$git_source" ]; then
-  git_source=$(realpath "$git_source")
+  case "$git_source" in
+    /*) ;;
+    */*) git_source="$(cd "$(dirname "$git_source")" && pwd)/$(basename "$git_source")" ;;
+    *) git_source="$(pwd)/$git_source" ;;
+  esac
   export SCRIPTORIUM_GIT=$git_source
 fi
+
+windows=0
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) windows=1 ;;
+esac
+
+python=python3
+if [ "$windows" = 1 ] && ! command -v python3 >/dev/null 2>&1; then
+  python=python
+fi
+if ! command -v "$python" >/dev/null 2>&1; then
+  echo "suivi : python3/python absent" >&2
+  exit 2
+fi
+export PYTHONUTF8=1
+
+# Les chemins donnés au Python natif passent par cygpath -w sous Windows.
+chemin_python() {
+  if [ "$windows" = 1 ]; then
+    cygpath -w "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+# Chemin lisible par un curl natif sous Windows.
+chemin_curl() {
+  if [ "$windows" = 1 ]; then
+    cygpath -m "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
 git_http_backend=${GIT_HTTP_BACKEND:-}
+if [ -z "$git_http_backend" ] && command -v git >/dev/null 2>&1; then
+  exec_path=$(git --exec-path 2>/dev/null || true)
+  if [ -n "$exec_path" ]; then
+    for c in "$exec_path/git-http-backend" "$exec_path/git-http-backend.exe"; do
+      [ -x "$c" ] || [ -f "$c" ] && { git_http_backend=$c; break; }
+    done
+  fi
+fi
 if [ -z "$git_http_backend" ]; then
   for c in /usr/lib/git-core/git-http-backend /usr/libexec/git-core/git-http-backend; do
-    [ -x "$c" ] && git_http_backend=$c && break
+    [ -x "$c" ] && { git_http_backend=$c; break; }
   done
 fi
 if [ -z "$git_http_backend" ]; then
@@ -38,10 +91,19 @@ serveur_git=
 port=
 port_git=
 url=
+exe_lance=$exe
 finir () {
   if [ -n "$serveur" ]; then
-    kill "$serveur" 2>/dev/null || true
-    wait "$serveur" 2>/dev/null || true
+    curl -s --max-time 5 -X POST -H "Origin: $url" -d '' "$url/quitter" >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 25 ] && kill -0 "$serveur" 2>/dev/null; do
+      sleep 0.2
+      i=$((i + 1))
+    done
+    if kill -0 "$serveur" 2>/dev/null; then
+      kill "$serveur" 2>/dev/null || true
+      wait "$serveur" 2>/dev/null || true
+    fi
     serveur=
   fi
   if [ -n "$serveur_git" ]; then
@@ -57,7 +119,19 @@ trap 'exit 143' TERM
 
 echec () {
   echo "suivi : $*" >&2
-  if [ -f "$travail/serveur.log" ]; then tail -n 40 "$travail/serveur.log" >&2; fi
+  if [ -f "$travail/reponse" ]; then
+    echo "--- réponse (début) ---" >&2
+    head -c 400 "$travail/reponse" >&2 || true
+    echo >&2
+  fi
+  if [ -f "$travail/serveur.log" ]; then
+    echo "--- serveur ---" >&2
+    tail -n 40 "$travail/serveur.log" >&2 || true
+  fi
+  if [ -f "$travail/git-http.log" ]; then
+    echo "--- serveur git ---" >&2
+    tail -n 40 "$travail/git-http.log" >&2 || true
+  fi
   exit 1
 }
 
@@ -97,32 +171,46 @@ git init -q --bare "$travail/serveur-git/vide.git"
 # Serveur git HTTP avec auth (jeton propre à l'essai).
 export GIT_HTTP_UTILISATEUR=moi
 export GIT_HTTP_JETON=JETON_SECRET_TEST_9f3a
-python3 "$racine/tests/git-http.py" "$git_http_backend" "$travail/serveur-git" "$travail/port-git" >"$travail/git-http.log" 2>&1 &
+$python "$(chemin_python "$racine/tests/git-http.py")" "$(chemin_python "$git_http_backend")" "$(chemin_python "$travail/serveur-git")" "$(chemin_python "$travail/port-git")" >"$travail/git-http.log" 2>&1 &
 serveur_git=$!
 for i in $(seq 100); do
   [ -s "$travail/port-git" ] && break
   kill -0 "$serveur_git" 2>/dev/null || echec "serveur git non démarré"
   sleep 0.1
 done
-port_git=$(cat "$travail/port-git")
+port_git=$(cat "$travail/port-git" | tr -d '\r\n')
 url_git="http://127.0.0.1:$port_git/depot.git"
 url_vide="http://127.0.0.1:$port_git/vide.git"
 
 mkdir "$travail/donnees"
 
+# Sous MSYS/Git Bash, on lance une copie nommée .exe directement.
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*)
+    exe_lance=$travail/scriptorium.exe
+    cp "$exe" "$exe_lance"
+    ;;
+esac
+
 demarrer () {
-  local essai i
-  for essai in 1 2 3 4 5; do
-    port=$((20000 + RANDOM % 20000))
+  local _essai i
+  for _essai in 1 2 3 4 5; do
+    port=$((20000 + (RANDOM % 20000)))
     url=http://127.0.0.1:$port
     set -m
-    sh "$exe" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
+    if [ "$exe_lance" != "$exe" ]; then
+      "$exe_lance" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
+    else
+      sh "$exe" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
+    fi
     serveur=$!
     set +m
-    for i in $(seq 100); do
-      if grep -q "^scriptorium : $url/" "$travail/serveur.log"; then return 0; fi
-      kill -0 "$serveur" 2>/dev/null || break
+    i=0
+    while [ "$i" -lt 100 ]; do
+      if grep -q "^scriptorium : $url/" "$travail/serveur.log" 2>/dev/null; then return 0; fi
+      if ! kill -0 "$serveur" 2>/dev/null; then break; fi
       sleep 0.1
+      i=$((i + 1))
     done
     kill "$serveur" 2>/dev/null || true
     wait "$serveur" 2>/dev/null || true
@@ -197,7 +285,7 @@ grep -q '"etat":"fini"' "$travail/reponse" || echec "gravure non terminée"
 
 # PDF valide.
 obtenir 200 "/pdf?nom=$nom&apercu=1"
-python3 -c "b=open('$travail/reponse','rb').read(); assert b.startswith(b'%PDF'), b[:8]"
+"$python" -c "b=open('$travail/reponse','rb').read(); assert b.startswith(b'%PDF'), b[:8]"
 
 # Aucun fichier modifié après gravure.
 obtenir 200 "/suivi/git?nom=$nom"
@@ -208,7 +296,14 @@ contient 'livre.sil'
 
 # Duplication d'un document suivi : la copie n'a pas de .git et n'est pas suivie.
 poster 303 "/dupliquer?nom=$nom" -d ''
-copie=$(ls "$travail/donnees/documents" | grep '^partage' | grep -v "^${nom}$" | head -1)
+copie=
+for _d in "$travail/donnees/documents"/partage*; do
+  [ -d "$_d" ] || continue
+  _base=$(basename "$_d")
+  [ "$_base" = "$nom" ] && continue
+  copie=$_base
+  break
+done
 [ -n "$copie" ] || echec "copie du document suivi introuvable"
 [ ! -e "$travail/donnees/documents/$copie/libre/.git" ] || echec "la copie d'un suivi ne doit pas contenir .git"
 obtenir 200 "/suivi/git?nom=$copie"
@@ -280,7 +375,6 @@ contient 'Aucun fichier modifié'
 
 # Récupérer l'identifiant de la version nouvellement créée.
 id1=$(git -C "$travail/donnees/documents/$nom/libre" rev-parse HEAD)
-id1court=$(git -C "$travail/donnees/documents/$nom/libre" rev-parse --short HEAD)
 
 # Page de la version.
 obtenir 200 "/suivi/version?nom=$nom&id=$id1"
@@ -376,7 +470,6 @@ poster 303 "/suivi/enregistrer?nom=$nom" \
   --data-urlencode "message=Version temporaire" \
   --data-urlencode "nom_auteur=Auteur Test" \
   --data-urlencode "courriel=auteur@example.com"
-id_tmp=$(git -C "$travail/donnees/documents/$nom/libre" rev-parse HEAD)
 # revenir à id_revert (non envoyée)
 poster 200 "/suivi/reculer-confirmer?nom=$nom&id=$id_revert" -d ''
 contient 'définitif'
@@ -448,7 +541,6 @@ poster 303 "/suivi/enregistrer?nom=$nom" \
   --data-urlencode "message=Version B" \
   --data-urlencode "nom_auteur=Auteur Test" \
   --data-urlencode "courriel=auteur@example.com"
-id_b=$(git -C "$travail/donnees/documents/$nom/libre" rev-parse HEAD)
 # annuler A (qui a été remplacé par B sur la même ligne) => conflit
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/annuler?nom=$nom&id=$id_a" --data-urlencode "confirme=1" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com")
 [ "$code" = "409" ] || echec "annulation en conflit : code $code attendu 409"
@@ -465,7 +557,7 @@ contient 'nouveau.txt'
 rm -f "$travail/donnees/documents/$nom/libre/nouveau.txt"
 
 # Point 3 : empreinte périmée refusée (412), fichier inchangé ; bonne empreinte et sans empreinte acceptées.
-emp_doc=$(python3 -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$travail/donnees/documents/$nom/libre/livre.sil")
+emp_doc=$("$python" -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$travail/donnees/documents/$nom/libre/livre.sil")
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=PERDU" --data-urlencode "empreinte=0000mauvaise")
 [ "$code" = "412" ] || echec "empreinte fausse : code $code attendu 412"
 grep -q 'PERDU' "$travail/donnees/documents/$nom/libre/livre.sil" && echec "fichier écrasé malgré empreinte fausse"
@@ -476,8 +568,8 @@ code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin:
 
 # Point 4 : message de 200 caractères accentués accepté (comptage en caractères).
 echo "accent" >> "$travail/donnees/documents/$nom/libre/README.txt"
-msg200=$(python3 -c "print('é'*200)")
-poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=README.txt" --data-urlencode "message=$msg200" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+"$python" -c "import sys; open(sys.argv[1],'w',encoding='utf-8').write('é'*200)" "$(chemin_python "$travail/msg200.txt")"
+poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=README.txt" --data-urlencode "message@$(chemin_curl "$travail/msg200.txt")" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
 obtenir 200 "/suivi/git?nom=$nom"
 contient 'ééééé'
 
