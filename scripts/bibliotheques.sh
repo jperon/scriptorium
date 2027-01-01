@@ -23,8 +23,16 @@ install -m644 "$sources/libpng/scripts/pnglibconf.h.prebuilt" "$sortie/obj/pngli
 
 cd "$arbre"
 
-base=(-O2 -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -mno-red-zone
-  -mno-tls-direct-seg-refs -fno-ident -fno-common -fno-gnu-unique
+arch=${ARCH:-x86_64}
+# x18/x28 sont réservés par cosmopolitan en aarch64 ; tlscc est propre à
+# x86_64 ; PNG_ARM_NEON_OPT=0 car les sources NEON de libpng ne sont pas compilées.
+case "$arch" in
+  x86_64) abi=(-mno-red-zone -mno-tls-direct-seg-refs) tlscc=(build/bootstrap/tlscc) ;;
+  aarch64) abi=(-ffixed-x18 -ffixed-x28 -fsigned-char
+    -DPNG_ARM_NEON_OPT=0) tlscc=() ;;
+esac
+base=(-O2 -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer "${abi[@]}"
+  -fno-ident -fno-common -fno-gnu-unique
   -fno-semantic-interposition -ffunction-sections -fdata-sections
   -D_COSMO_SOURCE '-DMODE=""' -Wno-prio-ctor-dtor -nostdinc -iquote.
   -include libc/integral/normalize.inc)
@@ -39,12 +47,12 @@ compiler() {
   shift 3
   local cmd
   if [ "$langage" = c ]; then
-    cmd=("$cosmocc/bin/x86_64-linux-cosmo-gcc" "${base[@]}" "${c[@]}")
+    cmd=("$cosmocc/bin/$arch-linux-cosmo-gcc" "${base[@]}" "${c[@]}")
   else
-    cmd=("$cosmocc/bin/x86_64-linux-cosmo-g++" "${base[@]}" "${cxx[@]}")
+    cmd=("$cosmocc/bin/$arch-linux-cosmo-g++" "${base[@]}" "${cxx[@]}")
   fi
   printf '%q ' sh -c 'echo "  $1"; shift; "$@" && build/bootstrap/fixupobj "$0"' \
-    "$obj" "$(basename "$obj")" build/bootstrap/tlscc "${cmd[@]}" "$@" \
+    "$obj" "$(basename "$obj")" "${tlscc[@]}" "${cmd[@]}" "$@" \
     "${isystem[@]}" -c -o "$obj" "$source" >>"$sortie/obj/commandes"
   printf '\n' >>"$sortie/obj/commandes"
 }
@@ -108,4 +116,4 @@ compiler lua_zlib.o c "$sortie/obj/lua_zlib.c" "${lua[@]}" "${zlib[@]}" \
   -I"$sources/lua-zlib" -Dz_off_t=int64_t
 
 xargs -d '\n' -P "${JOBS:-2}" -I{} bash -c '{}' <"$sortie/obj/commandes"
-"$cosmocc/bin/x86_64-linux-cosmo-ar" rcsD "$sortie/libscriptorium.a" "$sortie"/obj/*.o
+"$cosmocc/bin/$arch-linux-cosmo-ar" rcsD "$sortie/libscriptorium.a" "$sortie"/obj/*.o

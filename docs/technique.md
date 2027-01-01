@@ -723,7 +723,8 @@ nix build --cores 2 -j1      # produit result/bin/scriptorium.com
 Toutes les sources viennent de `flake.lock` ou d'un téléchargement à somme
 fixe. La première construction compile redbean (dérivation `arbre`) ; ensuite,
 modifier `cosmo/` ou `scripts/bibliotheques.sh` ne la recompile pas.
-Architecture : x86_64-linux seulement.
+Architecture : construction sur x86_64-linux, exécutable universel x86_64
+et aarch64 réuni par apelink.
 
 ## Tester
 

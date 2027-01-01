@@ -9,10 +9,12 @@ fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
 
 ## Structure
 
-- `flake.nix` : dérivations `cosmocc`, `sources`, `arbre` (redbean compilé),
-  `bibliotheques`, `scoretk-lib` (Rust, conversion et gravure),
-  `scoretk-programme` (vérifications seules), `natif`, `licences`, `contenu`
-  (Lua de /zip), `scriptorium` (défaut, application Scriptorium) ; vérifications
+- `flake.nix` : dérivations `cosmocc`, `sources`, `arbrePourArch`/`arbre`
+  (redbean compilé), `bibliothequesPourArch`/`bibliotheques`,
+  `scoretkLibPourArch`/`scoretk-lib` (Rust, conversion et gravure),
+  `scoretk-programme` (vérifications seules), `natifPourArch`, `natif`
+  (apelink x86_64 et aarch64), `licences`, `contenu` (Lua de /zip),
+  `scriptorium` (défaut, application Scriptorium) ; vérifications
   `natif`, `document`, `document-ecrire`, `grave`, `scoretk`, `lilypond` et
   `globales` (le test `web`, `tests/web.sh`, exige un modèle de document
   complet désigné par un chemin et se lance hors flake).
@@ -91,6 +93,7 @@ fixe) et `scriptorium.com web` (interface), voir `README.md`. Tout en français.
 - Un fichier non suivi par git est invisible du flake : `git add` d'abord.
 - Objets liés à cosmopolitan : mêmes options d'ABI que l'arbre, puis
   `tlscc`/`fixupobj` (déjà fait par `compiler` dans `bibliotheques.sh`).
+- aarch64 : x18/x28 réservés par cosmopolitan, pas de `tlscc`.
 - `harfbuzz-subset.cc` contient aussi le cœur : ne pas compiler en plus
   `harfbuzz.cc` (symboles en double).
 - `lua-utf8` : `luaopen_utf8` est renommé, Lua a déjà ce symbole.
