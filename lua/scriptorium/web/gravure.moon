@@ -668,17 +668,14 @@ M.superviser = (racine, nom, serveur, partie) ->
     texte_sha256: empreinte }
   if etat.etat == "echec"
     journal_chemin = cible .. "/gravure.log"
-    journal_texte = donnees.lire(journal_chemin) or ""
-    message = dernier_message(journal_texte)
+    message = dernier_message(donnees.lire(journal_chemin) or "")
     -- Si SILE n'a rien écrit, le journal ne doit pas rester vide : on y note
-    -- comment le fils a fini.
-    if fin_fils and journal_texte\match("^%s*$")
+    -- comment le fils a fini, sous forme de phrase claire.
+    if fin_fils and (donnees.lire(journal_chemin) or "")\match("^%s*$")
       f = io.open(journal_chemin, "a")
       if f
-        f\write(fin_fils .. "\n")
+        f\write("la gravure s'est arrêtée sans message (" .. fin_fils .. ")\n")
         f\close()
-        journal_texte = fin_fils .. "\n"
-        message = dernier_message(journal_texte)
     e = donnees.editable(reglages)
     if message and e
       source = partie or e.source
@@ -692,8 +689,7 @@ M.superviser = (racine, nom, serveur, partie) ->
           etat.ligne, etat.colonne, etat.fichier = ligne, colonne, partie
       if traduction
         etat.message, etat.origine = abreger(traduction), abreger(message)
-    suffixe = fin_fils and (" (" .. fin_fils .. ")") or ""
-    etat.message = etat.message or abreger(message) or ("la gravure s'est arrêtée sans message" .. suffixe .. " : recommencez ; le journal donne le détail.")
+    etat.message = etat.message or abreger(message) or ("la gravure s'est arrêtée sans message" .. (fin_fils and (" (" .. fin_fils .. ")") or "") .. " : recommencez ; le journal donne le détail.")
   elseif etat.etat == "fini"
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
     -- relu tout de suite, et reste affiché pendant la gravure suivante.
