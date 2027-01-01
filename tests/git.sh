@@ -113,6 +113,12 @@ if [ "$windows" = 1 ]; then
   exec_path="$travail/exec"
   mkdir -p "$exec_path"
   for n in git git-remote-http git-remote-https; do
+    # Sous Windows, git lance ses sous-commandes en cherchant le nom exact
+    # `git` (sans `.exe`) dans GIT_EXEC_PATH (« cannot run refs: No such
+    # file or directory » pendant fsck, poussée ou récupération) ; on copie
+    # donc chaque programme sous les deux noms.
+    cp "$dossier/libexec/git-core/$n" "$exec_path/$n" || exit 1
+    chmod +x "$exec_path/$n" || exit 1
     cp "$dossier/libexec/git-core/$n" "$exec_path/$n.exe" || exit 1
     chmod +x "$exec_path/$n.exe" || exit 1
   done
