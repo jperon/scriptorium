@@ -66,6 +66,12 @@ mkdir "$travail/src/curl"
 tar -xf "$curl_archive" -C "$travail/src/curl" --strip-components=1
 (
   cd "$travail/src/curl"
+  # cosmocc 3.9.2 : PF_INET vaut 0 sous Windows au lieu de 2, tandis que
+  # AF_INET vaut bien 2. curl compare la famille des adresses à PF_INET, ce
+  # qui fait échouer toute seconde connexion au même hôte ; on utilise AF_INET.
+  sed -i 's/\bPF_INET\b/AF_INET/g' \
+    lib/vdns/dnscache.c lib/vdns/hostip4.c lib/vdns/hostip6.c lib/vdns/asyn-thrdd.c
+  grep -q 'dns->addr, AF_INET)' lib/vdns/dnscache.c
   # --disable-threaded-resolver : pas de fil pour la résolution des noms.
   CFLAGS=-Os CPPFLAGS="-I$pre/include" LDFLAGS="-L$pre/lib" ./configure \
     --host="$arch-linux" --prefix="$pre" \
