@@ -63,7 +63,6 @@ page_suivi = (nom, opts) ->
       d.jeton_fourche = infos.jeton_fourche
       d.utilisateur_fourche = infos.utilisateur_fourche
       d.meme_origine_fourche = infos.meme_origine
-      d.meme_origine_fourche = infos.meme_origine
     else
       d.erreur_etat = err
     d.sils = suivi.sources_disponibles(contexte.racine, nom)
@@ -159,22 +158,6 @@ M.routes = () ->
     },
     POST: {
 
-      ["/suivi/comparer"]: (nom, p) ->
-        acces.exiger_libre()
-        reglages = donnees.reglages(contexte.racine, nom)
-        de = p.de[1] or ""
-        a = p.a[1] or ""
-        d = { nom: nom, titre: documents.titre(reglages, nom), de: de, a: a }
-        if de == "" or a == ""
-          d.erreur_diff = "Choisissez deux branches à comparer."
-        else
-          res, err = suivi.comparer_branches(contexte.racine, nom, de, a)
-          if res
-            d.diff = res
-          else
-            d.erreur_diff = err
-        requete.html(pages_suivi.page_comparer(d))
-
       ["/suivi/reculer-confirmer"]: (nom, p) ->
         acces.exiger_libre()
         reglages = donnees.reglages(contexte.racine, nom)
@@ -256,12 +239,35 @@ M.routes = () ->
         if detail != ""
           message = (message\gsub("%s+$", "")) .. "\n\n" .. detail
         auteur = lire_auteur_p(p)
-        suivi.enregistrer_version(contexte.racine, nom, {
+        ok, res, err = pcall(suivi.enregistrer_version, contexte.racine, nom, {
           chemins: chemins,
           message: message,
           nom_auteur: auteur.nom_auteur,
           courriel: auteur.courriel,
         })
+        if not ok
+          e = res
+          if type(e) == "table" and e.cause == "principale"
+            reglages = donnees.reglages(contexte.racine, nom)
+            titre = documents.titre(reglages, nom)
+            corps = {
+              h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } },
+              pages.erreur(e.message or "Vous êtes sur la branche principale."),
+              h.p "Créez une branche pour enregistrer vos changements.",
+              h.form({
+                method: "post",
+                action: "/suivi/branche-creer?nom=" .. nom,
+              }, {
+                h.input { type: "text", name: "branche", value: "" },
+                h.button { type: "submit", class: "principal", "Créer une branche" },
+              }),
+            }
+            requete.html(pages.page("Enregistrement impossible — " .. titre, corps), 409)
+            return
+          if type(e) == "table"
+            requete.html(pages.page("Enregistrement impossible", { pages.erreur(e.message or "L’enregistrement a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
+            return
+          error(e, 0)
         requete.rediriger("/suivi/git?nom=" .. nom)
 
       ["/suivi/abandonner-confirmer"]: (nom, p) ->
@@ -470,8 +476,6 @@ M.routes = () ->
       ["/suivi/branche-supprimer-confirmer"]: (nom, p) ->
         acces.exiger_libre()
         branche = p.branche[1] or ""
-        reglages = donnees.reglages(contexte.racine, nom)
-        titre = documents.titre(reglages, nom)
         -- refuser courante/principale tôt
         _r, _d, brs = suivi.lister_branches(contexte.racine, nom)
         if brs
@@ -480,28 +484,41 @@ M.routes = () ->
             if b.courante
               courante = b.nom
           defaut = brs.defaut
-          unless defaut
-            for _, b in ipairs(brs.locales or {})
-              if b.nom == "main" or b.nom == "master"
-                defaut = b.nom
-                break
           if branche == courante
             donnees.refus("Impossible de supprimer la branche sur laquelle vous êtes.")
           if defaut and branche == defaut
             donnees.refus("Impossible de supprimer la branche principale.")
-        ok, uniques = pcall(suivi.compter_versions_uniques, contexte.racine, nom, branche)
-        if not ok
-          e = uniques
-          if type(e) == "table"
-            requete.html(pages.page("Suppression impossible", { pages.erreur(e.message or "Impossible."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
-            return
-          error(e, 0)
-        requete.html(pages_suivi.page_confirmer_supprimer_branche({ nom: nom, titre: titre, branche: branche, unique: (type(uniques) == "number" and uniques > 0) and uniques or nil }))
+        -- tete actuelle
+        tete_actuelle = nil
+        ok_info, info = pcall(suivi.info_branche, contexte.racine, nom, branche)
+        if ok_info and type(info) == "table"
+          tete_actuelle = info.tete
+        ok_c, uniques_or_err = pcall(suivi.compter_versions_uniques, contexte.racine, nom, branche)
+        erreur_compte = nil
+        uniques = nil
+        if not ok_c
+          e = uniques_or_err
+          erreur_compte = (type(e) == "table" and e.message) or tostring(e)
+        else
+          uniques = uniques_or_err
+        reglages = donnees.reglages(contexte.racine, nom)
+        titre = documents.titre(reglages, nom)
+        requete.html(pages_suivi.page_confirmer_supprimer_branche({
+          nom: nom,
+          titre: titre,
+          branche: branche,
+          tete: tete_actuelle,
+          unique: (type(uniques) == "number") and uniques or nil,
+          erreur: erreur_compte,
+        }), 200)
 
       ["/suivi/branche-supprimer"]: (nom, p) ->
         acces.exiger_libre()
         branche = p.branche[1] or ""
-        ok, res, err = pcall(suivi.supprimer_branche, contexte.racine, nom, branche)
+        tete = p.tete[1]
+        if tete == ""
+          tete = nil
+        ok, res, err = pcall(suivi.supprimer_branche, contexte.racine, nom, branche, { tete: tete })
         if not ok
           e = res
           if type(e) == "table"
@@ -509,33 +526,27 @@ M.routes = () ->
             return
           error(e, 0)
         if not res
-          -- refus (pas fusionnée) : demander confirmation forcée
           e = err
-          if type(e) == "table" and (e.cause == "refuse" or e.cause == "pousse")
-            -- proposer suppression forcée
+          if type(e) == "table" and (e.cause == "confirmation" or e.cause == "deplacee")
             reglages = donnees.reglages(contexte.racine, nom)
             titre = documents.titre(reglages, nom)
-            uniques = 0
-            ok2, u2 = pcall(suivi.compter_versions_uniques, contexte.racine, nom, branche)
-            if ok2 and type(u2) == "number"
-              uniques = u2
-            requete.html(pages_suivi.page_confirmer_supprimer_branche({ nom: nom, titre: titre, branche: branche, unique: uniques > 0 and uniques or 1, force: true }), 409)
+            tete_actuelle = e.tete
+            erreur_compte = nil
+            uniques = e.unique
+            if e.erreur_compte
+              erreur_compte = (type(e.erreur_compte) == "table" and e.erreur_compte.message) or tostring(e.erreur_compte)
+            requete.html(pages_suivi.page_confirmer_supprimer_branche({
+              nom: nom,
+              titre: titre,
+              branche: branche,
+              tete: tete_actuelle,
+              unique: (type(uniques) == "number") and uniques or nil,
+              erreur: erreur_compte,
+            }), 409)
             return
           if type(e) == "table"
             requete.html(pages.page("Suppression impossible", { pages.erreur(e.message or "Impossible de supprimer la branche."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
             return
-        requete.rediriger("/suivi/git?nom=" .. nom)
-
-      ["/suivi/branche-supprimer-forcer"]: (nom, p) ->
-        acces.exiger_libre()
-        branche = p.branche[1] or ""
-        ok, err = pcall(suivi.forcer_supprimer_branche, contexte.racine, nom, branche)
-        if not ok
-          e = err
-          if type(e) == "table"
-            requete.html(pages.page("Suppression impossible", { pages.erreur(e.message or "Impossible de supprimer la branche."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
-            return
-          error(e, 0)
         requete.rediriger("/suivi/git?nom=" .. nom)
     },
   }

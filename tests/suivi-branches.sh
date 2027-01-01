@@ -99,6 +99,24 @@ contient 'variante du document'
 # première version sur main (pour avoir un historique)
 poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=document.sil" --data-urlencode "message=version initiale" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
 
+# création depuis la principale avec une modification en cours
+cat > "$travail/donnees/documents/$nom/libre/document.sil" <<'SIL'
+\begin[papersize=a5,class=plain]{document}
+\nofolios
+Texte modifié avant création.
+\end{document}
+SIL
+poster 303 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche=Modif"
+obtenir 200 "/suivi/git?nom=$nom"
+contient 'branche courante'
+grep -q 'Texte modifié avant création' "$travail/donnees/documents/$nom/libre/document.sil" || echec "la modification n'est pas emportée"
+poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=document.sil" --data-urlencode "message=version creee avec modif" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+obtenir 200 "/suivi/git?nom=$nom"
+contient 'version creee avec modif'
+# revenir sur main
+poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main" || poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=master"
+git -C "$travail/donnees/documents/$nom/libre" checkout -- document.sil 2>/dev/null || true
+
 # créer une branche
 poster 303 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche=Essai accentué"
 obtenir 200 "/suivi/git?nom=$nom"
@@ -164,16 +182,37 @@ code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin:
 
 # revenir sur main puis supprimer
 poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main"
+
+# suppression sans tete : réaffiche la confirmation (409)
+poster 409 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue"
+contient 'Supprimer la branche'
+
+# confirmation : compte et tete
 poster 200 "/suivi/branche-supprimer-confirmer?nom=$nom" --data-urlencode "branche=essai-accentue"
 contient 'version'
-# récupérer la tete depuis le formulaire
 tete_sup=$("$python" -c "import re,sys; h=open(sys.argv[1]).read(); m=re.search(r'name=\"tete\" value=\"([^\"]+)\"',h); print(m.group(1) if m else '')" "$travail/reponse")
-poster 303 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue" --data-urlencode "tete=$tete_sup" --data-urlencode "force=1"
+[ -n "$tete_sup" ] || echec "tete absente"
+
+# tete perimee : réaffiche la confirmation (409)
+poster 409 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue" --data-urlencode "tete=0000000000000000000000000000000000000000"
+
+# bonne tete : suppression
+poster 303 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue" --data-urlencode "tete=$tete_sup"
 obtenir 200 "/suivi/git?nom=$nom"
 absent 'essai-accentue'
 
 # suppression branche principale refusée
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-supprimer-confirmer?nom=$nom" --data-urlencode "branche=main")
 [ "$code" = "400" ] || [ "$code" = "409" ] || echec "suppression main : code $code attendu 400/409"
+
+# collision de nom : « Essai 2 » alors que « essai » existe
+poster 303 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche=essai"
+poster 303 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche=Essai 2"
+obtenir 200 "/suivi/git?nom=$nom"
+contient 'essai-2'
+
+# nom pris
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-creer?nom=$nom" --data-urlencode "branche=essai")
+[ "$code" = "409" ] || [ "$code" = "400" ] || echec "nom pris : code $code attendu 409/400"
 
 echo "suivi-branches : réussi (port $port)"

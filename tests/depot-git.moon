@@ -463,6 +463,40 @@ for _, entree in ipairs infos.locales
 controle("branche supprimée absente des locales", not reste_branche)
 
 -- ---------------------------------------------------------------------------
+-- Création de branche avec modifications emportées
+
+ecrire(joindre(clone1, "modif-emportee.txt"), "modif en cours\n")
+avec_ok("créer une branche en emportant les modifications", () -> M.creer_branche(git, clone1, "branche-modifs", { basculer: true }))
+controle("la modification est emportée sur la nouvelle branche", existe(joindre(clone1, "modif-emportee.txt")))
+etat_modifs = avec_ok("état après création avec modifications", () -> M.etat(git, clone1))
+controle("la branche courante est la nouvelle", etat_modifs.branche == "branche-modifs", tostring(etat_modifs.branche))
+-- nettoyage
+os.remove(joindre(clone1, "modif-emportee.txt"))
+avec_ok("revenir sur main", () -> M.changer_branche(git, clone1, "main"))
+avec_ok("supprimer la branche modifs en la forçant", () -> M.supprimer_branche(git, clone1, "branche-modifs", { force: true }))
+
+-- ---------------------------------------------------------------------------
+-- Commits uniques avec branches distantes présentes
+
+avec_ok("créer la branche uniques-dist", () -> M.creer_branche(git, clone1, "uniques-dist"))
+avec_ok("changer vers uniques-dist", () -> M.changer_branche(git, clone1, "uniques-dist"))
+ecrire(joindre(clone1, "u1.txt"), "u1\n")
+avec_ok("validation uniques 1", () -> M.valider(git, clone1, { message: "u1", nom: NOM, courriel: COURRIEL, chemins: { "u1.txt" } }))
+ecrire(joindre(clone1, "u2.txt"), "u2\n")
+avec_ok("validation uniques 2", () -> M.valider(git, clone1, { message: "u2", nom: NOM, courriel: COURRIEL, chemins: { "u2.txt" } }))
+avec_ok("revenir sur main pour compter", () -> M.changer_branche(git, clone1, "main"))
+n_nd = avec_ok("commits uniques non envoyés (branches distantes présentes)", () -> M.commits_uniques(git, clone1, "uniques-dist"))
+controle("deux commits uniques non envoyés", n_nd == 2, tostring(n_nd))
+-- envoi de la branche
+pousse_ud = avec_ok("pousser uniques-dist", () -> M.pousser(git, clone1, { branche: "uniques-dist", jeton: "jeton", utilisateur: "moi" }))
+n_0 = avec_ok("commits uniques après envoi", () -> M.commits_uniques(git, clone1, "uniques-dist"))
+controle("zéro commit unique après envoi", n_0 == 0, tostring(n_0))
+_, err_inconnue = M.commits_uniques(git, clone1, "branche-absente-xyz")
+controle("commits uniques d'une branche inconnue : erreur", err_inconnue != nil, tostring(err_inconnue))
+-- nettoyage
+avec_ok("supprimer la branche uniques-dist en la forçant", () -> M.supprimer_branche(git, clone1, "uniques-dist", { force: true }))
+
+-- ---------------------------------------------------------------------------
 -- Validation partielle, historique, différences
 
 etat = avec_ok("état avant la validation partielle", () -> M.etat(git, clone1))

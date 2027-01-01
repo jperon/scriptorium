@@ -1673,10 +1673,20 @@ M.branches = (git, dossier) ->
   distantes_res, err_distantes = executer_ok(git, dossier, { "for-each-ref", "--format=" .. FORMAT_REFS, "refs/remotes" }, {})
   if not distantes_res
     return nil, err_distantes
+  locales = analyser_refs(locales_res.sortie, false, courante)
+  defaut = branche_defaut_connue(git, dossier)
+  noms_locaux = {}
+  for _, b in ipairs(locales or {})
+    noms_locaux[b.nom] = true
+  if noms_locaux["main"]
+    if defaut == nil or defaut == "master"
+      defaut = "main"
+  elseif noms_locaux["master"] and defaut == nil
+    defaut = "master"
   {
-    locales: analyser_refs(locales_res.sortie, false, courante)
+    locales: locales
     distantes: analyser_refs(distantes_res.sortie, true, courante)
-    defaut: branche_defaut_connue(git, dossier)
+    defaut: defaut
   }
 
 ACCENTS_SIMPLES = {
@@ -1784,12 +1794,16 @@ branche_locale_existe = (git, dossier, nom) ->
   resultat = executer(git, dossier, { "rev-parse", "--verify", "-q", "refs/heads/" .. nom }, {})
   resultat.code == 0
 
-M.creer_branche = (git, dossier, nom, depart) ->
+M.creer_branche = (git, dossier, nom, options) ->
+  if type(options) == "string"
+    options = { depart: options }
+  options = options or {}
   if not git_est_prepare(git)
     return nil, erreur_git()
   nom_valide, err_nom = valider_nom_branche(git, nom)
   if not nom_valide
     return nil, err_nom
+  depart = options.depart
   depart_valide = "HEAD"
   if depart != nil
     depart_valide, err_depart = valider_reference(git, depart)
@@ -1797,6 +1811,17 @@ M.creer_branche = (git, dossier, nom, depart) ->
       return nil, err_depart
   if branche_locale_existe(git, dossier, nom_valide)
     return nil, fabriquer_erreur("refuse", "La branche « " .. nom_valide .. " » existe déjà.", "")
+  if options.basculer
+    args = { "switch", "-c", nom_valide }
+    if depart != nil
+      args[#args + 1] = depart_valide
+    resultat, err = executer_ok(git, dossier, args, {}, {
+      refuse: "La branche ne peut pas être créée à partir de ce départ."
+      absent: "Le départ de la nouvelle branche est introuvable."
+    })
+    if not resultat
+      return nil, err
+    return true
   resultat, err = executer_ok(git, dossier, { "branch", nom_valide, depart_valide }, {}, {
     refuse: "La branche ne peut pas être créée à partir de ce départ."
     absent: "Le départ de la nouvelle branche est introuvable."

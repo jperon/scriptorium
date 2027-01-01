@@ -12,6 +12,32 @@ modeles = require "scriptorium.web.modeles"
 
 M = {}
 
+message_erreur = (err, repli) ->
+  if type(err) == "table" and type(err.message) == "string" and err.message != ""
+    return err.message
+  repli
+
+branche_principale = (brs) ->
+  return nil unless brs
+  brs.defaut
+
+courante_de = (brs) ->
+  return nil unless brs
+  for _, b in ipairs(brs.locales or {})
+    if b.courante
+      return b.nom
+  nil
+
+refuser_si_principale = (g, libre) ->
+  brs, err = depot_git.branches(g, libre)
+  if not brs
+    donnees.refus(message_erreur(err, "Impossible de lire les branches."), 500)
+  defaut = branche_principale(brs)
+  courante = courante_de(brs)
+  if defaut and courante and courante == defaut
+    err = { message: "Vous êtes sur la branche principale. Créez une branche pour faire ce changement.", code: 409, cause: "principale" }
+    error(err, 0)
+
 -- Dossier des outils git (<racine>/.outils), mémorisé.
 git_memo = nil
 M.git = () ->
@@ -70,10 +96,6 @@ M.auteur = (nom, courriel) ->
   n = nom_auteur_ou_defaut(nom)
   { nom: n, courriel: courriel_ou_defaut(courriel, n) }
 
-message_erreur = (err, repli) ->
-  if type(err) == "table" and type(err.message) == "string" and err.message != ""
-    return err.message
-  repli
 
 titre_depuis_adresse = (adresse) ->
   segment = adresse\match("([^/]+)/*$") or "document"
@@ -559,9 +581,15 @@ M.recevoir = (racine, nom, opts) ->
   -- fourche : récupérer aussi si elle existe (jeton propre)
   avertissement_fourche = nil
   fourche = M.adresse_fourche(d)
+  meme_site = false
   if fourche
     jeton_fourche = (opts and opts.jeton_fourche) or nil
     utilisateur_fourche = (opts and opts.utilisateur_fourche) or nil
+    meme_site = jetons.origine(origine) != nil and jetons.origine(origine) == jetons.origine(fourche)
+    if meme_site and (not jeton_fourche or jeton_fourche == "") and jeton and jeton != ""
+      jeton_fourche = jeton
+      if (not utilisateur_fourche or utilisateur_fourche == "")
+        utilisateur_fourche = utilisateur
     if (not jeton_fourche or jeton_fourche == "")
       memo_f = M.lire_jeton(fourche)
       if memo_f
@@ -676,14 +704,12 @@ M.recevoir = (racine, nom, opts) ->
   elseif not retenir and origine
     jetons.oublier(origine)
   fourche = M.adresse_fourche(d)
-  if fourche
+  if fourche and not meme_site
     jeton_fourche = (opts and opts.jeton_fourche) or nil
     utilisateur_fourche = (opts and opts.utilisateur_fourche) or nil
     retenir_fourche = opts and opts.retenir_fourche
     if retenir_fourche and jeton_fourche and jeton_fourche != ""
       M.retenir_jeton(fourche, utilisateur_fourche or "", jeton_fourche, true)
-    elseif retenir_fourche == false and jeton_fourche == nil
-      false
     elseif not retenir_fourche and jeton_fourche and jeton_fourche != ""
       jetons.oublier(fourche)
 
@@ -804,25 +830,23 @@ M.creer_branche = (racine, nom, souhait) ->
   souhait = (type(souhait) == "string" and souhait or "")\gsub("^%s+", "")\gsub("%s+$", "")
   if souhait == ""
     donnees.refus("Donnez un nom à la nouvelle branche.")
-  nom_voulu, errn = depot_git.nom_branche(g, libre, souhait, { exiger_libre: true })
-  if not nom_voulu
-    if type(errn) == "table" and errn.cause == "refuse" and errn.message == "Ce nom de branche existe déjà."
-      donnees.refus("Ce nom de branche existe déjà. Choisissez un autre nom.", 409)
-    donnees.refus(message_erreur(errn, "Ce nom de branche n’est pas possible."), 400)
-
+  nom_voulu = nil
   gravure = require "scriptorium.web.gravure"
   gravure.exclusivement(racine, nom, () ->
-    -- créer et basculer en une seule opération : les modifications en cours sont emportées
-    r = depot_git.lancer(g, {"-C", libre, "switch", "-c", nom_voulu}, {})
-    if not r or r.code != 0
-      msg = r and (r.erreurs or r.sortie) or ""
-      if msg\lower()\match("already exists")
+    n, errn = depot_git.nom_branche(g, libre, souhait, { exiger_libre: true })
+    if not n
+      if type(errn) == "table" and errn.cause == "refuse"
         donnees.refus("Ce nom de branche existe déjà. Choisissez un autre nom.", 409)
-      donnees.refus("La branche n’a pas pu être créée.", 500)
+      donnees.refus(message_erreur(errn, "Ce nom de branche n’est pas possible."), 400)
+    nom_voulu = n
+    okc, errc = depot_git.creer_branche(g, libre, nom_voulu, { basculer: true })
+    if not okc
+      donnees.refus(message_erreur(errc, "La branche n’a pas pu être créée."), 500)
     reglages_frais = donnees.reglages(racine, nom)
     maj_empreinte_si_editable(racine, nom, reglages_frais)
   )
   nom_voulu
+
 
 verifier_nom_branche_choisi = (g, libre, nom_branche) ->
   nom_branche = (type(nom_branche) == "string" and nom_branche or "")\gsub("^%s+", "")\gsub("%s+$", "")
@@ -899,14 +923,6 @@ M.info_branche = (racine, nom, nom_branche) ->
       courante = b.nom
     if b.nom == nom_branche
       tete = b.tete
-  unless defaut
-    noms = {}
-    for _, b in ipairs(brs.locales or {})
-      noms[b.nom] = true
-    if noms["main"]
-      defaut = "main"
-    elseif noms["master"]
-      defaut = "master"
   { brs: brs, courante: courante, defaut: defaut, tete: tete }
 
 M.supprimer_branche = (racine, nom, nom_branche, opts) ->
@@ -921,12 +937,12 @@ M.supprimer_branche = (racine, nom, nom_branche, opts) ->
       donnees.refus("Impossible de supprimer la branche sur laquelle vous êtes.")
     if info.defaut and nom_branche == info.defaut
       donnees.refus("Impossible de supprimer la branche principale.")
+    n_uniques, err_compte = M.compter_versions_uniques(racine, nom, nom_branche)
     unless tete_attendue and type(tete_attendue) == "string" and tete_attendue != ""
-      return nil, { cause: "confirmation", tete: info.tete }
+      return nil, { cause: "confirmation", tete: info.tete, unique: n_uniques, erreur_compte: err_compte }
     if info.tete != tete_attendue
-      return nil, { cause: "deplacee", tete: info.tete }
-    force = opts and opts.force == true
-    okd, errd = depot_git.supprimer_branche(g, libre, nom_branche, { force: force })
+      return nil, { cause: "deplacee", tete: info.tete, unique: n_uniques, erreur_compte: err_compte }
+    okd, errd = depot_git.supprimer_branche(g, libre, nom_branche, { force: true })
     if not okd
       if type(errd) == "table"
         return nil, errd
@@ -935,55 +951,34 @@ M.supprimer_branche = (racine, nom, nom_branche, opts) ->
   )
 
 
-branche_principale = (brs) ->
-  return nil unless brs
-  defaut = brs.defaut
-  if defaut
-    return defaut
-  for _, b in ipairs(brs.locales or {})
-    if b.nom == "main" or b.nom == "master"
-      return b.nom
-  nil
-
-courante_de = (brs) ->
-  return nil unless brs
-  for _, b in ipairs(brs.locales or {})
-    if b.courante
-      return b.nom
-  nil
-
-refuser_si_principale = (g, libre) ->
-  brs, err = depot_git.branches(g, libre)
-  if not brs
-    donnees.refus(message_erreur(err, "Impossible de lire les branches."), 500)
-  defaut = branche_principale(brs)
-  courante = courante_de(brs)
-  if defaut and courante and courante == defaut
-    err = { message: "Vous êtes sur la branche principale. Créez une branche pour faire ce changement.", code: 409, cause: "principale" }
-    error(err, 0)
-
 M.enregistrer_version = (racine, nom, opts) ->
   g = M.git()
   reglages, d = M.exiger_suivi(nom)
   libre = dossier_libre(racine, nom)
-  refuser_si_principale(g, libre)
-  etat, err = depot_git.etat(g, libre)
-  if not etat
-    donnees.refus(message_erreur(err, "Impossible de lire l’état du dépôt."), 500)
-  chemins = M.filtrer_chemins(opts.chemins, etat)
-  if #chemins == 0
-    donnees.refus("Choisissez au moins un fichier à enregistrer.")
-  message = message_valide(opts.message)
-  auteur = auteur_depot(racine, opts.nom_auteur, opts.courriel)
-  id, errv = depot_git.valider(g, libre, {
-    chemins: chemins,
-    message: message,
-    nom: auteur.nom,
-    courriel: auteur.courriel,
-  })
-  if not id
-    donnees.refus(message_erreur(errv, "L’enregistrement a échoué."), 500)
-  return id
+  gravure = require "scriptorium.web.gravure"
+  return gravure.exclusivement(racine, nom, () ->
+    refuser_si_principale(g, libre)
+    etat, err = depot_git.etat(g, libre)
+    if not etat
+      donnees.refus(message_erreur(err, "Impossible de lire l’état du dépôt."), 500)
+    chemins = M.filtrer_chemins(opts.chemins, etat)
+    if #chemins == 0
+      donnees.refus("Choisissez au moins un fichier à enregistrer.")
+    message = message_valide(opts.message)
+    auteur = auteur_depot(racine, opts.nom_auteur, opts.courriel)
+    id, errv = depot_git.valider(g, libre, {
+      chemins: chemins,
+      message: message,
+      nom: auteur.nom,
+      courriel: auteur.courriel,
+    })
+    if not id
+      donnees.refus(message_erreur(errv, "L’enregistrement a échoué."), 500)
+    reglages_frais = donnees.reglages(racine, nom)
+    maj_empreinte_si_editable(racine, nom, reglages_frais)
+    return id, nil
+  )
+
 
 M.abandonner_modifications = (racine, nom, opts) ->
   g = M.git()

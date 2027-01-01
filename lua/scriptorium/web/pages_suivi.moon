@@ -744,24 +744,24 @@ M.page_confirmer_supprimer_branche = (d) ->
     h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
     h.p { "Supprimer la branche ", h.code(E(d.branche)), " ?" },
   }
-  n = tonumber(d.unique) or 0
-  if n > 0
-    corps[#corps + 1] = h.p { class: "erreur", "Attention : cette branche contient " .. tostring(n) .. " version(s) qui ne sont présentes nulle part ailleurs. Elles seront perdues si vous la supprimez." }
+  if d.erreur
+    corps[#corps + 1] = pages.erreur(d.erreur)
   else
-    corps[#corps + 1] = h.p { class: "note", "Cette branche ne contient pas de version propre à elle seule (ou ses versions sont déjà ailleurs)." }
-  corps[#corps + 1] = h.p { class: "note", "La copie sur le dépôt partagé (si elle existe) n’est pas supprimée." }
-  action = "/suivi/branche-supprimer?nom=" .. E(d.nom)
-  libelle = d.force and "Supprimer quand même" or "Supprimer la branche"
-  form = { method: "post", action: action }
-  form[#form + 1] = h.input { type: "hidden", name: "branche", value: E(d.branche) }
-  if d.tete
-    form[#form + 1] = h.input { type: "hidden", name: "tete", value: E(d.tete) }
-  if d.force
-    form[#form + 1] = h.input { type: "hidden", name: "force", value: "1" }
-  form[#form + 1] = h.button { type: "submit", class: "danger", libelle }
-  form[#form + 1] = " "
-  form[#form + 1] = h.a { href: lien_suivi(d.nom), "Ne rien faire" }
-  corps[#corps + 1] = h.form(form)
+    n = tonumber(d.unique) or 0
+    if n > 0
+      corps[#corps + 1] = h.p { class: "erreur", "Attention : cette branche contient " .. tostring(n) .. " version(s) qui ne sont présentes nulle part ailleurs. Elles seront perdues si vous la supprimez." }
+    else
+      corps[#corps + 1] = h.p { class: "note", "Cette branche ne contient pas de version propre à elle seule (ou ses versions sont déjà ailleurs)." }
+    corps[#corps + 1] = h.p { class: "note", "La copie sur le dépôt partagé (si elle existe) n’est pas supprimée." }
+    action = "/suivi/branche-supprimer?nom=" .. E(d.nom)
+    form = { method: "post", action: action }
+    form[#form + 1] = h.input { type: "hidden", name: "branche", value: E(d.branche) }
+    if d.tete
+      form[#form + 1] = h.input { type: "hidden", name: "tete", value: E(d.tete) }
+    form[#form + 1] = h.button { type: "submit", class: "danger", "Supprimer la branche" }
+    form[#form + 1] = " "
+    form[#form + 1] = h.a { href: lien_suivi(d.nom), "Ne rien faire" }
+    corps[#corps + 1] = h.form(form)
   pages.page("Supprimer une branche — " .. d.titre, corps)
 
 return M
