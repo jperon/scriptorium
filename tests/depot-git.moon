@@ -792,6 +792,40 @@ avec_echec("poussée de la principale vers la fourche sans option", "refuse", ()
 }))
 
 -- ---------------------------------------------------------------------------
+-- Commits uniques d'une branche (rev-list --exclude)
+
+repo_u = joindre(travail, "uniques")
+avec_ok("initialiser le dépôt uniques", () -> M.initialiser(git, repo_u))
+ecrire(joindre(repo_u, "base.txt"), "base\n")
+id_u0 = avec_ok("validation initiale uniques", () -> M.valider(git, repo_u, {
+  message: "base"
+  nom: NOM
+  courriel: COURRIEL
+  chemins: { "base.txt" }
+}))
+avec_ok("créer la branche sujet", () -> M.creer_branche(git, repo_u, "sujet"))
+avec_ok("changer vers la branche sujet", () -> M.changer_branche(git, repo_u, "sujet"))
+ecrire(joindre(repo_u, "base.txt"), "sujet1\n")
+avec_ok("validation sujet 1", () -> M.valider(git, repo_u, { message: "s1", nom: NOM, courriel: COURRIEL, chemins: { "base.txt" } }))
+ecrire(joindre(repo_u, "base.txt"), "sujet2\n")
+avec_ok("validation sujet 2", () -> M.valider(git, repo_u, { message: "s2", nom: NOM, courriel: COURRIEL, chemins: { "base.txt" } }))
+avec_ok("revenir sur main", () -> M.changer_branche(git, repo_u, "main"))
+ecrire(joindre(repo_u, "autre.txt"), "autre\n")
+avec_ok("validation main", () -> M.valider(git, repo_u, { message: "m1", nom: NOM, courriel: COURRIEL, chemins: { "autre.txt" } }))
+n_uniques = avec_ok("compter les commits uniques de sujet", () -> M.commits_uniques(git, repo_u, "sujet"))
+controle("deux commits uniques sur la branche sujet", n_uniques == 2, tostring(n_uniques))
+n_uniques_main = avec_ok("compter les commits uniques de main", () -> M.commits_uniques(git, repo_u, "main"))
+controle("un commit unique sur main", n_uniques_main == 1, tostring(n_uniques_main))
+_, err_uniques = M.commits_uniques(git, repo_u, "absente")
+controle("commits uniques d'une branche absente : erreur", err_uniques != nil, tostring(err_uniques))
+
+-- nom_branche : refus si pris (option)
+nom_libre = avec_ok("nom de branche libre (mode refus)", () -> M.nom_branche(git, repo_u, "Nouvelle idée", { exiger_libre: true }))
+controle("nom libre simplifié", nom_libre == "nouvelle-idee", nom_libre)
+_, err_pris = M.nom_branche(git, repo_u, "sujet", { exiger_libre: true })
+controle("nom de branche pris refusé", err_pris != nil and err_pris.cause == "refuse", erreur_texte(err_pris))
+
+-- ---------------------------------------------------------------------------
 -- Jeton absent de .git et durée
 
 controle("jeton absent de tout .git du premier clone", arbre_sans_jeton(joindre(clone1, ".git")))

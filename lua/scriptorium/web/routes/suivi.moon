@@ -63,6 +63,7 @@ page_suivi = (nom, opts) ->
       d.jeton_fourche = infos.jeton_fourche
       d.utilisateur_fourche = infos.utilisateur_fourche
       d.meme_origine_fourche = infos.meme_origine
+      d.meme_origine_fourche = infos.meme_origine
     else
       d.erreur_etat = err
     d.sils = suivi.sources_disponibles(contexte.racine, nom)
@@ -157,6 +158,22 @@ M.routes = () ->
 
     },
     POST: {
+
+      ["/suivi/comparer"]: (nom, p) ->
+        acces.exiger_libre()
+        reglages = donnees.reglages(contexte.racine, nom)
+        de = p.de[1] or ""
+        a = p.a[1] or ""
+        d = { nom: nom, titre: documents.titre(reglages, nom), de: de, a: a }
+        if de == "" or a == ""
+          d.erreur_diff = "Choisissez deux branches à comparer."
+        else
+          res, err = suivi.comparer_branches(contexte.racine, nom, de, a)
+          if res
+            d.diff = res
+          else
+            d.erreur_diff = err
+        requete.html(pages_suivi.page_comparer(d))
 
       ["/suivi/reculer-confirmer"]: (nom, p) ->
         acces.exiger_libre()
@@ -374,6 +391,9 @@ M.routes = () ->
         if not ok
           e = res
           if type(e) == "table"
+            if e.cause == "principale"
+              requete.html(pages.page("Envoi impossible", { pages.erreur(e.message), h.p("Créez une branche pour envoyer vos changements."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), 409)
+              return
             requete.html(pages.page("Envoi impossible", { pages.erreur(e.message or "L’envoi a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
             return
           error(e, 0)

@@ -1641,6 +1641,26 @@ analyser_refs = (texte, est_distante, branche_courante_nom) ->
 
 FORMAT_REFS = "%(refname:short)%00%(upstream:short)%00%(upstream:track)%00%(objectname)%00%(committerdate:unix)%00%(subject)%00%(symref)"
 
+-- Compte les commits atteignables depuis <branche> mais pas depuis les autres
+-- refs (branches, remotes, tags). Rend une erreur si git échoue, jamais 0.
+M.commits_uniques = (git, dossier, branche) ->
+  if not git_est_prepare(git)
+    return nil, erreur_git()
+  branche_valide, err_b = valider_nom_branche(git, branche)
+  if not branche_valide
+    return nil, err_b
+  -- vérifier que la branche existe
+  ok_ref = executer(git, dossier, { "rev-parse", "--verify", "-q", "refs/heads/" .. branche_valide }, {})
+  if not ok_ref or ok_ref.code != 0
+    return nil, fabriquer_erreur("absent", "La branche demandée est introuvable.", "")
+  resultat, err = executer_ok(git, dossier, { "rev-list", "--count", "refs/heads/" .. branche_valide, "--not", "--exclude=" .. branche_valide, "--branches", "--remotes", "--tags" }, {})
+  if not resultat
+    return nil, err
+  n = tonumber((tostring(resultat.sortie or ""))\match("(%d+)"))
+  if not n
+    return nil, fabriquer_erreur("git", "Impossible de compter les versions de cette branche.", tostring(resultat.sortie))
+  n
+
 M.branches = (git, dossier) ->
   if not git_est_prepare(git)
     return nil, erreur_git()
@@ -1717,7 +1737,8 @@ noms_branches_connus = (git, dossier) ->
         noms[#noms + 1] = champs[1]\sub(position + 1)
   noms
 
-M.nom_branche = (git, dossier, souhait) ->
+M.nom_branche = (git, dossier, souhait, options) ->
+  options = options or {}
   if not git_est_prepare(git)
     return nil, erreur_git()
   connus, err_connus = noms_branches_connus(git, dossier)
@@ -1738,6 +1759,8 @@ M.nom_branche = (git, dossier, souhait) ->
       if nom == candidat or candidat\sub(1, #nom + 1) == nom .. "/" or nom\sub(1, #candidat + 1) == candidat .. "/"
         pris = true
         break
+    if pris and options.exiger_libre
+      return nil, fabriquer_erreur("refuse", "Ce nom de branche existe déjà.", "")
     unless pris
       return candidat
   nil, fabriquer_erreur("refuse", "Aucun nom de branche libre n'a été trouvé.", "")
@@ -2209,6 +2232,7 @@ M.montrer = proteger(M.montrer, false)
 M.abandonner = proteger(M.abandonner, false)
 M.reculer = proteger(M.reculer, false)
 M.revenir = proteger(M.revenir, false)
+M.commits_uniques = proteger(M.commits_uniques, false)
 M.branches = proteger(M.branches, false)
 M.nom_branche = proteger(M.nom_branche, false)
 M.nom_branche_travail = proteger(M.nom_branche_travail, false)

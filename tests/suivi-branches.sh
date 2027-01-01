@@ -166,7 +166,9 @@ code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin:
 poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main"
 poster 200 "/suivi/branche-supprimer-confirmer?nom=$nom" --data-urlencode "branche=essai-accentue"
 contient 'version'
-poster 303 "/suivi/branche-supprimer-forcer?nom=$nom" --data-urlencode "branche=essai-accentue"
+# récupérer la tete depuis le formulaire
+tete_sup=$("$python" -c "import re,sys; h=open(sys.argv[1]).read(); m=re.search(r'name=\"tete\" value=\"([^\"]+)\"',h); print(m.group(1) if m else '')" "$travail/reponse")
+poster 303 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue" --data-urlencode "tete=$tete_sup" --data-urlencode "force=1"
 obtenir 200 "/suivi/git?nom=$nom"
 absent 'essai-accentue'
 

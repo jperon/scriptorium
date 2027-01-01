@@ -693,6 +693,7 @@ M.envoyer = (racine, nom, opts) ->
   g = M.git()
   reglages, d = M.exiger_suivi(nom)
   libre = dossier_libre(racine, nom)
+  refuser_si_principale(g, libre)
   distant = M.distant_envoi(d)
   adresse = M.adresse_envoi(d)
   unless adresse
@@ -803,35 +804,23 @@ M.creer_branche = (racine, nom, souhait) ->
   souhait = (type(souhait) == "string" and souhait or "")\gsub("^%s+", "")\gsub("%s+$", "")
   if souhait == ""
     donnees.refus("Donnez un nom à la nouvelle branche.")
-  brs, errb = depot_git.branches(g, libre)
-  if not brs
-    donnees.refus(message_erreur(errb, "Impossible de lire les branches."), 500)
-  nom_voulu, errn = depot_git.nom_branche(g, libre, souhait)
+  nom_voulu, errn = depot_git.nom_branche(g, libre, souhait, { exiger_libre: true })
   if not nom_voulu
-    donnees.refus(message_erreur(errn, "Ce nom de branche n’est pas possible."), 400)
-  -- nom_branche ajoute un suffixe (-2, -3...) si le nom est pris : refuser clairement
-  for _, b in ipairs(brs.locales or {})
-    if b.nom == nom_voulu
+    if type(errn) == "table" and errn.cause == "refuse" and errn.message == "Ce nom de branche existe déjà."
       donnees.refus("Ce nom de branche existe déjà. Choisissez un autre nom.", 409)
-  if nom_voulu\match("%-%d+$")
-    base = nom_voulu\gsub("%-%d+$", "")
-    for _, b in ipairs(brs.locales or {})
-      if b.nom == base
-        donnees.refus("Ce nom de branche existe déjà. Choisissez un autre nom.", 409)
-  okc, errc = depot_git.creer_branche(g, libre, nom_voulu)
-  if not okc
-    donnees.refus(message_erreur(errc, "La branche n’a pas pu être créée."), 500)
+    donnees.refus(message_erreur(errn, "Ce nom de branche n’est pas possible."), 400)
+
   gravure = require "scriptorium.web.gravure"
   gravure.exclusivement(racine, nom, () ->
-    etat, err_etat = depot_git.etat(g, libre)
-    if not etat
-      donnees.refus(message_erreur(err_etat, "Impossible de lire l’état du dépôt."), 500)
-    if #(etat.fichiers or {}) > 0
-      donnees.refus("Des modifications ne sont pas encore enregistrées. Enregistrez-les ou abandonnez-les avant de changer de branche.", 409)
-    oks, errs = depot_git.changer_branche(g, libre, nom_voulu)
-    if not oks
-      donnees.refus(message_erreur(errs, "Impossible de passer sur la nouvelle branche."), 500)
-    maj_empreinte_si_editable(racine, nom, reglages)
+    -- créer et basculer en une seule opération : les modifications en cours sont emportées
+    r = depot_git.lancer(g, {"-C", libre, "switch", "-c", nom_voulu}, {})
+    if not r or r.code != 0
+      msg = r and (r.erreurs or r.sortie) or ""
+      if msg\lower()\match("already exists")
+        donnees.refus("Ce nom de branche existe déjà. Choisissez un autre nom.", 409)
+      donnees.refus("La branche n’a pas pu être créée.", 500)
+    reglages_frais = donnees.reglages(racine, nom)
+    maj_empreinte_si_editable(racine, nom, reglages_frais)
   )
   nom_voulu
 
@@ -891,43 +880,25 @@ M.compter_versions_uniques = (racine, nom, nom_branche) ->
   g = M.git()
   _reglages, _d = M.exiger_suivi(nom)
   libre = dossier_libre(racine, nom)
-  brs = verifier_nom_branche_choisi(g, libre, nom_branche)
-  args = {"-C", libre, "rev-list", "--count", nom_branche, "--not"}
-  autre = false
-  for _, b in ipairs(brs.locales or {})
-    if b.nom != nom_branche
-      args[#args + 1] = b.nom
-      autre = true
-  for _, b in ipairs(brs.distantes or {})
-    nom_d = b.nom
-    if nom_d
-      args[#args + 1] = (b.distant or "origin") .. "/" .. nom_d
-      autre = true
-  unless autre
-    -- aucune autre ref: considérer toutes les versions comme uniques
-    r = depot_git.lancer(g, {"-C", libre, "rev-list", "--count", nom_branche}, {})
-    if r and r.code == 0
-      return tonumber((tostring(r.sortie or ""))\match("(%d+)")) or 0
-    return 0
-  r = depot_git.lancer(g, args, {})
-  if r and r.code == 0
-    return tonumber((tostring(r.sortie or ""))\match("(%d+)")) or 0
-  0
+  verifier_nom_branche_choisi(g, libre, nom_branche)
+  n, err = depot_git.commits_uniques(g, libre, nom_branche)
+  if not n
+    return nil, err
+  n
 
-M.supprimer_branche = (racine, nom, nom_branche) ->
+M.info_branche = (racine, nom, nom_branche) ->
   g = M.git()
   _reglages, _d = M.exiger_suivi(nom)
   libre = dossier_libre(racine, nom)
   brs = verifier_nom_branche_choisi(g, libre, nom_branche)
-  -- refuser courante
   courante = nil
+  tete = nil
+  defaut = brs.defaut
   for _, b in ipairs(brs.locales or {})
     if b.courante
       courante = b.nom
-  if nom_branche == courante
-    donnees.refus("Impossible de supprimer la branche sur laquelle vous êtes.")
-  -- refuser principale
-  defaut = brs.defaut
+    if b.nom == nom_branche
+      tete = b.tete
   unless defaut
     noms = {}
     for _, b in ipairs(brs.locales or {})
@@ -936,62 +907,60 @@ M.supprimer_branche = (racine, nom, nom_branche) ->
       defaut = "main"
     elseif noms["master"]
       defaut = "master"
-  if defaut and nom_branche == defaut
-    donnees.refus("Impossible de supprimer la branche principale.")
-  -- refuser si nom ressemble à main/master comme principal? on garde defaut seulement
-  okd, errd = depot_git.supprimer_branche(g, libre, nom_branche, { force: false })
-  if not okd
-    -- si refus car pas fusionnée, on renvoie l'info au routeur via erreur structurée
-    if type(errd) == "table"
-      return nil, errd
-    donnees.refus(message_erreur(errd, "La branche n’a pas pu être supprimée."), 500)
-  true, nil
+  { brs: brs, courante: courante, defaut: defaut, tete: tete }
 
-M.forcer_supprimer_branche = (racine, nom, nom_branche) ->
+M.supprimer_branche = (racine, nom, nom_branche, opts) ->
   g = M.git()
   _reglages, _d = M.exiger_suivi(nom)
   libre = dossier_libre(racine, nom)
-  brs = verifier_nom_branche_choisi(g, libre, nom_branche)
-  courante = nil
+  tete_attendue = opts and opts.tete or nil
+  gravure = require "scriptorium.web.gravure"
+  return gravure.exclusivement(racine, nom, () ->
+    info = M.info_branche(racine, nom, nom_branche)
+    if nom_branche == info.courante
+      donnees.refus("Impossible de supprimer la branche sur laquelle vous êtes.")
+    if info.defaut and nom_branche == info.defaut
+      donnees.refus("Impossible de supprimer la branche principale.")
+    unless tete_attendue and type(tete_attendue) == "string" and tete_attendue != ""
+      return nil, { cause: "confirmation", tete: info.tete }
+    if info.tete != tete_attendue
+      return nil, { cause: "deplacee", tete: info.tete }
+    force = opts and opts.force == true
+    okd, errd = depot_git.supprimer_branche(g, libre, nom_branche, { force: force })
+    if not okd
+      if type(errd) == "table"
+        return nil, errd
+      donnees.refus(message_erreur(errd, "La branche n’a pas pu être supprimée."), 500)
+    true, nil
+  )
+
+
+branche_principale = (brs) ->
+  return nil unless brs
+  defaut = brs.defaut
+  if defaut
+    return defaut
+  for _, b in ipairs(brs.locales or {})
+    if b.nom == "main" or b.nom == "master"
+      return b.nom
+  nil
+
+courante_de = (brs) ->
+  return nil unless brs
   for _, b in ipairs(brs.locales or {})
     if b.courante
-      courante = b.nom
-  if nom_branche == courante
-    donnees.refus("Impossible de supprimer la branche sur laquelle vous êtes.")
-  defaut = brs.defaut
-  unless defaut
-    noms = {}
-    for _, b in ipairs(brs.locales or {})
-      noms[b.nom] = true
-    if noms["main"]
-      defaut = "main"
-    elseif noms["master"]
-      defaut = "master"
-  if defaut and nom_branche == defaut
-    donnees.refus("Impossible de supprimer la branche principale.")
-  okd, errd = depot_git.supprimer_branche(g, libre, nom_branche, { force: true })
-  unless okd
-    donnees.refus(message_erreur(errd, "La branche n’a pas pu être supprimée."), 500)
-  true
+      return b.nom
+  nil
 
 refuser_si_principale = (g, libre) ->
   brs, err = depot_git.branches(g, libre)
   if not brs
-    return
-  defaut = brs.defaut
-  courante = nil
-  noms = {}
-  for _, b in ipairs(brs.locales or {})
-    noms[b.nom] = true
-    if b.courante
-      courante = b.nom
-  unless defaut
-    if noms["main"]
-      defaut = "main"
-    elseif noms["master"]
-      defaut = "master"
+    donnees.refus(message_erreur(err, "Impossible de lire les branches."), 500)
+  defaut = branche_principale(brs)
+  courante = courante_de(brs)
   if defaut and courante and courante == defaut
-    donnees.refus("Vous êtes sur la branche principale. Créez une branche pour enregistrer vos changements.", 409)
+    err = { message: "Vous êtes sur la branche principale. Créez une branche pour faire ce changement.", code: 409, cause: "principale" }
+    error(err, 0)
 
 M.enregistrer_version = (racine, nom, opts) ->
   g = M.git()
@@ -1032,7 +1001,8 @@ M.abandonner_modifications = (racine, nom, opts) ->
     ok, err2 = depot_git.abandonner(g, libre, chemins)
     if not ok
       donnees.refus(message_erreur(err2, "L’abandon a échoué."), 500)
-    maj_empreinte_si_editable(racine, nom, reglages)
+    reglages_frais = donnees.reglages(racine, nom)
+    maj_empreinte_si_editable(racine, nom, reglages_frais)
   )
   return true
 
@@ -1040,17 +1010,18 @@ M.annuler_version = (racine, nom, opts) ->
   g = M.git()
   reglages, d = M.exiger_suivi(nom)
   libre = dossier_libre(racine, nom)
-  refuser_si_principale(g, libre)
   M.exiger_id(opts.id)
   auteur = auteur_depot(racine, opts.nom_auteur, opts.courriel)
   gravure = require "scriptorium.web.gravure"
   return gravure.exclusivement(racine, nom, () ->
+    refuser_si_principale(g, libre)
     ok, err = depot_git.revenir(g, libre, opts.id, { nom: auteur.nom, courriel: auteur.courriel })
     if not ok
       if type(err) == "table" and err.cause == "conflit"
         return nil, err
       donnees.refus(message_erreur(err, "L’annulation a échoué."), 500)
-    maj_empreinte_si_editable(racine, nom, reglages)
+    reglages_frais = donnees.reglages(racine, nom)
+    maj_empreinte_si_editable(racine, nom, reglages_frais)
     return true, nil
   )
 
@@ -1061,12 +1032,14 @@ M.reculer_version = (racine, nom, opts) ->
   M.exiger_id(opts.id)
   gravure = require "scriptorium.web.gravure"
   gravure.exclusivement(racine, nom, () ->
+    refuser_si_principale(g, libre)
     ok, err = depot_git.reculer(g, libre, opts.id, { garder: false })
     if not ok
       if type(err) == "table" and err.cause == "pousse"
         donnees.refus("Cette version a déjà été envoyée (ou des versions envoyées seraient perdues) : le retour en arrière est refusé pour ne pas réécrire l’historique partagé. Utilisez plutôt « Annuler cette version ».", 409)
       donnees.refus(message_erreur(err, "Le retour à cette version a échoué."), 500)
-    maj_empreinte_si_editable(racine, nom, reglages)
+    reglages_frais = donnees.reglages(racine, nom)
+    maj_empreinte_si_editable(racine, nom, reglages_frais)
   )
   return true
 
