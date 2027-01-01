@@ -104,4 +104,86 @@ supprimer = (chemin) ->
     os.remove(chemin)
 supprimer(dossier)
 
+
+
+-- garder_detache et execve avec un unix et un GetHostOs factices.
+unix_reel = _G.unix
+GetHostOs_reel = _G.GetHostOs
+os_getenv_reel = os.getenv
+eacces = unix_reel.EACCES
+
+-- Windows, variable présente : setsid appelé.
+env_detache = "1"
+setsid_appels = 0
+temps = 0
+fake_unix = {
+  EACCES: eacces,
+  setsid: -> setsid_appels = setsid_appels + 1,
+  clock_gettime: ->
+    temps = temps + 0.02
+    temps,
+  nanosleep: (s, ns) -> nil,
+  execve: (prog, args, env) -> nil,
+}
+_G.unix = fake_unix
+_G.GetHostOs = -> "WINDOWS"
+os.getenv = (nom) -> if nom == "SCRIPTORIUM_DETACHE" then env_detache else nil
+systeme.garder_detache()
+if setsid_appels != 1
+  echec "garder_detache : setsid attendu sous Windows avec variable (obtenu " .. tostring(setsid_appels) .. ")"
+
+-- Windows, variable vide : setsid non appelé.
+env_detache = ""
+setsid_appels = 0
+systeme.garder_detache()
+if setsid_appels != 0
+  echec "garder_detache : setsid inattendu sans variable"
+
+-- Hors Windows : setsid non appelé, même avec la variable.
+env_detache = "1"
+setsid_appels = 0
+_G.GetHostOs = -> "LINUX"
+systeme.garder_detache()
+if setsid_appels != 0
+  echec "garder_detache : setsid inattendu hors Windows"
+
+-- execve : EACCES deux fois puis succès simulé (3 appels).
+_G.GetHostOs = -> "WINDOWS"
+appels = 0
+temps = 0
+fake_unix.execve = (prog, args, env) ->
+  appels = appels + 1
+  if appels <= 2
+    return nil, eacces
+  return nil
+ok, err = systeme.execve("prog", { "prog" }, { "X=1" })
+if appels != 3
+  echec "execve : attendu 3 appels (EACCES x2 puis succès), obtenu " .. tostring(appels)
+
+-- execve : autre erreur, un seul essai.
+appels = 0
+temps = 0
+fake_unix.execve = (prog, args, env) ->
+  appels = appels + 1
+  return nil, 1
+systeme.execve("prog", { "prog" }, { "X=1" })
+if appels != 1
+  echec "execve : attendu 1 appel pour autre erreur, obtenu " .. tostring(appels)
+
+-- execve : hors Windows, un seul essai même sur EACCES.
+_G.GetHostOs = -> "LINUX"
+appels = 0
+temps = 0
+fake_unix.execve = (prog, args, env) ->
+  appels = appels + 1
+  return nil, eacces
+systeme.execve("prog", { "prog" }, { "X=1" })
+if appels != 1
+  echec "execve : attendu 1 appel hors Windows, obtenu " .. tostring(appels)
+
+-- Restauration des globales.
+_G.unix = unix_reel
+_G.GetHostOs = GetHostOs_reel
+os.getenv = os_getenv_reel
+
 print "systeme : réussi"

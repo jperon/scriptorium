@@ -1,3 +1,4 @@
+require("scriptorium.systeme").garder_detache()
 -- Point d'entrée de « scriptorium.com sile » : une passe SILE, comme le binaire
 -- Rust de SILE 0.15.13 (src/lib.rs, fonction run).
 
