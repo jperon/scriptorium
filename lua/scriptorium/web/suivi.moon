@@ -828,8 +828,10 @@ M.creer_branche = (racine, nom, souhait) ->
   reglages, d = M.exiger_suivi(nom)
   libre = dossier_libre(racine, nom)
   souhait = (type(souhait) == "string" and souhait or "")\gsub("^%s+", "")\gsub("%s+$", "")
-  if souhait == "" or souhait\sub(1, 1) == "-" or souhait == "--all"
+  if souhait == ""
     donnees.refus("Donnez un nom à la nouvelle branche.")
+  if souhait\sub(1, 1) == "-"
+    donnees.refus("Un nom de branche ne peut pas commencer par un tiret.")
   nom_voulu = nil
   gravure = require "scriptorium.web.gravure"
   gravure.exclusivement(racine, nom, () ->

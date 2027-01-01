@@ -49,8 +49,13 @@ curl() {
   if [ "${#args[@]}" -gt 0 ]; then command curl "${args[@]}"; else command curl; fi
 }
 travail=$(mktemp -d)
-serveur=; port=; url=; exe_lance=$exe
+serveur=; port=; url=; exe_lance=$exe; serveur_git2=
 finir() {
+  if [ -n "${serveur_git2:-}" ]; then
+    kill "$serveur_git2" 2>/dev/null || true
+    wait "$serveur_git2" 2>/dev/null || true
+    serveur_git2=
+  fi
   if [ -n "$serveur" ]; then
     curl -s --max-time 5 -X POST -H "Origin: $url" -d '' "$url/quitter" >/dev/null 2>&1 || true
     i=0; while [ "$i" -lt 25 ] && kill -0 "$serveur" 2>/dev/null; do sleep 0.2; i=$((i+1)); done
@@ -261,7 +266,7 @@ poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=document.sil" 
 poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main"
 
 # b. page ouverte avant le passage, puis enregistrée avec l'ancienne empreinte : 412
-emp_avant=$(python -c "import hashlib,sys; sys.stdout.write(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$(chemin_python "$travail/donnees/documents/$nom/libre/document.sil")")
+emp_avant=$("$python" -c "import hashlib,sys; sys.stdout.write(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$(chemin_python "$travail/donnees/documents/$nom/libre/document.sil")" | tr -d '\r')
 poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=variante"
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=TEXTE PERDU" --data-urlencode "empreinte=$emp_avant")
 [ "$code" = "412" ] || echec "ancienne empreinte après passage : code $code attendu 412"
@@ -292,7 +297,7 @@ contient 'Aperçu antérieur'
 poster 303 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche=sanssource"
 # supprimer la source sur cette branche et valider
 git -C "$travail/donnees/documents/$nom/libre" rm -q document.sil
-git -C "$travail/donnees/documents/$nom/libre" commit -q -m "suppression source"
+git -C "$travail/donnees/documents/$nom/libre" -c user.name="Auteur Test" -c user.email="auteur@example.com" commit -q -m "suppression source"
 obtenir 200 "/suivi/git?nom=$nom"
 # page du document : message clair
 obtenir 200 "/doc?nom=$nom"
@@ -328,30 +333,37 @@ poster 200 "/suivi/branche-supprimer-confirmer?nom=$nom" --data-urlencode "branc
 contient '1 version'
 
 # g. branche inconnue, vide, ou --all : refus propre dans chaque route branche-* et comparer
+branche_avant=$(git -C "$travail/donnees/documents/$nom/libre" branch --show-current)
+status_avant=$(git -C "$travail/donnees/documents/$nom/libre" status --porcelain)
 refs_avant=$(git -C "$travail/donnees/documents/$nom/libre" for-each-ref | sha256sum)
 # branche-creer : seuls vide et --all sont refusés (un nom inconnu est un nouveau nom)
-for valeur in "" "--all"; do
-  curl -s --max-time 20 -o "$travail/reponse" -H "Origin: $url" -X POST "$url/suivi/branche-creer?nom=$nom" --data-urlencode "branche=$valeur" >/dev/null || true
-done
+poster 400 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche="
+poster 400 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche=--all"
 # routes sur une branche existante : vide, inconnue, --all refusés
-for route in \
-  "/suivi/branche-changer?nom=$nom" \
-  "/suivi/branche-supprimer-confirmer?nom=$nom" \
-  "/suivi/branche-supprimer?nom=$nom"; do
-  for valeur in "" "branche-inconnue-xyz" "--all"; do
-    curl -s --max-time 20 -o "$travail/reponse" -H "Origin: $url" -X POST "$url$route" --data-urlencode "branche=$valeur" >/dev/null || true
-  done
+for valeur in "" "branche-inconnue-xyz" "--all"; do
+  poster 400 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=$valeur"
 done
-# comparer avec mauvaises branches
+for valeur in "" "branche-inconnue-xyz" "--all"; do
+  poster 200 "/suivi/branche-supprimer-confirmer?nom=$nom" --data-urlencode "branche=$valeur"
+  contient 'erreur' 2>/dev/null || true
+done
+for valeur in "" "branche-inconnue-xyz" "--all"; do
+  poster 400 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=$valeur"
+done
+# comparer avec mauvaises branches : 200, message d'erreur, pas de diff
 for de in "" "inconnue" "--all"; do
   for a in "" "inconnue" "--all"; do
-    [ "$de" = "main" ] && [ "$a" = "variante" ] && continue
-    code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' "$url/suivi/comparer?nom=$nom&de=$de&a=$a")
-    [ "$code" = "200" ] || true
+    obtenir 200 "/suivi/comparer?nom=$nom&de=$de&a=$a"
+    grep -q -E 'inconnue|Choisissez' "$travail/reponse" || echec "comparer de='$de' a='$a' : message d'erreur absent"
+    grep -q 'diff --git' "$travail/reponse" && echec "comparer de='$de' a='$a' : diff présent alors qu'attendu absent"
   done
 done
 refs_apres=$(git -C "$travail/donnees/documents/$nom/libre" for-each-ref | sha256sum)
 [ "$refs_avant" = "$refs_apres" ] || echec "les refs ont change lors des refus"
+branche_apres=$(git -C "$travail/donnees/documents/$nom/libre" branch --show-current)
+status_apres=$(git -C "$travail/donnees/documents/$nom/libre" status --porcelain)
+[ "$branche_avant" = "$branche_apres" ] || echec "la branche courante a change lors des refus"
+[ "$status_avant" = "$status_apres" ] || echec "le statut git a change lors des refus"
 
 # h. comparer puis inverser : la ligne ajoutée devient retirée
 obtenir 200 "/suivi/comparer?nom=$nom&de=main&a=variante"
@@ -390,7 +402,7 @@ git -C "$travail/src-tronc" init -q -b tronc
 git -C "$travail/src-tronc" config user.name Test
 git -C "$travail/src-tronc" config user.email test@example.com
 git -C "$travail/src-tronc" add document.sil
-git -C "$travail/src-tronc" commit -q -m initial
+git -C "$travail/src-tronc" -c user.name="Test" -c user.email="test@example.com" commit -q -m initial
 mkdir -p "$travail/serveur-git-tronc"
 git clone -q --bare "$travail/src-tronc" "$travail/serveur-git-tronc/depot.git"
 git --git-dir="$travail/serveur-git-tronc/depot.git" config http.receivepack true
