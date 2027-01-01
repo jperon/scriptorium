@@ -7,6 +7,7 @@ donnees = require("scriptorium.web.donnees")
 documents = require("scriptorium.web.documents")
 pages = require("scriptorium.web.pages")
 pages_suivi = require("scriptorium.web.pages_suivi")
+h = require("scriptorium.web.html")
 suivi = require("scriptorium.web.suivi")
 
 M = {}
@@ -42,10 +43,21 @@ page_suivi = (nom, opts) ->
     for k, v in pairs(opts)
       d[k] = v
   if dep
-    _reglages, _depot, etat, err = suivi.etat_depot(contexte.racine, nom)
-    d.fichiers = etat and etat.fichiers or {}
-    d.branche = etat and etat.branche or nil
-    d.erreur_etat = err
+    _reglages, _depot, infos, err = suivi.infos_echange(contexte.racine, nom)
+    if infos
+      d.fichiers = infos.etat and infos.etat.fichiers or {}
+      d.branche = infos.etat and infos.etat.branche or nil
+      d.origine = infos.origine
+      d.fourche = infos.fourche
+      d.adresse_envoi = infos.adresse_envoi
+      d.distant_envoi = infos.distant_envoi
+      d.non_envoyees = infos.non_envoyees
+      d.jeton_origine = infos.jeton_origine
+      d.utilisateur_origine = infos.utilisateur_origine
+      d.jeton_fourche = infos.jeton_fourche
+      d.utilisateur_fourche = infos.utilisateur_fourche
+    else
+      d.erreur_etat = err
     d.sils = suivi.sources_disponibles(contexte.racine, nom)
     page = tonumber(opts and opts.page or 1) or 1
     _r2, _d2, h, herr = suivi.lister_historique(contexte.racine, nom, page)
@@ -138,20 +150,31 @@ M.routes = () ->
       ["/suivi/recuperer"]: (_, p) ->
         acces.exiger_libre()
         adresse = p.adresse[1] or ""
+        jeton = p.jeton[1] or ""
+        utilisateur = p.utilisateur[1] or ""
+        retenir = p.retenir[1] == "1"
         ok, resultat = pcall(suivi.recuperer, contexte.racine, {
           adresse: adresse,
           titre: p.titre[1] or "",
-          jeton: p.jeton[1] or "",
-          utilisateur: p.utilisateur[1] or "",
+          jeton: jeton,
+          utilisateur: utilisateur,
           confirmer: p.confirmer[1] == "1",
           nom_auteur: p.nom_auteur[1] or "",
           courriel: p.courriel[1] or "",
         })
         if not ok
-          message = (type(resultat) == "table" and resultat.message) or tostring(resultat)
+          err = resultat
+          if type(err) == "table" and err.cause == "acces" and adresse != ""
+            suivi.oublier_jeton(adresse)
+          message = (type(err) == "table" and err.message) or tostring(err)
           erreur_recuperation(message, adresse)
           return
         nom = resultat.nom or resultat
+        -- retenir le jeton (origine connue après validation par recuperer)
+        if retenir and jeton != "" and adresse != ""
+          suivi.retenir_jeton(adresse, utilisateur, jeton, true)
+        elseif adresse != ""
+          suivi.oublier_jeton(adresse)
         suffixe = ""
         if type(resultat) == "table" and resultat.avertissement == "source-exemple"
           suffixe = "&avis=source-exemple"
@@ -286,6 +309,88 @@ M.routes = () ->
         acces.exiger_libre()
         id = suivi.exiger_id(p.id[1])
         suivi.reculer_version(contexte.racine, nom, { id: id })
+        requete.rediriger("/suivi/git?nom=" .. nom)
+
+      ["/suivi/recevoir"]: (nom, p) ->
+        acces.exiger_libre()
+        reglages = donnees.reglages(contexte.racine, nom)
+        titre = documents.titre(reglages, nom)
+        jeton = p.jeton[1]
+        utilisateur = p.utilisateur[1]
+        retenir = p.retenir[1] == "1"
+        ok, res = pcall(suivi.recevoir, contexte.racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir })
+        if not ok
+          err = res
+          if type(err) == "table"
+            requete.html(pages.page("Réception impossible", { pages.erreur(err.message or "La réception a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), err.code or 400)
+            return
+          error(err, 0)
+        if res.conflit
+          requete.html(pages_suivi.page_conflit_reception({ nom: nom, titre: titre, conflit: res.conflit }), 409)
+          return
+        if res.principal_inconnu
+          requete.html(pages.page("Réception — " .. titre, { h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } }, h.p("La branche principale du dépôt partagé est inconnue. Le dépôt partagé est peut-être encore vide."), h.p("Si c’est le cas, envoyez d’abord vos versions.") }), 200)
+          return
+        requete.html(pages_suivi.page_reception({ nom: nom, titre: titre, recus: res.recus }))
+
+      ["/suivi/envoyer"]: (nom, p) ->
+        acces.exiger_libre()
+        reglages = donnees.reglages(contexte.racine, nom)
+        titre = documents.titre(reglages, nom)
+        jeton = p.jeton[1]
+        utilisateur = p.utilisateur[1]
+        retenir = p.retenir[1] == "1"
+        ok, res, err = pcall(suivi.envoyer, contexte.racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir })
+        if not ok
+          e = res
+          if type(e) == "table"
+            requete.html(pages.page("Envoi impossible", { pages.erreur(e.message or "L’envoi a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
+            return
+          error(e, 0)
+        -- res, err from pcall of function returning (res, err)
+        resultat = res
+        erreur = err
+        if not resultat
+          if type(erreur) == "table" and erreur.cause == "acces_origin"
+            requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre }), 403)
+            return
+          if type(erreur) == "table" and erreur.cause == "pousse"
+            requete.html(pages_suivi.page_pousse_refusee({ nom: nom, titre: titre }), 409)
+            return
+          if type(erreur) == "table"
+            code = 400
+            if erreur.cause == "acces"
+              code = 403
+            requete.html(pages.page("Envoi impossible", { pages.erreur(erreur.message or "L’envoi a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
+            return
+          donnees.refus("L’envoi a échoué.", 500)
+        requete.html(pages_suivi.page_envoi({ nom: nom, titre: titre, lien: resultat.lien, branche: resultat.branche }))
+
+      ["/suivi/origine"]: (nom, p) ->
+        acces.exiger_libre()
+        adresse = p.adresse[1] or ""
+        suivi.regler_origine(contexte.racine, nom, adresse)
+        requete.rediriger("/suivi/git?nom=" .. nom)
+
+      ["/suivi/fourche"]: (nom, p) ->
+        acces.exiger_libre()
+        adresse = p.adresse[1] or ""
+        suivi.regler_fourche(contexte.racine, nom, adresse)
+        requete.rediriger("/suivi/git?nom=" .. nom)
+
+      ["/suivi/fourche-retirer"]: (nom, _p) ->
+        acces.exiger_libre()
+        suivi.retirer_fourche(contexte.racine, nom)
+        requete.rediriger("/suivi/git?nom=" .. nom)
+
+      ["/suivi/jeton-oublier"]: (nom, p) ->
+        acces.exiger_libre()
+        adresse = p.adresse[1] or ""
+        if adresse == ""
+          _reglages, d = suivi.exiger_suivi(nom)
+          adresse = suivi.adresse_envoi(d) or suivi.adresse_origine(d) or ""
+        if adresse != ""
+          suivi.oublier_jeton(adresse)
         requete.rediriger("/suivi/git?nom=" .. nom)
     },
   }

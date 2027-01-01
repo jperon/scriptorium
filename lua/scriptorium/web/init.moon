@@ -60,6 +60,7 @@ repartir_module = require("scriptorium.repartir")
 pages = require("scriptorium.web.pages")
 pages_aide = require("scriptorium.web.aide")
 versions = require("scriptorium.web.versions")
+jetons = require("scriptorium.web.jetons")
 
 M = {}
 
@@ -231,6 +232,7 @@ M.demarrer = (args) ->
   if modele != nil
     configurer_modele(modele)
   contexte.serveur = unix.getpid()
+  jetons.demarrer()
   ProgramAddr(contexte.adresse_ecoute)
   ProgramPort(contexte.port)
   if not r["--sans-navigateur"]

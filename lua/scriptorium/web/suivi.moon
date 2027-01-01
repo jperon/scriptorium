@@ -5,6 +5,7 @@
 depot_git = require "scriptorium.depot_git"
 systeme = require "scriptorium.systeme"
 contexte = require "scriptorium.web.contexte"
+jetons = require "scriptorium.web.jetons"
 donnees = require "scriptorium.web.donnees"
 documents = require "scriptorium.web.documents"
 modeles = require "scriptorium.web.modeles"
@@ -431,6 +432,265 @@ maj_empreinte_si_editable = (racine, nom, reglages) ->
       -- ne pas bloquer l'opération git déjà faite ; signaler au journal
       pcall(() -> Log(kLogWarn, "empreinte après opération git : " .. tostring(err)))
 
+
+M.adresse_origine = (depot) ->
+  a = depot and depot.adresse
+  if type(a) == "string" and a != ""
+    return a
+  nil
+
+M.adresse_fourche = (depot) ->
+  a = depot and depot.adresse_fourche
+  if type(a) == "string" and a != ""
+    return a
+  nil
+
+M.distant_envoi = (depot) ->
+  if M.adresse_fourche(depot)
+    return "fourche"
+  "origin"
+
+M.adresse_envoi = (depot) ->
+  M.adresse_fourche(depot) or M.adresse_origine(depot)
+
+M.lire_jeton = (adresse) ->
+  jetons.lire(adresse)
+
+M.retenir_jeton = (adresse, utilisateur, jeton, retenir) ->
+  if retenir
+    return jetons.retenir(adresse, utilisateur, jeton)
+  jetons.oublier(adresse)
+  false
+
+M.oublier_jeton = (adresse) ->
+  jetons.oublier(adresse)
+
+oublier_si_acces = (err, adresse) ->
+  if type(err) == "table" and err.cause == "acces" and adresse
+    jetons.oublier(adresse)
+  err
+
+M.infos_echange = (racine, nom) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  etat, err = depot_git.etat(g, libre)
+  if not etat
+    return reglages, d, nil, message_erreur(err, "Impossible de lire l’état du dépôt.")
+  non_envoyees = 0
+  liste, _ = depot_git.historique(g, libre, { nombre: 200, depuis: 0 })
+  if liste
+    for _, c in ipairs(liste)
+      if not c.pousse
+        non_envoyees += 1
+      else
+        break
+  infos = {
+    etat: etat,
+    origine: M.adresse_origine(d),
+    fourche: M.adresse_fourche(d),
+    distant_envoi: M.distant_envoi(d),
+    adresse_envoi: M.adresse_envoi(d),
+    non_envoyees: non_envoyees,
+  }
+  if infos.origine
+    j = M.lire_jeton(infos.origine)
+    infos.jeton_origine = j != nil
+    infos.utilisateur_origine = j and j.utilisateur or ""
+  if infos.fourche
+    j = M.lire_jeton(infos.fourche)
+    infos.jeton_fourche = j != nil
+    infos.utilisateur_fourche = j and j.utilisateur or ""
+  return reglages, d, infos, nil
+
+auteur_memo = (racine) ->
+  a = M.lire_auteur(racine)
+  nom = (type(a.nom) == "string" and a.nom\match("%S")) and a.nom or nil
+  courriel = (type(a.courriel) == "string" and a.courriel\match("%S")) and a.courriel or nil
+  { nom: nom, courriel: courriel }
+
+compter_recus = (g, libre, avant, apres) ->
+  return 0 if not avant or not apres or avant == apres
+  r = depot_git.lancer(g, {"-C", libre, "rev-list", "--count", avant .. ".." .. apres}, {})
+  if r and r.code == 0
+    n = tonumber((tostring(r.sortie or ""))\match("(%d+)"))
+    return n or 0
+  0
+
+ref_existe = (g, libre, ref) ->
+  r = depot_git.lancer(g, {"-C", libre, "rev-parse", "--verify", "-q", ref}, {})
+  r != nil and r.code == 0
+
+M.recevoir = (racine, nom, opts) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  origine = M.adresse_origine(d)
+  unless origine
+    donnees.refus("Aucune adresse de dépôt partagé n’est réglée. Indiquez l’adresse du dépôt partagé pour recevoir des nouveautés.")
+  jeton = opts and opts.jeton or nil
+  utilisateur = opts and opts.utilisateur or nil
+  retenir = opts and opts.retenir
+  if (not jeton or jeton == "") and origine
+    memo = M.lire_jeton(origine)
+    if memo
+      jeton = memo.jeton
+      utilisateur = memo.utilisateur if (not utilisateur or utilisateur == "")
+  -- refuser avant tout s'il y a des modifications non enregistrées
+  etat, err_etat = depot_git.etat(g, libre)
+  if not etat
+    donnees.refus(message_erreur(err_etat, "Impossible de lire l’état du dépôt."), 500)
+  if #(etat.fichiers or {}) > 0
+    donnees.refus("Des modifications ne sont pas encore enregistrées. Enregistrez-les ou abandonnez-les avant de recevoir les nouveautés.", 409)
+
+  gravure = require "scriptorium.web.gravure"
+  resultat = gravure.exclusivement(racine, nom, () ->
+    tete_avant = etat.tete
+    ok_fetch, err_fetch = depot_git.recuperer(g, libre, { distant: "origin", jeton: jeton, utilisateur: utilisateur, delai: 120 })
+    if not ok_fetch
+      oublier_si_acces(err_fetch, origine)
+      donnees.refus(message_erreur(err_fetch, "La récupération des nouveautés a échoué."), 500)
+
+    auteur = auteur_memo(racine)
+    recus = 0
+    conflits = nil
+
+    -- d'abord la branche de travail distante si elle existe
+    branche = etat.branche
+    if branche and branche != ""
+      ref_branche = "origin/" .. branche
+      if ref_existe(g, libre, "refs/remotes/" .. ref_branche)
+        tete0 = tete_avant
+        res1, err1 = depot_git.mettre_a_jour(g, libre, { reference: ref_branche, nom: auteur.nom, courriel: auteur.courriel })
+        if not res1
+          oublier_si_acces(err1, origine)
+          if type(err1) == "table" and err1.cause == "conflit"
+            return { conflit: err1 }
+          if type(err1) == "table" and err1.cause == "modifie"
+            donnees.refus(message_erreur(err1, "Des modifications non enregistrées empêchent la réception."), 409)
+          donnees.refus(message_erreur(err1, "La mise à jour a échoué."), 500)
+        if res1.avance
+          tete1 = res1.tete or tete0
+          recus += compter_recus(g, libre, tete0, tete1)
+          tete_avant = tete1
+
+    -- puis la branche principale de l'origine
+    res2, err2 = depot_git.mettre_a_jour(g, libre, { nom: auteur.nom, courriel: auteur.courriel })
+    if not res2
+      oublier_si_acces(err2, origine)
+      if type(err2) == "table" and err2.cause == "conflit"
+        return { conflit: err2 }
+      if type(err2) == "table" and err2.cause == "absent"
+        -- dépôt distant vide / branche principale inconnue : pas une erreur fatale
+        -- si on a déjà reçu quelque chose via la branche de travail
+        if recus > 0
+          res2 = { avance: false, deja: true }
+        else
+          return { principal_inconnu: true, recus: recus }
+      else
+        donnees.refus(message_erreur(err2, "La mise à jour a échoué."), 500)
+    if res2 and res2.avance
+      recus += compter_recus(g, libre, tete_avant, res2.tete or tete_avant)
+
+    if recus > 0 and d.confirmer
+      d.a_confirmer = true
+      donnees.enregistrer(racine, nom, reglages)
+    maj_empreinte_si_editable(racine, nom, reglages)
+    return { recus: recus }
+  )
+
+  if retenir and jeton and jeton != "" and origine
+    M.retenir_jeton(origine, utilisateur or "", jeton, true)
+  elseif not retenir and origine
+    jetons.oublier(origine)
+
+  resultat
+
+M.envoyer = (racine, nom, opts) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  distant = M.distant_envoi(d)
+  adresse = M.adresse_envoi(d)
+  unless adresse
+    donnees.refus("Aucune adresse de dépôt partagé n’est réglée. Indiquez l’adresse du dépôt partagé pour envoyer vos versions.")
+  jeton = opts and opts.jeton or nil
+  utilisateur = opts and opts.utilisateur or nil
+  retenir = opts and opts.retenir
+  if (not jeton or jeton == "") and adresse
+    memo = M.lire_jeton(adresse)
+    if memo
+      jeton = memo.jeton
+      utilisateur = memo.utilisateur if (not utilisateur or utilisateur == "")
+  -- s'assurer que le distant existe dans le dépôt git
+  if distant == "fourche"
+    ok_d, err_d = depot_git.regler_distant(g, libre, "fourche", adresse)
+    if not ok_d
+      donnees.refus(message_erreur(err_d, "Impossible de régler l’adresse de la copie personnelle."), 500)
+  else
+    ok_d, err_d = depot_git.regler_distant(g, libre, "origin", adresse)
+    if not ok_d
+      donnees.refus(message_erreur(err_d, "Impossible de régler l’adresse du dépôt partagé."), 500)
+
+  res, err = depot_git.pousser(g, libre, { distant: distant, jeton: jeton, utilisateur: utilisateur, delai: 120 })
+  if not res
+    oublier_si_acces(err, adresse)
+    if type(err) == "table" and err.cause == "acces" and distant == "origin" and not M.adresse_fourche(d)
+      return nil, { cause: "acces_origin" }
+    if type(err) == "table" and err.cause == "pousse"
+      return nil, { cause: "pousse", message: message_erreur(err, "L’envoi a été refusé.") }
+    return nil, err
+
+  if retenir and jeton and jeton != "" and adresse
+    M.retenir_jeton(adresse, utilisateur or "", jeton, true)
+  elseif adresse
+    jetons.oublier(adresse)
+
+  lien = res.lien
+  if type(lien) == "string"
+    unless lien\match("^https?://")
+      lien = nil
+  else
+    lien = nil
+  return { lien: lien, branche: res.branche, distant: distant, adresse: adresse }, nil
+
+M.regler_origine = (racine, nom, adresse) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  adresse_normale, err = depot_git.adresse_valide(adresse)
+  unless adresse_normale
+    donnees.refus(message_erreur(err, "L’adresse du dépôt partagé n’est pas valable."))
+  ok_d, err_d = depot_git.regler_distant(g, libre, "origin", adresse_normale)
+  unless ok_d
+    donnees.refus(message_erreur(err_d, "Impossible de régler l’adresse du dépôt partagé."), 500)
+  d.adresse = adresse_normale
+  donnees.enregistrer(racine, nom, reglages)
+  adresse_normale
+
+M.regler_fourche = (racine, nom, adresse) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  adresse_normale, err = depot_git.adresse_valide(adresse)
+  unless adresse_normale
+    donnees.refus(message_erreur(err, "L’adresse de la copie personnelle n’est pas valable."))
+  ok_d, err_d = depot_git.regler_distant(g, libre, "fourche", adresse_normale)
+  unless ok_d
+    donnees.refus(message_erreur(err_d, "Impossible de régler l’adresse de la copie personnelle."), 500)
+  d.adresse_fourche = adresse_normale
+  donnees.enregistrer(racine, nom, reglages)
+  adresse_normale
+
+M.retirer_fourche = (racine, nom) ->
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  -- retirer le distant git si présent (sans modifier depot_git)
+  pcall(() -> depot_git.lancer(g, {"-C", libre, "remote", "remove", "fourche"}, {}))
+  d.adresse_fourche = nil
+  donnees.enregistrer(racine, nom, reglages)
+  true
 M.enregistrer_version = (racine, nom, opts) ->
   g = M.git()
   reglages, d = M.exiger_suivi(nom)

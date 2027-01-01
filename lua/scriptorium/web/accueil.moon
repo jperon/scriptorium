@@ -109,7 +109,10 @@ recuperer_git = (d) ->
       h.input { type: "text", id: "titre-git", name: "titre", maxlength: "100", autocomplete: "off" },
       h.label { ["for"]: "jeton-git", "Jeton d’accès (facultatif)" },
       h.input { type: "password", id: "jeton-git", name: "jeton", autocomplete: "off" },
-      h.p { class: "note", "Seulement pour un dépôt privé ; il n’est pas enregistré." },
+      h.p { class: "note", "Seulement pour un dépôt privé. Il n’est pas enregistré sur le disque." },
+      h.label {
+        h.input { type: "checkbox", name: "retenir", value: "1", checked: "checked" },
+        " Retenir le jeton jusqu’à la fermeture de Scriptorium" },
       h.label { ["for"]: "nom-auteur-git", "Votre nom" },
       h.input { type: "text", id: "nom-auteur-git", name: "nom_auteur", value: E(auteur.nom or ""), autocomplete: "name" },
       h.label { ["for"]: "courriel-auteur-git", "Votre courriel" },

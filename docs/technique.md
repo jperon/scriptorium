@@ -637,6 +637,14 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   processus : un script qui lance le serveur doit lui donner le sien
   (`setsid`, ou `set -m` en bash).
 
+## Suivi git
+
+Le suivi git (interface web, documents libres) est porté par `lua/scriptorium/web/suivi.moon` (logique), `lua/scriptorium/web/pages_suivi.moon` (HTML), `lua/scriptorium/web/routes/suivi.moon` (routes `/suivi/...`, boucle locale, POST pour toute écriture/réseau) et `lua/scriptorium/depot_git.moon` (git portable, sans shell).
+
+- Étape 1 : récupération d’un dépôt (`cloner`) et démarrage du suivi d’un document existant (`initialiser`) ; réglages dans `reglages.json` (`depot.source`, `adresse`, `confirmer`/`a_confirmer`).
+- Étape 2 : état, différences, enregistrement d’une version (`valider`), historique, annulation (`revenir`) et retour (`reculer`). Les opérations qui changent les fichiers passent par `gravure.exclusivement` (refus 409 pendant une gravure) et mettent à jour l’empreinte.
+- Étape 3 (échanges) : `recevoir` = `fetch` puis `merge` de la branche de travail distante (`origin/<branche>`) si elle existe, puis de la branche principale d’origine ; refus clair avant tout si modifications non enregistrées, conflit sans changement (noms de fichiers + conseil d’envoyer puis régler sur la forge), `a_confirmer` remis seulement si des versions ont été reçues et que la confirmation était demandée. `envoyer` = `push` de la branche de travail seulement (jamais la principale, jamais de force) vers `origin` ou la `fourche` ; lien de proposition (`lien_demande`, https/http seulement). Refus d’accès sur `origin` => explication de la copie personnelle (fourche). Le jeton est gardé en mémoire partagée (`lua/scriptorium/web/jetons.moon`, `unix.mapshared` créé au démarrage, clé = origine schéma/hôte/port, taille bornée, verrou avec délai/stale) : jamais sur disque/URL/journal/page/argument/message ; redemandé si `mapshared` absent ou refus d’accès (jeton oublié).
+
 ## LilyPond
 
 Le paquet [sile-lilypond](https://github.com/jperon/sile-lilypond) est embarqué :

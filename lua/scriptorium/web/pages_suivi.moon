@@ -232,6 +232,95 @@ M.page_suivi = (d) ->
         }
       }
 
+  -- Échanges (distant)
+  corps[#corps + 1] = h.h2 "Échanges"
+  if not d.origine
+    corps[#corps + 1] = h.p "Aucune adresse de dépôt partagé n’est réglée. Vous pouvez indiquer l’adresse d’un dépôt partagé pour envoyer ou recevoir des versions."
+    corps[#corps + 1] = h.form { method: "post", action: "/suivi/origine?nom=" .. E(d.nom),
+      h.label { ["for"]: "adresse-origine", "Adresse du dépôt partagé (https)" }
+      h.input { type: "text", id: "adresse-origine", name: "adresse", value: "" }
+      h.button { type: "submit", class: "principal", "Enregistrer l’adresse" }
+    }
+  else
+    corps[#corps + 1] = h.dl {
+      h.dt("Adresse du dépôt partagé"),
+      h.dd(h.code(E(d.origine))),
+      h.dt("Branche de travail"),
+      h.dd(d.branche and h.code(E(d.branche)) or h.em("aucune")),
+      h.dt("Versions pas encore envoyées"),
+      h.dd(E(tostring(d.non_envoyees or 0))),
+    }
+    if d.fourche
+      corps[#corps + 1] = h.p { "Copie personnelle (fourche) : ", h.code(E(d.fourche)) }
+
+    -- formulaire recevoir
+    corps[#corps + 1] = h.h3 "Recevoir les nouveautés"
+    corps[#corps + 1] = h.p { class: "note", "Récupère les nouveautés du dépôt partagé. Vos modifications non enregistrées doivent être enregistrées ou abandonnées avant." }
+    form_recevoir = { method: "post", action: "/suivi/recevoir?nom=" .. E(d.nom) }
+    unless d.jeton_origine
+      form_recevoir[#form_recevoir + 1] = h.label { ["for"]: "jeton-recv", "Jeton d’accès (si le dépôt le demande)" }
+      form_recevoir[#form_recevoir + 1] = h.input { type: "password", id: "jeton-recv", name: "jeton", autocomplete: "off" }
+      form_recevoir[#form_recevoir + 1] = h.label { ["for"]: "util-recv", "Nom d’utilisateur (si nécessaire)" }
+      form_recevoir[#form_recevoir + 1] = h.input { type: "text", id: "util-recv", name: "utilisateur", value: E(d.utilisateur_origine or "") }
+    else
+      form_recevoir[#form_recevoir + 1] = h.p { class: "note", "Un jeton est retenu pour ce dépôt (jusqu’à la fermeture de Scriptorium)." }
+      form_recevoir[#form_recevoir + 1] = h.input { type: "hidden", name: "jeton_retenu", value: "1" }
+    form_recevoir[#form_recevoir + 1] = h.label {
+      h.input { type: "checkbox", name: "retenir", value: "1", checked: "checked" },
+      " Retenir le jeton jusqu’à la fermeture de Scriptorium"
+    }
+    form_recevoir[#form_recevoir + 1] = h.div {
+      h.button { type: "submit", class: "principal", onclick: "this.disabled=true;this.textContent='En cours…';this.form.submit()", "Recevoir les nouveautés" }
+    }
+    corps[#corps + 1] = h.form(form_recevoir)
+    if d.jeton_origine
+      corps[#corps + 1] = h.form { method: "post", action: "/suivi/jeton-oublier?nom=" .. E(d.nom),
+        h.input { type: "hidden", name: "adresse", value: E(d.origine) }
+        h.button { type: "submit", class: "discret", "Oublier le jeton" }
+      }
+
+    -- formulaire envoyer
+    corps[#corps + 1] = h.h3 "Envoyer mes versions"
+    corps[#corps + 1] = h.p { class: "note", "Envoie votre branche de travail vers le dépôt. La branche principale n’est jamais envoyée directement." }
+    adresse_env = d.adresse_envoi or d.origine
+    jeton_env_retenu = d.fourche and d.jeton_fourche or d.jeton_origine
+    utilisateur_env = d.fourche and d.utilisateur_fourche or d.utilisateur_origine
+    form_envoyer = { method: "post", action: "/suivi/envoyer?nom=" .. E(d.nom) }
+    unless jeton_env_retenu
+      form_envoyer[#form_envoyer + 1] = h.label { ["for"]: "jeton-env", "Jeton d’accès (si le dépôt le demande)" }
+      form_envoyer[#form_envoyer + 1] = h.input { type: "password", id: "jeton-env", name: "jeton", autocomplete: "off" }
+      form_envoyer[#form_envoyer + 1] = h.label { ["for"]: "util-env", "Nom d’utilisateur (si nécessaire)" }
+      form_envoyer[#form_envoyer + 1] = h.input { type: "text", id: "util-env", name: "utilisateur", value: E(utilisateur_env or "") }
+    else
+      form_envoyer[#form_envoyer + 1] = h.p { class: "note", "Un jeton est retenu pour ce dépôt (jusqu’à la fermeture de Scriptorium)." }
+      form_envoyer[#form_envoyer + 1] = h.input { type: "hidden", name: "jeton_retenu", value: "1" }
+    form_envoyer[#form_envoyer + 1] = h.label {
+      h.input { type: "checkbox", name: "retenir", value: "1", checked: "checked" },
+      " Retenir le jeton jusqu’à la fermeture de Scriptorium"
+    }
+    form_envoyer[#form_envoyer + 1] = h.div {
+      h.button { type: "submit", class: "principal", onclick: "this.disabled=true;this.textContent='En cours…';this.form.submit()", "Envoyer mes versions" }
+    }
+    corps[#corps + 1] = h.form(form_envoyer)
+    if jeton_env_retenu
+      corps[#corps + 1] = h.form { method: "post", action: "/suivi/jeton-oublier?nom=" .. E(d.nom),
+        h.input { type: "hidden", name: "adresse", value: E(adresse_env or "") }
+        h.button { type: "submit", class: "discret", "Oublier le jeton" }
+      }
+
+    -- fourche
+    corps[#corps + 1] = h.h3 "Ma copie personnelle (fourche)"
+    corps[#corps + 1] = h.p { class: "note", "Si vous n’avez pas le droit d’écrire sur le dépôt partagé, créez votre copie personnelle (une « fourche », fork) sur le site du dépôt, puis collez ici son adresse. Les envois iront vers votre copie ; les nouveautés continueront à venir du dépôt partagé." }
+    corps[#corps + 1] = h.form { method: "post", action: "/suivi/fourche?nom=" .. E(d.nom),
+      h.label { ["for"]: "adresse-fourche", "Adresse de ma copie personnelle (https)" }
+      h.input { type: "text", id: "adresse-fourche", name: "adresse", value: E(d.fourche or "") }
+      h.button { type: "submit", "Enregistrer la copie personnelle" }
+    }
+    if d.fourche
+      corps[#corps + 1] = h.form { method: "post", action: "/suivi/fourche-retirer?nom=" .. E(d.nom),
+        h.button { type: "submit", class: "discret danger", "Retirer la copie personnelle" }
+      }
+
   corps[#corps + 1] = h.h2 "Historique des versions"
   commits = d.commits or {}
   if #commits == 0
@@ -456,5 +545,73 @@ M.page_differences = (d) ->
     }
 
   pages.page("Différences — " .. d.titre, corps)
+
+
+M.page_envoi = (d) ->
+  corps = {
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+    h.p "Vos versions ont été envoyées."
+  }
+  if d.lien
+    hote = d.lien\match("^https?://([^/]+)") or d.lien
+    corps[#corps + 1] = h.p {
+      h.a { href: E(d.lien), target: "_blank", rel: "noopener noreferrer", "Terminer la proposition sur " .. E(hote) }
+    }
+    corps[#corps + 1] = h.p { class: "note", "La proposition se relit et se fusionne sur le site du dépôt. Vous pouvez la vérifier là-bas avant de la terminer." }
+  else
+    corps[#corps + 1] = h.p { class: "note", "La branche a été envoyée. Vous pouvez terminer la proposition sur le site du dépôt." }
+  pages.page("Versions envoyées — " .. d.titre, corps)
+
+M.page_conflit_reception = (d) ->
+  err = d.conflit or {}
+  corps = {
+    h.style(style_diff),
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+    h.div { class: "bloc-conflit",
+      h.p { h.strong "Conflit : les nouveautés n’ont pas été appliquées." },
+      h.p "Vos changements et les nouveautés reçues se contredisent. Aucun changement n’a été fait à votre document."
+    }
+  }
+  fichiers = err.fichiers or {}
+  if #fichiers > 0
+    liste = {}
+    for _, f in ipairs(fichiers)
+      liste[#liste + 1] = h.li(h.code(E(f)))
+    corps[#corps + 1] = h.p "Fichiers concernés :"
+    corps[#corps + 1] = h.ul(liste)
+  corps[#corps + 1] = h.p "Conseil : envoyez votre branche de travail, puis réglez le conflit sur le site du dépôt (la forge)."
+  pages.page("Conflit — " .. d.titre, corps)
+
+M.page_acces_origine = (d) ->
+  corps = {
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+    h.p { h.strong "L’envoi a été refusé : vous n’avez pas le droit d’écrire sur ce dépôt." },
+    h.p "Pour proposer vos changements, créez votre copie personnelle du dépôt (une « fourche », fork) sur le site du dépôt partagé. C’est votre espace à vous."
+    h.p "Ensuite, collez l’adresse de votre copie personnelle ci-dessous. Les envois iront vers votre copie ; les nouveautés continueront à venir du dépôt partagé."
+    h.form { method: "post", action: "/suivi/fourche?nom=" .. E(d.nom),
+      h.label { ["for"]: "adresse-fourche2", "Adresse de ma copie personnelle (https)" }
+      h.input { type: "text", id: "adresse-fourche2", name: "adresse", value: "" }
+      h.button { type: "submit", class: "principal", "Enregistrer la copie personnelle" }
+    }
+  }
+  pages.page("Envoi refusé — " .. d.titre, corps)
+
+M.page_pousse_refusee = (d) ->
+  corps = {
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+    h.p { h.strong "L’envoi a été refusé parce que le dépôt distant a avancé." },
+    h.p "Recevez d’abord les nouveautés, puis réessayez d’envoyer."
+  }
+  pages.page("Envoi refusé — " .. d.titre, corps)
+
+M.page_reception = (d) ->
+  corps = {
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+  }
+  if d.recus and d.recus > 0
+    corps[#corps + 1] = h.p "Nouveautés reçues : " .. tostring(d.recus) .. " version(s)."
+  else
+    corps[#corps + 1] = h.p "Déjà à jour : aucune nouveauté à recevoir."
+  pages.page("Réception — " .. d.titre, corps)
 
 return M
