@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# Essaie le module depot_git avec le git portable DOSSIER_GIT et le
+# scriptorium.com SCRIPTORIUM_EXE : compilation du module et du test,
+# serveur HTTP git local (tests/git-http.py, utilisateur « moi », jeton
+# « jeton ») sur deux dépôts nus, exécution du test Lua, nettoyage.
+#
+#   depot-git.sh SCRIPTORIUM.com DOSSIER_GIT
+set -u
+
+if [ $# -ne 2 ]; then
+  echo "usage : depot-git.sh SCRIPTORIUM.com DOSSIER_GIT" >&2
+  exit 2
+fi
+scriptorium_com=$1
+dossier_git=$2
+case "$scriptorium_com" in
+  /*) ;;
+  *) scriptorium_com=$PWD/$scriptorium_com ;;
+esac
+case "$dossier_git" in
+  /*) ;;
+  *) dossier_git=$PWD/$dossier_git ;;
+esac
+script_dir=$(dirname "$0")
+case "$script_dir" in
+  /*) ;;
+  *) script_dir=$PWD/$script_dir ;;
+esac
+racine=$(dirname "$script_dir")
+
+echec_sh() {
+  printf 'depot-git : %s : échec\n' "$1" >&2
+  exit 1
+}
+
+if [ ! -f "$scriptorium_com" ]; then
+  echec_sh "scriptorium.com absent ($scriptorium_com)"
+fi
+for n in git git-remote-http git-remote-https; do
+  if [ ! -f "$dossier_git/libexec/git-core/$n" ]; then
+    echec_sh "programme git absent ($dossier_git/libexec/git-core/$n)"
+  fi
+done
+if ! command -v python3 >/dev/null 2>&1; then
+  echec_sh "python3 absent pour le serveur HTTP local"
+fi
+if ! command -v git >/dev/null 2>&1; then
+  echec_sh "git de l'hôte absent pour le dépôt nu du serveur"
+fi
+if [ ! -f "$script_dir/git-http.py" ]; then
+  echec_sh "git-http.py absent à côté du script"
+fi
+
+# Le git de l'hôte tourne sans les variables du git portable.
+hote() { env -u GIT_EXEC_PATH -u GIT_SSL_CAINFO -u GIT_CONFIG_COUNT -u GIT_CONFIG_KEY_0 -u GIT_CONFIG_VALUE_0 git "$@"; }
+chemin_exec=$(hote --exec-path 2>/dev/null) || echec_sh "git de l'hôte sans --exec-path"
+backend=""
+if [ -n "$chemin_exec" ] && [ -x "$chemin_exec/git-http-backend" ]; then
+  backend="$chemin_exec/git-http-backend"
+elif [ -n "$chemin_exec" ] && [ -f "$chemin_exec/git-http-backend.exe" ]; then
+  backend="$chemin_exec/git-http-backend.exe"
+else
+  echec_sh "git-http-backend absent du git de l'hôte"
+fi
+
+travail=$(mktemp -d) || echec_sh "mktemp impossible"
+serveur_pid=""
+nettoyage() {
+  if [ -n "$serveur_pid" ]; then
+    kill "$serveur_pid" 2>/dev/null
+    wait "$serveur_pid" 2>/dev/null
+    serveur_pid=""
+  fi
+  rm -rf "$travail"
+}
+trap nettoyage EXIT
+
+mkdir -p "$travail/home" "$travail/srv" "$travail/compile/scriptorium" || echec_sh "dossiers d'essai impossibles"
+export HOME="$travail/home"
+
+for depot_nu in depot.git fork.git; do
+  if ! hote init --bare -b main "$travail/srv/$depot_nu" >/dev/null 2>&1; then
+    if ! hote init --bare "$travail/srv/$depot_nu" >/dev/null 2>&1 ||
+      ! hote -C "$travail/srv/$depot_nu" symbolic-ref HEAD refs/heads/main >/dev/null 2>&1; then
+      echec_sh "dépôt nu $depot_nu"
+    fi
+  fi
+  if ! hote -C "$travail/srv/$depot_nu" config http.receivepack true >/dev/null 2>&1; then
+    echec_sh "configuration du dépôt nu $depot_nu"
+  fi
+done
+printf 'depot-git : dépôts nus du serveur : réussi\n'
+
+fichier_port="$travail/port"
+python3 "$script_dir/git-http.py" "$backend" "$travail/srv" "$fichier_port" \
+  >"$travail/serveur.log" 2>&1 &
+serveur_pid=$!
+port=""
+attente=0
+while [ "$attente" -lt 30 ]; do
+  if [ -s "$fichier_port" ]; then
+    port=$(cat "$fichier_port")
+    break
+  fi
+  if ! kill -0 "$serveur_pid" 2>/dev/null; then
+    break
+  fi
+  attente=$((attente + 1))
+  sleep 1
+done
+if [ -z "$port" ]; then
+  cat "$travail/serveur.log" >&2
+  echec_sh "démarrage du serveur HTTP local"
+fi
+case "$port" in
+  *[!0-9]*)
+    cat "$travail/serveur.log" >&2
+    echec_sh "port du serveur HTTP local inattendu ($port)"
+    ;;
+esac
+printf 'depot-git : serveur HTTP local (port %s) : réussi\n' "$port"
+
+compile_moon() {
+  if command -v moonc >/dev/null 2>&1; then
+    moonc "$@"
+  else
+    (cd "$racine" && nix develop --command moonc "$@")
+  fi
+}
+if ! compile_moon -o "$travail/compile/scriptorium/depot_git.lua" "$racine/lua/scriptorium/depot_git.moon"; then
+  echec_sh "compilation de depot_git.moon"
+fi
+if ! compile_moon -o "$travail/compile/depot_git_test.lua" "$racine/tests/depot-git.moon"; then
+  echec_sh "compilation de tests/depot-git.moon"
+fi
+printf 'depot-git : compilation MoonScript : réussi\n'
+
+export SCRIPTORIUM_GIT="$dossier_git"
+if ! sh "$scriptorium_com" -i "$travail/compile/depot_git_test.lua" \
+    "$dossier_git" "$travail" "$port" "$travail/compile"; then
+  if [ -s "$travail/serveur.log" ]; then
+    printf '%s\n' "--- journal du serveur ---" >&2
+    cat "$travail/serveur.log" >&2
+  fi
+  echec_sh "test Lua depot-git"
+fi
+
+if ! kill -0 "$serveur_pid" 2>/dev/null; then
+  cat "$travail/serveur.log" >&2
+  echec_sh "serveur HTTP local mort pendant le test"
+fi
+printf 'depot-git : terminé\n'
+exit 0
