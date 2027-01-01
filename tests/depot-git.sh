@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
-# Essaie le module depot_git avec le git portable DOSSIER_GIT et le
-# scriptorium.com SCRIPTORIUM_EXE : compilation du module et du test,
-# serveur HTTP git local (tests/git-http.py, utilisateur « moi », jeton
-# « jeton ») sur deux dépôts nus, exécution du test Lua, nettoyage.
+# Essaie le module depot_git avec le git portable DOSSIER_GIT s'il est
+# donné, sinon avec le git embarqué dans SCRIPTORIUM.com (/zip/git,
+# SCRIPTORIUM_GIT désarmé) : compilation du module et du test, serveur
+# HTTP git local (tests/git-http.py, utilisateur « moi », jeton « jeton »)
+# sur deux dépôts nus, exécution du test Lua, nettoyage.
 #
-#   depot-git.sh SCRIPTORIUM.com DOSSIER_GIT
+#   depot-git.sh SCRIPTORIUM.com [DOSSIER_GIT]
 set -u
 
-if [ $# -ne 2 ]; then
-  echo "usage : depot-git.sh SCRIPTORIUM.com DOSSIER_GIT" >&2
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+  echo "usage : depot-git.sh SCRIPTORIUM.com [DOSSIER_GIT]" >&2
   exit 2
 fi
 scriptorium_com=$1
-dossier_git=$2
+embarque=0
+if [ $# -eq 2 ]; then
+  dossier_git=$2
+else
+  dossier_git=/zip/git
+  embarque=1
+fi
 case "$scriptorium_com" in
   /*) ;;
   *) scriptorium_com=$PWD/$scriptorium_com ;;
@@ -36,11 +43,13 @@ echec_sh() {
 if [ ! -f "$scriptorium_com" ]; then
   echec_sh "scriptorium.com absent ($scriptorium_com)"
 fi
-for n in git git-remote-http git-remote-https; do
-  if [ ! -f "$dossier_git/libexec/git-core/$n" ]; then
-    echec_sh "programme git absent ($dossier_git/libexec/git-core/$n)"
-  fi
-done
+if [ "$embarque" = 0 ]; then
+  for n in git git-remote-http git-remote-https; do
+    if [ ! -f "$dossier_git/libexec/git-core/$n" ]; then
+      echec_sh "programme git absent ($dossier_git/libexec/git-core/$n)"
+    fi
+  done
+fi
 if ! command -v python3 >/dev/null 2>&1; then
   echec_sh "python3 absent pour le serveur HTTP local"
 fi
@@ -135,7 +144,11 @@ if ! compile_moon -o "$travail/compile/depot_git_test.lua" "$racine/tests/depot-
 fi
 printf 'depot-git : compilation MoonScript : réussi\n'
 
-export SCRIPTORIUM_GIT="$dossier_git"
+if [ "$embarque" = 1 ]; then
+  unset SCRIPTORIUM_GIT
+else
+  export SCRIPTORIUM_GIT="$dossier_git"
+fi
 if ! sh "$scriptorium_com" -i "$travail/compile/depot_git_test.lua" \
     "$dossier_git" "$travail" "$port" "$travail/compile"; then
   if [ -s "$travail/serveur.log" ]; then
