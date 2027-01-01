@@ -604,8 +604,13 @@ plus que sous Linux) : `sh ./scriptorium.com --assimilate`.
   ce qui les exclut de toutes les gravures du document), son propre verrou
   `<cible>/.verrou-gravure` et son fichier « arreter » dans son dossier d'état
   (`etat.json`, `gravure.log`) ; `M.etat` y détecte une gravure interrompue.
-  Les verrous sont pris par le processus détaché avant `execve` et survivent à
-  celui-ci ; `SCRIPTORIUM_GRAVURES=N` est transmis au processus de gravure.
+  Les verrous sont pris par le processus détaché avant `execve` ; sous Windows,
+  quand le parent est déjà mort (double fork), l'ancien processus reste attardé
+  après `execve` jusqu'à la fin du nouveau et garderait ses descripteurs
+  ouverts : le lanceur ferme donc les verrous juste avant `execve` et le
+  processus de gravure les reprend (entre les deux, une autre gravure peut
+  prendre la place). `SCRIPTORIUM_GRAVURES=N` est transmis au processus de
+  gravure.
   `M.preparer_polices` réécrit chaque police de `fonts/` par remplacement
   atomique et sans effacement, et les enveloppes `.partie-<pid>.sil` portent le
   pid du fils de chaque gravure. Le cache `tmp-gabc` reste partagé entre
@@ -878,7 +883,9 @@ fonctionnent ; `unix.stat "D:/a"` et `"D:\\a"` fonctionnent, `unix.realpath "D:/
 échoue (« Not supported »), `realpath "D:\\a"` rend un chemin faux
 (`<cwd>/D:\a`), `realpath "/D/a"` fonctionne ; `SCRIPTORIUM_EXE`, `getcwd` et
 les variables d'environnement PATH/TEMP/HOME sont déjà sous la forme `/D/…` ;
-les verrous `fcntl` sont perdus à travers `execve` ; `unix.rename` vers un
+quand le parent est déjà mort (double fork, notre cas), l'ancien processus
+reste vivant après `execve` jusqu'à la fin du nouveau, avec tous ses
+descripteurs ouverts (dont les verrous `fcntl` et les tubes) ; `unix.rename` vers un
 fichier ouvert par un autre (ou par soi) échoue (« Permission denied ») ; un
 compte ordinaire peut ne pas avoir le droit de créer un lien symbolique.
 

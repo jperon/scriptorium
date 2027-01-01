@@ -399,7 +399,7 @@ M.routes = () ->
                 if empreinte_recue and empreinte_recue != ""
                   actuel = donnees.lire_fichier(contexte.racine, nom, reglages, fichier)
                   if empreinte_recue != donnees.empreinte(actuel)
-                    donnees.refus("Le fichier a été modifié pendant votre édition : rechargez la page pour voir la version actuelle, puis refaites votre changement.", 409)
+                    donnees.refus("Le fichier a été modifié pendant votre édition : rechargez la page pour voir la version actuelle, puis refaites votre changement.", 412)
                 donnees.enregistrer_fichier(contexte.racine, nom, source, reglages, fichier)
                 reglages.graver_auto = p.graver_auto[1] != nil
                 donnees.enregistrer(contexte.racine, nom, reglages)
@@ -424,7 +424,7 @@ M.routes = () ->
               if empreinte_recue and empreinte_recue != ""
                 actuel = donnees.lire_editable(contexte.racine, nom, reglages, partie)
                 if empreinte_recue != donnees.empreinte(actuel)
-                  donnees.refus("Le texte a été modifié pendant votre édition : rechargez la page pour voir la version actuelle, puis refaites votre changement.", 409)
+                  donnees.refus("Le texte a été modifié pendant votre édition : rechargez la page pour voir la version actuelle, puis refaites votre changement.", 412)
               donnees.enregistrer_editable(contexte.racine, nom, source, reglages, partie)
               reglages.graver_auto = p.graver_auto[1] != nil
               donnees.enregistrer(contexte.racine, nom, reglages)

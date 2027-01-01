@@ -664,16 +664,6 @@ PY
             touch $out
           '';
 
-        # Test du module système (chemins, renommage, copie de repli).
-        systeme = pkgs.runCommand "scriptorium-test-systeme"
-          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
-          ''
-            export HOME=$TMPDIR
-            moonc -o systeme.lua ${./tests/systeme.moon}
-            sh ${scriptorium}/bin/scriptorium.com -i systeme.lua
-              touch $out
-            '';
-
         # depot_git avec le git embarqué dans scriptorium.com (/zip/git) :
         # serveur d'essai local, python3 et le git de nixpkgs pour le
         # dépôt nu, HOME inscriptible en bac à sable.
@@ -682,6 +672,16 @@ PY
           ''
             export HOME=$TMPDIR
             bash ${./.}/tests/depot-git.sh ${scriptorium}/bin/scriptorium.com
+            touch $out
+          '';
+
+        # Test du module système (chemins, renommage, copie de repli).
+        systeme = pkgs.runCommand "scriptorium-test-systeme"
+          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            moonc -o systeme.lua ${./tests/systeme.moon}
+            sh ${scriptorium}/bin/scriptorium.com -i systeme.lua
             touch $out
           '';
 

@@ -288,12 +288,6 @@ contient 'pas encore envoyée'
 contient 'Aucun fichier modifié'
 
 # Récupérer l'identifiant de la version nouvellement créée.
-id1=$(python3 - <<'PY2'
-import json,glob
-# lire via l'historique rendu ? plus simple: inspecter le depot
-PY2
-)
-# On lit l'id via la page version (lien) et aussi via git local.
 id1=$(git -C "$travail/donnees/documents/$nom/libre" rev-parse HEAD)
 id1court=$(git -C "$travail/donnees/documents/$nom/libre" rev-parse --short HEAD)
 
@@ -404,31 +398,15 @@ if grep -q 'nouvelle ligne' "$travail/donnees/documents/$nom/libre/README.txt"; 
 fi
 
 # Refus du retour au-delà d'une version déjà envoyée.
-# La version initiale clonée est connue du distant (envoyée/poussée côté origine).
-id_initial=$(git -C "$travail/donnees/documents/$nom/libre" rev-list --max-count=1 --reverse HEAD)
-# marquer l'id initial comme "poussé" en simulant un remote qui le connaît :
-# le clone a origin pointant vers le serveur git local ; les commits initiaux sont sur origin/main.
-# reculer vers un parent de l'initial n'existe pas; plutôt reculer vers l'initial devrait être refusé si
-# des commits poussés seraient retirés. Mais l'initial EST poussé. Pour retirer des commits après lui
-# jusqu'à lui-même, cela retire des commits non poussés seulement. Ce n'est pas le cas demandé.
-# Le cas demandé : "refus du retour au-delà d'une version déjà envoyée" => une version envoyée serait perdue.
-# Donc on crée une situation où la version cible est avant une version envoyée.
-# Plus simple : pousser n'est pas possible ici, mais les commits originaux du clone sont dans refs/remotes/origin/*.
-# Vérifions : origin/main pointe sur l'initial.
-pousse_id=$(git -C "$travail/donnees/documents/$nom/libre" rev-parse origin/main)
-# reculer vers un commit avant origin/main est impossible (pas d'ancêtre), mais reculer VERS origin/main
-# retirerait id1,id2,revert qui ne sont pas poussés (ok). Ce n'est pas le refus demandé.
-# Pour tester le refus "déjà envoyée", on tente de reculer à un ancêtre alors que HEAD..pousse serait retiré ? Non.
-# On fabrique le cas : créer un commit, le marquer comme connu du distant (fake remote ref), puis tenter de reculer avant lui.
+# On marque id_revert comme connu du distant, puis on crée un commit au-dessus :
+# reculer à id1 retirerait id_revert (déjà envoyée) et doit être refusé.
 git -C "$travail/donnees/documents/$nom/libre" update-ref refs/remotes/origin/main "$id_revert"
-# maintenant id_revert est "poussé" (connu du distant). Créer un commit au-dessus puis essayer de reculer avant id_revert.
 echo "apres" >> "$travail/donnees/documents/$nom/libre/README.txt"
 poster 303 "/suivi/enregistrer?nom=$nom" \
   --data-urlencode "chemin=README.txt" \
   --data-urlencode "message=Après poussé" \
   --data-urlencode "nom_auteur=Auteur Test" \
   --data-urlencode "courriel=auteur@example.com"
-# tenter de reculer à id1 (avant id_revert qui est maintenant "poussé") => doit être refusé
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/reculer?nom=$nom&id=$id1" -d '')
 [ "$code" = "400" ] || [ "$code" = "409" ] || echec "reculer au-delà d'une version envoyée : code $code attendu 400/409"
 contient 'envoy'
@@ -487,6 +465,38 @@ contient 'Conflit'
 contient 'Aucun changement'
 # le fichier doit être resté à la version B
 grep -q 'Ligne version B' "$travail/donnees/documents/$nom/libre/livre.sil" || echec "le fichier a changé malgré le conflit"
+
+# Point 2 : refus d'abandon d'un fichier nouveau (pas encore enregistré).
+echo "nouveau fichier" > "$travail/donnees/documents/$nom/libre/nouveau.txt"
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/abandonner-confirmer?nom=$nom" --data-urlencode "chemin=nouveau.txt")
+[ "$code" = "400" ] || echec "abandon d'un fichier nouveau : code $code attendu 400"
+contient 'nouveau.txt'
+rm -f "$travail/donnees/documents/$nom/libre/nouveau.txt"
+
+# Point 3 : empreinte périmée refusée (412), fichier inchangé ; bonne empreinte et sans empreinte acceptées.
+emp_doc=$(python3 -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$travail/donnees/documents/$nom/libre/livre.sil")
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=PERDU" --data-urlencode "empreinte=0000mauvaise")
+[ "$code" = "412" ] || echec "empreinte fausse : code $code attendu 412"
+grep -q 'PERDU' "$travail/donnees/documents/$nom/libre/livre.sil" && echec "fichier écrasé malgré empreinte fausse"
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$travail/donnees/documents/$nom/libre/livre.sil" --data-urlencode "empreinte=$emp_doc")
+[ "$code" = "204" ] || echec "bonne empreinte : code $code attendu 204"
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$travail/donnees/documents/$nom/libre/livre.sil")
+[ "$code" = "204" ] || echec "sans empreinte : code $code attendu 204"
+
+# Point 4 : message de 200 caractères accentués accepté (comptage en caractères).
+echo "accent" >> "$travail/donnees/documents/$nom/libre/README.txt"
+msg200=$(python3 -c "print('é'*200)")
+poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=README.txt" --data-urlencode "message=$msg200" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+obtenir 200 "/suivi/git?nom=$nom"
+contient 'ééééé'
+
+# Point 5 : retour à origin/main (version déjà envoyée) en retirant des versions locales non envoyées.
+# HEAD est après origin/main ($id_revert) avec des versions locales au-dessus : le retour doit réussir.
+poster 200 "/suivi/reculer-confirmer?nom=$nom&id=$id_revert" -d ''
+contient 'Ne rien faire'
+poster 303 "/suivi/reculer?nom=$nom&id=$id_revert" -d ''
+id_head=$(git -C "$travail/donnees/documents/$nom/libre" rev-parse HEAD)
+[ "$id_head" = "$id_revert" ] || echec "reculer vers origin/main n'a pas abouti ($id_head != $id_revert)"
 
 # Le jeton ne doit jamais apparaître (ni sa forme Base64) dans les données,
 # .outils, .git ou le journal du serveur, y compris après une récupération réussie.
