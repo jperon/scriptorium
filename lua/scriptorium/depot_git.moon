@@ -1678,11 +1678,11 @@ M.branches = (git, dossier) ->
   noms_locaux = {}
   for _, b in ipairs(locales or {})
     noms_locaux[b.nom] = true
-  if noms_locaux["main"]
-    if defaut == nil or defaut == "master"
+  if defaut == nil
+    if noms_locaux["main"]
       defaut = "main"
-  elseif noms_locaux["master"] and defaut == nil
-    defaut = "master"
+    elseif noms_locaux["master"]
+      defaut = "master"
   {
     locales: locales
     distantes: analyser_refs(distantes_res.sortie, true, courante)
@@ -1770,7 +1770,7 @@ M.nom_branche = (git, dossier, souhait, options) ->
         pris = true
         break
     if pris and options.exiger_libre
-      return nil, fabriquer_erreur("refuse", "Ce nom de branche existe déjà.", "")
+      return nil, fabriquer_erreur("existe", "Ce nom de branche existe déjà.", "")
     unless pris
       return candidat
   nil, fabriquer_erreur("refuse", "Aucun nom de branche libre n'a été trouvé.", "")
@@ -1810,7 +1810,7 @@ M.creer_branche = (git, dossier, nom, options) ->
     if not depart_valide
       return nil, err_depart
   if branche_locale_existe(git, dossier, nom_valide)
-    return nil, fabriquer_erreur("refuse", "La branche « " .. nom_valide .. " » existe déjà.", "")
+    return nil, fabriquer_erreur("existe", "La branche « " .. nom_valide .. " » existe déjà.", "")
   if options.basculer
     args = { "switch", "-c", nom_valide }
     if depart != nil

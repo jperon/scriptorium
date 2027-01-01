@@ -857,7 +857,7 @@ controle("commits uniques d'une branche absente : erreur", err_uniques != nil, t
 nom_libre = avec_ok("nom de branche libre (mode refus)", () -> M.nom_branche(git, repo_u, "Nouvelle idée", { exiger_libre: true }))
 controle("nom libre simplifié", nom_libre == "nouvelle-idee", nom_libre)
 _, err_pris = M.nom_branche(git, repo_u, "sujet", { exiger_libre: true })
-controle("nom de branche pris refusé", err_pris != nil and err_pris.cause == "refuse", erreur_texte(err_pris))
+controle("nom de branche pris refusé", err_pris != nil and err_pris.cause == "existe", erreur_texte(err_pris))
 
 -- ---------------------------------------------------------------------------
 -- Jeton absent de .git et durée

@@ -250,19 +250,7 @@ M.routes = () ->
           if type(e) == "table" and e.cause == "principale"
             reglages = donnees.reglages(contexte.racine, nom)
             titre = documents.titre(reglages, nom)
-            corps = {
-              h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } },
-              pages.erreur(e.message or "Vous êtes sur la branche principale."),
-              h.p "Créez une branche pour enregistrer vos changements.",
-              h.form({
-                method: "post",
-                action: "/suivi/branche-creer?nom=" .. nom,
-              }, {
-                h.input { type: "text", name: "branche", value: "" },
-                h.button { type: "submit", class: "principal", "Créer une branche" },
-              }),
-            }
-            requete.html(pages.page("Enregistrement impossible — " .. titre, corps), 409)
+            requete.html(pages_suivi.page_refus_enregistrement_principal({ nom: nom, titre: titre }), 409)
             return
           if type(e) == "table"
             requete.html(pages.page("Enregistrement impossible", { pages.erreur(e.message or "L’enregistrement a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
@@ -493,14 +481,17 @@ M.routes = () ->
         ok_info, info = pcall(suivi.info_branche, contexte.racine, nom, branche)
         if ok_info and type(info) == "table"
           tete_actuelle = info.tete
-        ok_c, uniques_or_err = pcall(suivi.compter_versions_uniques, contexte.racine, nom, branche)
+        ok_c, uniques, err_c = pcall(suivi.compter_versions_uniques, contexte.racine, nom, branche)
         erreur_compte = nil
-        uniques = nil
         if not ok_c
-          e = uniques_or_err
+          e = uniques
           erreur_compte = (type(e) == "table" and e.message) or tostring(e)
-        else
-          uniques = uniques_or_err
+          uniques = nil
+        elseif uniques == nil
+          e = err_c
+          erreur_compte = (type(e) == "table" and e.message) or tostring(e)
+        if tete_actuelle == nil
+          erreur_compte = erreur_compte or "Cette branche n’a pas d’identifiant de version."
         reglages = donnees.reglages(contexte.racine, nom)
         titre = documents.titre(reglages, nom)
         requete.html(pages_suivi.page_confirmer_supprimer_branche({

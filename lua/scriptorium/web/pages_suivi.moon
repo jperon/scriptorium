@@ -744,10 +744,15 @@ M.page_confirmer_supprimer_branche = (d) ->
     h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
     h.p { "Supprimer la branche ", h.code(E(d.branche)), " ?" },
   }
-  if d.erreur
-    corps[#corps + 1] = pages.erreur(d.erreur)
+  erreur_affichee = d.erreur
+  if not erreur_affichee and type(d.unique) != "number"
+    erreur_affichee = "Impossible de compter les versions de cette branche."
+  if not erreur_affichee and (d.tete == nil or d.tete == "")
+    erreur_affichee = "Cette branche n’a pas d’identifiant de version."
+  if erreur_affichee
+    corps[#corps + 1] = pages.erreur(erreur_affichee)
   else
-    n = tonumber(d.unique) or 0
+    n = d.unique
     if n > 0
       corps[#corps + 1] = h.p { class: "erreur", "Attention : cette branche contient " .. tostring(n) .. " version(s) qui ne sont présentes nulle part ailleurs. Elles seront perdues si vous la supprimez." }
     else
@@ -763,5 +768,20 @@ M.page_confirmer_supprimer_branche = (d) ->
     form[#form + 1] = h.a { href: lien_suivi(d.nom), "Ne rien faire" }
     corps[#corps + 1] = h.form(form)
   pages.page("Supprimer une branche — " .. d.titre, corps)
+
+M.page_refus_enregistrement_principal = (d) ->
+  corps = {
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+    pages.erreur("Vous êtes sur la branche principale. Créez une branche pour enregistrer vos changements."),
+    h.form({
+      method: "post",
+      action: "/suivi/branche-creer?nom=" .. E(d.nom),
+    }, {
+      h.label { ["for"]: "nouvelle-branche", "Nom de la nouvelle branche" },
+      h.input { type: "text", id: "nouvelle-branche", name: "branche", value: "" },
+      h.button { type: "submit", class: "principal", "Créer une branche" },
+    }),
+  }
+  pages.page("Enregistrement impossible — " .. (d.titre or d.nom), corps)
 
 return M

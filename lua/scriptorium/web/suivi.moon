@@ -835,7 +835,7 @@ M.creer_branche = (racine, nom, souhait) ->
   gravure.exclusivement(racine, nom, () ->
     n, errn = depot_git.nom_branche(g, libre, souhait, { exiger_libre: true })
     if not n
-      if type(errn) == "table" and errn.cause == "refuse"
+      if type(errn) == "table" and errn.cause == "existe"
         donnees.refus("Ce nom de branche existe déjà. Choisissez un autre nom.", 409)
       donnees.refus(message_erreur(errn, "Ce nom de branche n’est pas possible."), 400)
     nom_voulu = n
@@ -938,10 +938,12 @@ M.supprimer_branche = (racine, nom, nom_branche, opts) ->
     if info.defaut and nom_branche == info.defaut
       donnees.refus("Impossible de supprimer la branche principale.")
     n_uniques, err_compte = M.compter_versions_uniques(racine, nom, nom_branche)
+    if err_compte
+      donnees.refus(message_erreur(err_compte, "Impossible de compter les versions de cette branche."), 500)
     unless tete_attendue and type(tete_attendue) == "string" and tete_attendue != ""
-      return nil, { cause: "confirmation", tete: info.tete, unique: n_uniques, erreur_compte: err_compte }
+      return nil, { cause: "confirmation", tete: info.tete, unique: n_uniques, erreur_compte: nil }
     if info.tete != tete_attendue
-      return nil, { cause: "deplacee", tete: info.tete, unique: n_uniques, erreur_compte: err_compte }
+      return nil, { cause: "deplacee", tete: info.tete, unique: n_uniques, erreur_compte: nil }
     okd, errd = depot_git.supprimer_branche(g, libre, nom_branche, { force: true })
     if not okd
       if type(errd) == "table"

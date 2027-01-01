@@ -114,7 +114,7 @@ poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=document.sil" 
 obtenir 200 "/suivi/git?nom=$nom"
 contient 'version creee avec modif'
 # revenir sur main
-poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main" || poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=master"
+poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main"
 git -C "$travail/donnees/documents/$nom/libre" checkout -- document.sil 2>/dev/null || true
 
 # créer une branche
@@ -135,7 +135,7 @@ obtenir 200 "/suivi/git?nom=$nom"
 contient 'sur branche'
 
 # passer sur main
-poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main" || poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=master"
+poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main"
 obtenir 200 "/suivi/git?nom=$nom"
 # le texte doit être celui de main (pas "Texte sur la branche")
 grep -q 'Texte sur la branche' "$travail/donnees/documents/$nom/libre/document.sil" && echec "le texte de la branche est resté après changement vers main"
@@ -147,8 +147,7 @@ cat > "$travail/donnees/documents/$nom/libre/document.sil" <<'SIL'
 Tentative sur main.
 \end{document}
 SIL
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=document.sil" --data-urlencode "message=non" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com")
-[ "$code" = "409" ] || [ "$code" = "400" ] || echec "enregistrement sur main : code $code attendu 409/400"
+poster 409 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=document.sil" --data-urlencode "message=non" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
 contient 'branche principale'
 
 # revenir proprement (abandonner la modif)
@@ -177,8 +176,7 @@ obtenir 200 "/suivi/comparer?nom=$nom&de=essai-accentue&a=main"
 contient 'Comparaison'
 
 # supprimer branche courante refusé
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue")
-[ "$code" = "400" ] || [ "$code" = "409" ] || echec "suppression branche courante : code $code attendu 400/409"
+poster 400 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue"
 
 # revenir sur main puis supprimer
 poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main"
@@ -190,11 +188,13 @@ contient 'Supprimer la branche'
 # confirmation : compte et tete
 poster 200 "/suivi/branche-supprimer-confirmer?nom=$nom" --data-urlencode "branche=essai-accentue"
 contient 'version'
-tete_sup=$("$python" -c "import re,sys; h=open(sys.argv[1]).read(); m=re.search(r'name=\"tete\" value=\"([^\"]+)\"',h); print(m.group(1) if m else '')" "$travail/reponse")
+tete_sup=$("$python" -c "import re,sys; h=open(sys.argv[1]).read().replace(chr(13),''); m=re.search(r'<input[^>]*name=\"tete\"[^>]*>', h); tag=m.group(0) if m else ''; v=re.search(r'value=\"([^\"]*)\"', tag); print(v.group(1) if v else '')" "$travail/reponse")
 [ -n "$tete_sup" ] || echec "tete absente"
 
 # tete perimee : réaffiche la confirmation (409)
 poster 409 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue" --data-urlencode "tete=0000000000000000000000000000000000000000"
+obtenir 200 "/suivi/git?nom=$nom"
+contient 'essai-accentue' 
 
 # bonne tete : suppression
 poster 303 "/suivi/branche-supprimer?nom=$nom" --data-urlencode "branche=essai-accentue" --data-urlencode "tete=$tete_sup"
@@ -202,8 +202,7 @@ obtenir 200 "/suivi/git?nom=$nom"
 absent 'essai-accentue'
 
 # suppression branche principale refusée
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-supprimer-confirmer?nom=$nom" --data-urlencode "branche=main")
-[ "$code" = "400" ] || [ "$code" = "409" ] || echec "suppression main : code $code attendu 400/409"
+poster 400 "/suivi/branche-supprimer-confirmer?nom=$nom" --data-urlencode "branche=main"
 
 # collision de nom : « Essai 2 » alors que « essai » existe
 poster 303 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche=essai"
@@ -212,7 +211,9 @@ obtenir 200 "/suivi/git?nom=$nom"
 contient 'essai-2'
 
 # nom pris
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-creer?nom=$nom" --data-urlencode "branche=essai")
-[ "$code" = "409" ] || [ "$code" = "400" ] || echec "nom pris : code $code attendu 409/400"
+branche_avant_pris=$(git -C "$travail/donnees/documents/$nom/libre" branch --show-current)
+poster 409 "/suivi/branche-creer?nom=$nom" --data-urlencode "branche=essai"
+branche_apres_pris=$(git -C "$travail/donnees/documents/$nom/libre" branch --show-current)
+[ "$branche_avant_pris" = "$branche_apres_pris" ] || echec "la branche courante a change lors d'un nom pris"
 
 echo "suivi-branches : réussi (port $port)"
