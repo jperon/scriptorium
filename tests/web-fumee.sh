@@ -13,6 +13,13 @@ if [ $# -ne 1 ]; then
   exit 2
 fi
 exe=$1
+# Rendre le chemin absolu (realpath absent de certains macOS).
+case "$exe" in
+  /*) ;;
+  */*) exe="$(cd "$(dirname "$exe")" && pwd)/$(basename "$exe")" ;;
+  *) exe="$(pwd)/$exe" ;;
+esac
+[ -e "$exe" ] || { echo "web-fumee : exécutable introuvable : $exe" >&2; exit 2; }
 racine=$(git rev-parse --show-toplevel 2>/dev/null) || {
   echo "web-fumee : racine du dépôt introuvable (git rev-parse)" >&2
   exit 2
@@ -56,6 +63,18 @@ echec () {
   echo "web-fumee : $*" >&2
   if [ -f "$travail/serveur.log" ]; then tail -n 30 "$travail/serveur.log" >&2; fi
   exit 1
+}
+
+diagnostic_gravure () {
+  if [ -f "$travail/reponse" ]; then
+    echo "--- /etat ---" >&2
+    cat "$travail/reponse" >&2
+  fi
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    echo "--- $f (30 dernières lignes) ---" >&2
+    tail -n 30 "$f" >&2
+  done < <(find "$travail/donnees/documents/libre1" -name '*.log' 2>/dev/null)
 }
 
 # Sous MSYS/Git Bash, on lance une copie nommée .exe directement.
@@ -140,7 +159,7 @@ verifier_boutons
 # Vraie gravure d'un document libre.
 printf '%s\n' '\begin[papersize=a5]{document}Bonjour\end{document}' > "$travail/libre.sil"
 poster 303 /documents -d nom=libre1 -d type=libre
-poster 303 "/doc?nom=libre1" --data-urlencode "source@$travail/libre.sil"
+poster 303 "/doc?nom=libre1" --data-urlencode "source@-" < "$travail/libre.sil"
 poster 303 "/graver?nom=libre1" -d ''
 
 i=0
@@ -151,13 +170,14 @@ while [ "$i" -lt 60 ]; do
   fi
   if grep -q '"etat"[[:space:]]*:[[:space:]]*"echec"' "$travail/reponse"; then
     cat "$travail/reponse" >&2
+    diagnostic_gravure
     echec "gravure échouée"
   fi
   sleep 1
   i=$((i + 1))
 done
 obtenir 200 "/etat?nom=libre1"
-grep -q '"etat"[[:space:]]*:[[:space:]]*"fini"' "$travail/reponse" || echec "gravure non terminée"
+grep -q '"etat"[[:space:]]*:[[:space:]]*"fini"' "$travail/reponse" || { diagnostic_gravure; echec "gravure non terminée"; }
 
 curl -s --max-time 10 -o "$travail/pdf" "$url/pdf?nom=libre1"
 head -c 4 "$travail/pdf" | grep -q '^%PDF' || echec "PDF invalide"
