@@ -94,7 +94,9 @@ git clone -q --bare "$travail/src" "$travail/serveur-git/depot.git"
 # Dépôt vide.
 git init -q --bare "$travail/serveur-git/vide.git"
 
-# Serveur git HTTP avec auth.
+# Serveur git HTTP avec auth (jeton propre à l'essai).
+export GIT_HTTP_UTILISATEUR=moi
+export GIT_HTTP_JETON=JETON_SECRET_TEST_9f3a
 python3 "$racine/tests/git-http.py" "$git_http_backend" "$travail/serveur-git" "$travail/port-git" >"$travail/git-http.log" 2>&1 &
 serveur_git=$!
 for i in $(seq 100); do
@@ -158,7 +160,7 @@ poster 400 /suivi/recuperer --data-urlencode "adresse=ftp://mauvais" --data "tit
 contient 'adresse'
 
 # Récupération avec confirmation demandée.
-poster 303 /suivi/recuperer --data-urlencode "adresse=$url_git" --data "titre=Partage" --data "jeton=jeton" --data "utilisateur=moi" --data "nom_auteur=Auteur" --data "courriel=auteur@example.com" --data "confirmer=1" -D "$travail/entetes"
+poster 303 /suivi/recuperer --data-urlencode "adresse=$url_git" --data "titre=Partage" --data "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "nom_auteur=Auteur" --data "courriel=auteur@example.com" --data "confirmer=1" -D "$travail/entetes"
 grep -qi '^location: /doc?nom=' "$travail/entetes" || echec "redirection après récupération absente"
 nom=$(grep -i '^location:' "$travail/entetes" | tr -d '\r' | sed 's/.*nom=//')
 [ -n "$nom" ] || echec "nom du document absent"
@@ -169,8 +171,10 @@ contient 'livre.sil'
 contient 'Suivi'
 contient "J’ai confiance : graver"
 
-# Gravure refusée tant que non confirmé.
+# Gravure refusée tant que non confirmé (document entier et partie).
 poster 403 "/graver?nom=$nom" -d ''
+contient 'confirm'
+poster 403 "/graver?nom=$nom" -d 'partie=chants/alleluia.gabc'
 contient 'confirm'
 
 # Confirmation puis gravure.
@@ -202,6 +206,14 @@ contient 'Aucun fichier modifié'
 # La source est bien livre.sil (pas document.sil par défaut).
 contient 'livre.sil'
 
+# Duplication d'un document suivi : la copie n'a pas de .git et n'est pas suivie.
+poster 303 "/dupliquer?nom=$nom" -d ''
+copie=$(ls "$travail/donnees/documents" | grep '^partage' | grep -v "^${nom}$" | head -1)
+[ -n "$copie" ] || echec "copie du document suivi introuvable"
+[ ! -e "$travail/donnees/documents/$copie/libre/.git" ] || echec "la copie d'un suivi ne doit pas contenir .git"
+obtenir 200 "/suivi/git?nom=$copie"
+contient 'pas encore suivi'
+
 # Suivre un document libre ordinaire.
 poster 303 /documents -d 'modele=vide' -d 'titre=Libre suivi' -D "$travail/entetes2"
 grep -qi '^location: /doc?nom=' "$travail/entetes2" || echec "création libre échouée"
@@ -219,28 +231,26 @@ poster 400 /suivi/recuperer --data-urlencode "adresse=$url_git" --data "titre=Re
 contient 'acc'
 
 # Dépôt vide.
-poster 303 /suivi/recuperer --data-urlencode "adresse=$url_vide" --data "titre=Vide" --data "jeton=jeton" --data "utilisateur=moi" --data "nom_auteur=Auteur" --data "courriel=auteur@example.com" -D "$travail/entetes3"
+poster 303 /suivi/recuperer --data-urlencode "adresse=$url_vide" --data "titre=Vide" --data "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "nom_auteur=Auteur" --data "courriel=auteur@example.com" -D "$travail/entetes3"
 grep -qi '^location: /doc?nom=' "$travail/entetes3" || echec "récupération dépôt vide échouée"
 nom3=$(grep -i '^location:' "$travail/entetes3" | tr -d '\r' | sed 's/.*nom=//')
 obtenir 200 "/doc?nom=$nom3"
 contient 'document.sil'
 
-# Le jeton ne doit apparaître nulle part.
-if grep -R -l -- "jeton" "$travail/donnees" "$travail/serveur.log" "$travail/git-http.log" 2>/dev/null | grep -v '/.outils/' | grep -q .; then
-  # "jeton" peut apparaître comme nom de champ dans le code? non, on cherche dans données/log
-  # mais attention: "jeton" is the token value we used ("jeton") which is also a common word.
-  # Use the actual secret token value.
-  true
-fi
-# Vérifie l'absence du jeton secret utilisé (valeur distincte, facile à chercher).
-curl -s --max-time 20 -o "$travail/reponse" -H "Origin: $url" \
-  --data-urlencode "adresse=$url_vide" --data "titre=Secret2" \
-  --data "jeton=SECRET_XYZ_123" --data "utilisateur=moi" \
-  --data "nom_auteur=Auteur" --data "courriel=auteur@example.com" \
-  "$url/suivi/recuperer" >/dev/null || true
-if grep -R -l -- "SECRET_XYZ_123" "$travail/donnees" "$travail/serveur.log" 2>/dev/null | grep -v '/.outils/' | grep -q .; then
-  grep -R -n -- "SECRET_XYZ_123" "$travail/donnees" "$travail/serveur.log" 2>/dev/null | grep -v '/.outils/' >&2 || true
-  echec "le jeton a fuité dans les données ou le journal"
-fi
+# Routes /suivi/* refusées si Host ou Origin étrangers.
+obtenir 403 "/suivi/git?nom=$nom" -H "Host: exemple.invalid:$port"
+poster 403 "/suivi/confirmer?nom=$nom" -H 'Origin: http://exemple.invalid' -d ''
+poster 403 "/suivi/commencer?nom=$nom2" -H 'Origin: http://exemple.invalid' -d ''
+poster 403 /suivi/recuperer -H 'Origin: http://exemple.invalid' --data-urlencode "adresse=$url_git" --data "titre=X" --data "nom_auteur=A" --data "courriel=a@example.com"
+
+# Le jeton ne doit jamais apparaître (ni sa forme Base64) dans les données,
+# .outils, .git ou le journal du serveur, y compris après une récupération réussie.
+jeton_b64=$(printf '%s' "moi:JETON_SECRET_TEST_9f3a" | base64 | tr -d '\n')
+for secret in "JETON_SECRET_TEST_9f3a" "$jeton_b64"; do
+  if grep -R -l -F -- "$secret" "$travail/donnees" "$travail/serveur.log" 2>/dev/null | grep -q .; then
+    grep -R -n -F -- "$secret" "$travail/donnees" "$travail/serveur.log" 2>/dev/null >&2 || true
+    echec "le jeton a fuité (valeur ou base64) : $secret"
+  fi
+done
 
 echo "suivi : réussi (port $port)"

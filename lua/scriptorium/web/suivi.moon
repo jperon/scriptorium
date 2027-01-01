@@ -189,12 +189,12 @@ creer_document_pour = (tmp, racine, base, titre, adresse, source, confirmer) ->
       -- créer le dossier du document puis y placer l'arbre cloné
       if unix.mkdir(dossier_doc)
         libre = dossier_doc .. "/libre"
-        ok_ren = unix.rename(tmp, libre)
+        ok_ren, err_ren = unix.rename(tmp, libre)
         if ok_ren
           nom_doc = candidat
           break
-        -- échec du renommage : retirer le dossier vide créé
         pcall(unix.rmdir, dossier_doc)
+        donnees.refus("Impossible de mettre le document en place : " .. tostring(err_ren), 500)
   if not nom_doc
     donnees.refus("Impossible de créer le document : choisissez un autre titre.", 409)
   reglages = {
@@ -237,14 +237,19 @@ M.recuperer = (racine, opts) ->
     donnees.refus(message_erreur(err_clone, "La récupération a échoué."))
   ok, resultat = pcall(() ->
     source, _sils = choisir_source(tmp)
+    avertissement = nil
     if not source
       source = "document.sil"
       donnees.ecrire(tmp .. "/" .. source, modeles.exemple)
+      etat, _ = depot_git.etat(g, tmp)
+      if etat and etat.tete
+        avertissement = "source-exemple"
     ok_branche, err_branche = assurer_branche_travail(g, tmp, auteur)
     if not ok_branche
       donnees.refus(message_erreur(err_branche, "Impossible de préparer la branche de travail."), 500)
     M.appliquer_exclusions(g, tmp, source)
-    return creer_document_pour(tmp, racine, base, titre, adresse_normale, source, confirmer)
+    nom_doc = creer_document_pour(tmp, racine, base, titre, adresse_normale, source, confirmer)
+    return { nom: nom_doc, avertissement: avertissement }
   )
   if not ok
     pcall(donnees.supprimer_dossier, tmp)

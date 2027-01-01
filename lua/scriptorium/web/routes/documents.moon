@@ -14,6 +14,7 @@ pages = require("scriptorium.web.pages")
 page_accueil = require("scriptorium.web.accueil")
 modeles = require("scriptorium.web.modeles")
 repartir_module = require("scriptorium.repartir")
+suivi = require("scriptorium.web.suivi")
 
 M = {}
 
@@ -78,10 +79,7 @@ accueil = (jete, adresse_git) ->
     etat = gravure.etat(contexte.racine, d.nom)
     d.etat = etat.etat
     d.pdf = acces.chemin_apercu(d.nom, etat, reglages) != nil
-  auteur = { nom: "", courriel: "" }
-  ok, suivi = pcall(require, "scriptorium.web.suivi")
-  if ok
-    auteur = suivi.lire_auteur(contexte.racine)
+  auteur = suivi.lire_auteur(contexte.racine)
   requete.html(page_accueil.accueil({
     documents: liste,
     grandeurs: (contexte.depot and donnees.grandeurs(contexte.racine)) or {},
@@ -246,6 +244,9 @@ M.routes = () ->
             reparti = p.reparti[1]
             if not message and reparti and reparti\match("^%d+$")
               message = "Fichier réparti en " .. reparti .. " parties."
+            avis = p.avis[1]
+            if not message and avis == "source-exemple"
+              message = "Aucun fichier .sil utilisable n’a été trouvé à la racine du dépôt récupéré (les noms avec espaces ou accents ne sont pas acceptés). Un document d’exemple a été ajouté : vous pouvez choisir le bon fichier depuis « Suivi »."
             mode = acces.mode_apercu(p, partie, false)
             page_document(nom, nil, nil, partie, fichier, message, mode)
           ,

@@ -53,8 +53,11 @@ M.routes = () ->
           message = (type(resultat) == "table" and resultat.message) or tostring(resultat)
           erreur_recuperation(message, adresse)
           return
-        nom = resultat
-        requete.rediriger("/doc?nom=" .. nom)
+        nom = resultat.nom or resultat
+        suffixe = ""
+        if type(resultat) == "table" and resultat.avertissement == "source-exemple"
+          suffixe = "&avis=source-exemple"
+        requete.rediriger("/doc?nom=" .. nom .. suffixe)
 
       ["/suivi/commencer"]: (nom, _p) ->
         acces.exiger_libre()
