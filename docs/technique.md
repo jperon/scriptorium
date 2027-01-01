@@ -706,6 +706,18 @@ y est lié, aucun programme `scoretk` n'est nécessaire.
 - `lua/` : ce qui remplace le binaire Rust et les modules absents
   (`justenoughicu`, `justenoughfontconfig`, `rusile`, `bit`, cales Lua 5.4).
 
+Git est embarqué dans `/zip/git` (`git`, `git-remote-http` et
+`share/ca-bundle.crt`, sans `git-remote-https`) pour le module
+`scriptorium.depot_git` : au premier usage, ses programmes sont copiés
+dans le dossier des outils (`git-2.98.0/`, avec `git-home/`),
+`git-remote-https` y venant d'une copie de `git-remote-http`. C'est un
+programme séparé sous GPL version 2, lancé comme sous-processus et non
+lié à Scriptorium ; ses licences et `SOURCES.txt` (version et adresses
+des sources de git, curl, mbedtls et zlib) sont dans
+`/zip/LICENCES/git/`. Tests : `tests/git.sh` sur la dérivation portable
+et `tests/depot-git.sh`, qui essaie le git embarqué quand `DOSSIER_GIT`
+est omis (vérification `depot-git` du flake).
+
 Les révisions de sile-gabc, sile-lilypond et scoretk sont fixées dans
 `flake.nix` ; pour en essayer d'autres : `--override-input <entrée> …`. Une
 gravure se sert toujours de la version embarquée, même si le dossier du document
