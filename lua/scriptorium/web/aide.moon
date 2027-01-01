@@ -24,6 +24,8 @@ PAGES = {
     resume: "Créer le livre, modifier son texte, ajouter un chant et le graver." },
   { id: "ranger", titre: "Retrouver, copier, sauvegarder",
     resume: "Renommer, dupliquer, corbeille, dossiers, sauvegarde et police jointe." },
+  { id: "suivi", titre: "Partager et travailler à plusieurs",
+    resume: "Récupérer un document, enregistrer des versions, recevoir, envoyer et essayer une variante." },
   { id: "problemes", titre: "Quand quelque chose ne va pas",
     resume: "Les messages fréquents, leur cause et ce qu'il faut faire." },
   { id: "lexique", titre: "Lexique",

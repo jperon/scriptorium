@@ -5,7 +5,8 @@ sile-gabc, gabc-engine et l'application Scriptorium (namespace Lua
 `lua/scriptorium`). Il sert à composer et imprimer des documents de l'église :
 feuilles de chants, partitions, feuilles de messe et documents basés sur un
 modèle de document externe désigné par un chemin, pour quelques jours ou pour
-l'année, avec une interface dans le navigateur.
+l'année, avec une interface dans le navigateur. Les documents libres peuvent aussi
+être suivis en git (historique, partage, branches) depuis l'interface.
 
 ## Lancer Scriptorium
 

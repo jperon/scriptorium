@@ -153,6 +153,7 @@ trap 'exit 143' TERM
 echec () {
   echo "suivi-echanges : $*" >&2
   if [ -f "$travail/reponse" ]; then
+    cp "$travail/reponse" /tmp/last_resp.html 2>/dev/null || true
     echo "--- réponse (début) ---" >&2
     head -c 800 "$travail/reponse" >&2 || true
     echo >&2
@@ -415,6 +416,7 @@ code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin:
 [ "$code" = "409" ] || [ "$code" = "400" ] || echec "envoi refusé (branche avancée) : code $code attendu 409/400"
 contient 'Recev'
 
+
 # --- Scénario points 3 et 7 (document séparé) ---
 # Nouveau document pour ne pas dépendre de l'état précédent.
 poster 303 /suivi/recuperer --data-urlencode "adresse=$url_git" --data "titre=Partage2" --data "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "nom_auteur=Auteur Test" --data "courriel=auteur@example.com" --data "confirmer=0" --data "retenir=1" -D "$travail/entetes2"
@@ -536,6 +538,26 @@ code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin:
 [ "$code" = "403" ] || echec "Origin étrangère envoyer : code $code attendu 403"
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: http://exemple.invalid" -X POST "$url/suivi/recevoir?nom=$nom" -d '')
 [ "$code" = "403" ] || echec "Origin étrangère recevoir : code $code attendu 403"
+
+# --- Point a : refus serveur (pre-receive) affiche le message ---
+# document propre pour éviter les effets des scénarios précédents
+poster 303 /suivi/recuperer --data-urlencode "adresse=$url_git" --data "titre=Doc hook" --data "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "nom_auteur=Auteur Test" --data "courriel=auteur@example.com" --data "confirmer=0" --data "retenir=1" -D "$travail/entetesh"
+grep -qi '^location: /doc?nom=' "$travail/entetesh" || echec "récupération doc hook échouée"
+nomh=$(grep -i '^location:' "$travail/entetesh" | tr -d '\r' | sed 's/.*nom=//')
+mkdir -p "$travail/serveur-git/depot.git/hooks"
+cat > "$travail/serveur-git/depot.git/hooks/pre-receive" <<'HOOK'
+#!/bin/sh
+echo "refus: branche protégée par le serveur" 1>&2
+exit 1
+HOOK
+chmod +x "$travail/serveur-git/depot.git/hooks/pre-receive"
+echo "hook test" >> "$travail/donnees/documents/$nomh/libre/README.txt"
+poster 303 "/suivi/enregistrer?nom=$nomh" --data-urlencode "chemin=README.txt" --data-urlencode "message=test hook" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nomh" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1")
+[ "$code" = "409" ] || [ "$code" = "400" ] || echec "hook pre-receive : code $code attendu 409/400"
+contient 'refus'
+contient 'protégée'
+rm -f "$travail/serveur-git/depot.git/hooks/pre-receive"
 
 # --- Autre origine ne reçoit jamais le jeton ---
 # On retient un jeton pour une adresse A, puis on règle une autre adresse B (autre origine) :

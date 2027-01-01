@@ -43,6 +43,12 @@ page_suivi = (nom, opts) ->
     for k, v in pairs(opts)
       d[k] = v
   if dep
+    _reglages_b, _depot_b, brs, berr = suivi.lister_branches(contexte.racine, nom)
+    if brs
+      d.branches = brs.locales
+      d.branche_defaut = brs.defaut
+    else
+      d.erreur_branches = berr
     _reglages, _depot, infos, err = suivi.infos_echange(contexte.racine, nom)
     if infos
       d.fichiers = infos.etat and infos.etat.fichiers or {}
@@ -56,6 +62,7 @@ page_suivi = (nom, opts) ->
       d.utilisateur_origine = infos.utilisateur_origine
       d.jeton_fourche = infos.jeton_fourche
       d.utilisateur_fourche = infos.utilisateur_fourche
+      d.meme_origine_fourche = infos.meme_origine
     else
       d.erreur_etat = err
     d.sils = suivi.sources_disponibles(contexte.racine, nom)
@@ -132,8 +139,25 @@ M.routes = () ->
           d.erreur_diff = err
         requete.html(pages_suivi.page_differences(d))
 
+      ["/suivi/comparer"]: (nom, p) ->
+        acces.exiger_libre()
+        reglages = donnees.reglages(contexte.racine, nom)
+        de = p.de[1] or ""
+        a = p.a[1] or ""
+        d = { nom: nom, titre: documents.titre(reglages, nom), de: de, a: a }
+        if de == "" or a == ""
+          d.erreur_diff = "Choisissez deux branches à comparer."
+        else
+          res, err = suivi.comparer_branches(contexte.racine, nom, de, a)
+          if res
+            d.diff = res
+          else
+            d.erreur_diff = err
+        requete.html(pages_suivi.page_comparer(d))
+
     },
     POST: {
+
       ["/suivi/reculer-confirmer"]: (nom, p) ->
         acces.exiger_libre()
         reglages = donnees.reglages(contexte.racine, nom)
@@ -361,7 +385,7 @@ M.routes = () ->
             requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre, jeton_fourni: erreur.jeton_fourni, jeton_refuse: erreur.jeton_refuse }), 403)
             return
           if type(erreur) == "table" and (erreur.cause == "pousse" or erreur.cause == "retard")
-            requete.html(pages_suivi.page_pousse_refusee({ nom: nom, titre: titre }), 409)
+            requete.html(pages_suivi.page_pousse_refusee({ nom: nom, titre: titre, cause: erreur.cause, message: erreur.message }), 409)
             return
           if type(erreur) == "table"
             code = 400
@@ -397,6 +421,101 @@ M.routes = () ->
           adresse = suivi.adresse_envoi(d) or suivi.adresse_origine(d) or ""
         if adresse != ""
           suivi.oublier_jeton(adresse)
+        requete.rediriger("/suivi/git?nom=" .. nom)
+
+      ["/suivi/branche-creer"]: (nom, p) ->
+        acces.exiger_libre()
+        branche = p.branche[1] or ""
+        ok, res = pcall(suivi.creer_branche, contexte.racine, nom, branche)
+        if not ok
+          err = res
+          if type(err) == "table"
+            requete.html(pages.page("Branche impossible", { pages.erreur(err.message or "Impossible de créer la branche."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), err.code or 400)
+            return
+          error(err, 0)
+        requete.rediriger("/suivi/git?nom=" .. nom)
+
+      ["/suivi/branche-changer"]: (nom, p) ->
+        acces.exiger_libre()
+        branche = p.branche[1] or ""
+        ok, err = pcall(suivi.changer_branche, contexte.racine, nom, branche)
+        if not ok
+          e = err
+          if type(e) == "table"
+            requete.html(pages.page("Changement de branche impossible", { pages.erreur(e.message or "Impossible de changer de branche."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
+            return
+          error(e, 0)
+        requete.rediriger("/suivi/git?nom=" .. nom)
+
+      ["/suivi/branche-supprimer-confirmer"]: (nom, p) ->
+        acces.exiger_libre()
+        branche = p.branche[1] or ""
+        reglages = donnees.reglages(contexte.racine, nom)
+        titre = documents.titre(reglages, nom)
+        -- refuser courante/principale tôt
+        _r, _d, brs = suivi.lister_branches(contexte.racine, nom)
+        if brs
+          courante = nil
+          for _, b in ipairs(brs.locales or {})
+            if b.courante
+              courante = b.nom
+          defaut = brs.defaut
+          unless defaut
+            for _, b in ipairs(brs.locales or {})
+              if b.nom == "main" or b.nom == "master"
+                defaut = b.nom
+                break
+          if branche == courante
+            donnees.refus("Impossible de supprimer la branche sur laquelle vous êtes.")
+          if defaut and branche == defaut
+            donnees.refus("Impossible de supprimer la branche principale.")
+        ok, uniques = pcall(suivi.compter_versions_uniques, contexte.racine, nom, branche)
+        if not ok
+          e = uniques
+          if type(e) == "table"
+            requete.html(pages.page("Suppression impossible", { pages.erreur(e.message or "Impossible."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
+            return
+          error(e, 0)
+        requete.html(pages_suivi.page_confirmer_supprimer_branche({ nom: nom, titre: titre, branche: branche, unique: (type(uniques) == "number" and uniques > 0) and uniques or nil }))
+
+      ["/suivi/branche-supprimer"]: (nom, p) ->
+        acces.exiger_libre()
+        branche = p.branche[1] or ""
+        ok, res, err = pcall(suivi.supprimer_branche, contexte.racine, nom, branche)
+        if not ok
+          e = res
+          if type(e) == "table"
+            requete.html(pages.page("Suppression impossible", { pages.erreur(e.message or "Impossible de supprimer la branche."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
+            return
+          error(e, 0)
+        if not res
+          -- refus (pas fusionnée) : demander confirmation forcée
+          e = err
+          if type(e) == "table" and (e.cause == "refuse" or e.cause == "pousse")
+            -- proposer suppression forcée
+            reglages = donnees.reglages(contexte.racine, nom)
+            titre = documents.titre(reglages, nom)
+            uniques = 0
+            ok2, u2 = pcall(suivi.compter_versions_uniques, contexte.racine, nom, branche)
+            if ok2 and type(u2) == "number"
+              uniques = u2
+            requete.html(pages_suivi.page_confirmer_supprimer_branche({ nom: nom, titre: titre, branche: branche, unique: uniques > 0 and uniques or 1, force: true }), 409)
+            return
+          if type(e) == "table"
+            requete.html(pages.page("Suppression impossible", { pages.erreur(e.message or "Impossible de supprimer la branche."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
+            return
+        requete.rediriger("/suivi/git?nom=" .. nom)
+
+      ["/suivi/branche-supprimer-forcer"]: (nom, p) ->
+        acces.exiger_libre()
+        branche = p.branche[1] or ""
+        ok, err = pcall(suivi.forcer_supprimer_branche, contexte.racine, nom, branche)
+        if not ok
+          e = err
+          if type(e) == "table"
+            requete.html(pages.page("Suppression impossible", { pages.erreur(e.message or "Impossible de supprimer la branche."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), e.code or 400)
+            return
+          error(e, 0)
         requete.rediriger("/suivi/git?nom=" .. nom)
     },
   }

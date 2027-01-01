@@ -232,6 +232,65 @@ M.page_suivi = (d) ->
         }
       }
 
+  -- Branches
+  corps[#corps + 1] = h.h2 "Branches"
+  corps[#corps + 1] = h.p { class: "note", "Une branche est une variante du document, pour essayer sans toucher au reste." }
+  if d.erreur_branches
+    corps[#corps + 1] = pages.erreur(d.erreur_branches)
+  else
+    branches = d.branches or {}
+    if #branches > 0
+      liste_b = { class: "historique-versions" }
+      for _, b in ipairs(branches)
+        marque = ""
+        if b.courante
+          marque = " (branche courante)"
+        if d.branche_defaut and b.nom == d.branche_defaut
+          marque = marque .. " — branche principale"
+        if b.avance and b.avance > 0
+          marque = marque .. " — " .. tostring(b.avance) .. " version(s) pas encore envoyée(s)"
+        ligne = {
+          h.code(E(b.nom)),
+          h.span { class: "note", " — " .. E(date_locale(b.temps)) .. " — " .. E(b.sujet or "") .. E(marque) },
+        }
+        unless b.courante
+          form_pass = { method: "post", action: "/suivi/branche-changer?nom=" .. E(d.nom) }
+          form_pass[#form_pass + 1] = h.input { type: "hidden", name: "branche", value: E(b.nom) }
+          form_pass[#form_pass + 1] = h.button { type: "submit", class: "discret", "Passer sur cette branche" }
+          ligne[#ligne + 1] = " "
+          ligne[#ligne + 1] = h.form(form_pass)
+        if not b.courante and not (d.branche_defaut and b.nom == d.branche_defaut)
+          form_sup = { method: "post", action: "/suivi/branche-supprimer-confirmer?nom=" .. E(d.nom) }
+          form_sup[#form_sup + 1] = h.input { type: "hidden", name: "branche", value: E(b.nom) }
+          form_sup[#form_sup + 1] = h.button { type: "submit", class: "discret danger", "Supprimer…" }
+          ligne[#ligne + 1] = " "
+          ligne[#ligne + 1] = h.form(form_sup)
+        liste_b[#liste_b + 1] = h.li(ligne)
+      corps[#corps + 1] = h.ul(liste_b)
+
+    form_creer = { method: "post", action: "/suivi/branche-creer?nom=" .. E(d.nom) }
+    form_creer[#form_creer + 1] = h.label { ["for"]: "nouvelle-branche", "Nom de la nouvelle branche" }
+    form_creer[#form_creer + 1] = h.input { type: "text", id: "nouvelle-branche", name: "branche", value: "" }
+    form_creer[#form_creer + 1] = h.button { type: "submit", class: "principal", "Créer une branche" }
+    corps[#corps + 1] = h.form(form_creer)
+
+    -- comparer
+    if #(d.branches or {}) >= 2
+      form_cmp = { method: "get", action: "/suivi/comparer" }
+      form_cmp[#form_cmp + 1] = h.input { type: "hidden", name: "nom", value: E(d.nom) }
+      form_cmp[#form_cmp + 1] = h.p "Comparer deux branches (ce que B change par rapport à A)."
+      opts_a = {}
+      opts_b = {}
+      for i, b in ipairs(d.branches or {})
+        opts_a[#opts_a + 1] = h.option { value: E(b.nom), selected: (i == 1) and "selected" or nil, E(b.nom) }
+        opts_b[#opts_b + 1] = h.option { value: E(b.nom), selected: (i == 2 or (i == 1 and #(d.branches or {}) == 1)) and "selected" or nil, E(b.nom) }
+      form_cmp[#form_cmp + 1] = h.label { ["for"]: "cmp-de", "Branche A" }
+      form_cmp[#form_cmp + 1] = h.select({ id: "cmp-de", name: "de" }, opts_a)
+      form_cmp[#form_cmp + 1] = h.label { ["for"]: "cmp-a", "Branche B" }
+      form_cmp[#form_cmp + 1] = h.select({ id: "cmp-a", name: "a" }, opts_b)
+      form_cmp[#form_cmp + 1] = h.button { type: "submit", "Comparer" }
+      corps[#corps + 1] = h.form(form_cmp)
+
   -- Échanges (distant)
   corps[#corps + 1] = h.h2 "Échanges"
   if not d.origine
@@ -271,17 +330,20 @@ M.page_suivi = (d) ->
     }
     if d.fourche
       form_recevoir[#form_recevoir + 1] = h.p { class: "note", "Copie personnelle : " .. E(d.fourche) }
-      unless d.jeton_fourche
-        form_recevoir[#form_recevoir + 1] = h.label { ["for"]: "jeton-recv-fourche", "Jeton de la copie personnelle (si nécessaire)" }
-        form_recevoir[#form_recevoir + 1] = h.input { type: "password", id: "jeton-recv-fourche", name: "jeton_fourche", autocomplete: "off" }
-        form_recevoir[#form_recevoir + 1] = h.label { ["for"]: "util-recv-fourche", "Nom d’utilisateur (copie personnelle)" }
-        form_recevoir[#form_recevoir + 1] = h.input { type: "text", id: "util-recv-fourche", name: "utilisateur_fourche", value: E(d.utilisateur_fourche or "") }
-        form_recevoir[#form_recevoir + 1] = h.label {
-          h.input { type: "checkbox", name: "retenir_fourche", value: "1", checked: "checked" },
-          " Retenir le jeton de la copie personnelle"
-        }
+      if d.meme_origine_fourche
+        form_recevoir[#form_recevoir + 1] = h.p { class: "note", "Le même jeton sert pour le dépôt partagé et la copie personnelle (même site)." }
       else
-        form_recevoir[#form_recevoir + 1] = h.p { class: "note", "Un jeton est retenu pour la copie personnelle." }
+        unless d.jeton_fourche
+          form_recevoir[#form_recevoir + 1] = h.label { ["for"]: "jeton-recv-fourche", "Jeton de la copie personnelle (si nécessaire)" }
+          form_recevoir[#form_recevoir + 1] = h.input { type: "password", id: "jeton-recv-fourche", name: "jeton_fourche", autocomplete: "off" }
+          form_recevoir[#form_recevoir + 1] = h.label { ["for"]: "util-recv-fourche", "Nom d’utilisateur (copie personnelle)" }
+          form_recevoir[#form_recevoir + 1] = h.input { type: "text", id: "util-recv-fourche", name: "utilisateur_fourche", value: E(d.utilisateur_fourche or "") }
+          form_recevoir[#form_recevoir + 1] = h.label {
+            h.input { type: "checkbox", name: "retenir_fourche", value: "1", checked: "checked" },
+            " Retenir le jeton de la copie personnelle"
+          }
+        else
+          form_recevoir[#form_recevoir + 1] = h.p { class: "note", "Un jeton est retenu pour la copie personnelle." }
     form_recevoir[#form_recevoir + 1] = h.div {
       h.button { type: "submit", class: "principal", onclick: "this.disabled=true;this.textContent='En cours…';this.form.submit()", "Recevoir les nouveautés" }
     }
@@ -597,6 +659,8 @@ M.page_conflit_reception = (d) ->
       liste[#liste + 1] = h.li(h.code(E(f)))
     corps[#corps + 1] = h.p "Fichiers concernés :"
     corps[#corps + 1] = h.ul(liste)
+  if d.avertissement_fourche
+    corps[#corps + 1] = pages.erreur(d.avertissement_fourche)
   corps[#corps + 1] = h.p "Conseil : envoyez votre branche de travail, puis réglez le conflit sur le site du dépôt (la forge)."
   pages.page("Conflit — " .. d.titre, corps)
 
@@ -638,9 +702,15 @@ M.page_acces_origine = (d) ->
 M.page_pousse_refusee = (d) ->
   corps = {
     h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
-    h.p { h.strong "L’envoi a été refusé parce que le dépôt distant a avancé." },
-    h.p "Recevez d’abord les nouveautés, puis réessayez d’envoyer."
   }
+  if d.cause == "retard"
+    corps[#corps + 1] = h.p { h.strong "L’envoi a été refusé parce que le dépôt distant a avancé." }
+    corps[#corps + 1] = h.p "Recevez d’abord les nouveautés, puis réessayez d’envoyer."
+  else
+    corps[#corps + 1] = h.p { h.strong "L’envoi a été refusé par le serveur." }
+    if d.message and d.message != ""
+      corps[#corps + 1] = h.p(E(d.message))
+    corps[#corps + 1] = h.p { class: "note", "Le serveur a refusé cette mise à jour. Si la branche distante a avancé, recevez d’abord les nouveautés." }
   pages.page("Envoi refusé — " .. d.titre, corps)
 
 M.page_reception = (d) ->
@@ -654,5 +724,39 @@ M.page_reception = (d) ->
   if d.avertissement_fourche
     corps[#corps + 1] = pages.erreur(d.avertissement_fourche)
   pages.page("Réception — " .. d.titre, corps)
+
+
+M.page_comparer = (d) ->
+  corps = {
+    h.style(style_diff),
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+    h.p { "Comparaison : ce que ", h.code(E(d.a or "")), " change par rapport à ", h.code(E(d.de or "")), "." },
+    h.p { h.a { href: "/suivi/comparer?nom=" .. E(d.nom) .. "&de=" .. encoder_url(d.a or "") .. "&a=" .. encoder_url(d.de or ""), "Inverser le sens" } },
+  }
+  if d.erreur_diff
+    corps[#corps + 1] = pages.erreur(d.erreur_diff)
+  else
+    corps[#corps + 1] = rendu_diff(d.diff)
+  pages.page("Comparer des branches — " .. d.titre, corps)
+
+M.page_confirmer_supprimer_branche = (d) ->
+  corps = {
+    h.p { h.a { href: lien_suivi(d.nom), "Retour au suivi" } },
+    h.p { "Supprimer la branche ", h.code(E(d.branche)), " ?" },
+  }
+  if d.unique
+    corps[#corps + 1] = h.p { class: "erreur", "Attention : cette branche contient " .. tostring(d.unique) .. " version(s) qui ne sont présentes nulle part ailleurs. Elles seront perdues si vous la supprimez." }
+  else
+    corps[#corps + 1] = h.p { class: "note", "Cette branche ne contient pas de version propre à elle seule (ou ses versions sont déjà ailleurs)." }
+  corps[#corps + 1] = h.p { class: "note", "La copie sur le dépôt partagé (si elle existe) n’est pas supprimée." }
+  action = d.force and "/suivi/branche-supprimer-forcer?nom=" .. E(d.nom) or "/suivi/branche-supprimer?nom=" .. E(d.nom)
+  libelle = d.force and "Supprimer quand même" or "Supprimer la branche"
+  form = { method: "post", action: action }
+  form[#form + 1] = h.input { type: "hidden", name: "branche", value: E(d.branche) }
+  form[#form + 1] = h.button { type: "submit", class: "danger", libelle }
+  form[#form + 1] = " "
+  form[#form + 1] = h.a { href: lien_suivi(d.nom), "Ne rien faire" }
+  corps[#corps + 1] = h.form(form)
+  pages.page("Supprimer une branche — " .. d.titre, corps)
 
 return M
