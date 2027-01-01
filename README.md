@@ -10,7 +10,7 @@ l'année, avec une interface dans le navigateur.
 ## Lancer Scriptorium
 
 ```sh
-sh scriptorium.com
+sh ./scriptorium.com
 ```
 
 L'interface démarre et le navigateur s'ouvre sur `http://127.0.0.1:<port>/`.
@@ -18,7 +18,7 @@ Sans option, le premier port libre de 8080 à 8099 est pris. On peut aussi
 préciser le dossier de données, le port et l'adresse :
 
 ```sh
-sh scriptorium.com web --donnees DOSSIER --port 8080 --sans-navigateur
+sh ./scriptorium.com web --donnees DOSSIER --port 8080 --sans-navigateur
 ```
 
 Trois gravures peuvent tourner en même temps, y compris plusieurs parties d'un
@@ -26,7 +26,26 @@ même document et le maître en parallèle ; `--gravures=N` fixe un autre nombre
 (entier ≥ 1, voir `docs/technique.md`).
 
 Sur Linux, si le double-clic affiche « Exec format error », lancez le fichier
-avec `sh scriptorium.com` (voir le guide et `docs/technique.md`).
+avec `sh ./scriptorium.com` (voir le guide et `docs/technique.md`).
+
+## Télécharger
+
+| Machine | Fichier | Premier lancement |
+|---|---|---|
+| Toutes plateformes | `scriptorium.com` | `sh ./scriptorium.com` |
+| Linux x86_64 | `scriptorium-linux-x86_64` | `chmod +x scriptorium-linux-x86_64`, puis `./scriptorium-linux-x86_64` |
+| Linux ARM64 | `scriptorium-linux-arm64` | `chmod +x scriptorium-linux-arm64`, puis `./scriptorium-linux-arm64` |
+| macOS Intel | `scriptorium-macos-x86_64` | `chmod +x scriptorium-macos-x86_64`, puis `./scriptorium-macos-x86_64` ; si macOS refuse, retirer la quarantaine (`xattr -d com.apple.quarantine …`) |
+| macOS Apple Silicon | `scriptorium-macos-arm64.tar.gz` | décompresser, puis `xattr -dr com.apple.quarantine scriptorium-macos-arm64`, `chmod +x scriptorium-macos-arm64/scriptorium` et lancer `./scriptorium-macos-arm64/scriptorium` |
+| Windows | `scriptorium-windows-x86_64.exe` | double-clic ; l'avertissement SmartScreen peut demander « Exécuter quand même » |
+
+Sous Linux et macOS, le binaire universel se lance aussi avec `sh ./scriptorium.com` ;
+sous Windows il n'y a pas de `sh` : renommer le fichier en `.exe` ou prendre
+le fichier Windows. Les binaires dédiés évitent l'étape `sh` et, sous macOS
+Apple Silicon, le chargeur est copié une fois dans le dossier temporaire.
+Sous macOS Apple Silicon, le binaire universel exige les outils en ligne de
+commande de Xcode (`xcode-select --install`), car il compile son chargeur au
+premier lancement ; l'archive dédiée n'en a pas besoin.
 
 ## Modèle de document
 

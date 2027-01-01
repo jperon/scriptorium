@@ -95,8 +95,19 @@ demarrer () {
       "$exe_lance" web --sans-navigateur --donnees "$travail/donnees" \
         --modele "$modele" --port "$port" > "$travail/serveur.log" 2>&1 &
     else
-      sh "$exe" web --sans-navigateur --donnees "$travail/donnees" \
-        --modele "$modele" --port "$port" > "$travail/serveur.log" 2>&1 &
+      case "$(uname -s 2>/dev/null)" in
+        MINGW*|MSYS*|CYGWIN*) "$exe" web --sans-navigateur --donnees "$travail/donnees" \
+          --modele "$modele" --port "$port" > "$travail/serveur.log" 2>&1 & ;;
+        *)
+          if [ "$(head -c 2 "$exe" 2>/dev/null)" = "MZ" ]; then
+            sh "$exe" web --sans-navigateur --donnees "$travail/donnees" \
+              --modele "$modele" --port "$port" > "$travail/serveur.log" 2>&1 &
+          else
+            "$exe" web --sans-navigateur --donnees "$travail/donnees" \
+              --modele "$modele" --port "$port" > "$travail/serveur.log" 2>&1 &
+          fi
+          ;;
+      esac
     fi
     serveur=$!
     set +m

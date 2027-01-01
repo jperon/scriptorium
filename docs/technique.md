@@ -22,8 +22,8 @@ qui grave des documents libres ou des documents basés sur un modèle de
 document externe désigné par un chemin.
 
 ```sh
-sh scriptorium.com document --modele /chemin/vers/modele --profil lutrin --periode avent -o avent   # écrire
-sh scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
+sh ./scriptorium.com document --modele /chemin/vers/modele --profil lutrin --periode avent -o avent   # écrire
+sh ./scriptorium.com grave avent/livre.sil                 # jusqu'au point fixe
 ```
 
 `document` écrit un dossier de document autonome en appelant le générateur Lua
@@ -90,7 +90,7 @@ seule passe.
 
 Un document découpé en fragments (`livre.sil` et ses `\include`, sans
 `\begin{document}` dans les fragments) se grave aussi niveau par niveau :
-`sh scriptorium.com grave partes/…/Adv1.sil` (éventuellement `--maitre AUTRE`
+`sh ./scriptorium.com grave partes/…/Adv1.sil` (éventuellement `--maitre AUTRE`
 pour un autre maître que `livre.sil`). La racine est le premier dossier
 ascendant qui contient un dossier `packages/<paquet>` (autre que `packages/gabc`) ;
 une enveloppe temporaire y est écrite avec le préambule du maître (jusqu'au
@@ -200,10 +200,10 @@ du modèle et se grave ensuite par `sile` ou `grave` sans modèle.
 ## Interface web
 
 ```sh
-sh scriptorium.com web [--donnees DOSSIER] [--modele CHEMIN] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
+sh ./scriptorium.com web [--donnees DOSSIER] [--modele CHEMIN] [--port N] [--gravures N] [--adresse ADRESSE] [--sans-navigateur]
 ```
 
-ou simplement `sh scriptorium.com` : l'interface démarre et le navigateur s'ouvre
+ou simplement `sh ./scriptorium.com` : l'interface démarre et le navigateur s'ouvre
 sur `http://127.0.0.1:<port>/` (`--sans-navigateur` ne l'ouvre pas). Sans
 `--port`, le premier port libre de 8080 à 8099 est pris ; avec `--port`, le
 port demandé. On y crée un document en lui donnant un titre libre et en
@@ -225,7 +225,7 @@ serveur écoute au réseau.
 Double-clic sous Linux : le format portable (APE) n'est exécutable directement
 que si le système l'enregistre (binfmt) ; sinon, « Exec format error ». Convertir
 une copie locale en ELF, à placer à côté de `donnees/` (elle ne tourne alors
-plus que sous Linux) : `sh scriptorium.com --assimilate`.
+plus que sous Linux) : `sh ./scriptorium.com --assimilate`.
 
 - Modèle : `--modele CHEMIN`, ou à défaut la clé `"modele"` de
   `<donnees>/scriptorium.json` (voir « Modèle de document »). Sans modèle
@@ -902,5 +902,35 @@ vers la forme `/D/…` par `lua/scriptorium/systeme.moon` (`chemin`, `convertir`
 les renommages passent par `systeme.renommer` (réessais courts sous Windows) ;
 les liens symboliques passent par `systeme.relier` (copie de repli sous
 Windows) ; sous Windows, le processus de gravure reprend les verrous avant de
-signaler « pret ». Sous macOS, éviter `timeout`, `cp --no-preserve` et
+signaler « pret ». Deux pièges propres à la gravure en arrière-plan sous
+Windows : `unix.setsid()` ne pose qu'un drapeau « sans console » dans le
+processus courant, que `fork` garde mais `execve` remet à zéro dans le nouveau
+programme, si bien que chaque programme de la chaîne appelle
+`systeme.garder_detache()` au démarrage (seulement si `SCRIPTORIUM_DETACHE`
+est non vide) ; et `unix.execve` peut rendre EACCES (win32 5) juste après la
+mort du père dans le double fork, d'où `systeme.execve` qui réessaie toutes
+les 20 ms pendant 3 s. Sous macOS, éviter `timeout`, `cp --no-preserve` et
 `realpath` dans les scripts.
+
+## Releases
+
+La construction continue et les releases sont pilotées par les workflows
+`.github/workflows/construire.yml`, `verifications.yml` et `rolling.yml`.
+
+- `construire.yml` (réutilisable) construit `scriptorium.com`, assimile les
+  variantes dédiées par plateforme avec `scripts/assimiler.sh`, puis lance
+  `tests/web-fumee.sh` sur six machines (universel puis dédié). Sous macOS
+  Apple Silicon, l'essai du dédié efface les chargeurs `.ape-*` et place un
+  faux `cc` en tête du `PATH`, pour prouver que Xcode n'est pas nécessaire.
+- `macos-arm` produit `scriptorium-macos-arm64.tar.gz` : le binaire
+  universel, le chargeur `ape` compilé depuis `ape-m1.c` de cosmocc, et un
+  script `scriptorium` qui installe ce chargeur dans
+  `${TMPDIR:-${HOME:-.}}/.ape-<version>` (version lue dans l'en-tête du
+  `.com`) avant de l'exécuter.
+- `rolling.yml` publie les variantes, `SHA256SUMS`, et
+  `git-sources.tar.gz` (sources de git 2.98.0, correctifs et `scripts/git.sh`)
+  sur la release `rolling` (master) ou versionnée (étiquettes `v*`).
+
+`scripts/assimiler.sh <scriptorium.com> <dossier>` exige `ASSIMILATE` et
+produit les cinq variantes assimilées/copiées, en contrôlant les nombres
+magiques et la lisibilité de `/zip`.

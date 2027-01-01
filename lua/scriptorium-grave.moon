@@ -1,3 +1,4 @@
+require("scriptorium.systeme").garder_detache()
 -- Point d'entrée de « scriptorium.com grave ».
 
 aide = [[

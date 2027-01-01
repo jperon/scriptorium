@@ -66,6 +66,43 @@ chemin_curl() {
   fi
 }
 
+# curl enveloppé : transforme les --data-urlencode "champ=valeur" dont la valeur
+# contient un octet non ASCII ou un retour à la ligne, en "champ@fichier"
+# (fichier temporaire, sans retour ajouté), pour que curl natif sous Windows
+# reçoive l'UTF-8 via un fichier plutôt que dans la ligne de commande.
+curl() {
+  local -a args=()
+  local prev="" arg champ valeur fichier nonascii
+  for arg in "$@"; do
+    if [ "$prev" = "--data-urlencode" ]; then
+      case "$arg" in
+        *=*)
+          champ=${arg%%=*}
+          valeur=${arg#*=}
+          nonascii=$(printf '%s' "$valeur" | LC_ALL=C tr -d '\000-\177')
+          case "$valeur" in
+            *$'\n'*) nonascii="x" ;;
+          esac
+          if [ -n "$nonascii" ]; then
+            fichier=$(mktemp)
+            printf '%s' "$valeur" > "$fichier"
+            args+=("$champ@$(chemin_curl "$fichier")")
+            prev=""
+            continue
+          fi
+          ;;
+      esac
+    fi
+    args+=("$arg")
+    prev="$arg"
+  done
+  if [ "${#args[@]}" -gt 0 ]; then
+    command curl "${args[@]}"
+  else
+    command curl
+  fi
+}
+
 git_http_backend=${GIT_HTTP_BACKEND:-}
 if [ -z "$git_http_backend" ] && command -v git >/dev/null 2>&1; then
   exec_path=$(git --exec-path 2>/dev/null || true)
@@ -120,8 +157,24 @@ trap 'exit 143' TERM
 echec () {
   echo "suivi : $*" >&2
   if [ -f "$travail/reponse" ]; then
-    echo "--- réponse (début) ---" >&2
-    head -c 400 "$travail/reponse" >&2 || true
+    echo "--- réponse ---" >&2
+    awk '
+      BEGIN { bloc = 0 }
+      {
+        l = tolower($0)
+        if (l ~ /<script/) { bloc = 1 }
+        if (l ~ /<style/) { bloc = 1 }
+        if (bloc == 1) {
+          if (l ~ /<\/script>/) { bloc = 0 }
+          if (l ~ /<\/style>/) { bloc = 0 }
+          next
+        }
+        print
+      }
+    ' "$travail/reponse" 2>/dev/null |
+      sed 's/<[^>]*>//g' |
+      tr -s ' \t\r\n' ' ' |
+      cut -c 1-600 >&2 || true
     echo >&2
   fi
   if [ -f "$travail/serveur.log" ]; then
@@ -198,10 +251,10 @@ demarrer () {
     port=$((20000 + (RANDOM % 20000)))
     url=http://127.0.0.1:$port
     set -m
-    if [ "$exe_lance" != "$exe" ]; then
-      "$exe_lance" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
-    else
+    if [ "$exe_lance" = "$exe" ] && [ "$(head -c 2 "$exe" 2>/dev/null)" = "MZ" ]; then
       sh "$exe" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
+    else
+      "$exe_lance" web --sans-navigateur --donnees "$travail/donnees" --port "$port" > "$travail/serveur.log" 2>&1 &
     fi
     serveur=$!
     set +m
@@ -285,7 +338,7 @@ grep -q '"etat":"fini"' "$travail/reponse" || echec "gravure non terminée"
 
 # PDF valide.
 obtenir 200 "/pdf?nom=$nom&apercu=1"
-"$python" -c "b=open('$travail/reponse','rb').read(); assert b.startswith(b'%PDF'), b[:8]"
+"$python" -c "import sys; b=open(sys.argv[1],'rb').read(); assert b.startswith(b'%PDF'), b[:8]" "$(chemin_python "$travail/reponse")"
 
 # Aucun fichier modifié après gravure.
 obtenir 200 "/suivi/git?nom=$nom"
@@ -557,13 +610,13 @@ contient 'nouveau.txt'
 rm -f "$travail/donnees/documents/$nom/libre/nouveau.txt"
 
 # Point 3 : empreinte périmée refusée (412), fichier inchangé ; bonne empreinte et sans empreinte acceptées.
-emp_doc=$("$python" -c "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$travail/donnees/documents/$nom/libre/livre.sil")
+emp_doc=$("$python" -c "import hashlib,sys; sys.stdout.write(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$travail/donnees/documents/$nom/libre/livre.sil")
 code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=PERDU" --data-urlencode "empreinte=0000mauvaise")
 [ "$code" = "412" ] || echec "empreinte fausse : code $code attendu 412"
 grep -q 'PERDU' "$travail/donnees/documents/$nom/libre/livre.sil" && echec "fichier écrasé malgré empreinte fausse"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$travail/donnees/documents/$nom/libre/livre.sil" --data-urlencode "empreinte=$emp_doc")
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$(chemin_curl "$travail/donnees/documents/$nom/libre/livre.sil")" --data-urlencode "empreinte=$emp_doc")
 [ "$code" = "204" ] || echec "bonne empreinte : code $code attendu 204"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$travail/donnees/documents/$nom/libre/livre.sil")
+code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$(chemin_curl "$travail/donnees/documents/$nom/libre/livre.sil")")
 [ "$code" = "204" ] || echec "sans empreinte : code $code attendu 204"
 
 # Point 4 : message de 200 caractères accentués accepté (comptage en caractères).

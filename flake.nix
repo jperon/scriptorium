@@ -529,6 +529,16 @@ PY
           $out/libexec/git-core/git-remote-https
       '';
 
+      # Archive des sources de git embarqué, pour publication.
+      sourcesGit = pkgs.runCommand "git-sources.tar.gz" { } ''
+        tmp=$(mktemp -d)
+        cp ${gitSources} "$tmp/git-2.98.0.tar.gz"
+        cp ${gitCorrectif} "$tmp/minimal.diff"
+        cp ${./scripts/git-windows.patch} "$tmp/git-windows.patch"
+        cp ${./scripts/git.sh} "$tmp/git.sh"
+        tar -czf $out -C "$tmp" git-2.98.0.tar.gz minimal.diff git-windows.patch git.sh
+      '';
+
       # Polices du test : une OpenType à contours CFF et une TrueType.
       polices = {
         SCRIPTORIUM_POLICE_OTF = "${pkgs.libertinus}/share/fonts/opentype/LibertinusSerif-Regular.otf";
@@ -701,6 +711,7 @@ PY
           policesModele
           git
           ;
+        git-sources = sourcesGit;
         natif-x86_64 = natifX86_64;
         natif-aarch64 = natifAarch64;
       };
