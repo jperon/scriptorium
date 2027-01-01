@@ -5,6 +5,8 @@
 
 M = {}
 
+systeme = require "scriptorium.systeme"
+
 -- Constantes de la conservation et de l'affichage des versions.
 DELAI_MIN = 5 * 60        -- une version au plus par tranche de 5 minutes
 MAX_VERSIONS = 30         -- versions gardées par fichier
@@ -181,7 +183,7 @@ garder_impl = (base, rel, ancien, force) ->
   unless f\close()
     unix.unlink(tmp)
     return nil
-  unless unix.rename(tmp, cible)
+  unless systeme.renommer(tmp, cible)
     unix.unlink(tmp)
     return nil
   elaguer(base, rel)

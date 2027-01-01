@@ -5,6 +5,7 @@
 -- POST ; les en-têtes Host (toujours) et Origin (POST) doivent désigner ce
 -- contexte.serveur, pour qu'aucune autre page du navigateur ne puisse s'en servir.
 
+systeme = require("scriptorium.systeme")
 contexte = require("scriptorium.web.contexte")
 requete = require("scriptorium.web.requete")
 acces = require("scriptorium.web.cible")
@@ -108,6 +109,8 @@ lire_arguments = (args) ->
       if not valeur
         i = i + 1
         valeur = args[i] or echec("valeur manquante pour " .. a)
+      if nom == "--donnees" or nom == "--modele"
+        valeur = systeme.chemin(valeur)
       if nom == "--gravures"
         n = valeur\match("^[0-9]+$") and math.tointeger(valeur)
         if not n or n < 1
@@ -162,7 +165,7 @@ lire_modele_configuration = (racine) ->
     echec("configuration invalide dans " .. chemin .. " : « modele » doit être un chemin (chaîne)")
   if config.modele == ""
     echec("configuration invalide dans " .. chemin .. " : « modele » ne peut pas être vide")
-  return config.modele
+  return systeme.chemin(config.modele)
 
 -- Valide le dossier du modèle, l'ouvre par depot et l'expose dans le contexte.
 configurer_modele = (modele) ->

@@ -604,8 +604,13 @@ plus que sous Linux) : `sh scriptorium.com --assimilate`.
   ce qui les exclut de toutes les gravures du document), son propre verrou
   `<cible>/.verrou-gravure` et son fichier « arreter » dans son dossier d'état
   (`etat.json`, `gravure.log`) ; `M.etat` y détecte une gravure interrompue.
-  Les verrous sont pris par le processus détaché avant `execve` et survivent à
-  celui-ci ; `SCRIPTORIUM_GRAVURES=N` est transmis au processus de gravure.
+  Les verrous sont pris par le processus détaché avant `execve` ; sous Windows,
+  quand le parent est déjà mort (double fork), l'ancien processus reste attardé
+  après `execve` jusqu'à la fin du nouveau et garderait ses descripteurs
+  ouverts : le lanceur ferme donc les verrous juste avant `execve` et le
+  processus de gravure les reprend (entre les deux, une autre gravure peut
+  prendre la place). `SCRIPTORIUM_GRAVURES=N` est transmis au processus de
+  gravure.
   `M.preparer_polices` réécrit chaque police de `fonts/` par remplacement
   atomique et sans effacement, et les enveloppes `.partie-<pid>.sil` portent le
   pid du fils de chaque gravure. Le cache `tmp-gabc` reste partagé entre
@@ -862,3 +867,32 @@ Côté navigateur, `web/src/sync.js` choisit le repère (point du PDF ou ligne d
 même fichier, premier repère de la ligne) ; le double-clic dans l'aperçu et
 Ctrl+clic (ou « ↔ PDF ») dans l'éditeur utilisent cette correspondance. Les PDF
 gravés avant cette fonction n'ont pas de repères.
+
+
+## Windows et macOS
+
+Scriptorium fonctionne aussi sous Windows (exécutable APE cosmopolitan) et sous
+macOS, sans changement de comportement sous Linux.
+
+Faits relevés sur de vraies machines Windows :
+`GetHostOs()` rend `"WINDOWS"` ; `fork`, `fork` imbriqué, `setsid`, `execve`,
+`pipe`, `poll`, `mapshared`, verrous `fcntl` entre processus, `symlink` (compte
+privilégié) et `rename` sur un fichier existant fermé fonctionnent ; `/bin/sh`
+n'existe pas (`unix.access` rend nil) mais `os.execute` et `io.popen` simples
+fonctionnent ; `unix.stat "D:/a"` et `"D:\\a"` fonctionnent, `unix.realpath "D:/a"`
+échoue (« Not supported »), `realpath "D:\\a"` rend un chemin faux
+(`<cwd>/D:\a`), `realpath "/D/a"` fonctionne ; `SCRIPTORIUM_EXE`, `getcwd` et
+les variables d'environnement PATH/TEMP/HOME sont déjà sous la forme `/D/…` ;
+quand le parent est déjà mort (double fork, notre cas), l'ancien processus
+reste vivant après `execve` jusqu'à la fin du nouveau, avec tous ses
+descripteurs ouverts (dont les verrous `fcntl` et les tubes) ; `unix.rename` vers un
+fichier ouvert par un autre (ou par soi) échoue (« Permission denied ») ; un
+compte ordinaire peut ne pas avoir le droit de créer un lien symbolique.
+
+Conséquences dans le code : les chemins reçus de l'utilisateur sont normalisés
+vers la forme `/D/…` par `lua/scriptorium/systeme.moon` (`chemin`, `convertir`) ;
+les renommages passent par `systeme.renommer` (réessais courts sous Windows) ;
+les liens symboliques passent par `systeme.relier` (copie de repli sous
+Windows) ; sous Windows, le processus de gravure reprend les verrous avant de
+signaler « pret ». Sous macOS, éviter `timeout`, `cp --no-preserve` et
+`realpath` dans les scripts.

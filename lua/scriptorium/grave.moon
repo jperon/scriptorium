@@ -12,6 +12,7 @@ inclusions = require("scriptorium.inclusions")
 processus = require("scriptorium.processus")
 coeurs = require("scriptorium.coeurs")
 lfs = require("lfs")
+systeme = require("scriptorium.systeme")
 
 AUX, RET, JOURNAL = "livre.aux", "retournements.tsv", "livre-sile.log"
 RAPPORT, ETAT, CACHE = "livre-rapport.tsv", "sil.etat", "tmp-gabc"
@@ -216,7 +217,8 @@ environnement = (racine, exclure_extra) ->
     ajouts.FONTCONFIG_FILE = racine .. "/fonts.conf"
   for _, dossier in ipairs({ ajouts.HOME, ajouts.XDG_CACHE_HOME, ajouts.TMPDIR })
     assert(unix.makedirs(dossier))
-  exclure = { GABC_ASYNC: true, GRADUALE_PASSE: true }
+  exclure = { GABC_ASYNC: true, GRADUALE_PASSE: true,
+    SCRIPTORIUM_VERROU_FD: true, SCRIPTORIUM_PLACE: true }
   for _, nom in ipairs(exclure_extra or {})
     exclure[nom] = true
   r = {}
@@ -255,7 +257,7 @@ supprimer_recursif = (chemin) ->
 ecrire_atomique = (chemin, donnees) ->
   tmp = chemin .. ".tmp-" .. tostring(unix.getpid())
   ecrire(tmp, donnees)
-  assert(os.rename(tmp, chemin))
+  assert(systeme.renommer(tmp, chemin))
 
 dossier_reprise_sections = (ctx) ->
   return (ctx.racine or assert(unix.getcwd())) .. "/.tmp/amorce-sections"
@@ -373,7 +375,7 @@ prechauffer = (ctx) ->
   for _, f in ipairs(FICHIERS_PASSE)
     cible = chemin(ctx, f)
     os.remove(cible)
-    os.rename(cible .. ".avant", cible)
+    systeme.renommer(cible .. ".avant", cible)
   return reussie
 
 identiques = (fichier, suffixe) ->
@@ -462,7 +464,7 @@ preparer_sdir = (document, sdir) ->
       src = document .. "/" .. nom
       dst = sdir .. "/" .. nom
       if not lfs.symlinkattributes(dst)
-        unix.symlink(src, dst)
+        systeme.relier(src, dst)
   for _, inp in ipairs({ "livre.aux", "pieces-mesures.tsv", "retournements.tsv",
     "livre-rapport.tsv", "pages.tsv" }) do
     cible = sdir .. "/" .. inp
@@ -1031,7 +1033,7 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
         bak = f .. ".avant"
         if existe(bak)
           os.remove(f)
-          os.rename(bak, f)
+          systeme.renommer(bak, f)
       if signal
         return 128 + signal
       dire(("grave : SILE a échoué à la passe %d (%s)")\format(i, chemin(ctx, JOURNAL)))
@@ -1103,7 +1105,7 @@ boucle = (ctx, passesMax, sectionsParalleles, cache_chaud) ->
             for _, f in ipairs({ aux, chemin(ctx, "pieces-mesures.tsv"), ret, chemin(ctx, "pages.tsv") })
               bak = f .. ".amorce-avant"
               if existe(bak)
-                os.rename(bak, f)
+                systeme.renommer(bak, f)
               else
                 os.remove(f)
               os.remove(bak)
@@ -1202,7 +1204,7 @@ graver_run = (options) ->
         bak = f .. ".sauvegarde"
         os.remove(bak)
         if existe(f)
-          os.rename(f, bak)
+          systeme.renommer(f, bak)
           sauvegardes[#sauvegardes + 1] = f
         os.remove(f .. ".avant")
       if not ctx.partie then supprimer_reprise_sections(ctx)
@@ -1214,7 +1216,7 @@ graver_run = (options) ->
         for _, f in ipairs(sauvegardes)
           os.remove(f)
           bak = f .. ".sauvegarde"
-          if existe(bak) then os.rename(bak, f)
+          if existe(bak) then systeme.renommer(bak, f)
     return r
   )
   if enveloppe

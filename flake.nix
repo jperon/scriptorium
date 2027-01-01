@@ -665,6 +665,16 @@ PY
             touch $out
           '';
 
+        # Test du module système (chemins, renommage, copie de repli).
+        systeme = pkgs.runCommand "scriptorium-test-systeme"
+          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            moonc -o systeme.lua ${./tests/systeme.moon}
+            sh ${scriptorium}/bin/scriptorium.com -i systeme.lua
+            touch $out
+          '';
+
         # Contrôle permanent des noms globaux dans le code MoonScript.
         globales = pkgs.runCommand "scriptorium-test-globales"
           { nativeBuildInputs = [ pkgs.luajitPackages.moonscript pkgs.luajitPackages.luacheck ]; }

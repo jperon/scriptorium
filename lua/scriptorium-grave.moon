@@ -105,6 +105,8 @@ verifier_jours_vides = (racine, depart) ->
     echec "Le jour " .. noms[1] .. " n’a encore aucun chant : ajoutez-en un depuis le plan (menu ⋯), puis gravez."
   echec "Les jours " .. table.concat(noms, ", ") .. " n’ont encore aucun chant : ajoutez-en un depuis le plan (menu ⋯), puis gravez."
 
+systeme = require "scriptorium.systeme"
+
 passes, async, sil, maitre, modele, sections_paralleles = "6", false, nil, nil, nil, "auto"
 i = 1
 while arg[i]
@@ -115,15 +117,15 @@ while arg[i]
   elseif a\match "^%-%-passes%-max="
     passes = a\match "=(.*)$"
   elseif a == "--maitre" or a == "--maître"
-    maitre = arg[i + 1] or echec "--maitre attend un chemin"
+    maitre = systeme.chemin(arg[i + 1] or echec "--maitre attend un chemin")
     i += 1
   elseif a\match "^%-%-ma[iî]tre="
-    maitre = a\match "=(.*)$"
+    maitre = systeme.chemin(a\match "=(.*)$")
   elseif a == "--modele"
-    modele = arg[i + 1] or echec "--modele attend un chemin"
+    modele = systeme.chemin(arg[i + 1] or echec "--modele attend un chemin")
     i += 1
   elseif a\match "^%-%-modele="
-    modele = a\match "=(.*)$"
+    modele = systeme.chemin(a\match "=(.*)$")
   elseif a == "--sections-paralleles"
     sections_paralleles = arg[i + 1] or echec "--sections-paralleles attend un nombre ou auto"
     i += 1
@@ -139,7 +141,7 @@ while arg[i]
   elseif sil
     echec "un seul document à la fois : " .. sil .. " et " .. a
   else
-    sil = a
+    sil = systeme.chemin(a)
   i += 1
 
 if not passes\match "^%d+$"
