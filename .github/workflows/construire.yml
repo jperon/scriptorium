@@ -194,6 +194,10 @@ jobs:
         shell: bash
         run: bash tests/suivi.sh "${{ steps.binaires.outputs.universel }}"
 
+      - name: Échanges avec le binaire universel
+        shell: bash
+        run: bash tests/suivi-echanges.sh "${{ steps.binaires.outputs.universel }}"
+
       - name: Essai avec le binaire dédié
         shell: bash
         run: |
@@ -211,3 +215,7 @@ jobs:
       - name: Suivi avec le binaire dédié
         shell: bash
         run: bash tests/suivi.sh "${{ steps.binaires.outputs.dedie }}"
+
+      - name: Échanges avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi-echanges.sh "${{ steps.binaires.outputs.dedie }}"

@@ -84,7 +84,7 @@ curl() {
             *$'\n'*) nonascii="x" ;;
           esac
           if [ -n "$nonascii" ]; then
-            fichier=$(mktemp)
+            fichier=$(mktemp "${travail}/curl.XXXXXX")
             printf '%s' "$valeur" > "$fichier"
             args+=("$champ@$(chemin_curl "$fichier")")
             prev=""
@@ -435,6 +435,16 @@ contient 'Ajout du texte'
 contient 'Auteur Test'
 contient 'Différences de cette version'
 contient '&lt;script&gt;'
+
+# Deux requêtes sur la même connexion (keep-alive) : la deuxième doit aussi marcher.
+command curl -s --max-time 20 \
+  -o "$travail/keep1" -w '%{http_code}\n' "$url/suivi/git?nom=$nom" \
+  -o "$travail/keep2" -w '%{http_code}\n' "$url/suivi/version?nom=$nom&id=$id1" > "$travail/keepcodes"
+codes_keep=$(tr -d '\r' < "$travail/keepcodes")
+echo "$codes_keep" | grep -q '200' || echec "keep-alive : première réponse pas 200 ($codes_keep)"
+[ "$(echo "$codes_keep" | grep -c '200')" -ge 2 ] || echec "keep-alive : deuxième réponse pas 200 ($codes_keep)"
+grep -q 'Historique des versions' "$travail/keep1" || echec "keep-alive : première page invalide"
+grep -q 'Différences de cette version' "$travail/keep2" || echec "keep-alive : deuxième page invalide (régression h écrasé ?)" 
 
 # Modifier deux fichiers, n'en enregistrer qu'un.
 cat > "$travail/donnees/documents/$nom/libre/livre.sil" <<'SIL'
