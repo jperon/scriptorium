@@ -39,6 +39,10 @@ ICONES = {
   continuer: { "📂", "Continuer" },
   pdf: { "📄", "PDF" },
   nouveau_document: { "➕", "Nouveau document" },
+  suivi: { "🔁", "Suivi" },
+  commencer_suivi: { "🔁", "Commencer le suivi" },
+  confirmer_gravure: { "✔", "J’ai confiance : graver" },
+  enregistrer_reglages: { "💾", "Enregistrer les réglages" },
 }
 
 M = { ICONES: ICONES }

@@ -71,19 +71,25 @@ creer_depuis_modele = (p) ->
 
 
 
-accueil = (jete) ->
+accueil = (jete, adresse_git) ->
   liste = documents.liste(contexte.racine)
   for _, d in ipairs(liste)
     reglages = donnees.reglages(contexte.racine, d.nom)
     etat = gravure.etat(contexte.racine, d.nom)
     d.etat = etat.etat
     d.pdf = acces.chemin_apercu(d.nom, etat, reglages) != nil
+  auteur = { nom: "", courriel: "" }
+  ok, suivi = pcall(require, "scriptorium.web.suivi")
+  if ok
+    auteur = suivi.lire_auteur(contexte.racine)
   requete.html(page_accueil.accueil({
     documents: liste,
     grandeurs: (contexte.depot and donnees.grandeurs(contexte.racine)) or {},
     local_seul: acces.sur_boucle_locale(),
     racine: contexte.racine,
     jete: documents.jete(contexte.racine, jete),
+    auteur: auteur,
+    adresse_git: adresse_git,
   }))
 
 
@@ -159,10 +165,11 @@ page_document = (nom, erreur, code, partie, fichier, message, apercu_mode) ->
     apercu: apercu, apercu_perime: acces.apercu_est_perime(nom, etat_ap, apercu, reglages, partie_ap),
     apercu_mode: mode, apercu_propre: apercu_propre, apercu_maitre: apercu_maitre,
     auto_graver_partie: auto_graver_partie,
-    erreur: erreur, message: message }
+    erreur: erreur, message: message, local_seul: acces.sur_boucle_locale() }
   if e
     d.editable = e
     d.modele = donnees.type(reglages) != "libre"
+    d.suivi = donnees.type(reglages) == "libre" and type(reglages.depot) == "table" and reglages.depot or nil
     if fichier
       d.source_nom = fichier
       d.source = donnees.lire_fichier(contexte.racine, nom, reglages, fichier)

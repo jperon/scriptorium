@@ -94,6 +94,35 @@ sans_modele = (racine) ->
     },
   }
 
+recuperer_git = (d) ->
+  return "" unless d.local_seul
+  auteur = d.auteur or { nom: "", courriel: "" }
+  h.details { class: "recuperer-git",
+    h.summary("Récupérer un document partagé (dépôt git)"),
+    h.form { method: "post", action: "/suivi/recuperer", id: "formulaire-recuperer-git",
+      h.p { class: "note avertissement",
+        "Un document peut contenir des programmes qui s’exécutent à la gravure : ne récupérez que des documents de personnes de confiance." },
+      h.label { ["for"]: "adresse-git", "Adresse du dépôt" },
+      h.input { type: "text", id: "adresse-git", name: "adresse", required: "required",
+        placeholder: "https://exemple.org/depot.git", autocomplete: "off", value: E(d.adresse_git or "") },
+      h.label { ["for"]: "titre-git", "Titre (facultatif)" },
+      h.input { type: "text", id: "titre-git", name: "titre", maxlength: "100", autocomplete: "off" },
+      h.label { ["for"]: "jeton-git", "Jeton d’accès (facultatif)" },
+      h.input { type: "password", id: "jeton-git", name: "jeton", autocomplete: "off" },
+      h.p { class: "note", "Seulement pour un dépôt privé ; il n’est pas enregistré." },
+      h.label { ["for"]: "nom-auteur-git", "Votre nom" },
+      h.input { type: "text", id: "nom-auteur-git", name: "nom_auteur", value: E(auteur.nom or ""), autocomplete: "name" },
+      h.label { ["for"]: "courriel-auteur-git", "Votre courriel" },
+      h.input { type: "text", id: "courriel-auteur-git", name: "courriel", value: E(auteur.courriel or ""), autocomplete: "email" },
+      h.p { class: "note", "Ce nom et ce courriel seront publics dans l’historique du document." },
+      h.label {
+        h.input { type: "checkbox", name: "confirmer", value: "1" },
+        " Me demander confirmation avant de graver une version récupérée" },
+      h.button { type: "submit", id: "bouton-recuperer-git", class: "principal", title: "Récupérer", ["aria-label"]: "Récupérer", "📥 Récupérer" },
+    },
+    h.script([[document.getElementById('formulaire-recuperer-git').addEventListener('submit',function(){var b=document.getElementById('bouton-recuperer-git');if(b){b.disabled=true;b.textContent='Récupération en cours…';}});]]),
+  }
+
 nouveau = (d) ->
   avec_modele = #d.grandeurs > 0
   cartes = { class: "cartes" }
@@ -106,7 +135,7 @@ nouveau = (d) ->
     if offert
       cartes[#cartes + 1] = carte modele, #cartes == 0
   if #cartes == 0
-    return sans_modele d.racine
+    return h.div { sans_modele(d.racine), recuperer_git(d) }
   h.div {
     h.form { method: "post", action: "/documents", class: "nouveau",
       h.label { ["for"]: "titre", "Titre" },
@@ -117,6 +146,7 @@ nouveau = (d) ->
       icones.bouton("creer", { type: "submit", class: "principal", avec_libelle: true }),
     },
     avec_modele and "" or sans_modele(d.racine),
+    recuperer_git(d),
   }
 
 -- d : { documents, grandeurs, local_seul, racine, jete }.

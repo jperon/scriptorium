@@ -978,9 +978,17 @@ M.libre = (d) ->
     if partie and partie != ""
       href = href .. "&amp;partie=" .. E(partie)
     options = h.span({ class: "options-barre" }, case_auto, icones.lien("actualiser_gregobase", { href: href }))
+  if d.local_seul
+    suivi_lien = icones.lien("suivi", { href: "/suivi/git?nom=" .. E(nom) })
+    options = h.span({ class: "options-barre" }, options, suivi_lien)
   refaire = bloc_refaire(nom, d.modele)
+  confirmation = ""
+  if d.suivi and d.suivi.a_confirmer
+    pages_suivi = require("scriptorium.web.pages_suivi")
+    confirmation = pages_suivi.encart_confirmation(nom)
   saisie = {
     M.erreur_document(erreur),
+    confirmation,
     h.form { method: "post", action: lien("/doc", nom, partie, fichier), id: FORMULAIRE, class: "saisie-source",
       h.input { type: "hidden", name: "empreinte", id: "empreinte-doc",
         value: E(d.empreinte or "") },
