@@ -33,7 +33,7 @@ if [ -z "$fichiers" ] || [ "$fichiers" = "0" ]; then
 fi
 
 # Noms globaux autorisés (sortie de luacheck, vérifiés légitimes).
-blanche="DecodeJson EncodeHex EncodeJson EncodeLua EscapeHtml EscapeParam Fetch GetBody GetHeader GetMethod GetParams GetPath SCRIPTORIUM_EXE SCRIPTORIUM_WEB LaunchBrowser Log ParseIp ProgramAddr ProgramBrand ProgramMaxPayloadSize ProgramPort ProgramTimeout SU SILE SetHeader SetStatus Sha1 Sha256 Write kLogError kLogWarn lfs loadstring unix unpack"
+blanche="DecodeJson EncodeBase64 EncodeHex EncodeJson EncodeLua EscapeHtml EscapeParam Fetch GetBody GetHeader GetHostOs GetMethod GetParams GetPath SCRIPTORIUM_EXE SCRIPTORIUM_WEB LaunchBrowser Log ParseIp ProgramAddr ProgramBrand ProgramMaxPayloadSize ProgramPort ProgramTimeout SU SILE SetHeader SetStatus Sha1 Sha256 Write kLogError kLogWarn lfs loadstring unix unpack"
 
 noms=$(printf '%s\n' "$sortie" | grep -E 'W1' | grep "variable '" | sed "s/.*variable '//;s/'.*//" | sort -u)
 inconnus=""

@@ -257,6 +257,9 @@ M.lancer = (racine, nom, serveur, partie) ->
   partie = normaliser_partie(partie)
   dossier = donnees.dossier(racine, nom)
   reglages = donnees.reglages(racine, nom)
+  depot = reglages and reglages.depot
+  if type(depot) == "table" and depot.a_confirmer == true
+    donnees.refus("Ce document récupéré doit être confirmé avant la gravure : ouvrez « Suivi » ou cliquez sur « J’ai confiance : graver » sur la page du document.", 403)
   e = donnees.editable(reglages)
   if not e
     donnees.refus("Ce document à modèle est encore en préparation : ouvrez-le et cliquez sur " ..
