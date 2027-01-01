@@ -27,6 +27,7 @@ case "$arch" in
 esac
 
 emplois=${NIX_BUILD_CORES:-2}
+ici=$(cd "$(dirname "$0")" && pwd)
 
 # Comme la recette mise au point à la main : cosmocc en tête du PATH, pour
 # <arch>-unknown-cosmo-cc, -ar et -strip. Il n'existe pas de ranlib par
@@ -65,6 +66,13 @@ mkdir "$travail/src/curl"
 tar -xf "$curl_archive" -C "$travail/src/curl" --strip-components=1
 (
   cd "$travail/src/curl"
+  # cosmocc 3.9.2 : PF_INET vaut 0 sous Windows au lieu de 2, tandis que
+  # AF_INET vaut bien 2. curl compare la famille des adresses à PF_INET, ce
+  # qui fait échouer toute seconde connexion au même hôte ; on utilise AF_INET.
+  sed -i 's/\bPF_INET\b/AF_INET/g' \
+    lib/vdns/dnscache.c lib/vdns/hostip4.c lib/vdns/hostip6.c lib/vdns/asyn-thrdd.c
+  grep -q 'dns->addr, AF_INET)' lib/vdns/dnscache.c
+  # --disable-threaded-resolver : pas de fil pour la résolution des noms.
   CFLAGS=-Os CPPFLAGS="-I$pre/include" LDFLAGS="-L$pre/lib" ./configure \
     --host="$arch-linux" --prefix="$pre" \
     --disable-shared --enable-static \
@@ -76,7 +84,7 @@ tar -xf "$curl_archive" -C "$travail/src/curl" --strip-components=1
     --disable-dict --disable-telnet --disable-tftp --disable-pop3 \
     --disable-imap --disable-smb --disable-smtp --disable-gopher \
     --disable-mqtt --disable-rtsp --disable-ipfs --disable-docs \
-    --disable-manual --disable-unix-sockets
+    --disable-manual --disable-unix-sockets --disable-threaded-resolver
   make -C lib -j"$emplois"
   make -C lib install
   make -C include install
@@ -90,6 +98,12 @@ tar -xf "$git_archive" -C "$travail/src/git" --strip-components=1
 (
   cd "$travail/src/git"
   patch -p1 <"$correctif"
+  # Sous Windows, fork() recopie le processus et échoue quand une adresse est
+  # déjà prise ; posix_spawn() lance directement le programme.
+  patch -p1 <"$ici/git-windows.patch"
+  # Pas de NO_POLL : compat/poll/poll.c de git définirait un symbole global
+  # poll avec les constantes de Linux, que curl, lié au même programme,
+  # appellerait avec celles de Windows : attente sans fin.
   cat >config.mak <<EOF
 CC = $arch-unknown-cosmo-cc
 AR = $arch-unknown-cosmo-ar
@@ -105,7 +119,6 @@ NO_OPENSSL = 1
 NO_EXPAT = 1
 NO_ICONV = 1
 NO_REGEX = 1
-NO_POLL = 1
 NO_PRECOMPILED_HEADER = 1
 NO_INSTALL_HARDLINKS = 1
 CSPRNG_METHOD = getrandom
@@ -116,6 +129,8 @@ CURL_CONFIG = $pre/bin/curl-config
 HAVE_SYNC_FILE_RANGE =
 CURL_LDFLAGS = -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz
 EOF
+  # NO_PTHREADS en aarch64 seulement : corrige macOS ARM.
+  if [ "$arch" = aarch64 ]; then echo "NO_PTHREADS = 1" >>config.mak; fi
   make -j"$emplois" git git-remote-http
 )
 
