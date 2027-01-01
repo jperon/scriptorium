@@ -42,18 +42,6 @@ errno_de = (err) ->
     return err
   return
 
-supprimer_dossier = (chemin) ->
-  attr = lfs and lfs.attributes(chemin, "mode")
-  if attr != "directory"
-    pcall(os.remove, chemin)
-    return
-  if lfs and lfs.dir
-    for nom in lfs.dir(chemin)
-      continue if nom == "." or nom == ".."
-      supprimer_dossier(chemin .. "/" .. nom)
-  pcall(unix.rmdir, chemin)
-  pcall(os.remove, chemin)
-
 copier_fichier = (source, destination) ->
   entree = io.open(source, "rb")
   if not entree
@@ -78,34 +66,28 @@ copier_fichier = (source, destination) ->
   return true, nil
 
 copier_dossier = (source, destination) ->
-  if lfs
-    lfs.mkdir(destination)
-  if lfs and lfs.dir
-    for nom in lfs.dir(source)
-      continue if nom == "." or nom == ".."
-      s = source .. "/" .. nom
-      d = destination .. "/" .. nom
-      attr = lfs.attributes(s, "mode")
-      ok, err = nil, nil
-      if attr == "directory"
-        lfs.mkdir(d)
-        ok, err = copier_dossier(s, d)
-      else
-        ok, err = copier_fichier(s, d)
-      unless ok
-        return false, err
+  lfs.mkdir(destination)
+  for nom in lfs.dir(source)
+    continue if nom == "." or nom == ".."
+    s = source .. "/" .. nom
+    d = destination .. "/" .. nom
+    attr = lfs.attributes(s, "mode")
+    ok, err = nil, nil
+    if attr == "directory"
+      lfs.mkdir(d)
+      ok, err = copier_dossier(s, d)
+    else
+      ok, err = copier_fichier(s, d)
+    unless ok
+      return false, err
   return true, nil
 
 copier_repli = (source, destination) ->
-  attr = lfs and lfs.attributes(destination, "mode")
-  if attr == "directory"
-    supprimer_dossier(destination)
-  elseif attr
-    pcall(os.remove, destination)
-  attr_src = lfs and lfs.attributes(source, "mode")
+  if lfs.symlinkattributes(destination)
+    return false, "destination déjà présente : " .. destination
+  attr_src = lfs.attributes(source, "mode")
   if attr_src == "directory"
-    if lfs
-      lfs.mkdir(destination)
+    lfs.mkdir(destination)
     return copier_dossier(source, destination)
   return copier_fichier(source, destination)
 
@@ -140,9 +122,5 @@ M.relier = (source, destination) ->
 
 -- Expose la copie de repli pour les tests.
 M.copier_repli = copier_repli
-M.copier = copier_repli
-M.copie_repli = copier_repli
-M.relier_copie = copier_repli
-M.copier_recursif = copier_repli
 
 return M

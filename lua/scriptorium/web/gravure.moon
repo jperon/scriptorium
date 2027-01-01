@@ -379,12 +379,12 @@ M.lancer = (racine, nom, serveur, partie) ->
   reponse = table.concat(morceaux)
   unix.close(lecture)
   demarre = false
-  if reponse\find("exec", 1, true)
-    if systeme.windows()
-      if reponse\find("pret", 1, true)
-        demarre = true
-    else
-      demarre = true
+  if systeme.windows()
+    demarre = reponse == "execpret"
+  else
+    demarre = reponse == "exec"
+  if reponse\sub(1, 4) == "exec" and reponse != "exec" and reponse != "execpret"
+    reponse = reponse\sub(5)
   if reponse == "plein"
     donnees.refus(message_plein(n), 409)
   elseif reponse == "cible"

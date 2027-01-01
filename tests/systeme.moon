@@ -77,6 +77,21 @@ unless ok3
 if lfs.attributes(dst3 .. "/fichier.txt", "mode") != "file"
   echec "copier_repli : fichier manquant"
 
+-- Destination existante refusée et laissée intacte.
+dest_existant = dossier .. "/existant"
+assert(unix.makedirs(dest_existant))
+f = io.open(dest_existant .. "/garde.txt", "w")
+assert(f)
+f\write("garde")
+f\close()
+ok4, err4 = systeme.copier_repli(src3, dest_existant)
+if ok4
+  echec "copier_repli aurait dû refuser une destination existante"
+unless err4 and tostring(err4)\match("destination déjà présente")
+  echec "copier_repli : message inattendu : " .. tostring(err4)
+if lfs.attributes(dest_existant .. "/garde.txt", "mode") != "file"
+  echec "copier_repli : destination modifiée"
+
 -- Nettoyage.
 supprimer = (chemin) ->
   attr = lfs.attributes(chemin, "mode")

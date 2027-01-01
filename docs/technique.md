@@ -857,7 +857,7 @@ gravés avant cette fonction n'ont pas de repères.
 Scriptorium fonctionne aussi sous Windows (exécutable APE cosmopolitan) et sous
 macOS, sans changement de comportement sous Linux.
 
-Faits relevés sur de vraies machines Windows (ne pas les remettre en cause) :
+Faits relevés sur de vraies machines Windows :
 `GetHostOs()` rend `"WINDOWS"` ; `fork`, `fork` imbriqué, `setsid`, `execve`,
 `pipe`, `poll`, `mapshared`, verrous `fcntl` entre processus, `symlink` (compte
 privilégié) et `rename` sur un fichier existant fermé fonctionnent ; `/bin/sh`

@@ -4,8 +4,7 @@
 # libre, contrôle du PDF, arrêt du seul serveur lancé ici.
 #
 #   web-fumee.sh scriptorium.com
-set -u
-set -o pipefail
+set -euo pipefail
 set -E
 trap 'echo "web-fumee : ligne $LINENO : $BASH_COMMAND" >&2' ERR
 
@@ -51,6 +50,7 @@ trap 'exit 143' TERM
 
 mkdir "$travail/donnees"
 cp -r "$donnees_source/." "$travail/donnees"
+chmod -R u+w "$travail/donnees"
 
 echec () {
   echo "web-fumee : $*" >&2
