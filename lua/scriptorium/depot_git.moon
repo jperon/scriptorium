@@ -627,9 +627,20 @@ lancer_interne = (git, arguments, options) ->
           origine = origine_de(trouvee)
         if adresse_locale(trouvee)
           locale = true
-  if not creer_dossier(git.home or git.racine)
-    -- HOME illisible : git travaillera sans, les options -c suffisent.
-    home_sans_effet = true
+  -- HOME illisible : git travaillera sans, les options -c suffisent.
+  creer_dossier(git.home or git.racine)
+  noms_repris = {
+    path: true
+    systemroot: true
+    tmp: true
+    tmpdir: true
+    temp: true
+    windir: true
+    http_proxy: true
+    https_proxy: true
+    all_proxy: true
+    no_proxy: true
+  }
   valeurs_env = {}
   if unix.environ
     ok_env, lignes_env = pcall(unix.environ)
@@ -637,7 +648,10 @@ lancer_interne = (git, arguments, options) ->
       for _, ligne in ipairs lignes_env
         if type(ligne) == "string"
           nom, valeur = ligne\match("^([^=]*)=(.*)$")
-          if nom == "PATH" or nom == "SystemRoot" or nom == "TMP"
+          -- Noms comparés sans casse (cosmopolitan rend SYSTEMROOT sous
+          -- Windows), mais gardés tels qu'ils ont été reçus ; rien d'autre
+          -- ne passe, surtout aucun GIT_* hérité.
+          if nom and noms_repris[nom\lower()]
             valeurs_env[nom] = valeur
   if git.home or git.racine
     valeurs_env.HOME = git.home or git.racine
@@ -816,10 +830,7 @@ lancer_interne = (git, arguments, options) ->
           lire_fd(lecture_sortie)
         if ouvert[lecture_erreurs] and evenements[lecture_erreurs]
           lire_fd(lecture_erreurs)
-      elseif erreur_poll and type(erreur_poll) == "userdata" and erreur_poll\errno() == unix.EINTR
-        -- Signal reçu : la boucle réessaie.
-        signal_poll = true
-      else
+      elseif not (erreur_poll and type(erreur_poll) == "userdata" and erreur_poll\errno() == unix.EINTR)
         unix.nanosleep(0, 10000000)
     else
       unix.nanosleep(0, 20000000)
@@ -1010,13 +1021,14 @@ champs_et_reste = (texte, nombre) ->
   r = {}
   pos = 1
   for _ = 1, nombre
-    suivant = texte\find("%s", pos)
+    -- En porcelain v2, les champs sont séparés par exactement une espace :
+    -- le reste commence donc juste après la dernière, et un nom de fichier
+    -- commençant par une espace la garde.
+    suivant = texte\find(" ", pos, true)
     if not suivant
       return r, ""
     r[#r + 1] = texte\sub(pos, suivant - 1)
     pos = suivant + 1
-    while texte\sub(pos, pos) == " "
-      pos += 1
   r, texte\sub(pos)
 
 genre_depuis_xy = (xy, renommage) ->
@@ -2031,6 +2043,15 @@ M.lien_demande = (adresse_origine, adresse_poussee, branche, base) ->
     return (brut\gsub("/+$", ""))\gsub("%.git$", "")
   hote = (ref.hote or "")\lower()
   depot_ref = depot_sans_git(ref)
+  -- Depuis une fourche : même hôte, propriétaire poussé différent de celui
+  -- de l'origine. Sur des hôtes différents, aucun lien de comparaison n'a
+  -- de sens : l'adresse du dépôt poussé, sans « .git ».
+  proprietaire_fourche = nil
+  if org and pou and org.hote and pou.hote
+    if (org.hote\lower()) != (pou.hote\lower())
+      return depot_sans_git(pou)
+    if org.segments[1] and pou.segments[1] and pou.segments[1] != org.segments[1]
+      proprietaire_fourche = pou.segments[1]
   if hote == "github.com"
     proprietaire = nil
     depot_nom = nil
@@ -2048,10 +2069,18 @@ M.lien_demande = (adresse_origine, adresse_poussee, branche, base) ->
         encoder_octets(base_eff, true) .. "..." .. source .. "?expand=1"
     return depot_ref
   if contient(hote, "gitlab")
+    if proprietaire_fourche
+      -- Depuis la fourche, GitLab propose lui-même le dépôt parent comme
+      -- cible : ni « target_branch » ni identifiant de projet cible ici.
+      return depot_sans_git(pou) .. "/-/merge_requests/new?merge_request%5Bsource_branch%5D=" ..
+        encoder_octets(branche_eff, false)
     return depot_ref .. "/-/merge_requests/new?merge_request%5Bsource_branch%5D=" ..
       encoder_octets(branche_eff, false) .. "&merge_request%5Btarget_branch%5D=" .. encoder_octets(base_eff, false)
   if hote == "codeberg.org" or contient(hote, "gitea") or contient(hote, "forgejo")
-    return depot_ref .. "/compare/" .. encoder_octets(base_eff, true) .. "..." .. encoder_octets(branche_eff, true)
+    source_compare = encoder_octets(branche_eff, true)
+    if proprietaire_fourche
+      source_compare = encoder_octets(proprietaire_fourche, true) .. ":" .. source_compare
+    return depot_ref .. "/compare/" .. encoder_octets(base_eff, true) .. "..." .. source_compare
   if pou
     return depot_sans_git(pou)
   depot_ref
