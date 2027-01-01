@@ -262,7 +262,7 @@ hote_admis = (hote) ->
 
 routes = {
   GET: {
-    ["/"]: (_, p) -> accueil(p.corbeille[1]),
+    ["/"]: (_, p) -> accueil(p.corbeille[1], p.adresse[1]),
     -- Pas d'icône : sans cela, chaque navigateur reçoit un refus.
     ["/favicon.ico"]: () -> SetStatus(204),
     ["/aide"]: (_, p) ->
@@ -301,11 +301,12 @@ routes = {
 }
 
 -- Réunion des tables de routes rendues par les modules.
-for _, module_route in ipairs({ require("scriptorium.web.routes.partition"),
-    require("scriptorium.web.routes.plan"),
-    require("scriptorium.web.routes.gravure"),
-    require("scriptorium.web.routes.gregobase"),
-    require("scriptorium.web.routes.documents") }) do
+for _, module_route in ipairs({ (require("scriptorium.web.routes.partition")),
+    (require("scriptorium.web.routes.plan")),
+    (require("scriptorium.web.routes.gravure")),
+    (require("scriptorium.web.routes.gregobase")),
+    (require("scriptorium.web.routes.documents")),
+    (require("scriptorium.web.routes.suivi")) }) do
   for methode, r in pairs(module_route.routes()) do
     for chemin, handler in pairs(r) do
       if routes[methode] == nil
@@ -315,7 +316,7 @@ for _, module_route in ipairs({ require("scriptorium.web.routes.partition"),
       routes[methode][chemin] = handler
 
 SANS_DOCUMENT = {}
-for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confort.js " .. "/pdf.worker.js")\gmatch("%S+") do
+for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confort.js " .. "/pdf.worker.js /suivi/recuperer")\gmatch("%S+") do
   SANS_DOCUMENT[chemin] = true
 
 traiter = () ->

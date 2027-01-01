@@ -11,9 +11,11 @@ gravure = require("scriptorium.web.gravure")
 routes_gravure = require("scriptorium.web.routes.gravure")
 plan = require("scriptorium.web.routes.plan")
 pages = require("scriptorium.web.pages")
+h = require("scriptorium.web.html")
 page_accueil = require("scriptorium.web.accueil")
 modeles = require("scriptorium.web.modeles")
 repartir_module = require("scriptorium.repartir")
+suivi = require("scriptorium.web.suivi")
 
 M = {}
 
@@ -71,19 +73,22 @@ creer_depuis_modele = (p) ->
 
 
 
-accueil = (jete) ->
+accueil = (jete, adresse_git) ->
   liste = documents.liste(contexte.racine)
   for _, d in ipairs(liste)
     reglages = donnees.reglages(contexte.racine, d.nom)
     etat = gravure.etat(contexte.racine, d.nom)
     d.etat = etat.etat
     d.pdf = acces.chemin_apercu(d.nom, etat, reglages) != nil
+  auteur = suivi.lire_auteur(contexte.racine)
   requete.html(page_accueil.accueil({
     documents: liste,
     grandeurs: (contexte.depot and donnees.grandeurs(contexte.racine)) or {},
     local_seul: acces.sur_boucle_locale(),
     racine: contexte.racine,
     jete: documents.jete(contexte.racine, jete),
+    auteur: auteur,
+    adresse_git: adresse_git,
   }))
 
 
@@ -159,10 +164,23 @@ page_document = (nom, erreur, code, partie, fichier, message, apercu_mode) ->
     apercu: apercu, apercu_perime: acces.apercu_est_perime(nom, etat_ap, apercu, reglages, partie_ap),
     apercu_mode: mode, apercu_propre: apercu_propre, apercu_maitre: apercu_maitre,
     auto_graver_partie: auto_graver_partie,
-    erreur: erreur, message: message }
+    erreur: erreur, message: message, local_seul: acces.sur_boucle_locale() }
   if e
     d.editable = e
     d.modele = donnees.type(reglages) != "libre"
+    d.suivi = donnees.type(reglages) == "libre" and type(reglages.depot) == "table" and reglages.depot or nil
+    base_edit = donnees.dossier_editable(contexte.racine, nom, reglages)
+    source_principale = base_edit .. "/" .. e.source
+    st_source = unix.stat(source_principale)
+    if not st_source or not unix.S_ISREG(st_source\mode())
+      titre = documents.titre(reglages, nom)
+      corps = {
+        pages.erreur("Le fichier principal du document (« " .. e.source .. " ») est introuvable. Il a peut-être été supprimé ou déplacé lors d’une opération de suivi."),
+        h.p { h.a { href: "/suivi/git?nom=" .. EscapeHtml(nom), "Ouvrir la page de suivi" } },
+        h.p { h.a { href: "/", "Retour à l’accueil" } },
+      }
+      requete.html(pages.page("Document — " .. titre, corps), 200)
+      return
     if fichier
       d.source_nom = fichier
       d.source = donnees.lire_fichier(contexte.racine, nom, reglages, fichier)
@@ -239,6 +257,9 @@ M.routes = () ->
             reparti = p.reparti[1]
             if not message and reparti and reparti\match("^%d+$")
               message = "Fichier réparti en " .. reparti .. " parties."
+            avis = p.avis[1]
+            if not message and avis == "source-exemple"
+              message = "Aucun fichier .sil utilisable n’a été trouvé à la racine du dépôt récupéré (les noms avec espaces ou accents ne sont pas acceptés). Un document d’exemple a été ajouté : vous pouvez choisir le bon fichier depuis « Suivi »."
             mode = acces.mode_apercu(p, partie, false)
             page_document(nom, nil, nil, partie, fichier, message, mode)
           ,
@@ -374,6 +395,11 @@ M.routes = () ->
                 source = p.source[1]
                 if source == nil
                   donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
+                empreinte_recue = p.empreinte[1]
+                if empreinte_recue and empreinte_recue != ""
+                  actuel = donnees.lire_fichier(contexte.racine, nom, reglages, fichier)
+                  if empreinte_recue != donnees.empreinte(actuel)
+                    donnees.refus("Le fichier a été modifié pendant votre édition : rechargez la page pour voir la version actuelle, puis refaites votre changement.", 409)
                 donnees.enregistrer_fichier(contexte.racine, nom, source, reglages, fichier)
                 reglages.graver_auto = p.graver_auto[1] != nil
                 donnees.enregistrer(contexte.racine, nom, reglages)
@@ -394,6 +420,11 @@ M.routes = () ->
                 else
                   donnees.refus("Le texte n’a pas été reçu : rechargez la page, puis recommencez.", 400)
                 return
+              empreinte_recue = p.empreinte[1]
+              if empreinte_recue and empreinte_recue != ""
+                actuel = donnees.lire_editable(contexte.racine, nom, reglages, partie)
+                if empreinte_recue != donnees.empreinte(actuel)
+                  donnees.refus("Le texte a été modifié pendant votre édition : rechargez la page pour voir la version actuelle, puis refaites votre changement.", 409)
               donnees.enregistrer_editable(contexte.racine, nom, source, reglages, partie)
               reglages.graver_auto = p.graver_auto[1] != nil
               donnees.enregistrer(contexte.racine, nom, reglages)

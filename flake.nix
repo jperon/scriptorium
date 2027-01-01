@@ -370,7 +370,7 @@ PY
           ${sile-gabc} ${licences} \
           ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js \
           ${editeur}/apercu.js ${editeur}/pdf.worker.js \
-          ${editeur}/confort.js ${./web/aide} ${policesModele}
+          ${editeur}/confort.js ${./web/aide} ${policesModele} ${git}
       '';
 
       scriptorium =
@@ -508,6 +508,23 @@ PY
           $out/libexec/git-core/git-remote-https
         cp ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt $out/share/ca-bundle.crt
         cp -r ${gitX86_64}/licences/. $out/licences/
+        cat >$out/licences/SOURCES.txt <<'EOF'
+        git est un programme séparé, sous GPL version 2 (voir git/COPYING).
+        Il n'est pas lié à Scriptorium : Scriptorium le lance comme
+        sous-processus, sans le lier à ses bibliothèques.
+        Sources de git et des bibliothèques liées pour HTTP :
+        - git ${lib.removeSuffix ".tar.gz" (lib.removePrefix "git-" gitSources.name)} : ${gitSources.url}
+        - curl ${pkgs.curl.version} : ${lib.head pkgs.curl.src.urls}
+        - mbedtls ${pkgs.mbedtls.version} : ${pkgs.mbedtls.src.url} (révision ${pkgs.mbedtls.src.rev})
+        - zlib ${pkgs.zlib.version} : ${pkgs.zlib.src.url}
+        Le script de construction est scripts/git.sh dans le dépôt de
+        Scriptorium (https://github.com/jperon/scriptorium.git) ; les
+        correctifs de git y sont les fichiers
+        scripts/git*.patch lorsqu'ils existent, et, pour cette version,
+        le correctif minimal fixé sous le nom gitCorrectif dans flake.nix.
+        Les licences de git, curl, mbedtls et zlib sont dans les
+        sous-dossiers git/, curl/, mbedtls/ et zlib/ à côté de ce fichier.
+        EOF
         chmod 755 $out/libexec/git-core/git $out/libexec/git-core/git-remote-http \
           $out/libexec/git-core/git-remote-https
       '';
@@ -644,6 +661,17 @@ PY
             export HOME=$TMPDIR
             moonc -o systeme.lua ${./tests/systeme.moon}
             sh ${scriptorium}/bin/scriptorium.com -i systeme.lua
+              touch $out
+            '';
+
+        # depot_git avec le git embarqué dans scriptorium.com (/zip/git) :
+        # serveur d'essai local, python3 et le git de nixpkgs pour le
+        # dépôt nu, HOME inscriptible en bac à sable.
+        depot-git = pkgs.runCommand "scriptorium-test-depot-git"
+          { nativeBuildInputs = [ pkgs.python3 pkgs.git pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            bash ${./.}/tests/depot-git.sh ${scriptorium}/bin/scriptorium.com
             touch $out
           '';
 
