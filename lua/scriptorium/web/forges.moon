@@ -1,5 +1,5 @@
--- Création d'un dépôt partagé sur une forge (GitHub, GitLab, Forgejo/Gitea).
--- Aucun accès réseau direct ici : la requête part d'un processus fils,
+-- Création d’un dépôt partagé sur une forge (GitHub, GitLab, Forgejo/Gitea).
+-- Aucun accès réseau direct ici : la requête part d’un processus fils,
 -- comme pour le téléchargeur GregoBase, pour ne jamais envoyer le jeton
 -- dans une redirection.
 
@@ -19,34 +19,34 @@ M.types = {
 M.nom_propose = (titre) ->
   documents.identifiant(titre or "", "document")
 
--- Validation d'un site : https://hôte[:port], sans chemin, identifiants ni
+-- Validation d’un site : https://hôte[:port], sans chemin, identifiants ni
 -- requête ; http seulement en boucle locale.
 valider_site = (site) ->
   erreur = (message) -> { cause: "adresse", message: message }
   if type(site) != "string" or site == ""
-    return nil, erreur("L'adresse du site est vide.")
+    return nil, erreur("L’adresse du site est vide.")
   if site\find("%s") or site\find("%c")
-    return nil, erreur("L'adresse du site ne doit contenir ni espace ni caractère invisible.")
+    return nil, erreur("L’adresse du site ne doit contenir ni espace ni caractère invisible.")
   if site\find("?") or site\find("#")
-    return nil, erreur("L'adresse du site ne doit pas contenir de point d'interrogation ni de dièse.")
+    return nil, erreur("L’adresse du site ne doit pas contenir de point d’interrogation ni de dièse.")
   schema, reste = site\match("^(https?)://(.*)$")
   unless schema and reste and reste != ""
-    return nil, erreur("L'adresse du site doit commencer par http:// ou https://.")
+    return nil, erreur("L’adresse du site doit commencer par http:// ou https://.")
   if reste\find("/")
-    return nil, erreur("L'adresse du site ne doit pas contenir de chemin.")
+    return nil, erreur("L’adresse du site ne doit pas contenir de chemin.")
   if reste\find("@", 1, true)
-    return nil, erreur("L'adresse du site ne doit pas contenir d'identifiants.")
+    return nil, erreur("L’adresse du site ne doit pas contenir d’identifiants.")
   hote = nil
   port = nil
   if reste\sub(1, 1) == "["
     h, apres = reste\match("^(%b[])(.*)$")
     unless h
-      return nil, erreur("L'adresse du site n'est pas valable.")
+      return nil, erreur("L’adresse du site n’est pas valable.")
     apres = apres or ""
     hote = h
     if apres != ""
       unless apres\sub(1, 1) == ":"
-        return nil, erreur("L'adresse du site n'est pas valable.")
+        return nil, erreur("L’adresse du site n’est pas valable.")
       port = apres\sub(2)
   else
     pos = reste\find(":", 1, true)
@@ -56,24 +56,24 @@ valider_site = (site) ->
     else
       hote = reste
   if not hote or hote == ""
-    return nil, erreur("L'adresse du site doit indiquer un hôte.")
+    return nil, erreur("L’adresse du site doit indiquer un hôte.")
   if hote\sub(1, 1) == "["
     unless hote\match("^%[[%x:]+%]$")
-      return nil, erreur("L'adresse du site n'est pas valable.")
+      return nil, erreur("L’adresse du site n’est pas valable.")
   else
     unless hote\match("^[%w][%w%.%-]*$")
-      return nil, erreur("L'adresse du site n'est pas valable.")
+      return nil, erreur("L’adresse du site n’est pas valable.")
   if port and port != ""
     unless port\match("^%d+$")
-      return nil, erreur("Le numéro de port de l'adresse du site n'est pas valable.")
+      return nil, erreur("Le numéro de port de l’adresse du site n’est pas valable.")
     numero = tonumber(port)
     unless numero and numero >= 1 and numero <= 65535
-      return nil, erreur("Le numéro de port de l'adresse du site n'est pas valable.")
+      return nil, erreur("Le numéro de port de l’adresse du site n’est pas valable.")
   else
     port = nil
   hote_baisse = hote\lower()
   if schema == "http" and hote_baisse != "127.0.0.1" and hote_baisse != "localhost"
-    return nil, erreur("Une adresse http n'est admise qu'en local (127.0.0.1 ou localhost) : utilisez https ailleurs.")
+    return nil, erreur("Une adresse http n’est admise qu’en local (127.0.0.1 ou localhost) : utilisez https ailleurs.")
   if port
     return schema .. "://" .. hote_baisse .. ":" .. port
   schema .. "://" .. hote_baisse
@@ -85,7 +85,7 @@ valider_nom = (nom) ->
   if #nom > 100
     return nil, erreur("Le nom du dépôt est trop long (100 caractères au plus).")
   unless nom\match("^[%w][%w%._%-]*$")
-    return nil, erreur("Le nom du dépôt n'est pas valable : lettres, chiffres, points, tirets et traits bas seulement.")
+    return nil, erreur("Le nom du dépôt n’est pas valable : lettres, chiffres, points, tirets et traits bas seulement.")
   if nom\sub(-4) == ".git"
     return nil, erreur("Le nom du dépôt ne doit pas se terminer par « .git ».")
   nom
@@ -114,7 +114,7 @@ M.creer = (opts) ->
   type_forge = opts.type
   def = M.types[type_forge]
   if type(def) != "table"
-    return nil, { cause: "adresse", message: "Type de forge inconnu." }
+    return nil, { cause: "adresse", message: "Type de site inconnu." }
   site = opts.site
   if site == nil or (type(site) == "string" and site\match("^%s*$"))
     site = def.site
@@ -164,23 +164,23 @@ M.creer = (opts) ->
     visibilite = prive and "private" or "public"
     body_table = { name: nom, path: nom, visibility: visibilite, initialize_with_readme: false }
   else
-    return nil, { cause: "adresse", message: "Type de forge inconnu." }
+    return nil, { cause: "adresse", message: "Type de site inconnu." }
 
   body_json = EncodeJson(body_table)
   requete = { adresse: url, methode: "POST", entetes: headers, corps: body_json }
   status, corps_reponse = appeler(EncodeJson(requete))
 
   if not status
-    return nil, { cause: "reseau", message: "La forge est injoignable : vérifiez votre connexion ou l'adresse." }
+    return nil, { cause: "reseau", message: "Le site est injoignable : vérifiez votre connexion ou l’adresse. Vérifiez sur le site si le dépôt n’a pas été créé quand même." }
 
   -- Redirection : jamais suivie.
   if status >= 300 and status < 400
-    return nil, { cause: "reseau", message: "La forge a répondu par une redirection, qui n'est pas suivie." }
+    return nil, { cause: "reseau", message: "Le site a répondu par une redirection, qui n’est pas suivie." }
 
   if status == 201
     ok, data = pcall(DecodeJson, corps_reponse or "")
     if not ok or type(data) != "table"
-      return nil, { cause: "refuse", message: "Réponse illisible de la forge." }
+      return nil, { cause: "refuse", message: "Réponse illisible du site." }
     clone_url = nil
     page_url = nil
     if type_forge == "gitlab"
@@ -191,9 +191,9 @@ M.creer = (opts) ->
       page_url = data.html_url
     clone_norm, err_clone = depot_git.adresse_valide(clone_url)
     unless clone_norm
-      return nil, { cause: "adresse", message: "La forge a renvoyé une adresse de dépôt invalide." }
+      return nil, { cause: "adresse", message: "Le site a renvoyé une adresse de dépôt invalide." }
     if jetons.origine(clone_norm) != jetons.origine(site_norm)
-      return nil, { cause: "adresse", message: "La forge a renvoyé une adresse d'un autre site." }
+      return nil, { cause: "adresse", message: "Le site a renvoyé une adresse d’un autre site." }
     page = nil
     if type(page_url) == "string" and page_url != "" and page_url\match("^https?://")
       if jetons.origine(page_url) == jetons.origine(site_norm)
@@ -202,15 +202,15 @@ M.creer = (opts) ->
 
   -- Erreurs classées.
   if status == 401
-    return nil, { cause: "acces", message: "Le jeton a été refusé par la forge." }
+    return nil, { cause: "acces", message: "Le jeton a été refusé par le site." }
   if status == 403
     msg = nil
     if type_forge == "github"
-      msg = "Le jeton n'a pas les droits nécessaires. Jeton classique : droit « repo ». Jeton à granularité fine : « Administration » et « Contents » en écriture."
+      msg = "Le jeton n’a pas les droits nécessaires. Jeton classique : droit « repo ». Jeton à granularité fine : « Administration » et « Contents » en écriture."
     elseif type_forge == "gitlab"
-      msg = "Le jeton n'a pas les droits nécessaires. Droits « api » (création) et « write_repository »."
+      msg = "Le jeton n’a pas les droits nécessaires. Droits « api » (création) et « write_repository »."
     else
-      msg = "Le jeton n'a pas les droits nécessaires pour créer un dépôt."
+      msg = "Le jeton n’a pas les droits nécessaires pour créer un dépôt."
     return nil, { cause: "droits", message: msg }
   if type_forge == "github" and status == 422
     return nil, { cause: "nom", message: "Ce nom de dépôt est déjà pris ou invalide." }
@@ -218,17 +218,17 @@ M.creer = (opts) ->
     if status == 409
       return nil, { cause: "nom", message: "Ce nom de dépôt est déjà pris." }
     if status == 413
-      return nil, { cause: "refuse", message: "Le quota de dépôts de la forge est atteint." }
+      return nil, { cause: "refuse", message: "Le quota de dépôts du site est atteint." }
     if status == 422
       return nil, { cause: "nom", message: "Ce nom de dépôt est déjà pris ou invalide." }
   if type_forge == "gitlab" and status == 400
     if type(corps_reponse) == "string" and corps_reponse\lower()\find("has already been taken")
       return nil, { cause: "nom", message: "Ce nom de dépôt est déjà pris." }
-    return nil, { cause: "refuse", message: "La forge a refusé la création." }
+    return nil, { cause: "refuse", message: "Le site a refusé la création." }
   if status == 404 or status == 405
-    return nil, { cause: "adresse", message: "Ce site ne répond pas comme une forge de ce type : vérifiez le type et l’adresse." }
+    return nil, { cause: "adresse", message: "Ce site ne répond pas comme prévu : vérifiez son type et son adresse." }
   if status >= 500
-    return nil, { cause: "reseau", message: "La forge est injoignable ou en erreur : réessayez plus tard." }
-  nil, { cause: "refuse", message: "La forge a refusé la création (réponse " .. tostring(status) .. ")." }
+    return nil, { cause: "reseau", message: "Le site est injoignable ou en erreur : réessayez plus tard. Vérifiez sur le site si le dépôt n’a pas été créé quand même." }
+  nil, { cause: "refuse", message: "Le site a refusé la création (réponse " .. tostring(status) .. ")." }
 
 return M

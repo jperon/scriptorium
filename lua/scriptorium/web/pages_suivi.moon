@@ -753,8 +753,12 @@ M.page_acces_origine = (d) ->
   else
     corps[#corps + 1] = h.p { h.strong "L’envoi a été refusé : un jeton est nécessaire." }
     corps[#corps + 1] = h.p "Ce dépôt demande un jeton d’accès. Saisissez-le, puis réessayez."
-  -- formulaire pour réessayer avec jeton
-  form_retry = { method: "post", action: "/suivi/envoyer?nom=" .. E(d.nom) }
+  -- formulaire pour réessayer avec jeton ; d.action vise /suivi/publier
+  -- quand on vient de la publication, /suivi/envoyer par défaut.
+  cible = d.action or "/suivi/envoyer"
+  est_publication = cible == "/suivi/publier"
+  action_form = ((cible\find("?", 1, true)) and cible) or (cible .. "?nom=" .. E(d.nom))
+  form_retry = { method: "post", action: action_form }
   form_retry[#form_retry + 1] = h.label { ["for"]: "jeton-retry", "Jeton d’accès" }
   form_retry[#form_retry + 1] = h.input { type: "password", id: "jeton-retry", name: "jeton", autocomplete: "off" }
   form_retry[#form_retry + 1] = h.label { ["for"]: "util-retry", "Nom d’utilisateur (si nécessaire)" }
@@ -763,19 +767,21 @@ M.page_acces_origine = (d) ->
     h.input { type: "checkbox", name: "retenir", value: "1", checked: "checked" },
     " Retenir le jeton jusqu’à la fermeture de Scriptorium"
   }
+  libelle_bouton = est_publication and "Publier le document" or "Réessayer l’envoi"
   form_retry[#form_retry + 1] = h.div {
-    h.button { type: "submit", class: "principal", "Réessayer l’envoi" }
+    h.button { type: "submit", class: "principal", libelle_bouton }
   }
   corps[#corps + 1] = h.form(form_retry)
 
-  corps[#corps + 1] = h.h2 "Si vous n’avez pas le droit d’écrire sur ce dépôt"
-  corps[#corps + 1] = h.p "Créez votre copie personnelle du dépôt (une « fourche », fork) sur le site du dépôt partagé. C’est votre espace à vous."
-  corps[#corps + 1] = h.p "Ensuite, collez l’adresse de votre copie personnelle ci-dessous. Les envois iront vers votre copie ; les nouveautés continueront à venir du dépôt partagé."
-  corps[#corps + 1] = h.form { method: "post", action: "/suivi/fourche?nom=" .. E(d.nom),
-    h.label { ["for"]: "adresse-fourche2", "Adresse de ma copie personnelle (https)" }
-    h.input { type: "text", id: "adresse-fourche2", name: "adresse", value: "" }
-    h.button { type: "submit", class: "principal", "Enregistrer la copie personnelle" }
-  }
+  unless est_publication
+    corps[#corps + 1] = h.h2 "Si vous n’avez pas le droit d’écrire sur ce dépôt"
+    corps[#corps + 1] = h.p "Créez votre copie personnelle du dépôt (une « fourche », fork) sur le site du dépôt partagé. C’est votre espace à vous."
+    corps[#corps + 1] = h.p "Ensuite, collez l’adresse de votre copie personnelle ci-dessous. Les envois iront vers votre copie ; les nouveautés continueront à venir du dépôt partagé."
+    corps[#corps + 1] = h.form { method: "post", action: "/suivi/fourche?nom=" .. E(d.nom),
+      h.label { ["for"]: "adresse-fourche2", "Adresse de ma copie personnelle (https)" }
+      h.input { type: "text", id: "adresse-fourche2", name: "adresse", value: "" }
+      h.button { type: "submit", class: "principal", "Enregistrer la copie personnelle" }
+    }
   pages.page("Envoi refusé — " .. d.titre, corps)
 
 M.page_pousse_refusee = (d) ->
@@ -882,7 +888,6 @@ M.page_publication = (d) ->
     if d.travail
       corps[#corps + 1] = h.p { "Branche de travail suivie : ", h.code(E(d.travail)) }
   else
-    corps[#corps + 1] = h.p "Le dépôt partagé a été créé."
     if d.origine_non_reglee
       corps[#corps + 1] = pages.erreur("Le dépôt a peut-être été créé sur le site, mais il n’a pas pu être relié à ce document. Collez son adresse ci-dessous pour le relier.")
       if d.adresse
@@ -891,11 +896,14 @@ M.page_publication = (d) ->
         h.input { type: "hidden", name: "adresse", value: E(d.adresse or "") }
         h.button { type: "submit", class: "principal", "Relier ce dépôt" }
       }
+    else
+      corps[#corps + 1] = h.p "Le dépôt partagé a été créé."
     if d.erreur_publication
       msg = (type(d.erreur_publication) == "table" and d.erreur_publication.message) or tostring(d.erreur_publication)
       corps[#corps + 1] = pages.erreur("La publication n’a pas réussi : " .. msg)
-    corps[#corps + 1] = h.h3 "Publier le document"
-    corps[#corps + 1] = h.form(formulaire_publier(d.nom, d.jeton_retenu, nil))
+    unless d.origine_non_reglee
+      corps[#corps + 1] = h.h3 "Publier le document"
+      corps[#corps + 1] = h.form(formulaire_publier(d.nom, d.jeton_retenu, nil))
   pages.page("Dépôt partagé — " .. (d.titre or d.nom), corps)
 
 return M

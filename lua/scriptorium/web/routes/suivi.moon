@@ -79,17 +79,18 @@ page_suivi = (nom, opts) ->
 
 M.routes = () ->
   rendre_erreur = (nom, titre, err, intitule) ->
+    if type(err) != "table"
+      error(err, 0)
     code = 400
-    if type(err) == "table"
-      if type(err.code) == "number"
-        code = err.code
-      elseif err.cause == "acces" or err.cause == "droits"
-        code = 403
-      elseif err.cause == "nom" or err.cause == "occupe"
-        code = 409
-      elseif err.cause == "reseau"
-        code = 502
-    message = (type(err) == "table" and err.message) or tostring(err)
+    if type(err.code) == "number"
+      code = err.code
+    elseif err.cause == "acces" or err.cause == "droits"
+      code = 403
+    elseif err.cause == "nom" or err.cause == "occupe"
+      code = 409
+    elseif err.cause == "reseau"
+      code = 502
+    message = err.message or "L’opération a échoué."
     requete.html(pages.page(intitule or "Erreur", { pages.erreur(message), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
 
   return {
@@ -446,6 +447,8 @@ M.routes = () ->
           donnees.refus("La visibilité du dépôt n’est pas valable.", 400)
         utilisateur = (p.utilisateur and p.utilisateur[1]) or ""
         jeton = (p.jeton and p.jeton[1]) or ""
+        utilisateur = (utilisateur\match("^%s*(.-)%s*$")) or ""
+        jeton = (jeton\match("^%s*(.-)%s*$")) or ""
         retenir = (p.retenir and p.retenir[1]) == "1"
         ok, res, err = pcall(suivi.creer_distant, contexte.racine, nom, {
           type: type_forge,
@@ -489,6 +492,8 @@ M.routes = () ->
         titre = documents.titre(reglages, nom)
         jeton = (p.jeton and p.jeton[1]) or ""
         utilisateur = (p.utilisateur and p.utilisateur[1]) or ""
+        jeton = (jeton\match("^%s*(.-)%s*$")) or ""
+        utilisateur = (utilisateur\match("^%s*(.-)%s*$")) or ""
         retenir = (p.retenir and p.retenir[1]) == "1"
         ok, res, err = pcall(suivi.publier, contexte.racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir })
         if not ok
@@ -497,7 +502,7 @@ M.routes = () ->
           return
         if not res
           if type(err) == "table" and err.cause == "acces"
-            requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre, jeton_fourni: err.jeton_fourni, jeton_refuse: err.jeton_refuse }), 403)
+            requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre, jeton_fourni: err.jeton_fourni, jeton_refuse: err.jeton_refuse, action: "/suivi/publier" }), 403)
             return
           rendre_erreur(nom, titre, err, "Publication impossible")
           return

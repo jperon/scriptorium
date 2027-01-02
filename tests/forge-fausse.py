@@ -143,6 +143,8 @@ class H(http.server.BaseHTTPRequestHandler):
                     self._send(401, {"message": "bad creds"}); return
             data = json.loads(body) if body else {}
             name = data.get("name") or data.get("path")
+            if name == "absent":
+                self._send(404, {"message": "not found"}); return
             if name == "pris":
                 if path.startswith("/api/v4"):
                     self._send(400, {"message": "has already been taken"}); return

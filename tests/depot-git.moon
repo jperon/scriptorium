@@ -874,6 +874,120 @@ controle("init avec branche invalide refuse", res_bad == nil, tostring(res_bad))
 controle("init avec branche invalide cause refuse", type(err_bad) == "table" and err_bad.cause == "refuse", erreur_texte(err_bad))
 
 -- ---------------------------------------------------------------------------
+-- Publier : dépôt vide, reprise, dépôt occupé refusé, amont réglé
+
+creer_depot_nu_publier = (nom) ->
+  chemin = joindre(travail, "srv/" .. nom)
+  r = M.lancer(git, { "init", "--bare", "-b", "main", chemin }, {})
+  controle("publier : dépôt nu " .. nom .. " créé", r.code == 0, tostring(r.erreurs))
+  r = M.lancer(git, { "--git-dir", chemin, "config", "http.receivepack", "true" }, {})
+  controle("publier : dépôt nu " .. nom .. " ouvert aux poussées", r.code == 0, tostring(r.erreurs))
+  chemin
+
+adresse_publier = (nom) ->
+  "http://127.0.0.1:" .. tostring(port) .. "/" .. nom
+
+branches_distantes = (chemin) ->
+  M.lancer(git, { "--git-dir", chemin, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads" }, {})
+
+repo_pub = joindre(travail, "repo-publier")
+avec_ok("publier : initialiser le dépôt local", () -> M.initialiser(git, repo_pub))
+ecrire(joindre(repo_pub, "doc.sil"), "document à publier\n")
+id_pub = avec_ok("publier : validation initiale", () -> M.valider(git, repo_pub, {
+  message: "à publier"
+  nom: NOM
+  courriel: COURRIEL
+  chemins: { "doc.sil" }
+}))
+avec_ok("publier : créer la branche de travail locale", () -> M.creer_branche(git, repo_pub, "scriptorium/test-publier"))
+distant_pub = creer_depot_nu_publier("publier-vide.git")
+avec_ok("publier : régler le distant vide", () -> M.regler_distant(git, repo_pub, "origin", adresse_publier("publier-vide.git")))
+res_pub = avec_ok("publier sur un dépôt vide", () -> M.publier(git, repo_pub, {
+  principale: "main"
+  travail: "scriptorium/test-publier"
+  jeton: "jeton"
+  utilisateur: "moi"
+}))
+controle("publier : branches rendues", res_pub.branches[1] == "main" and res_pub.branches[2] == "scriptorium/test-publier", erreur_texte(res_pub))
+r = branches_distantes(distant_pub)
+controle("publier vide : deux branches distantes au même commit", r.code == 0 and occurrences(r.sortie, "refs/heads/main") == 1 and
+  occurrences(r.sortie, "refs/heads/scriptorium/test-publier") == 1 and occurrences(r.sortie, id_pub) == 2, tostring(r.sortie) .. tostring(r.erreurs))
+controle("publier : amont de la principale (distant)", contient_texte((M.lancer(git, { "-C", repo_pub, "config", "--get", "branch.main.remote" }, {})).sortie, "origin"))
+controle("publier : amont de la principale (fusion)", contient_texte((M.lancer(git, { "-C", repo_pub, "config", "--get", "branch.main.merge" }, {})).sortie, "refs/heads/main"))
+controle("publier : amont de la branche de travail (distant)", contient_texte((M.lancer(git, { "-C", repo_pub, "config", "--get", "branch.scriptorium/test-publier.remote" }, {})).sortie, "origin"))
+controle("publier : amont de la branche de travail (fusion)", contient_texte((M.lancer(git, { "-C", repo_pub, "config", "--get", "branch.scriptorium/test-publier.merge" }, {})).sortie, "refs/heads/scriptorium/test-publier"))
+controle("publier : origin/HEAD sur la principale", contient_texte((M.lancer(git, { "-C", repo_pub, "symbolic-ref", "refs/remotes/origin/HEAD" }, {})).sortie, "refs/remotes/origin/main"))
+
+repo_reprise = joindre(travail, "repo-reprise")
+avec_ok("reprise : initialiser le dépôt local", () -> M.initialiser(git, repo_reprise))
+ecrire(joindre(repo_reprise, "doc.sil"), "document repris\n")
+id_reprise = avec_ok("reprise : validation initiale", () -> M.valider(git, repo_reprise, {
+  message: "repris"
+  nom: NOM
+  courriel: COURRIEL
+  chemins: { "doc.sil" }
+}))
+avec_ok("reprise : créer la branche de travail locale", () -> M.creer_branche(git, repo_reprise, "scriptorium/test-reprise"))
+distant_reprise = creer_depot_nu_publier("publier-reprise.git")
+avec_ok("reprise : régler le distant", () -> M.regler_distant(git, repo_reprise, "origin", adresse_publier("publier-reprise.git")))
+avec_ok("reprise : pousser seulement la principale", () -> M.pousser(git, repo_reprise, {
+  branche: "main"
+  jeton: "jeton"
+  utilisateur: "moi"
+  meme_principale: true
+}))
+r = branches_distantes(distant_reprise)
+controle("reprise : une seule branche distante avant la publication", r.code == 0 and occurrences(r.sortie, "\n") == 1, tostring(r.sortie))
+avec_ok("reprise : publier complète la branche de travail", () -> M.publier(git, repo_reprise, {
+  principale: "main"
+  travail: "scriptorium/test-reprise"
+  jeton: "jeton"
+  utilisateur: "moi"
+}))
+r = branches_distantes(distant_reprise)
+controle("reprise : deux branches distantes au même commit", r.code == 0 and occurrences(r.sortie, "refs/heads/main") == 1 and
+  occurrences(r.sortie, "refs/heads/scriptorium/test-reprise") == 1 and occurrences(r.sortie, id_reprise) == 2, tostring(r.sortie) .. tostring(r.erreurs))
+
+repo_occupe = joindre(travail, "repo-occupe")
+avec_ok("occupé : initialiser le dépôt local", () -> M.initialiser(git, repo_occupe))
+ecrire(joindre(repo_occupe, "doc.sil"), "document qui ne doit pas écraser\n")
+id_occupe = avec_ok("occupé : validation initiale", () -> M.valider(git, repo_occupe, {
+  message: "occupé"
+  nom: NOM
+  courriel: COURRIEL
+  chemins: { "doc.sil" }
+}))
+avec_ok("occupé : créer la branche de travail locale", () -> M.creer_branche(git, repo_occupe, "scriptorium/test-occupe"))
+repo_autre = joindre(travail, "repo-autre-histoire")
+avec_ok("occupé : initialiser l’autre histoire", () -> M.initialiser(git, repo_autre))
+ecrire(joindre(repo_autre, "autre.txt"), "autre histoire\n")
+avec_ok("occupé : valider l’autre histoire", () -> M.valider(git, repo_autre, {
+  message: "autre"
+  nom: NOM
+  courriel: COURRIEL
+  chemins: { "autre.txt" }
+}))
+distant_occupe = creer_depot_nu_publier("publier-occupe.git")
+avec_ok("occupé : régler l’autre histoire sur le dépôt distant", () -> M.regler_distant(git, repo_autre, "origin", adresse_publier("publier-occupe.git")))
+avec_ok("occupé : l’autre histoire est poussée dans le dépôt distant", () -> M.pousser(git, repo_autre, {
+  branche: "main"
+  jeton: "jeton"
+  utilisateur: "moi"
+  meme_principale: true
+}))
+avec_ok("occupé : régler le distant occupé", () -> M.regler_distant(git, repo_occupe, "origin", adresse_publier("publier-occupe.git")))
+refs_avant = branches_distantes(distant_occupe)
+controle("occupé : photo des références distantes avant", refs_avant.code == 0 and occurrences(refs_avant.sortie, "refs/heads/main") == 1 and not contient_texte(refs_avant.sortie, id_occupe), tostring(refs_avant.sortie))
+avec_echec("publier sur un dépôt occupé d’une autre histoire", "occupe", () -> M.publier(git, repo_occupe, {
+  principale: "main"
+  travail: "scriptorium/test-occupe"
+  jeton: "jeton"
+  utilisateur: "moi"
+}))
+refs_apres = branches_distantes(distant_occupe)
+controle("occupé : références distantes inchangées après le refus", refs_apres.code == 0 and refs_apres.sortie == refs_avant.sortie, tostring(refs_apres.sortie))
+
+-- ---------------------------------------------------------------------------
 -- Jeton absent de .git et durée
 
 controle("jeton absent de tout .git du premier clone", arbre_sans_jeton(joindre(clone1, ".git")))
