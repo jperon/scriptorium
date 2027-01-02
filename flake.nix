@@ -657,7 +657,7 @@ PY
         # git portable : tests/git.sh sans réseau, avec python3 et le git
         # de nixpkgs (son git-http-backend sert les contrôles HTTP locaux).
         git = pkgs.runCommand "scriptorium-test-git"
-          { nativeBuildInputs = [ pkgs.python3 pkgs.git ]; }
+          { nativeBuildInputs = [ pkgs.python3 pkgs.git pkgs.openssl ]; }
           ''
             export HOME=$TMPDIR
             bash ${./tests}/git.sh ${git} --http
