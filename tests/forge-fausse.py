@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Fausse forge (GitHub/GitLab/Gitea) pour les essais de publication.
 #   forge-fausse.py GIT_HTTP_BACKEND RACINE FICHIER_PORT [FICHIER_JOURNAL]
-import http.server, socketserver, json, os, subprocess, sys
+import http.server, socketserver, json, os, subprocess, sys, base64
 
 if len(sys.argv) < 4:
     print("usage : forge-fausse.py GIT_HTTP_BACKEND RACINE FICHIER_PORT [FICHIER_JOURNAL]", file=sys.stderr)
@@ -35,7 +35,46 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+    def _lire_corps(self):
+        te = (self.headers.get("Transfer-Encoding") or "").lower()
+        if te == "chunked":
+            morceaux = []
+            while True:
+                ligne = self.rfile.readline().strip()
+                try:
+                    taille = int(ligne.split(b";")[0], 16)
+                except Exception:
+                    break
+                if taille == 0:
+                    while True:
+                        t = self.rfile.readline()
+                        if t in (b"\r\n", b"\n", b""):
+                            break
+                    break
+                morceaux.append(self.rfile.read(taille))
+                self.rfile.readline()
+            return b"".join(morceaux)
+        ln = int(self.headers.get("Content-Length", "0") or "0")
+        return self.rfile.read(ln) if ln else b""
+
     def _git(self):
+        auth = self.headers.get("Authorization", "")
+        if not auth.startswith("Basic "):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="essai"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        try:
+            dec = base64.b64decode(auth[6:]).decode("utf-8", "replace")
+        except Exception:
+            dec = ""
+        if ":" not in dec or dec.split(":", 1)[1] != TOKEN:
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="essai"')
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         path = self.path.split("?")[0]
         env = dict(os.environ)
         env.pop("GIT_EXEC_PATH", None)
@@ -45,8 +84,7 @@ class H(http.server.BaseHTTPRequestHandler):
                    REQUEST_METHOD=self.command,
                    CONTENT_TYPE=self.headers.get("Content-Type", ""),
                    REMOTE_USER="moi")
-        ln = int(self.headers.get("Content-Length", "0"))
-        body = self.rfile.read(ln) if ln else b""
+        body = self._lire_corps()
         env["CONTENT_LENGTH"] = str(len(body))
         proc = subprocess.run([GIT_BACKEND], input=body, env=env, stdout=subprocess.PIPE)
         out = proc.stdout
@@ -69,7 +107,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if resp:
             self.wfile.write(resp)
     def do_GET(self):
-        if self.path.split("?")[0].endswith(".git") or ".git/" in self.path:
+        path = self.path.split("?")[0]
+        if path == "/other":
+            journaliser("GET", path, "")
+        if path.endswith(".git") or ".git/" in path:
             self._git()
             return
         self._send(404, {"message": "not found"})
@@ -78,12 +119,17 @@ class H(http.server.BaseHTTPRequestHandler):
         if path.endswith(".git") or ".git/" in path or path.endswith("git-upload-pack") or path.endswith("git-receive-pack"):
             self._git()
             return
-        ln = int(self.headers.get("Content-Length", "0"))
-        body = self.rfile.read(ln).decode() if ln else ""
+        body_bytes = self._lire_corps()
+        body = body_bytes.decode("utf-8", "replace")
         auth = self.headers.get("Authorization", "")
         journaliser(self.command, path, body.replace(TOKEN, "***"))
-        if path in ("/user/repos", "/api/v3/user/repos", "/api/v1/user/repos", "/api/v4/projects"):
+        if path in ("/api/v3/user/repos", "/api/v1/user/repos", "/api/v4/projects"):
             # auth
+            if path == "/api/v3/user/repos":
+                if self.headers.get("Accept", "") != "application/vnd.github+json":
+                    self._send(400, {"message": "bad accept"}); return
+                if self.headers.get("X-GitHub-Api-Version", "") != "2022-11-28":
+                    self._send(400, {"message": "bad api version"}); return
             if path == "/api/v4/projects":
                 if self.headers.get("PRIVATE-TOKEN", "") != TOKEN:
                     if self.headers.get("PRIVATE-TOKEN", "") == "sans-droit":

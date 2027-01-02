@@ -57,8 +57,12 @@ valider_site = (site) ->
       hote = reste
   if not hote or hote == ""
     return nil, erreur("L'adresse du site doit indiquer un hôte.")
-  if hote\find("%s") or hote\find("%c") or hote\find("/")
-    return nil, erreur("L'adresse du site n'est pas valable.")
+  if hote\sub(1, 1) == "["
+    unless hote\match("^%[[%x:]+%]$")
+      return nil, erreur("L'adresse du site n'est pas valable.")
+  else
+    unless hote\match("^[%w][%w%.%-]*$")
+      return nil, erreur("L'adresse du site n'est pas valable.")
   if port and port != ""
     unless port\match("^%d+$")
       return nil, erreur("Le numéro de port de l'adresse du site n'est pas valable.")
@@ -88,16 +92,12 @@ valider_nom = (nom) ->
 
 appeler = (requete_json) ->
   exe = SCRIPTORIUM_EXE
-  if type(exe) != "string" or exe == ""
-    exe = os.getenv("SCRIPTORIUM_EXE")
-  if type(exe) != "string" or exe == ""
-    exe = "/proc/self/exe"
   env = {}
   if unix and unix.environ
     ok_env, lignes = pcall(unix.environ)
     if ok_env and type(lignes) == "table"
       for _, ligne in ipairs lignes
-        if type(ligne) == "string"
+        if type(ligne) == "string" and not ligne\match("^SCRIPTORIUM_FORGE_REQUETE=")
           env[#env + 1] = ligne
   env[#env + 1] = "SCRIPTORIUM_FORGE_REQUETE=" .. requete_json
   morceaux = {}
@@ -225,8 +225,10 @@ M.creer = (opts) ->
     if type(corps_reponse) == "string" and corps_reponse\lower()\find("has already been taken")
       return nil, { cause: "nom", message: "Ce nom de dépôt est déjà pris." }
     return nil, { cause: "refuse", message: "La forge a refusé la création." }
+  if status == 404 or status == 405
+    return nil, { cause: "adresse", message: "Ce site ne répond pas comme une forge de ce type : vérifiez le type et l’adresse." }
   if status >= 500
     return nil, { cause: "reseau", message: "La forge est injoignable ou en erreur : réessayez plus tard." }
-  { cause: "refuse", message: "La forge a refusé la création (réponse " .. tostring(status) .. ")." }
+  nil, { cause: "refuse", message: "La forge a refusé la création (réponse " .. tostring(status) .. ")." }
 
 return M

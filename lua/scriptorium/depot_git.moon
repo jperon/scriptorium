@@ -2313,6 +2313,7 @@ M.publier = (git, dossier, options) ->
   { branches: { principale, travail } }
 
 -- Aucune fonction publique ne doit lever d'erreur pour un échec de git ou
+-- du système de fichiers : un accident interne devient une erreur « git »
 -- dont « details » garde la trace pour le diagnostic.
 proteger = (f, lancer_brut) ->
   (...) ->

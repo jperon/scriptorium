@@ -78,6 +78,20 @@ page_suivi = (nom, opts) ->
   requete.html(pages_suivi.page_suivi(d))
 
 M.routes = () ->
+  rendre_erreur = (nom, titre, err, intitule) ->
+    code = 400
+    if type(err) == "table"
+      if type(err.code) == "number"
+        code = err.code
+      elseif err.cause == "acces" or err.cause == "droits"
+        code = 403
+      elseif err.cause == "nom" or err.cause == "occupe"
+        code = 409
+      elseif err.cause == "reseau"
+        code = 502
+    message = (type(err) == "table" and err.message) or tostring(err)
+    requete.html(pages.page(intitule or "Erreur", { pages.erreur(message), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
+
   return {
     GET: {
       ["/suivi/git"]: (nom, p) ->
@@ -428,6 +442,8 @@ M.routes = () ->
         site = (p.site and p.site[1]) or ""
         nom_depot = (p.nom_depot and p.nom_depot[1]) or ""
         visibilite = (p.visibilite and p.visibilite[1]) or "prive"
+        if visibilite != "prive" and visibilite != "public"
+          donnees.refus("La visibilité du dépôt n’est pas valable.", 400)
         utilisateur = (p.utilisateur and p.utilisateur[1]) or ""
         jeton = (p.jeton and p.jeton[1]) or ""
         retenir = (p.retenir and p.retenir[1]) == "1"
@@ -442,47 +458,17 @@ M.routes = () ->
         })
         if not ok
           e = res
-          if type(e) == "table"
-            code = 400
-            if e.cause == "acces"
-              code = 403
-            elseif e.cause == "droits"
-              code = 403
-            elseif e.cause == "nom"
-              code = 409
-            elseif e.cause == "occupe"
-              code = 409
-            elseif e.cause == "reseau"
-              code = 502
-            requete.html(pages.page("Création impossible", { pages.erreur(e.message or "La création a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
-            return
-          error(e, 0)
+          rendre_erreur(nom, titre, e, "Création impossible")
+          return
         if not res
-          if type(err) == "table"
-            code = 400
-            if err.cause == "acces"
-              code = 403
-            elseif err.cause == "droits"
-              code = 403
-            elseif err.cause == "nom"
-              code = 409
-            elseif err.cause == "occupe"
-              code = 409
-            elseif err.cause == "reseau"
-              code = 502
-            requete.html(pages.page("Création impossible", { pages.erreur(err.message or "La création a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
-            return
-          donnees.refus("La création a échoué.", 500)
-        -- lien vers le dépôt (http(s) seulement)
+          rendre_erreur(nom, titre, err, "Création impossible")
+          return
         lien = res.page
         if type(lien) != "string" or not lien\match("^https?://")
           lien = res.adresse
         if type(lien) == "string"
           unless lien\match("^https?://")
             lien = nil
-        branches = nil
-        if res.publie
-          branches = { principale: res.principale, travail: res.travail }
         requete.html(pages_suivi.page_publication({
           nom: nom,
           titre: titre,
@@ -491,6 +477,9 @@ M.routes = () ->
           publie: res.publie,
           principale: res.principale,
           travail: res.travail,
+          jeton_retenu: res.jeton_retenu,
+          creation: true,
+          origine_non_reglee: res.origine_non_reglee,
           erreur_publication: res.erreur_publication,
         }), 200)
 
@@ -504,40 +493,14 @@ M.routes = () ->
         ok, res, err = pcall(suivi.publier, contexte.racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir })
         if not ok
           e = res
-          if type(e) == "table"
-            code = 400
-            if e.cause == "acces"
-              code = 403
-            elseif e.cause == "droits"
-              code = 403
-            elseif e.cause == "occupe"
-              code = 409
-            elseif e.cause == "nom"
-              code = 409
-            elseif e.cause == "reseau"
-              code = 502
-            requete.html(pages.page("Publication impossible", { pages.erreur(e.message or "La publication a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
-            return
-          error(e, 0)
+          rendre_erreur(nom, titre, e, "Publication impossible")
+          return
         if not res
-          if type(err) == "table"
-            code = 400
-            if err.cause == "acces"
-              code = 403
-            elseif err.cause == "droits"
-              code = 403
-            elseif err.cause == "occupe"
-              code = 409
-            elseif err.cause == "nom"
-              code = 409
-            elseif err.cause == "reseau"
-              code = 502
-            if err.cause == "acces"
-              requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre, jeton_fourni: err.jeton_fourni, jeton_refuse: err.jeton_refuse }), 403)
-              return
-            requete.html(pages.page("Publication impossible", { pages.erreur(err.message or "La publication a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
+          if type(err) == "table" and err.cause == "acces"
+            requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre, jeton_fourni: err.jeton_fourni, jeton_refuse: err.jeton_refuse }), 403)
             return
-          donnees.refus("La publication a échoué.", 500)
+          rendre_erreur(nom, titre, err, "Publication impossible")
+          return
         lien = res.adresse
         if type(lien) == "string"
           unless lien\match("^https?://")
@@ -550,6 +513,7 @@ M.routes = () ->
           publie: true,
           principale: res.principale,
           travail: res.travail,
+          jeton_retenu: true,
         }), 200)
 
       ["/suivi/origine"]: (nom, p) ->

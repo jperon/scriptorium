@@ -1151,15 +1151,7 @@ M.publier = (racine, nom, opts) ->
     courante = principale
 
   auteur_memoise = M.lire_auteur(racine)
-  nom_auteur = opts.nom_auteur
-  courriel = opts.courriel
-  fourni = (type(nom_auteur) == "string" and nom_auteur\match("%S")) or (type(courriel) == "string" and courriel\match("%S"))
-  auteur = nil
-  if fourni
-    auteur = M.auteur(nom_auteur, courriel)
-    M.enregistrer_auteur(racine, auteur.nom, auteur.courriel)
-  else
-    auteur = M.auteur(auteur_memoise.nom, auteur_memoise.courriel)
+  auteur = M.auteur(auteur_memoise.nom, auteur_memoise.courriel)
 
   if courante == principale
     ok_b, err_b = assurer_branche_travail(g, libre, auteur)
@@ -1188,11 +1180,7 @@ M.publier = (racine, nom, opts) ->
     oublier_si_acces(err, origine)
     if type(err) == "table" and err.cause == "acces"
       return nil, { cause: "acces", jeton_fourni: jeton_fourni, jeton_refuse: jeton_fourni, message: message_erreur(err, "L’envoi a été refusé.") }
-    if type(err) == "table" and err.cause == "occupe"
-      return nil, err
-    if type(err) == "table"
-      return nil, err
-    donnees.refus(message_erreur(err, "La publication a échoué."), 500)
+    return nil, err
 
   if retenir and jeton and jeton != "" and origine
     M.retenir_jeton(origine, utilisateur or "", jeton, true)
@@ -1228,10 +1216,17 @@ M.creer_distant = (racine, nom, opts) ->
   res, err = forges.creer({ type: type_forge, site: site, nom: nom_depot, prive: prive, jeton: jeton })
   if not res
     return nil, err
-  M.regler_origine(racine, nom, res.adresse)
-  pub, err_pub = M.publier(racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir, nom_auteur: opts.nom_auteur, courriel: opts.courriel })
-  if not pub
-    return { adresse: res.adresse, page: res.page, publie: false, erreur_publication: err_pub }, nil
-  { adresse: res.adresse, page: res.page, publie: true, principale: pub.principale, travail: pub.travail }, nil
+  if retenir and jeton and jeton != "" and res.adresse
+    M.retenir_jeton(res.adresse, utilisateur or "", jeton, true)
+  ok_o, err_o = pcall(M.regler_origine, racine, nom, res.adresse)
+  if not ok_o
+    return { adresse: res.adresse, page: res.page, publie: false, erreur_publication: err_o, origine_non_reglee: true, jeton_retenu: retenir and jeton and jeton != "" }, nil
+  ok_p, pub, err_p = pcall(M.publier, racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir })
+  if not (ok_p and pub)
+    erreur = err_p
+    if not ok_p
+      erreur = pub
+    return { adresse: res.adresse, page: res.page, publie: false, erreur_publication: erreur, jeton_retenu: retenir and jeton and jeton != "" }, nil
+  { adresse: res.adresse, page: res.page, publie: true, principale: pub.principale, travail: pub.travail, jeton_retenu: retenir and jeton and jeton != "" }, nil
 
 return M
