@@ -3,17 +3,17 @@
     "cosmopolitan": {
       "flake": false,
       "locked": {
-        "lastModified": 1793867914,
-        "narHash": "sha256-nXhXr1Oo7Hqm37+rrnwN7GxCGckVFfZYE/MJzHZTS8Y=",
+        "lastModified": 1798888923,
+        "narHash": "sha256-TDS7upxlgbnIVa5Pyie6zKT+r1aDTUvj2+54TuPQVBg=",
         "owner": "jperon",
         "repo": "cosmopolitan",
-        "rev": "675370ee428bf48b77b22383679fcb9294d55fdb",
+        "rev": "47eece1718e81546328d933e9ed9502c5a3d7fa4",
         "type": "github"
       },
       "original": {
         "owner": "jperon",
         "repo": "cosmopolitan",
-        "rev": "675370ee428bf48b77b22383679fcb9294d55fdb",
+        "rev": "47eece1718e81546328d933e9ed9502c5a3d7fa4",
         "type": "github"
       }
     },

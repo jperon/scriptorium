@@ -30,3 +30,10 @@ pièce, aucune police de modèle). Il manque :
   1354-1358) ;
 - paquet SILE du modèle utilisable par `\use[module=…, forma=profils/…]`
   (l. 3264-3270), au-delà du seul `modeleEssai` de la fixture.
+
+## Échec très rare de gravure sous Windows
+
+Environ une gravure sur dix mille finit encore par un signal 11 sans message ;
+cause à trouver. Piste non prouvée : dans `libc/proc/fork-nt.c` du fork de
+cosmopolitan, `sigpending` reste nul dans le fils si `__sig_map_process`
+échoue, alors que `winmain.greg.c` prévoit un repli.

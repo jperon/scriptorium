@@ -929,6 +929,15 @@ premier signal et, 3 s après, transmet `SIGKILL` au lieu de `SIGTERM` pour que
 le chef tue lui-même les enfants dont il connaît le pid. Sous macOS, éviter
 `timeout`, `cp --no-preserve` et `realpath` dans les scripts.
 
+Le `fork` de cosmopolitan sous Windows copie la mémoire pendant que les
+autres fils tournent ; un fil qui créait alors un « waiter » nsync laissait
+au fils une liste pointant vers de la mémoire tenue pour libre, d'où des
+gravures tuées par un signal. La révision épinglée du fork bloque cette
+création pendant la copie (`third_party/nsync/common.c`,
+`libc/proc/fork-nt.c`). Mesure sur six machines Windows de la CI : 45 échecs
+sur 5 011 gravures avant, 1 sur 10 745 après. L'échec restant (signal 11,
+sans message) n'est pas expliqué ; relancer la gravure suffit.
+
 ## Releases
 
 La construction continue et les releases sont pilotées par les workflows
