@@ -3,6 +3,7 @@
 h = require("scriptorium.web.html")
 pages = require("scriptorium.web.pages")
 icones = require("scriptorium.web.icones")
+suivi = require("scriptorium.web.suivi")
 
 E = pages.E
 
@@ -306,13 +307,74 @@ M.page_suivi = (d) ->
   -- Échanges (distant)
   corps[#corps + 1] = h.h2 "Échanges"
   if not d.origine
-    corps[#corps + 1] = h.p "Aucune adresse de dépôt partagé n’est réglée. Vous pouvez indiquer l’adresse d’un dépôt partagé pour envoyer ou recevoir des versions."
+    -- Section 1 : créer le dépôt partagé sur une forge.
+    corps[#corps + 1] = h.h3 "Créer le dépôt partagé"
+    corps[#corps + 1] = h.p { class: "note", "Crée le dépôt sur une forge (GitHub, GitLab, Forgejo/Gitea), puis y publie la principale et votre branche de travail." }
+    nom_propose = suivi.nom_propose(d.titre or d.nom)
+    form_creer = { method: "post", action: "/suivi/creer-distant?nom=" .. E(d.nom) }
+    form_creer[#form_creer + 1] = h.label { ["for"]: "type-forge", "Forge" }
+    form_creer[#form_creer + 1] = h.select({ id: "type-forge", name: "type" }, {
+      h.option { value: "github", selected: "selected", "GitHub" },
+      h.option { value: "gitlab", "GitLab" },
+      h.option { value: "gitea", "Forgejo ou Gitea (Codeberg…)" },
+    })
+    form_creer[#form_creer + 1] = h.details {
+      h.summary "Adresse du site (si c'est votre propre forge)"
+      h.label { ["for"]: "site-forge", "Adresse du site" }
+      h.input { type: "text", id: "site-forge", name: "site", value: "" }
+      h.p { class: "note", "Laisser vide pour utiliser le site officiel de la forge choisie." }
+    }
+    form_creer[#form_creer + 1] = h.label { ["for"]: "nom-depot", "Nom du dépôt" }
+    form_creer[#form_creer + 1] = h.input { type: "text", id: "nom-depot", name: "nom_depot", value: E(nom_propose) }
+    form_creer[#form_creer + 1] = h.label {
+      h.input { type: "checkbox", name: "visibilite", value: "prive", checked: "checked" },
+      " Dépôt privé"
+    }
+    form_creer[#form_creer + 1] = h.label { ["for"]: "jeton-forge", "Jeton d’accès" }
+    form_creer[#form_creer + 1] = h.input { type: "password", id: "jeton-forge", name: "jeton", autocomplete: "off" }
+    form_creer[#form_creer + 1] = h.label { ["for"]: "util-forge", "Nom d’utilisateur (si nécessaire)" }
+    form_creer[#form_creer + 1] = h.input { type: "text", id: "util-forge", name: "utilisateur", value: "" }
+    form_creer[#form_creer + 1] = h.p { class: "note", "GitHub : jeton classique avec le droit « repo », ou jeton à granularité fine avec « Administration » et « Contents » en écriture. GitLab : droits « api » et « write_repository ». Gitea : droits de création de dépôt." }
+    form_creer[#form_creer + 1] = h.label {
+      h.input { type: "checkbox", name: "retenir", value: "1", checked: "checked" },
+      " Retenir le jeton jusqu’à la fermeture de Scriptorium"
+    }
+    form_creer[#form_creer + 1] = h.div {
+      h.button { type: "submit", class: "principal", "Créer le dépôt partagé" }
+    }
+    corps[#corps + 1] = h.form(form_creer)
+
+    -- Section 2 : dépôt déjà existant.
+    corps[#corps + 1] = h.h3 "J’ai déjà un dépôt"
+    corps[#corps + 1] = h.p "Indiquez l’adresse d’un dépôt partagé existant pour envoyer ou recevoir des versions."
     corps[#corps + 1] = h.form { method: "post", action: "/suivi/origine?nom=" .. E(d.nom),
       h.label { ["for"]: "adresse-origine", "Adresse du dépôt partagé (https)" }
       h.input { type: "text", id: "adresse-origine", name: "adresse", value: "" }
       h.button { type: "submit", class: "principal", "Enregistrer l’adresse" }
     }
   else
+    if not d.publie and not d.fourche
+      corps[#corps + 1] = h.h3 "Publier le document"
+      corps[#corps + 1] = h.p { class: "note", "Le dépôt partagé est neuf et vide : publiez la principale et votre branche de travail pour la première fois." }
+      form_publier = { method: "post", action: "/suivi/publier?nom=" .. E(d.nom) }
+      jeton_publie = d.jeton_origine
+      utilisateur_publie = d.utilisateur_origine
+      unless jeton_publie
+        form_publier[#form_publier + 1] = h.label { ["for"]: "jeton-pub", "Jeton d’accès (si le dépôt le demande)" }
+        form_publier[#form_publier + 1] = h.input { type: "password", id: "jeton-pub", name: "jeton", autocomplete: "off" }
+        form_publier[#form_publier + 1] = h.label { ["for"]: "util-pub", "Nom d’utilisateur (si nécessaire)" }
+        form_publier[#form_publier + 1] = h.input { type: "text", id: "util-pub", name: "utilisateur", value: E(utilisateur_publie or "") }
+      else
+        form_publier[#form_publier + 1] = h.p { class: "note", "Un jeton est retenu pour ce dépôt." }
+        form_publier[#form_publier + 1] = h.input { type: "hidden", name: "jeton_retenu", value: "1" }
+      form_publier[#form_publier + 1] = h.label {
+        h.input { type: "checkbox", name: "retenir", value: "1", checked: "checked" },
+        " Retenir le jeton jusqu’à la fermeture de Scriptorium"
+      }
+      form_publier[#form_publier + 1] = h.div {
+        h.button { type: "submit", class: "principal", "Publier le document" }
+      }
+      corps[#corps + 1] = h.form(form_publier)
     corps[#corps + 1] = h.dl {
       h.dt("Adresse du dépôt partagé"),
       h.dd(h.code(E(d.origine))),
@@ -795,5 +857,29 @@ M.page_refus_enregistrement_principal = (d) ->
     }),
   }
   pages.page("Enregistrement impossible — " .. (d.titre or d.nom), corps)
+
+M.page_publication = (d) ->
+  corps = {
+    h.p { h.a { href: "/suivi/git?nom=" .. E(d.nom), "Retour au suivi" } },
+  }
+  if d.lien
+    hote = d.lien\match("^https?://([^/]+)") or d.lien
+    corps[#corps + 1] = h.p {
+      h.a { href: E(d.lien), target: "_blank", rel: "noopener noreferrer", "Dépôt partagé : " .. E(hote) }
+    }
+  if d.publie
+    corps[#corps + 1] = h.p "Le dépôt partagé a été créé et publié."
+    if d.principale
+      corps[#corps + 1] = h.p { "Branche principale suivie : ", h.code(E(d.principale)) }
+    if d.travail
+      corps[#corps + 1] = h.p { "Branche de travail suivie : ", h.code(E(d.travail)) }
+  else
+    corps[#corps + 1] = h.p "Le dépôt partagé a été créé."
+    if d.erreur_publication
+      msg = (type(d.erreur_publication) == "table" and d.erreur_publication.message) or tostring(d.erreur_publication)
+      corps[#corps + 1] = pages.erreur("La publication n’a pas réussi : " .. msg .. " Reprenez par « Publier ».")
+    else
+      corps[#corps + 1] = h.p { class: "note", "L’envoi reste à faire par « Publier »." }
+  pages.page("Dépôt partagé — " .. (d.titre or d.nom), corps)
 
 return M

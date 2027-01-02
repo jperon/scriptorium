@@ -9,6 +9,7 @@ jetons = require "scriptorium.web.jetons"
 donnees = require "scriptorium.web.donnees"
 documents = require "scriptorium.web.documents"
 modeles = require "scriptorium.web.modeles"
+forges = require "scriptorium.web.forges"
 
 M = {}
 
@@ -593,6 +594,12 @@ M.infos_echange = (racine, nom) ->
     adresse_envoi: M.adresse_envoi(d),
     non_envoyees: non_envoyees,
   }
+  -- Publication déjà faite dès qu'une branche distante origin/* existe localement.
+  publie_local = false
+  res_refs = depot_git.lancer(g, { "-C", libre, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/" }, {})
+  if res_refs and res_refs.code == 0 and (res_refs.sortie or "") != ""
+    publie_local = true
+  infos.publie = publie_local
   if infos.origine and infos.fourche
     infos.meme_origine = jetons.origine(infos.origine) != nil and jetons.origine(infos.origine) == jetons.origine(infos.fourche)
   if infos.origine
@@ -1118,5 +1125,113 @@ M.reculer_version = (racine, nom, opts) ->
     maj_empreinte_si_editable(racine, nom, reglages_frais)
   )
   return true
+
+M.nom_propose = forges.nom_propose
+
+M.publier = (racine, nom, opts) ->
+  opts = opts or {}
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  origine = M.adresse_origine(d)
+  unless origine
+    donnees.refus("Aucune adresse de dépôt partagé n’est réglée. Indiquez l’adresse du dépôt partagé pour publier le document.")
+  if M.adresse_fourche(d)
+    donnees.refus("Retirez d’abord la copie personnelle pour publier le dépôt partagé.", 409)
+  etat, err_etat = depot_git.etat(g, libre)
+  if not etat
+    donnees.refus(message_erreur(err_etat, "Impossible de lire l’état du dépôt."), 500)
+  unless etat.tete
+    donnees.refus("Enregistrez d’abord une version avant de publier le document.", 409)
+
+  brs, _ = depot_git.branches(g, libre)
+  principale = (brs and brs.defaut) or depot_git.principale_locale(g, libre) or "main"
+  courante = etat.branche
+  if not courante or courante == ""
+    courante = principale
+
+  auteur_memoise = M.lire_auteur(racine)
+  nom_auteur = opts.nom_auteur
+  courriel = opts.courriel
+  fourni = (type(nom_auteur) == "string" and nom_auteur\match("%S")) or (type(courriel) == "string" and courriel\match("%S"))
+  auteur = nil
+  if fourni
+    auteur = M.auteur(nom_auteur, courriel)
+    M.enregistrer_auteur(racine, auteur.nom, auteur.courriel)
+  else
+    auteur = M.auteur(auteur_memoise.nom, auteur_memoise.courriel)
+
+  if courante == principale
+    ok_b, err_b = assurer_branche_travail(g, libre, auteur)
+    if not ok_b
+      donnees.refus(message_erreur(err_b, "Impossible de préparer la branche de travail."), 500)
+    etat2, _ = depot_git.etat(g, libre)
+    if etat2 and etat2.branche
+      courante = etat2.branche
+
+  ok_d, err_d = depot_git.regler_distant(g, libre, "origin", origine)
+  unless ok_d
+    donnees.refus(message_erreur(err_d, "Impossible de régler l’adresse du dépôt partagé."), 500)
+
+  jeton = opts.jeton
+  utilisateur = opts.utilisateur
+  retenir = opts.retenir
+  if (not jeton or jeton == "") and origine
+    memo = M.lire_jeton(origine)
+    if memo
+      jeton = memo.jeton
+      utilisateur = memo.utilisateur if (not utilisateur or utilisateur == "")
+  jeton_fourni = jeton and jeton != ""
+
+  res, err = depot_git.publier(g, libre, { distant: "origin", principale: principale, travail: courante, jeton: jeton, utilisateur: utilisateur, delai: 120 })
+  if not res
+    oublier_si_acces(err, origine)
+    if type(err) == "table" and err.cause == "acces"
+      return nil, { cause: "acces", jeton_fourni: jeton_fourni, jeton_refuse: jeton_fourni, message: message_erreur(err, "L’envoi a été refusé.") }
+    if type(err) == "table" and err.cause == "occupe"
+      return nil, err
+    if type(err) == "table"
+      return nil, err
+    donnees.refus(message_erreur(err, "La publication a échoué."), 500)
+
+  if retenir and jeton and jeton != "" and origine
+    M.retenir_jeton(origine, utilisateur or "", jeton, true)
+  elseif origine
+    jetons.oublier(origine)
+
+  { principale: principale, travail: courante, adresse: origine }, nil
+
+M.creer_distant = (racine, nom, opts) ->
+  opts = opts or {}
+  g = M.git()
+  reglages, d = M.exiger_suivi(nom)
+  libre = dossier_libre(racine, nom)
+  if M.adresse_origine(d)
+    donnees.refus("Une adresse de dépôt partagé est déjà réglée pour ce document.", 409)
+  etat, err_etat = depot_git.etat(g, libre)
+  if not etat
+    donnees.refus(message_erreur(err_etat, "Impossible de lire l’état du dépôt."), 500)
+  unless etat.tete
+    donnees.refus("Enregistrez d’abord une version avant de créer le dépôt partagé.", 409)
+
+  type_forge = opts.type or "github"
+  site = opts.site or ""
+  nom_depot = opts.nom_depot or ""
+  if nom_depot == ""
+    nom_depot = forges.nom_propose(reglages.titre or nom)
+  visibilite = opts.visibilite or "prive"
+  prive = visibilite != "public"
+  jeton = opts.jeton
+  utilisateur = opts.utilisateur
+  retenir = opts.retenir
+
+  res, err = forges.creer({ type: type_forge, site: site, nom: nom_depot, prive: prive, jeton: jeton })
+  if not res
+    return nil, err
+  M.regler_origine(racine, nom, res.adresse)
+  pub, err_pub = M.publier(racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir, nom_auteur: opts.nom_auteur, courriel: opts.courriel })
+  if not pub
+    return { adresse: res.adresse, page: res.page, publie: false, erreur_publication: err_pub }, nil
+  { adresse: res.adresse, page: res.page, publie: true, principale: pub.principale, travail: pub.travail }, nil
 
 return M

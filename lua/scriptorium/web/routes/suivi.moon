@@ -55,6 +55,7 @@ page_suivi = (nom, opts) ->
       d.branche = infos.etat and infos.etat.branche or nil
       d.origine = infos.origine
       d.fourche = infos.fourche
+      d.publie = infos.publie
       d.adresse_envoi = infos.adresse_envoi
       d.distant_envoi = infos.distant_envoi
       d.non_envoyees = infos.non_envoyees
@@ -418,6 +419,138 @@ M.routes = () ->
             return
           donnees.refus("L’envoi a échoué.", 500)
         requete.html(pages_suivi.page_envoi({ nom: nom, titre: titre, lien: resultat.lien, branche: resultat.branche }))
+
+      ["/suivi/creer-distant"]: (nom, p) ->
+        acces.exiger_libre()
+        reglages = donnees.reglages(contexte.racine, nom)
+        titre = documents.titre(reglages, nom)
+        type_forge = (p.type and p.type[1]) or "github"
+        site = (p.site and p.site[1]) or ""
+        nom_depot = (p.nom_depot and p.nom_depot[1]) or ""
+        visibilite = (p.visibilite and p.visibilite[1]) or "prive"
+        utilisateur = (p.utilisateur and p.utilisateur[1]) or ""
+        jeton = (p.jeton and p.jeton[1]) or ""
+        retenir = (p.retenir and p.retenir[1]) == "1"
+        ok, res, err = pcall(suivi.creer_distant, contexte.racine, nom, {
+          type: type_forge,
+          site: site,
+          nom_depot: nom_depot,
+          visibilite: visibilite,
+          utilisateur: utilisateur,
+          jeton: jeton,
+          retenir: retenir,
+        })
+        if not ok
+          e = res
+          if type(e) == "table"
+            code = 400
+            if e.cause == "acces"
+              code = 403
+            elseif e.cause == "droits"
+              code = 403
+            elseif e.cause == "nom"
+              code = 409
+            elseif e.cause == "occupe"
+              code = 409
+            elseif e.cause == "reseau"
+              code = 502
+            requete.html(pages.page("Création impossible", { pages.erreur(e.message or "La création a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
+            return
+          error(e, 0)
+        if not res
+          if type(err) == "table"
+            code = 400
+            if err.cause == "acces"
+              code = 403
+            elseif err.cause == "droits"
+              code = 403
+            elseif err.cause == "nom"
+              code = 409
+            elseif err.cause == "occupe"
+              code = 409
+            elseif err.cause == "reseau"
+              code = 502
+            requete.html(pages.page("Création impossible", { pages.erreur(err.message or "La création a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
+            return
+          donnees.refus("La création a échoué.", 500)
+        -- lien vers le dépôt (http(s) seulement)
+        lien = res.page
+        if type(lien) != "string" or not lien\match("^https?://")
+          lien = res.adresse
+        if type(lien) == "string"
+          unless lien\match("^https?://")
+            lien = nil
+        branches = nil
+        if res.publie
+          branches = { principale: res.principale, travail: res.travail }
+        requete.html(pages_suivi.page_publication({
+          nom: nom,
+          titre: titre,
+          lien: lien,
+          adresse: res.adresse,
+          publie: res.publie,
+          principale: res.principale,
+          travail: res.travail,
+          erreur_publication: res.erreur_publication,
+        }), 200)
+
+      ["/suivi/publier"]: (nom, p) ->
+        acces.exiger_libre()
+        reglages = donnees.reglages(contexte.racine, nom)
+        titre = documents.titre(reglages, nom)
+        jeton = (p.jeton and p.jeton[1]) or ""
+        utilisateur = (p.utilisateur and p.utilisateur[1]) or ""
+        retenir = (p.retenir and p.retenir[1]) == "1"
+        ok, res, err = pcall(suivi.publier, contexte.racine, nom, { jeton: jeton, utilisateur: utilisateur, retenir: retenir })
+        if not ok
+          e = res
+          if type(e) == "table"
+            code = 400
+            if e.cause == "acces"
+              code = 403
+            elseif e.cause == "droits"
+              code = 403
+            elseif e.cause == "occupe"
+              code = 409
+            elseif e.cause == "nom"
+              code = 409
+            elseif e.cause == "reseau"
+              code = 502
+            requete.html(pages.page("Publication impossible", { pages.erreur(e.message or "La publication a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
+            return
+          error(e, 0)
+        if not res
+          if type(err) == "table"
+            code = 400
+            if err.cause == "acces"
+              code = 403
+            elseif err.cause == "droits"
+              code = 403
+            elseif err.cause == "occupe"
+              code = 409
+            elseif err.cause == "nom"
+              code = 409
+            elseif err.cause == "reseau"
+              code = 502
+            if err.cause == "acces"
+              requete.html(pages_suivi.page_acces_origine({ nom: nom, titre: titre, jeton_fourni: err.jeton_fourni, jeton_refuse: err.jeton_refuse }), 403)
+              return
+            requete.html(pages.page("Publication impossible", { pages.erreur(err.message or "La publication a échoué."), h.p { h.a { href: "/suivi/git?nom=" .. nom, "Retour au suivi" } } }), code)
+            return
+          donnees.refus("La publication a échoué.", 500)
+        lien = res.adresse
+        if type(lien) == "string"
+          unless lien\match("^https?://")
+            lien = nil
+        requete.html(pages_suivi.page_publication({
+          nom: nom,
+          titre: titre,
+          lien: lien,
+          adresse: res.adresse,
+          publie: true,
+          principale: res.principale,
+          travail: res.travail,
+        }), 200)
 
       ["/suivi/origine"]: (nom, p) ->
         acces.exiger_libre()
