@@ -8,6 +8,8 @@
 -- Contraintes : n'insère rien dans le flux, ne modifie aucune mesure ; une
 -- erreur ici ne doit jamais faire échouer la gravure.
 
+systeme = require "scriptorium.systeme"
+
 M = {}
 actif = false
 
@@ -151,14 +153,7 @@ ecrire_atomique = (chemin, contenu) ->
     return false
   f\write(contenu)
   f\close()
-  if unix and unix.rename
-    ok = unix.rename(tmp, chemin)
-    unless ok
-      os.remove(tmp)
-      return false
-    return true
-  os.remove(chemin)
-  ok = os.rename(tmp, chemin)
+  ok = systeme.renommer(tmp, chemin)
   unless ok
     os.remove(tmp)
     return false

@@ -5,6 +5,7 @@
 -- POST ; les en-têtes Host (toujours) et Origin (POST) doivent désigner ce
 -- contexte.serveur, pour qu'aucune autre page du navigateur ne puisse s'en servir.
 
+systeme = require("scriptorium.systeme")
 contexte = require("scriptorium.web.contexte")
 requete = require("scriptorium.web.requete")
 acces = require("scriptorium.web.cible")
@@ -59,6 +60,7 @@ repartir_module = require("scriptorium.repartir")
 pages = require("scriptorium.web.pages")
 pages_aide = require("scriptorium.web.aide")
 versions = require("scriptorium.web.versions")
+jetons = require("scriptorium.web.jetons")
 
 M = {}
 
@@ -108,6 +110,8 @@ lire_arguments = (args) ->
       if not valeur
         i = i + 1
         valeur = args[i] or echec("valeur manquante pour " .. a)
+      if nom == "--donnees" or nom == "--modele"
+        valeur = systeme.chemin(valeur)
       if nom == "--gravures"
         n = valeur\match("^[0-9]+$") and math.tointeger(valeur)
         if not n or n < 1
@@ -162,7 +166,7 @@ lire_modele_configuration = (racine) ->
     echec("configuration invalide dans " .. chemin .. " : « modele » doit être un chemin (chaîne)")
   if config.modele == ""
     echec("configuration invalide dans " .. chemin .. " : « modele » ne peut pas être vide")
-  return config.modele
+  return systeme.chemin(config.modele)
 
 -- Valide le dossier du modèle, l'ouvre par depot et l'expose dans le contexte.
 configurer_modele = (modele) ->
@@ -228,6 +232,7 @@ M.demarrer = (args) ->
   if modele != nil
     configurer_modele(modele)
   contexte.serveur = unix.getpid()
+  jetons.demarrer()
   ProgramAddr(contexte.adresse_ecoute)
   ProgramPort(contexte.port)
   if not r["--sans-navigateur"]
@@ -259,7 +264,7 @@ hote_admis = (hote) ->
 
 routes = {
   GET: {
-    ["/"]: (_, p) -> accueil(p.corbeille[1]),
+    ["/"]: (_, p) -> accueil(p.corbeille[1], p.adresse[1]),
     -- Pas d'icône : sans cela, chaque navigateur reçoit un refus.
     ["/favicon.ico"]: () -> SetStatus(204),
     ["/aide"]: (_, p) ->
@@ -298,11 +303,12 @@ routes = {
 }
 
 -- Réunion des tables de routes rendues par les modules.
-for _, module_route in ipairs({ require("scriptorium.web.routes.partition"),
-    require("scriptorium.web.routes.plan"),
-    require("scriptorium.web.routes.gravure"),
-    require("scriptorium.web.routes.gregobase"),
-    require("scriptorium.web.routes.documents") }) do
+for _, module_route in ipairs({ (require("scriptorium.web.routes.partition")),
+    (require("scriptorium.web.routes.plan")),
+    (require("scriptorium.web.routes.gravure")),
+    (require("scriptorium.web.routes.gregobase")),
+    (require("scriptorium.web.routes.documents")),
+    (require("scriptorium.web.routes.suivi")) }) do
   for methode, r in pairs(module_route.routes()) do
     for chemin, handler in pairs(r) do
       if routes[methode] == nil
@@ -312,7 +318,7 @@ for _, module_route in ipairs({ require("scriptorium.web.routes.partition"),
       routes[methode][chemin] = handler
 
 SANS_DOCUMENT = {}
-for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confort.js " .. "/pdf.worker.js")\gmatch("%S+") do
+for chemin in ("/ /documents /favicon.ico /quitter /editeur.js /apercu.js /confort.js " .. "/pdf.worker.js /suivi/recuperer")\gmatch("%S+") do
   SANS_DOCUMENT[chemin] = true
 
 traiter = () ->

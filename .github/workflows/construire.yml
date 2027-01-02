@@ -1,0 +1,245 @@
+name: Construction
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  scriptorium:
+    name: Scriptorium (Nix)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Éviter les CRLF
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: Récupérer les sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Installer Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Construire Scriptorium
+        timeout-minutes: 180
+        run: nix build --cores 4 -j2 .#default --out-link result
+
+      - name: Construire cosmocc
+        run: nix build .#cosmocc --out-link result-cosmocc
+
+      - name: Fabriquer les variantes
+        run: |
+          ASSIMILATE="$PWD/result-cosmocc/bin/assimilate" \
+            scripts/assimiler.sh "$PWD/result/bin/scriptorium.com" "$PWD/variantes"
+
+      - name: Archiver les variantes
+        run: tar -cf variantes.tar -C variantes .
+
+      - name: Téléverser les variantes
+        uses: actions/upload-artifact@v7
+        with:
+          name: scriptorium-variantes
+          path: variantes.tar
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Préparer ape-m1.c
+        run: |
+          mkdir -p ape-m1
+          cp "$(readlink -f result-cosmocc)/bin/ape-m1.c" ape-m1/ape-m1.c
+
+      - name: Téléverser ape-m1.c
+        uses: actions/upload-artifact@v7
+        with:
+          name: cosmocc-ape-m1
+          path: ape-m1/ape-m1.c
+          if-no-files-found: error
+          retention-days: 7
+
+  macos-arm:
+    name: Archive macOS ARM
+    runs-on: macos-latest
+    needs: scriptorium
+    timeout-minutes: 60
+    steps:
+      - name: Éviter les CRLF
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: Récupérer les sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Télécharger les variantes
+        uses: actions/download-artifact@v8
+        with:
+          name: scriptorium-variantes
+
+      - name: Extraire les variantes
+        shell: bash
+        run: tar -xf variantes.tar
+
+      - name: Télécharger ape-m1.c
+        uses: actions/download-artifact@v8
+        with:
+          name: cosmocc-ape-m1
+          path: ape-m1
+
+      - name: Fabriquer l'archive macOS ARM
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/archive-macos-arm.sh scriptorium.com ape-m1/ape-m1.c scriptorium-macos-arm64.tar.gz
+
+      - name: Téléverser l'archive macOS ARM
+        uses: actions/upload-artifact@v7
+        with:
+          name: scriptorium-macos-arm64
+          path: scriptorium-macos-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  essais:
+    name: Essai (${{ matrix.nom }})
+    needs: [scriptorium, macos-arm]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: Linux x86_64
+            machine: ubuntu-latest
+          - nom: Linux ARM
+            machine: ubuntu-24.04-arm
+          - nom: macOS ARM
+            machine: macos-latest
+          - nom: macOS Intel
+            machine: macos-15-intel
+          - nom: Windows x86_64
+            machine: windows-latest
+          - nom: Windows ARM
+            machine: windows-11-arm
+    steps:
+      - name: Éviter les CRLF
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: Récupérer les sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Télécharger les variantes
+        uses: actions/download-artifact@v8
+        with:
+          name: scriptorium-variantes
+
+      - name: Extraire les variantes
+        shell: bash
+        run: tar -xf variantes.tar
+
+      - name: Télécharger l'archive macOS ARM
+        uses: actions/download-artifact@v8
+        with:
+          name: scriptorium-macos-arm64
+
+      - name: Extraire l'archive macOS ARM
+        shell: bash
+        run: tar -xzf scriptorium-macos-arm64.tar.gz
+
+      - name: Choisir les binaires
+        id: binaires
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${RUNNER_OS}-${RUNNER_ARCH}" in
+            Linux-X64)
+              echo "universel=scriptorium.com" >> "$GITHUB_OUTPUT"
+              echo "dedie=scriptorium-linux-x86_64" >> "$GITHUB_OUTPUT"
+              ;;
+            Linux-ARM64)
+              echo "universel=scriptorium.com" >> "$GITHUB_OUTPUT"
+              echo "dedie=scriptorium-linux-arm64" >> "$GITHUB_OUTPUT"
+              ;;
+            macOS-X64)
+              echo "universel=scriptorium.com" >> "$GITHUB_OUTPUT"
+              echo "dedie=scriptorium-macos-x86_64" >> "$GITHUB_OUTPUT"
+              ;;
+            macOS-ARM64)
+              echo "universel=scriptorium.com" >> "$GITHUB_OUTPUT"
+              echo "dedie=scriptorium-macos-arm64/scriptorium" >> "$GITHUB_OUTPUT"
+              ;;
+            Windows-X64|Windows-ARM64)
+              echo "universel=scriptorium.com" >> "$GITHUB_OUTPUT"
+              echo "dedie=scriptorium-windows-x86_64.exe" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "plateforme inconnue" >&2; exit 1 ;;
+          esac
+
+      - name: Essai avec le binaire universel
+        shell: bash
+        run: bash tests/web-fumee.sh "${{ steps.binaires.outputs.universel }}"
+
+      - name: Suivi avec le binaire universel
+        shell: bash
+        run: bash tests/suivi.sh "${{ steps.binaires.outputs.universel }}"
+
+      - name: Échanges avec le binaire universel
+        shell: bash
+        run: bash tests/suivi-echanges.sh "${{ steps.binaires.outputs.universel }}"
+
+      - name: Branches avec le binaire universel
+        shell: bash
+        run: bash tests/suivi-branches.sh "${{ steps.binaires.outputs.universel }}"
+
+      - name: Création du suivi avec le binaire universel
+        shell: bash
+        run: bash tests/suivi-creer.sh "${{ steps.binaires.outputs.universel }}"
+
+      - name: Publication avec le binaire universel
+        shell: bash
+        run: bash tests/suivi-publier.sh "${{ steps.binaires.outputs.universel }}"
+
+      - name: Essai avec le binaire dédié
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${RUNNER_OS}-${RUNNER_ARCH}" = "macOS-ARM64" ]; then
+            rm -f "${TMPDIR:-/tmp}"/.ape-* "$HOME"/.ape-* 2>/dev/null || true
+            mkdir -p /tmp/fakebin
+            printf '#!/bin/sh\nexit 1\n' > /tmp/fakebin/cc
+            chmod +x /tmp/fakebin/cc
+            PATH="/tmp/fakebin:$PATH" bash tests/web-fumee.sh "${{ steps.binaires.outputs.dedie }}"
+          else
+            bash tests/web-fumee.sh "${{ steps.binaires.outputs.dedie }}"
+          fi
+
+      - name: Suivi avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi.sh "${{ steps.binaires.outputs.dedie }}"
+
+      - name: Échanges avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi-echanges.sh "${{ steps.binaires.outputs.dedie }}"
+
+      - name: Branches avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi-branches.sh "${{ steps.binaires.outputs.dedie }}"
+
+      - name: Création du suivi avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi-creer.sh "${{ steps.binaires.outputs.dedie }}"
+
+      - name: Publication avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi-publier.sh "${{ steps.binaires.outputs.dedie }}"

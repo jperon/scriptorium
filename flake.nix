@@ -88,52 +88,70 @@
       );
 
       # Arbre cosmopolitan avec tout ce que redbean demande déjà compilé.
-      arbre = stdenv.mkDerivation {
-        name = "cosmopolitan-redbean";
-        src = cosmopolitan;
-        nativeBuildInputs = [ pkgs.gnumake ];
-        dontConfigure = true;
-        dontFixup = true;
-        postPatch = ''
-          # Point d'accroche de notre exécutable : posé ici pour que le
-          # Makefile ne change plus après la compilation de l'arbre.
-          sed -i 's|^include tool/net/BUILD.mk$|&\n-include tool/scriptorium/BUILD.mk|' Makefile
-          grep -q '^-include tool/scriptorium/BUILD.mk$' Makefile
-          mkdir -p .cosmocc
-          ln -s ${cosmocc} .cosmocc/3.9.2
-        '';
-        buildPhase = ''
-          make -j$NIX_BUILD_CORES m= o//tool/net/redbean
-        '';
-        installPhase = ''
-          rm -rf o/tmp
-          find o -name '*.dbg' -delete
-          cp -a . $out
-        '';
-      };
+      arbrePourArch =
+        arch:
+        let
+          optionM = if arch == "x86_64" then "m=" else "m=aarch64";
+          cibleMakefile =
+            if arch == "x86_64" then
+              "o//tool/net/redbean"
+            else
+              "o/aarch64/tool/net/redbean";
+          suffixe = lib.optionalString (arch != "x86_64") "-${arch}";
+        in
+        stdenv.mkDerivation {
+          name = "cosmopolitan-redbean${suffixe}";
+          src = cosmopolitan;
+          nativeBuildInputs = [ pkgs.gnumake ];
+          dontConfigure = true;
+          dontFixup = true;
+          postPatch = ''
+            # Point d'accroche de notre exécutable : posé ici pour que le
+            # Makefile ne change plus après la compilation de l'arbre.
+            sed -i 's|^include tool/net/BUILD.mk$|&\n-include tool/scriptorium/BUILD.mk|' Makefile
+            grep -q '^-include tool/scriptorium/BUILD.mk$' Makefile
+            mkdir -p .cosmocc
+            ln -s ${cosmocc} .cosmocc/3.9.2
+          '';
+          buildPhase = ''
+            make -j$NIX_BUILD_CORES ${optionM} ${cibleMakefile}
+          '';
+          installPhase = ''
+            rm -rf o/tmp
+            find o -name '*.dbg' -delete
+            cp -a . $out
+          '';
+        };
+      arbre = arbrePourArch "x86_64";
 
       # Bibliothèques et modules C : ne dépend que des sources cosmopolitan,
       # pas de l'arbre compilé.
-      bibliotheques = stdenv.mkDerivation {
-        name = "libscriptorium";
-        src = lib.fileset.toSource {
-          root = ./.;
-          fileset = lib.fileset.unions [
-            ./cosmo/config
-            ./scripts/bibliotheques.sh
-          ];
+      bibliothequesPourArch =
+        arch:
+        let
+          suffixe = lib.optionalString (arch != "x86_64") "-${arch}";
+        in
+        stdenv.mkDerivation {
+          name = "libscriptorium${suffixe}";
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./cosmo/config
+              ./scripts/bibliotheques.sh
+            ];
+          };
+          dontConfigure = true;
+          dontFixup = true;
+          buildPhase = ''
+            ARCH=${arch} JOBS=$NIX_BUILD_CORES bash scripts/bibliotheques.sh \
+              ${cosmopolitan} ${cosmocc} ${sources} build
+          '';
+          installPhase = ''
+            mkdir -p $out
+            cp build/libscriptorium.a $out
+          '';
         };
-        dontConfigure = true;
-        dontFixup = true;
-        buildPhase = ''
-          JOBS=$NIX_BUILD_CORES bash scripts/bibliotheques.sh \
-            ${cosmopolitan} ${cosmocc} ${sources} build
-        '';
-        installPhase = ''
-          mkdir -p $out
-          cp build/libscriptorium.a $out
-        '';
-      };
+      bibliotheques = bibliothequesPourArch "x86_64";
 
       versionScoretk = (lib.importTOML "${scoretk}/Cargo.toml").workspace.package.version;
 
@@ -150,43 +168,56 @@
 
       # scoretk en bibliothèque statique, gravure comprise. Cible musl, mais
       # liée à cosmopolitan : sans zone rouge, adresses absolues et TLS émulé
-      # (cosmo/scoretk/emutls.c). « -Z » demande RUSTC_BOOTSTRAP.
-      scoretk-lib = stdenv.mkDerivation {
-        name = "libscoretk-${versionScoretk}";
-        src = lib.fileset.toSource {
-          root = ./cosmo/scoretk;
-          fileset = lib.fileset.unions [
-            ./cosmo/scoretk/Cargo.toml
-            ./cosmo/scoretk/Cargo.lock
-            ./cosmo/scoretk/src
+      # (cosmo/scoretk/emutls.c). « -Z » demande RUSTC_BOOTSTRAP. En aarch64,
+      # x18 et x28 sont réservés par cosmopolitan.
+      scoretkLibPourArch =
+        arch:
+        let
+          cibleMusl = "${arch}-unknown-linux-musl";
+          rustflags =
+            if arch == "x86_64" then
+              "-C no-redzone=y -C relocation-model=static -Z tls-model=emulated"
+            else
+              "-C relocation-model=static -Z tls-model=emulated -C target-feature=+reserve-x18,+reserve-x28,-outline-atomics";
+          suffixe = lib.optionalString (arch != "x86_64") "-${arch}";
+        in
+        stdenv.mkDerivation {
+          name = "libscoretk-${versionScoretk}${suffixe}";
+          src = lib.fileset.toSource {
+            root = ./cosmo/scoretk;
+            fileset = lib.fileset.unions [
+              ./cosmo/scoretk/Cargo.toml
+              ./cosmo/scoretk/Cargo.lock
+              ./cosmo/scoretk/src
+            ];
+          };
+          nativeBuildInputs = [
+            pkgs.cargo
+            pkgs.rustc
           ];
+          dontConfigure = true;
+          dontFixup = true;
+          buildPhase = ''
+            mkdir -p $TMPDIR/b $TMPDIR/cargo
+            cp -r . $TMPDIR/b/liaison
+            cp -r --no-preserve=mode ${scoretk} $TMPDIR/b/scoretk
+            printf '%s\n' '[source.crates-io]' 'replace-with = "fige"' \
+              '[source.fige]' 'directory = "${cratesTout}"' > $TMPDIR/cargo/config.toml
+            CARGO_HOME=$TMPDIR/cargo CARGO_BUILD_JOBS=$NIX_BUILD_CORES \
+            CARGO_TARGET_DIR=$TMPDIR/cible \
+            __CARGO_TESTS_ONLY_SRC_ROOT=${pkgs.rustPlatform.rustLibSrc} \
+            RUSTC_BOOTSTRAP=1 SCORETK_VERSION=${versionScoretk} \
+            RUSTFLAGS="${rustflags}" \
+              cargo build --offline --locked --release \
+                --manifest-path $TMPDIR/b/liaison/Cargo.toml \
+                --target ${cibleMusl} -Z build-std=std,panic_unwind
+          '';
+          installPhase = ''
+            install -Dm644 $TMPDIR/cible/${cibleMusl}/release/libstk.a \
+              $out/libscoretk.a
+          '';
         };
-        nativeBuildInputs = [
-          pkgs.cargo
-          pkgs.rustc
-        ];
-        dontConfigure = true;
-        dontFixup = true;
-        buildPhase = ''
-          mkdir -p $TMPDIR/b $TMPDIR/cargo
-          cp -r . $TMPDIR/b/liaison
-          cp -r --no-preserve=mode ${scoretk} $TMPDIR/b/scoretk
-          printf '%s\n' '[source.crates-io]' 'replace-with = "fige"' \
-            '[source.fige]' 'directory = "${cratesTout}"' > $TMPDIR/cargo/config.toml
-          CARGO_HOME=$TMPDIR/cargo CARGO_BUILD_JOBS=$NIX_BUILD_CORES \
-          CARGO_TARGET_DIR=$TMPDIR/cible \
-          __CARGO_TESTS_ONLY_SRC_ROOT=${pkgs.rustPlatform.rustLibSrc} \
-          RUSTC_BOOTSTRAP=1 SCORETK_VERSION=${versionScoretk} \
-          RUSTFLAGS="-C no-redzone=y -C relocation-model=static -Z tls-model=emulated" \
-            cargo build --offline --locked --release \
-              --manifest-path $TMPDIR/b/liaison/Cargo.toml \
-              --target x86_64-unknown-linux-musl -Z build-std=std,panic_unwind
-        '';
-        installPhase = ''
-          install -Dm644 $TMPDIR/cible/x86_64-unknown-linux-musl/release/libstk.a \
-            $out/libscoretk.a
-        '';
-      };
+      scoretk-lib = scoretkLibPourArch "x86_64";
 
       # Le programme « scoretk » des mêmes sources : pour les vérifications
       # seulement, il n'est pas distribué.
@@ -339,7 +370,7 @@ PY
           ${sile-gabc} ${licences} \
           ${versionSile} ${revGabc} ${sile-lilypond} ${editeur}/editeur.js \
           ${editeur}/apercu.js ${editeur}/pdf.worker.js \
-          ${editeur}/confort.js ${./web/aide} ${policesModele}
+          ${editeur}/confort.js ${./web/aide} ${policesModele} ${git}
       '';
 
       scriptorium =
@@ -353,40 +384,70 @@ PY
               $out/bin/scriptorium.com
           '';
 
-      # redbean relié à libscriptorium, à partir de l'arbre compilé.
-      natif = stdenv.mkDerivation {
-        pname = "scriptorium-natif";
-        version = "0.1";
-        src = lib.fileset.toSource {
-          root = ./cosmo;
-          fileset = lib.fileset.unions [
-            ./cosmo/BUILD.mk
-            ./cosmo/scriptorium.c
-            ./cosmo/coeurs.c
-            ./cosmo/scoretk/module.c
-            ./cosmo/scoretk/emutls.c
-          ];
+      # redbean relié à libscriptorium, à partir de l'arbre compilé, pour une
+      # architecture : le .dbg est ensuite réuni à l'autre par apelink.
+      natifPourArch =
+        arch:
+        let
+          arbreArch = arbrePourArch arch;
+          bibliothequesArch = bibliothequesPourArch arch;
+          scoretkLibArch = scoretkLibPourArch arch;
+          optionM = if arch == "x86_64" then "m=" else "m=aarch64";
+          cibleMakefile =
+            if arch == "x86_64" then
+              "o//tool/scriptorium/scriptorium.dbg"
+            else
+              "o/aarch64/tool/scriptorium/scriptorium.dbg";
+          cheminDbg =
+            if arch == "x86_64" then
+              "o/tool/scriptorium/scriptorium.dbg"
+            else
+              "o/aarch64/tool/scriptorium/scriptorium.dbg";
+          suffixe = lib.optionalString (arch != "x86_64") "-${arch}";
+        in
+        stdenv.mkDerivation {
+          pname = "scriptorium-natif${suffixe}";
+          version = "0.1";
+          src = lib.fileset.toSource {
+            root = ./cosmo;
+            fileset = lib.fileset.unions [
+              ./cosmo/BUILD.mk
+              ./cosmo/scriptorium.c
+              ./cosmo/coeurs.c
+              ./cosmo/scoretk/module.c
+              ./cosmo/scoretk/emutls.c
+            ];
+          };
+          nativeBuildInputs = [ pkgs.gnumake ];
+          dontConfigure = true;
+          # Un exécutable APE ne supporte ni strip ni patchelf.
+          dontFixup = true;
+          buildPhase = ''
+            # cp -a garde les dates : make ne recompile pas l'arbre.
+            cp -a ${arbreArch} ../arbre
+            chmod -R u+w ../arbre
+            mkdir -p ../arbre/tool/scriptorium/lib
+            cp BUILD.mk scriptorium.c coeurs.c ../arbre/tool/scriptorium/
+            cp scoretk/module.c ../arbre/tool/scriptorium/scoretk.c
+            cp scoretk/emutls.c ../arbre/tool/scriptorium/
+            cp ${scoretkLibArch}/libscoretk.a ../arbre/tool/scriptorium/lib/
+            cp ${bibliothequesArch}/libscriptorium.a ../arbre/tool/scriptorium/lib/
+            make -C ../arbre -j$NIX_BUILD_CORES ${optionM} ${cibleMakefile}
+          '';
+          installPhase = ''
+            install -Dm755 ../arbre/${cheminDbg} $out/scriptorium.elf
+          '';
         };
-        nativeBuildInputs = [ pkgs.gnumake ];
-        dontConfigure = true;
-        # Un exécutable APE ne supporte ni strip ni patchelf.
-        dontFixup = true;
-        buildPhase = ''
-          # cp -a garde les dates : make ne recompile pas l'arbre.
-          cp -a ${arbre} ../arbre
-          chmod -R u+w ../arbre
-          mkdir -p ../arbre/tool/scriptorium/lib
-          cp BUILD.mk scriptorium.c coeurs.c ../arbre/tool/scriptorium/
-          cp scoretk/module.c ../arbre/tool/scriptorium/scoretk.c
-          cp scoretk/emutls.c ../arbre/tool/scriptorium/
-          cp ${scoretk-lib}/libscoretk.a ../arbre/tool/scriptorium/lib/
-          cp ${bibliotheques}/libscriptorium.a ../arbre/tool/scriptorium/lib/
-          make -C ../arbre -j$NIX_BUILD_CORES m= o//tool/scriptorium/scriptorium
-        '';
-        installPhase = ''
-          install -Dm755 ../arbre/o/tool/scriptorium/scriptorium $out/bin/scriptorium.com
-        '';
-      };
+      natifX86_64 = natifPourArch "x86_64";
+      natifAarch64 = natifPourArch "aarch64";
+      natif = pkgs.runCommand "scriptorium-natif-0.1" { dontFixup = true; } ''
+        mkdir -p $out/bin
+        sh ${cosmocc}/bin/apelink \
+          -l ${cosmocc}/bin/ape-x86_64.elf -l ${cosmocc}/bin/ape-aarch64.elf \
+          -M ${cosmocc}/bin/ape-m1.c \
+          -o $out/bin/scriptorium.com ${natifX86_64}/scriptorium.elf \
+          ${natifAarch64}/scriptorium.elf
+      '';
 
       # git 2.98.0 portable : un binaire par architecture (compilé par
       # scripts/git.sh avec cosmocc), réunis en APE dans la dérivation finale.
@@ -447,8 +508,35 @@ PY
           $out/libexec/git-core/git-remote-https
         cp ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt $out/share/ca-bundle.crt
         cp -r ${gitX86_64}/licences/. $out/licences/
+        cat >$out/licences/SOURCES.txt <<'EOF'
+        git est un programme séparé, sous GPL version 2 (voir git/COPYING).
+        Il n'est pas lié à Scriptorium : Scriptorium le lance comme
+        sous-processus, sans le lier à ses bibliothèques.
+        Sources de git et des bibliothèques liées pour HTTP :
+        - git ${lib.removeSuffix ".tar.gz" (lib.removePrefix "git-" gitSources.name)} : ${gitSources.url}
+        - curl ${pkgs.curl.version} : ${lib.head pkgs.curl.src.urls}
+        - mbedtls ${pkgs.mbedtls.version} : ${pkgs.mbedtls.src.url} (révision ${pkgs.mbedtls.src.rev})
+        - zlib ${pkgs.zlib.version} : ${pkgs.zlib.src.url}
+        Le script de construction est scripts/git.sh dans le dépôt de
+        Scriptorium (https://github.com/jperon/scriptorium.git) ; les
+        correctifs de git y sont les fichiers
+        scripts/git*.patch lorsqu'ils existent, et, pour cette version,
+        le correctif minimal fixé sous le nom gitCorrectif dans flake.nix.
+        Les licences de git, curl, mbedtls et zlib sont dans les
+        sous-dossiers git/, curl/, mbedtls/ et zlib/ à côté de ce fichier.
+        EOF
         chmod 755 $out/libexec/git-core/git $out/libexec/git-core/git-remote-http \
           $out/libexec/git-core/git-remote-https
+      '';
+
+      # Archive des sources de git embarqué, pour publication.
+      sourcesGit = pkgs.runCommand "git-sources.tar.gz" { } ''
+        tmp=$(mktemp -d)
+        cp ${gitSources} "$tmp/git-2.98.0.tar.gz"
+        cp ${gitCorrectif} "$tmp/minimal.diff"
+        cp ${./scripts/git-windows.patch} "$tmp/git-windows.patch"
+        cp ${./scripts/git.sh} "$tmp/git.sh"
+        tar -czf $out -C "$tmp" git-2.98.0.tar.gz minimal.diff git-windows.patch git.sh
       '';
 
       # Polices du test : une OpenType à contours CFF et une TrueType.
@@ -576,6 +664,37 @@ PY
             touch $out
           '';
 
+        # depot_git avec le git embarqué dans scriptorium.com (/zip/git) :
+        # serveur d'essai local, python3 et le git de nixpkgs pour le
+        # dépôt nu, HOME inscriptible en bac à sable.
+        depot-git = pkgs.runCommand "scriptorium-test-depot-git"
+          { nativeBuildInputs = [ pkgs.python3 pkgs.git pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            bash ${./.}/tests/depot-git.sh ${scriptorium}/bin/scriptorium.com
+            touch $out
+          '';
+
+        # Test du module système (chemins, renommage, copie de repli).
+        systeme = pkgs.runCommand "scriptorium-test-systeme"
+          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            moonc -o systeme.lua ${./tests/systeme.moon}
+            sh ${scriptorium}/bin/scriptorium.com -i systeme.lua
+            touch $out
+          '';
+
+        # Test du module jetons (mémoire partagée, concurrence).
+        jetons = pkgs.runCommand "scriptorium-test-jetons"
+          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            moonc -o jetons.lua ${./tests/jetons.moon}
+            sh ${scriptorium}/bin/scriptorium.com -i jetons.lua
+            touch $out
+          '';
+
         # Contrôle permanent des noms globaux dans le code MoonScript.
         globales = pkgs.runCommand "scriptorium-test-globales"
           { nativeBuildInputs = [ pkgs.luajitPackages.moonscript pkgs.luajitPackages.luacheck ]; }
@@ -602,6 +721,9 @@ PY
           policesModele
           git
           ;
+        git-sources = sourcesGit;
+        natif-x86_64 = natifX86_64;
+        natif-aarch64 = natifAarch64;
       };
 
       devShells.${system}.default = pkgs.mkShell (

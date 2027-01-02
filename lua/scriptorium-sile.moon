@@ -1,3 +1,4 @@
+require("scriptorium.systeme").garder_detache()
 -- Point d'entrée de « scriptorium.com sile » : une passe SILE, comme le binaire
 -- Rust de SILE 0.15.13 (src/lib.rs, fonction run).
 
@@ -16,6 +17,8 @@ echec = (message) ->
   io.stderr\write "scriptorium.com sile : ", message, "\n", usage
   os.exit 2
 
+systeme = require "scriptorium.systeme"
+
 entrees, uses, debugs = {}, {}, {}
 local sortie, polices, silencieux, trace, modele
 alias = { o: "output", u: "use", d: "debug", q: "quiet", t: "traceback", h: "help" }
@@ -32,7 +35,7 @@ while arg[i]
       nom = alias[lettre] or lettre
       valeur = suite != "" and suite or nil
   unless nom
-    entrees[#entrees + 1] = a
+    entrees[#entrees + 1] = systeme.chemin(a)
   else
     if avecValeur[nom] and not valeur
       i += 1
@@ -45,9 +48,9 @@ while arg[i]
       for d in valeur\gmatch "[^,]+"
         debugs[#debugs + 1] = d
     elseif nom == "fonts"
-      polices = valeur
+      polices = systeme.chemin(valeur)
     elseif nom == "modele"
-      modele = valeur
+      modele = systeme.chemin(valeur)
     elseif nom == "quiet"
       silencieux = true
     elseif nom == "traceback"

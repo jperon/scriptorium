@@ -4,7 +4,7 @@
 # profil). Le modèle de document externe n'est pas embarqué : il est lu au
 # runtime.
 #
-#   assembler.sh DEST LUA SILE LUAENV SILE_GABC LICENCES VERSION REV SILE_LILYPOND EDITEUR APERCU WORKER CONFORT [AIDE] [POLICES]
+#   assembler.sh DEST LUA SILE LUAENV SILE_GABC LICENCES VERSION REV SILE_LILYPOND EDITEUR APERCU WORKER CONFORT [AIDE] [POLICES] [GIT]
 #
 # Demande moonc. VERSION : version de SILE ; REV : révision de sile-gabc
 # (consignées dans les documents écrits). LUA : dossier lua/ de ce dépôt ;
@@ -16,13 +16,17 @@
 # /apercu.js et /pdf.worker.js ; CONFORT : confort.js (page d'un document à
 # modèle), servi à /confort.js ; AIDE : images du guide d'aide, servies à
 # /aide/ ; POLICES : les cinq fichiers de polices livrés dans
-# /zip/sile/polices/.
+# /zip/sile/polices/ ; GIT : dossier de la dérivation git, facultatif ;
+# s'il est donné, git et git-remote-http sont installés dans /zip/git/
+# (sans git-remote-https, que depot_git recopie depuis git-remote-http),
+# avec share/ca-bundle.crt, et ses licences dans /zip/LICENCES/git/.
 set -euo pipefail
 
 dest=$1 notre=$2 sile=$3 luaenv=$4 gabc=$5 licences=$6
 version_sile=$7 rev_gabc=$8 lilypond=${9} editeur=${10} apercu=${11} worker=${12} confort=${13}
 aide=${14:-}
 polices=${15:-}
+git=${16:-}
 
 mkdir -p "$dest/.lua" "$dest/sile/packages/gabc" "$dest/sile/vendor/gabc"
 
@@ -83,3 +87,13 @@ printf 'return { sile = "%s", sile_gabc_rev = "%s" }\n' "$version_sile" "$rev_ga
   >"$dest/.lua/scriptorium/versions.lua"
 
 cp -r --no-preserve=mode "$licences" "$dest/LICENCES"
+
+# git portable embarqué dans /zip/git/ (voir lua/scriptorium/depot_git.moon).
+if [ -n "$git" ] && [ -d "$git" ]; then
+  install -D -m755 "$git/libexec/git-core/git" "$dest/git/libexec/git-core/git"
+  install -D -m755 "$git/libexec/git-core/git-remote-http" \
+    "$dest/git/libexec/git-core/git-remote-http"
+  install -D -m644 "$git/share/ca-bundle.crt" "$dest/git/share/ca-bundle.crt"
+  mkdir -p "$dest/LICENCES/git"
+  cp -r --no-preserve=mode "$git/licences/." "$dest/LICENCES/git/"
+fi

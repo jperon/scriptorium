@@ -2,6 +2,7 @@
 -- données d'origine, sauf ce que les réglages changent.
 -- Rend { racine, profil, selection }.
 
+systeme = require "scriptorium.systeme"
 donnees = require "scriptorium.web.donnees"
 
 local valeur
@@ -94,7 +95,7 @@ elaguer = (ordo, exclues) ->
     unix.unlink cible
     source = unix.realpath donnees.chemin_donnee(racine, chemin)
     if source
-      assert unix.symlink source, cible
+      assert systeme.relier source, cible
   assert unix.makedirs derive .. "/ordo"
   assert unix.makedirs derive .. "/profils"
   for _, chemin in ipairs { "cache", "ressources", "polices", "ordo/periodes.lua",

@@ -17,6 +17,7 @@
 -- <document>/<livre|libre>/gravures/…/ ; les sorties du maître et des autres
 -- fragments ne sont pas touchées.
 
+systeme = require "scriptorium.systeme"
 contexte = require "scriptorium.web.contexte"
 donnees = require "scriptorium.web.donnees"
 diagnostiquer = require "scriptorium.web.diagnostic"
@@ -25,6 +26,8 @@ lfs = require "lfs"
 processus = require "scriptorium.processus"
 
 M = {}
+
+verrous = {}
 
 verrouiller = (chemin, genre) ->
   fd = assert(unix.open(chemin, unix.O_RDWR | unix.O_CREAT, 420))
@@ -66,6 +69,14 @@ normaliser_partie = (partie) ->
   if partie == nil or partie == ""
     return nil
   partie
+
+environnement_sile = ->
+  r = {}
+  for _, ligne in ipairs(unix.environ())
+    nom = ligne\match("^([^=]*)=")
+    if nom != "SCRIPTORIUM_VERROU_FD" and nom != "SCRIPTORIUM_PLACE"
+      r[#r + 1] = ligne
+  r
 
 dossier_cible = (racine, nom, partie, reglages) ->
   return donnees.dossier_etat(racine, nom, partie, reglages)
@@ -200,14 +211,14 @@ M.creer_document = (racine, nom, reglages) ->
   if unix.stat(cible, unix.AT_SYMLINK_NOFOLLOW)
     ancien = dossier .. "/livre.ancien-" .. unix.getpid()
     donnees.supprimer_dossier(ancien)
-    renomme, erreur = unix.rename(cible, ancien)
+    renomme, erreur = systeme.renommer(cible, ancien)
     if not renomme
       donnees.supprimer_dossier(tmp)
       return false, "remplacement du dossier livre impossible : " .. tostring(erreur)
-  renomme, erreur = unix.rename(tmp, cible)
+  renomme, erreur = systeme.renommer(tmp, cible)
   if not renomme
     if ancien
-      unix.rename(ancien, cible)
+      systeme.renommer(ancien, cible)
     donnees.supprimer_dossier(tmp)
     return false, "renommage du document impossible : " .. tostring(erreur)
   if ancien
@@ -216,10 +227,10 @@ M.creer_document = (racine, nom, reglages) ->
     if unix.stat(cache_ancien)
       cache_nouveau = cible .. "/tmp-gabc"
       donnees.supprimer_dossier(cache_nouveau)
-      ok_cache, erreur_cache = unix.rename(cache_ancien, cache_nouveau)
+      ok_cache, erreur_cache = systeme.renommer(cache_ancien, cache_nouveau)
       if not ok_cache
         donnees.supprimer_dossier(cible)
-        unix.rename(ancien, cible)
+        systeme.renommer(ancien, cible)
         return false, "déplacement du cache de gravure impossible : " .. tostring(erreur_cache)
     donnees.supprimer_dossier(ancien)
   return true
@@ -257,6 +268,9 @@ M.lancer = (racine, nom, serveur, partie) ->
   partie = normaliser_partie(partie)
   dossier = donnees.dossier(racine, nom)
   reglages = donnees.reglages(racine, nom)
+  depot = reglages and reglages.depot
+  if type(depot) == "table" and depot.a_confirmer == true
+    donnees.refus("Ce document récupéré doit être confirmé avant la gravure : ouvrez « Suivi » ou cliquez sur « J’ai confiance : graver » sur la page du document.", 403)
   e = donnees.editable(reglages)
   if not e
     donnees.refus("Ce document à modèle est encore en préparation : ouvrez-le et cliquez sur " ..
@@ -293,7 +307,11 @@ M.lancer = (racine, nom, serveur, partie) ->
       for fd = 3, 255
         if fd ~= ecriture
           unix.close(fd)
-      -- Les verrous survivent à execve : leurs descripteurs restent ouverts.
+      -- Les verrous survivent à execve. Sous Windows, quand le parent est
+      -- déjà mort (double fork), l'ancien processus reste attardé après
+      -- execve jusqu'à la fin du nouveau, avec tous ses descripteurs ouverts :
+      -- il faut donc fermer les verrous avant execve et laisser le superviseur
+      -- les reprendre.
       place, numero = nil, 1
       while numero <= n and not place
         place = verrouiller(racine .. "/documents/.verrou-" .. numero)
@@ -301,13 +319,16 @@ M.lancer = (racine, nom, serveur, partie) ->
       if not place
         unix.write(ecriture, "plein")
         unix.exit(0)
+      place_numero = numero - 1
       assert(unix.makedirs(cible))
-      if not verrouiller(cible .. "/.verrou-gravure")
+      verrou_cible = verrouiller(cible .. "/.verrou-gravure")
+      if not verrou_cible
         unix.write(ecriture, "cible")
         unix.exit(0)
       -- Lecture partagée : les gravures du même document coexistent, mais
       -- excluent toute modification tant qu'elles tournent.
-      if not verrouiller(dossier .. "/.verrou", unix.F_RDLCK)
+      verrou_document = verrouiller(dossier .. "/.verrou", unix.F_RDLCK)
+      if not verrou_document
         unix.write(ecriture, "modification")
         unix.exit(0)
       unix.unlink(cible .. "/arreter")
@@ -328,16 +349,29 @@ M.lancer = (racine, nom, serveur, partie) ->
       unix.sigprocmask(unix.SIG_SETMASK, unix.Sigset())
       for _, signal in ipairs({ unix.SIGINT, unix.SIGTERM, unix.SIGHUP, unix.SIGPIPE, unix.SIGCHLD })
         unix.sigaction(signal, unix.SIG_DFL)
-      -- Le pipe porte l’état du lancement. FD_CLOEXEC le ferme si execve
-      -- réussit ; sinon, l’erreur est écrite avant la sortie du fils.
-      assert(unix.fcntl(ecriture, unix.F_SETFD, unix.FD_CLOEXEC))
+      -- Le pipe porte l’état du lancement. Sous POSIX, FD_CLOEXEC le ferme si
+      -- execve réussit ; sinon, l’erreur est écrite avant la sortie du fils.
+      -- Sous Windows, on garde le tube ouvert pour que le superviseur confirme
+      -- la reprise des verrous (« pret »). L'ancien processus, attardé après
+      -- execve quand le parent est déjà mort, garde aussi les verrous ouverts :
+      -- on les ferme juste avant execve pour que le superviseur puisse les
+      -- reprendre.
+      if not systeme.windows()
+        assert(unix.fcntl(ecriture, unix.F_SETFD, unix.FD_CLOEXEC))
       assert(unix.write(ecriture, "exec"))
       arguments = { SCRIPTORIUM_EXE, "web-gravure", racine, nom, tostring(serveur),
         partie or "" }
       env = unix.environ()
       env[#env + 1] = "SCRIPTORIUM_SYNC=1"
       env[#env + 1] = "SCRIPTORIUM_GRAVURES=" .. tostring(n)
-      _, erreur_exec = unix.execve(SCRIPTORIUM_EXE, arguments, env)
+      if systeme.windows()
+        env[#env + 1] = "SCRIPTORIUM_DETACHE=1"
+        env[#env + 1] = "SCRIPTORIUM_VERROU_FD=" .. tostring(ecriture)
+        env[#env + 1] = "SCRIPTORIUM_PLACE=" .. tostring(place_numero)
+        unix.close(place)
+        unix.close(verrou_cible)
+        unix.close(verrou_document)
+      _, erreur_exec = systeme.execve(SCRIPTORIUM_EXE, arguments, env)
       error("execve : " .. tostring(erreur_exec), 0)
     ))
     if not ok
@@ -348,14 +382,29 @@ M.lancer = (racine, nom, serveur, partie) ->
     unix.exit(1)
   unix.close(ecriture)
   unix.wait(relais)
-  reponse = lire_reponse(lecture)
-  demarre = false
-  -- « exec » puis EOF confirme execve ; une erreur ou un EOF avant ce
-  -- marqueur est un échec de lancement.
-  if reponse == "exec"
-    reponse = lire_reponse(lecture)
-    demarre = reponse == ""
+  -- Accumulation jusqu'à EOF : sous Windows, « exec » et « pret » peuvent
+  -- arriver dans une seule lecture. Sous Windows, on s'arrête dès que la
+  -- réponse vaut « execpret » : l'ancien processus, attardé après execve,
+  -- garde le tube ouvert jusqu'à la fin de la gravure.
+  morceaux = {}
+  while true
+    fragment = lire_reponse(lecture)
+    if fragment == nil
+      break
+    if fragment == ""
+      break
+    morceaux[#morceaux + 1] = fragment
+    if systeme.windows() and table.concat(morceaux) == "execpret"
+      break
+  reponse = table.concat(morceaux)
   unix.close(lecture)
+  demarre = false
+  if systeme.windows()
+    demarre = reponse == "execpret"
+  else
+    demarre = reponse == "exec"
+  if reponse\sub(1, 4) == "exec" and reponse != "exec" and reponse != "execpret"
+    reponse = reponse\sub(5)
   if reponse == "plein"
     donnees.refus(message_plein(n), 409)
   elseif reponse == "cible"
@@ -377,7 +426,7 @@ graver_sile = (racine, nom, dossier, reglages, e) ->
   unix.unlink(ed .. "/" .. e.pdf)
   assert(unix.chdir(ed))
   return processus.executer(SCRIPTORIUM_EXE, { SCRIPTORIUM_EXE, "sile", e.source },
-    unix.environ(), true, ((donnees_lues) -> processus.ecrire(1, donnees_lues))) and 0 or 1
+    environnement_sile(), true, ((donnees_lues) -> processus.ecrire(1, donnees_lues))) and 0 or 1
 
 -- Chaque gravure a son propre fils (pid distinct) : les enveloppes
 -- .partie-<pid>.sil ne se croisent pas entre gravures parallèles ; le rang
@@ -428,7 +477,7 @@ graver_sile_partie = (racine, nom, dossier, reglages, e, partie) ->
     reussi = processus.executer(SCRIPTORIUM_EXE,
       { SCRIPTORIUM_EXE, "sile", "-o", sous .. "/" .. inclusions.nom_partie(partie) .. ".pdf",
         enveloppe },
-      unix.environ(), true, ((donnees_lues) -> processus.ecrire(1, donnees_lues)))
+      environnement_sile(), true, ((donnees_lues) -> processus.ecrire(1, donnees_lues)))
     signal = processus.interruption()
     if signal
       return 128 + signal
@@ -530,6 +579,51 @@ M.superviser = (racine, nom, serveur, partie) ->
   dossier = donnees.dossier(racine, nom)
   reglages = donnees.reglages(racine, nom)
   cible = dossier_cible(racine, nom, partie, reglages)
+  -- Sous Windows, les verrous pris avant execve sont fermés par le lanceur
+  -- (quand le parent est déjà mort, l'ancien processus reste attardé après
+  -- execve jusqu'à la fin du nouveau et garderait ses descripteurs ouverts) :
+  -- le superviseur les reprend ici. Entre la libération et la reprise, une
+  -- autre gravure peut prendre la place ; on réessaie donc 5 s au plus avant
+  -- d'échouer proprement.
+  fd_verrou = os.getenv("SCRIPTORIUM_VERROU_FD")
+  place_verrou = os.getenv("SCRIPTORIUM_PLACE")
+  if systeme.windows() and fd_verrou and place_verrou
+    maintenant = ->
+      s, ns = unix.clock_gettime()
+      if ns == nil
+        return s
+      s + ns / 1000000000
+    fd_pipe = tonumber(fd_verrou)
+    place_num = tonumber(place_verrou)
+    n = contexte.gravures or tonumber(os.getenv("SCRIPTORIUM_GRAVURES")) or 3
+    verrou_place = nil
+    verrou_cible = nil
+    verrou_document = nil
+    debut = maintenant()
+    while not (verrou_place and verrou_cible and verrou_document)
+      if not verrou_place
+        verrou_place = verrouiller(racine .. "/documents/.verrou-" .. place_num)
+      if not verrou_cible
+        verrou_cible = verrouiller(cible .. "/.verrou-gravure")
+      if not verrou_document
+        verrou_document = verrouiller(dossier .. "/.verrou", unix.F_RDLCK)
+      if verrou_place and verrou_cible and verrou_document
+        break
+      if maintenant() - debut >= 5
+        break
+      unix.nanosleep(0, 50000000)
+    if not (verrou_place and verrou_cible and verrou_document)
+      pcall(noter, cible, { etat: "echec",
+        message: "reprise des verrous de gravure impossible sous Windows.",
+        texte_sha256: nil })
+      pcall(unix.write, fd_pipe, "verrous")
+      pcall(unix.close, fd_pipe)
+      return
+    verrous.place = verrou_place
+    verrous.cible = verrou_cible
+    verrous.document = verrou_document
+    pcall(unix.write, fd_pipe, "pret")
+    pcall(unix.close, fd_pipe)
   local empreinte
   etat_initial = donnees.lire(cible .. "/etat.json")
   if etat_initial
@@ -568,10 +662,23 @@ M.superviser = (racine, nom, serveur, partie) ->
   -- Ne rien laisser du groupe (passes, ouvriers).
   unix.kill(-fils, unix.SIGKILL)
   reussi = unix.WIFEXITED(statut) and unix.WEXITSTATUS(statut) == 0
+  fin_fils = nil
+  if unix.WIFEXITED(statut)
+    fin_fils = "code " .. tostring(unix.WEXITSTATUS(statut))
+  elseif unix.WIFSIGNALED(statut)
+    fin_fils = "signal " .. tostring(unix.WTERMSIG(statut))
   etat = { etat: arret or (reussi and "fini" or "echec"),
     texte_sha256: empreinte }
   if etat.etat == "echec"
-    message = dernier_message(donnees.lire(cible .. "/gravure.log"))
+    journal_chemin = cible .. "/gravure.log"
+    message = dernier_message(donnees.lire(journal_chemin) or "")
+    -- Si SILE n'a rien écrit, le journal ne doit pas rester vide : on y note
+    -- comment le fils a fini, sous forme de phrase claire.
+    if fin_fils and (donnees.lire(journal_chemin) or "")\match("^%s*$")
+      f = io.open(journal_chemin, "a")
+      if f
+        f\write("la gravure s'est arrêtée sans message (" .. fin_fils .. ")\n")
+        f\close()
     e = donnees.editable(reglages)
     if message and e
       source = partie or e.source
@@ -585,7 +692,7 @@ M.superviser = (racine, nom, serveur, partie) ->
           etat.ligne, etat.colonne, etat.fichier = ligne, colonne, partie
       if traduction
         etat.message, etat.origine = abreger(traduction), abreger(message)
-    etat.message = etat.message or abreger(message) or "la gravure s'est arrêtée sans message : recommencez ; le journal donne le détail."
+    etat.message = etat.message or abreger(message) or ("la gravure s'est arrêtée sans message" .. (fin_fils and (" (" .. fin_fils .. ")") or "") .. " : recommencez ; le journal donne le détail.")
   elseif etat.etat == "fini"
     -- Copie du dernier PDF réussi avant d'annoncer la fin : l'aperçu peut être
     -- relu tout de suite, et reste affiché pendant la gravure suivante.

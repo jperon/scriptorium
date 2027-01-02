@@ -21,7 +21,9 @@ def main():
         print("usage : git-http.py GIT_HTTP_BACKEND RACINE FICHIER_PORT", file=sys.stderr)
         return 2
     backend, racine, fichier_port = sys.argv[1:4]
-    attendu = "Basic " + base64.b64encode(b"moi:jeton").decode("ascii")
+    utilisateur = os.environ.get("GIT_HTTP_UTILISATEUR", "moi")
+    jeton = os.environ.get("GIT_HTTP_JETON", "jeton")
+    attendu = "Basic " + base64.b64encode((utilisateur + ":" + jeton).encode()).decode("ascii")
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):

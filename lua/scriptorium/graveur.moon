@@ -6,6 +6,7 @@
 lfs = require("lfs")
 scoretk = require("scoretk")
 svg = require("svg")
+systeme = require("scriptorium.systeme")
 
 M = {}
 
@@ -276,7 +277,7 @@ ecrire_pdfs = (dessins, prefixe, nom) ->
     temps[#temps + 1] = tmp
   for i, tmp in ipairs(temps)
     cible = prefixe .. "-" .. i .. ".pdf"
-    ok, raison = os.rename(tmp, cible)
+    ok, raison = systeme.renommer(tmp, cible)
     unless ok
       for j = i, #temps
         os.remove(temps[j])

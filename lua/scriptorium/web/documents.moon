@@ -1,6 +1,7 @@
 -- Gestion des documents depuis l'accueil : titres, identifiants de dossier,
 -- liste, renommer, dupliquer, mettre à la corbeille. Rien n'est jamais effacé.
 
+systeme = require("scriptorium.systeme")
 donnees = require("scriptorium.web.donnees")
 
 M = {}
@@ -133,25 +134,41 @@ dossier_libre_pour = (racine, titre) ->
 
 -- Copie réglages, source et fichiers joints ; jamais PDF ni gravure. Un
 -- document à modèle créé copie tout livre/ sauf son PDF, son journal et tmp-gabc.
+-- Un document suivi est dupliqué en document libre ordinaire (sans .git ni
+-- table depot), en gardant la bonne source.
 M.dupliquer = (racine, nom) ->
-  reglages = donnees.reglages(racine, nom)
+  original = donnees.reglages(racine, nom)
+  reglages = {}
+  for k, v in pairs(original)
+    reglages[k] = v
   reglages.titre = titre_copie(M.titre(reglages, nom))
+  if donnees.type(reglages) == "libre" and type(reglages.depot) == "table"
+    reglages.depot = nil
   copie = dossier_libre_pour(racine, reglages.titre)
-  e = donnees.editable(reglages)
-  if e
-    source = donnees.dossier(racine, nom) .. "/" .. e.dossier
-    cible = donnees.dossier(racine, copie) .. "/" .. e.dossier
-    if donnees.type(reglages) == "libre"
+  e_original = donnees.editable(original)
+  e_copie = donnees.editable(reglages)
+  if e_original and e_copie
+    source = donnees.dossier(racine, nom) .. "/" .. e_original.dossier
+    cible = donnees.dossier(racine, copie) .. "/" .. e_copie.dossier
+    if donnees.type(original) == "libre"
       assert(unix.mkdir(cible))
-      fichiers = donnees.fichiers(racine, nom, reglages)
-      fichiers[#fichiers + 1] = e.source
+      fichiers = donnees.fichiers(racine, nom, original)
+      fichiers[#fichiers + 1] = e_original.source
+      deja = { [e_original.source]: true }
       for _, fichier in ipairs(fichiers)
+        continue if deja[fichier] and fichier != e_original.source
+        deja[fichier] = true
         chemin = source .. "/" .. fichier
         if unix.stat(chemin)
           dir = fichier\match("^(.*)/[^/]+$")
           if dir
             assert(unix.makedirs(cible .. "/" .. dir))
           donnees.copier_atomique(chemin, cible .. "/" .. fichier)
+      if e_copie.source != e_original.source
+        src = cible .. "/" .. e_original.source
+        dst = cible .. "/" .. e_copie.source
+        if unix.stat(src) and not unix.stat(dst)
+          assert(systeme.renommer(src, dst))
     else
       ignorer = (relatif, est_dossier) ->
         if relatif == ""
@@ -159,13 +176,18 @@ M.dupliquer = (racine, nom) ->
         if est_dossier
           return relatif == "tmp-gabc" or relatif == "gravures" or relatif == ".cache" or relatif == ".home" or relatif == ".tmp" or relatif == "versions"
         racine_relatif = not relatif\find("/", 1, true)
-        if racine_relatif and (relatif == e.pdf or relatif == "livre-sile.log")
+        if racine_relatif and (relatif == e_original.pdf or relatif == "livre-sile.log")
           return true
         return relatif\match("%.log$") != nil
       donnees.copier_arbre(source, cible, ignorer)
     empreinte = donnees.lire_empreinte(racine, nom)
     if empreinte
-      donnees.ecrire_empreinte(racine, copie, empreinte)
+      if e_copie.source != e_original.source
+        contenu = donnees.lire(cible .. "/" .. e_copie.source)
+        if contenu
+          donnees.ecrire_empreinte(racine, copie, donnees.empreinte(contenu))
+      else
+        donnees.ecrire_empreinte(racine, copie, empreinte)
   -- En dernier : un document n'apparaît qu'avec ses réglages.
   donnees.enregistrer(racine, copie, reglages)
   return copie
@@ -195,7 +217,7 @@ M.jeter = (racine, nom) ->
   while unix.stat(corbeille .. "/" .. cible)
     rang = rang + 1
     cible = base .. "-" .. rang
-  assert(unix.rename(donnees.dossier(racine, nom), corbeille .. "/" .. cible))
+  assert(systeme.renommer(donnees.dossier(racine, nom), corbeille .. "/" .. cible))
   return cible
 
 -- Chemin d'un document jeté, si ce nom désigne bien un dossier de la corbeille.

@@ -3,6 +3,7 @@
 -- gravure.log, donnees/ (données dérivées) et livre/ (document écrit).
 -- Les fichiers d'origine (cache/, ordo/, profils/) ne sont que lus.
 
+systeme = require("scriptorium.systeme")
 inclusions = require("scriptorium.inclusions")
 modeles = require("scriptorium.web.modeles")
 repartir_module = require("scriptorium.repartir")
@@ -32,7 +33,7 @@ M.ecrire = (chemin, contenu) ->
   f = assert(io.open(tmp, "wb"))
   assert(f\write(contenu))
   assert(f\close())
-  assert(unix.rename(tmp, chemin))
+  assert(systeme.renommer(tmp, chemin))
 
 -- Création exclusive d'un fichier (vide ou avec contenu) : échoue si le
 -- chemin existe déjà, lien symbolique compris.
@@ -68,7 +69,7 @@ M.copier_atomique = (source, destination) ->
     assert(sortie\write(bloc))
   assert(sortie\close())
   assert(entree\close())
-  assert(unix.rename(tmp, destination))
+  assert(systeme.renommer(tmp, destination))
 
 table_lua = (chemin) ->
   f = loadfile(chemin)
@@ -419,7 +420,12 @@ M.creer = (racine, nom, choix) ->
 -- modifiable.
 M.editable = (reglages) ->
   if M.type(reglages) == "libre"
-    return { dossier: "libre", source: "document.sil", pdf: "document.pdf" }
+    source = "document.sil"
+    depot = reglages and reglages.depot
+    if type(depot) == "table" and type(depot.source) == "string" and depot.source != ""
+      source = depot.source
+    pdf = source\gsub("%.[^.]+$", "") .. ".pdf"
+    return { dossier: "libre", source: source, pdf: pdf }
   if reglages and reglages.cree == true
     return { dossier: "livre", source: "livre.sil", pdf: "livre.pdf" }
 
@@ -1033,7 +1039,7 @@ M.repartir = (racine, nom, reglages, partie) ->
     if unix.stat(destination, unix.AT_SYMLINK_NOFOLLOW)
       abandon("Répartition abandonnée, le document n’a pas été modifié : un " .. "fichier existe déjà à l’emplacement prévu (« " .. fichier.chemin .. " »).", 409)
     creer_dossiers(destination\match("^(.*)/[^/]+$") or base)
-    if not unix.rename(tmp .. "/" .. fichier.chemin, destination)
+    if not systeme.renommer(tmp .. "/" .. fichier.chemin, destination)
       abandon("Mise en place des parties impossible (« " .. fichier.chemin .. " ») : répartition abandonnée, le document n’a pas été modifié.", 500)
     deplaces[#deplaces + 1] = fichier.chemin
   ok_maitre, erreur_maitre = pcall(() ->
@@ -1070,6 +1076,15 @@ fichiers_reserves = {}
 for _, nom in ipairs(reserves)
   fichiers_reserves[nom] = true
 
+est_reserve = (bas, reglages) ->
+  return true if fichiers_reserves[bas]
+  if reglages
+    e = M.editable(reglages)
+    if e
+      return true if bas == e.source\lower() or bas == e.pdf\lower()
+      return true if bas == (e.pdf\lower() .. ".sync.json")
+  return false
+
 -- Répertoires internes (racine ou sous-dossier) jamais exposés comme joints.
 repertoires_reserves = {
   ["versions"]: true, ["tmp-gabc"]: true, ["gravures"]: true,
@@ -1085,7 +1100,7 @@ est_segment_joint = (segment) ->
 
 -- Chemin relatif de fichier joint : segments sûrs, pas de remontée, extension
 -- connue, confiné par construction (et vérifié par realpath à l'usage).
-M.chemin_joint_valide = (chemin) ->
+M.chemin_joint_valide = (chemin, reglages) ->
   return false if type(chemin) != "string" or chemin == "" or #chemin > 4096
   return false if chemin\sub(1, 1) == "/" or chemin\find("\\", 1, true) or chemin\find("\0", 1, true)
   return false if chemin\find("//", 1, true) or chemin\sub(-1) == "/"
@@ -1095,12 +1110,12 @@ M.chemin_joint_valide = (chemin) ->
     segments[#segments + 1] = segment
   return false if #segments == 0
   bas = segments[#segments]\lower()
-  return false if fichiers_reserves[bas]
+  return false if est_reserve(bas, reglages)
   extension = bas\match("%.([a-z0-9]+)$")
   return extension != nil and extensions[extension] == true
 
-M.verifier_chemin_joint = (chemin) ->
-  if not M.chemin_joint_valide(chemin)
+M.verifier_chemin_joint = (chemin, reglages) ->
+  if not M.chemin_joint_valide(chemin, reglages)
     M.refus("nom de fichier joint refusé : chemin relatif (sous-dossiers possibles), " .. "segments de lettres, chiffres, point, tiret et souligné sans point initial, " .. "extension connue (png, jpg, pdf, gabc, ly…). " .. "Renommez le fichier sur votre ordinateur, puis envoyez-le de nouveau.")
   return chemin
 
@@ -1119,7 +1134,7 @@ confine_dans = (base, chemin) ->
   prefixe = base_reel .. "/"
   return reel == base_reel or reel\sub(1, #prefixe) == prefixe
 
-lister_fichiers = (base, prefixe, r) ->
+lister_fichiers = (base, prefixe, r, reglages) ->
   dossier = unix.opendir(base)
   return unless dossier
   for nom in dossier
@@ -1130,18 +1145,18 @@ lister_fichiers = (base, prefixe, r) ->
     rel = prefixe == "" and nom or (prefixe .. "/" .. nom)
     if unix.S_ISDIR(etat\mode())
       continue if nom\sub(1, 1) == "." or repertoires_reserves[nom\lower()]
-      lister_fichiers(chemin, rel, r)
+      lister_fichiers(chemin, rel, r, reglages)
     elseif unix.S_ISREG(etat\mode())
-      r[#r + 1] = rel if M.chemin_joint_valide(rel)
+      r[#r + 1] = rel if M.chemin_joint_valide(rel, reglages)
 
 M.fichiers = (racine, nom, reglages) ->
   r = {}
-  lister_fichiers(M.dossier_editable(racine, nom, reglages), "", r)
+  lister_fichiers(M.dossier_editable(racine, nom, reglages), "", r, reglages)
   table.sort(r)
   return r
 
 M.ajouter_fichier = (racine, nom, fichier, contenu, reglages) ->
-  M.verifier_chemin_joint(fichier)
+  M.verifier_chemin_joint(fichier, reglages)
   if #contenu > M.TAILLE_FICHIER_MAX
     mo = math.floor(M.TAILLE_FICHIER_MAX / (1024 * 1024))
     M.refus(("Ce fichier est trop volumineux (%d Mo au plus) : réduisez-le, puis " .. "envoyez-le de nouveau.")\format(mo))
@@ -1157,7 +1172,7 @@ M.ajouter_fichier = (racine, nom, fichier, contenu, reglages) ->
   M.ecrire(chemin, contenu)
 
 M.lire_joint = (racine, nom, fichier, reglages) ->
-  M.verifier_chemin_joint(fichier)
+  M.verifier_chemin_joint(fichier, reglages)
   base = M.dossier_editable(racine, nom, reglages)
   chemin = base .. "/" .. fichier
   etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)
@@ -1168,7 +1183,7 @@ M.lire_joint = (racine, nom, fichier, reglages) ->
   return chemin
 
 M.supprimer_fichier = (racine, nom, fichier, reglages) ->
-  M.verifier_chemin_joint(fichier)
+  M.verifier_chemin_joint(fichier, reglages)
   base = M.dossier_editable(racine, nom, reglages)
   chemin = base .. "/" .. fichier
   etat = unix.stat(chemin, unix.AT_SYMLINK_NOFOLLOW)

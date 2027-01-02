@@ -17,6 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  construction:
+    name: Construction
+    uses: ./.github/workflows/construire.yml
+
   git:
     name: Construire git portable
     runs-on: ubuntu-latest
