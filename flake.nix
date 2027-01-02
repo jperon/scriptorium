@@ -6,7 +6,7 @@
     # SILE dont on veut reproduire le rendu.
     nixpkgs.url = "github:NixOS/nixpkgs/a349d4b3ce421fa2a68b233bf13609665ebf0884";
     cosmopolitan = {
-      url = "github:jperon/cosmopolitan/675370ee428bf48b77b22383679fcb9294d55fdb";
+      url = "github:jperon/cosmopolitan/47eece1718e81546328d933e9ed9502c5a3d7fa4";
       flake = false;
     };
     # Code Lua embarqué, aux révisions fixées.
@@ -374,7 +374,7 @@ PY
       '';
 
       scriptorium =
-        pkgs.runCommand "scriptorium-0.2"
+        pkgs.runCommand "scriptorium-0.2.1"
           {
             nativeBuildInputs = [ pkgs.zip ];
             meta.mainProgram = "scriptorium.com";
