@@ -6,7 +6,7 @@
     # SILE dont on veut reproduire le rendu.
     nixpkgs.url = "github:NixOS/nixpkgs/a349d4b3ce421fa2a68b233bf13609665ebf0884";
     cosmopolitan = {
-      url = "github:jperon/cosmopolitan/49df6c9aae7cef3771f9b61123b04aa3ffdbc98d";
+      url = "github:jperon/cosmopolitan/837caeef22963a04f1e29e398d8fcc5e51f4260a";
       flake = false;
     };
     # Code Lua embarqué, aux révisions fixées.
