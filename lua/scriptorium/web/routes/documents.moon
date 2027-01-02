@@ -16,6 +16,7 @@ page_accueil = require("scriptorium.web.accueil")
 modeles = require("scriptorium.web.modeles")
 repartir_module = require("scriptorium.repartir")
 suivi = require("scriptorium.web.suivi")
+depot_git = require("scriptorium.depot_git")
 
 M = {}
 
@@ -326,8 +327,33 @@ M.routes = () ->
     },
     POST: {
           ["/documents"]: (_, p) ->
+            -- Validation de la branche principale AVANT la creation si suivi demande.
+            suivre = p.suivre and p.suivre[1] == "1"
+            principale = "main"
+            if suivre
+              principale = suivi.valider_principale(suivi.git(), (p.principale and p.principale[1]) or "")
             -- Sans titre : l'ancienne demande, par identifiant.
             nom = p.titre[1] and creer_depuis_modele(p) or creer_par_nom(p)
+            if suivre
+              modele = nil
+              if p.modele and p.modele[1]
+                modele = modeles.trouver(p.modele[1])
+              if modele and modele.genre == "libre"
+                opts = {
+                  principale: principale,
+                  nom_auteur: (p.nom_auteur and p.nom_auteur[1]) or "",
+                  courriel: (p.courriel and p.courriel[1]) or "",
+                }
+                ok_s, res_s = pcall(suivi.suivre, contexte.racine, nom, opts)
+                if not ok_s
+                  err = res_s
+                  message = (type(err) == "table" and err.message) or tostring(err)
+                  requete.html(pages.page("Document créé", {
+                    h.p("Le document « " .. pages.E(nom) .. " » est créé, mais son historique n’a pas pu commencer : " .. pages.E(message)),
+                    h.p { h.a { href: "/doc?nom=" .. pages.E(nom), "Ouvrir le document" } },
+                    h.p { h.a { href: "/suivi/git?nom=" .. pages.E(nom), "Page Suivi" } },
+                  }), 200)
+                  return
             requete.rediriger("/doc?nom=" .. nom)
           ,
           ["/renommer"]: (nom, p) ->

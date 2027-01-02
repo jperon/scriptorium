@@ -860,6 +860,20 @@ _, err_pris = M.nom_branche(git, repo_u, "sujet", { exiger_libre: true })
 controle("nom de branche pris refusé", err_pris != nil and err_pris.cause == "existe", erreur_texte(err_pris))
 
 -- ---------------------------------------------------------------------------
+-- initialiser avec une branche personnalisée
+init_perso = joindre(travail, "init-perso")
+avec_ok("initialiser avec branche personnalisee", () -> M.initialiser(git, init_perso, { branche: "tronc" }))
+controle("principale_locale apres init personnalise", M.principale_locale(git, init_perso) == "tronc", tostring(M.principale_locale(git, init_perso)))
+ecrire(joindre(init_perso, "f.txt"), "x\n")
+avec_ok("validation initiale personnalisee", () -> M.valider(git, init_perso, { message: "x", nom: NOM, courriel: COURRIEL, chemins: { "f.txt" } }))
+infos_perso = avec_ok("branches du depot personnalise", () -> M.branches(git, init_perso))
+controle("branches.defaut personnalise", infos_perso.defaut == "tronc", tostring(infos_perso.defaut))
+init_bad = joindre(travail, "init-bad")
+res_bad, err_bad = M.initialiser(git, init_bad, { branche: "a..b" })
+controle("init avec branche invalide refuse", res_bad == nil, tostring(res_bad))
+controle("init avec branche invalide cause refuse", type(err_bad) == "table" and err_bad.cause == "refuse", erreur_texte(err_bad))
+
+-- ---------------------------------------------------------------------------
 -- Jeton absent de .git et durée
 
 controle("jeton absent de tout .git du premier clone", arbre_sans_jeton(joindre(clone1, ".git")))

@@ -1025,6 +1025,16 @@ branche_defaut_connue = (git, dossier) ->
       return complet
   return nil
 
+M.principale_locale = (git, dossier) ->
+  if not git_est_prepare(git)
+    return nil, erreur_git()
+  resultat = executer(git, dossier, { "config", "--local", "--get", "scriptorium.principale" }, {})
+  if resultat.code == 0
+    nom = nettoyer(resultat.sortie)
+    if nom != ""
+      return nom
+  return nil
+
 -- ---------------------------------------------------------------------------
 -- Lecture de l'état (porcelain v2)
 
@@ -1213,22 +1223,35 @@ M.exclure = (dossier, motifs) ->
 -- ---------------------------------------------------------------------------
 -- Création et clonage
 
-M.initialiser = (git, dossier) ->
+M.initialiser = (git, dossier, options) ->
+  options = options or {}
   if not git_est_prepare(git)
     return nil, erreur_git()
   if type(dossier) != "string" or dossier == ""
     return nil, fabriquer_erreur("refuse", "Le dossier du nouveau dépôt est invalide.", "")
   if existe_entree(dossier) and not est_dossier(dossier)
     return nil, fabriquer_erreur("refuse", "Le dossier du nouveau dépôt existe déjà et n'est pas un dossier.", "")
+  branche = options.branche
+  if type(branche) != "string" or branche == ""
+    branche = "main"
+  branche = branche\match("^%s*(.-)%s*$")
+  if branche == ""
+    branche = "main"
+  branche_validee, err_branche = valider_nom_branche(git, branche)
+  if not branche_validee
+    return nil, err_branche
   argument = dossier
   if argument\sub(1, 1) == "-"
     argument = "./" .. argument
-  resultat, err = executer_ok(git, nil, { "init", "-b", "main", argument }, {})
+  resultat, err = executer_ok(git, nil, { "init", "-b", branche_validee, argument }, {})
   if not resultat
     return nil, err
   exclu, err_exclure = M.exclure(dossier, MOTIFS_DEFAUT)
   if not exclu
     return nil, err_exclure
+  res_cfg, err_cfg = executer_ok(git, dossier, { "config", "--local", "scriptorium.principale", branche_validee }, {})
+  if not res_cfg
+    return nil, err_cfg
   true
 
 M.cloner = (git, adresse, cible, options) ->
@@ -1679,7 +1702,10 @@ M.branches = (git, dossier) ->
   for _, b in ipairs(locales or {})
     noms_locaux[b.nom] = true
   if defaut == nil
-    if noms_locaux["main"]
+    principale = M.principale_locale(git, dossier)
+    if type(principale) == "string" and principale != "" and noms_locaux[principale]
+      defaut = principale
+    elseif noms_locaux["main"]
       defaut = "main"
     elseif noms_locaux["master"]
       defaut = "master"
@@ -2248,6 +2274,9 @@ M.lancer = proteger(M.lancer, true)
 M.adresse_valide = proteger(M.adresse_valide, false)
 M.cloner = proteger(M.cloner, false)
 M.initialiser = proteger(M.initialiser, false)
+M.principale_locale = proteger(M.principale_locale, false)
+M.valider_nom_branche = valider_nom_branche
+M.valider_nom_branche = proteger(M.valider_nom_branche, false)
 M.exclure = proteger(M.exclure, false)
 M.etat = proteger(M.etat, false)
 M.valider = proteger(M.valider, false)

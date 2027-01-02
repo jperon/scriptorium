@@ -153,7 +153,19 @@ M.page_suivi = (d) ->
     corps[#corps + 1] = h.p "Ce document n’est pas encore suivi par git."
     corps[#corps + 1] = h.p "Le suivi garde l’historique des changements et permet de partager le document avec un dépôt git."
     if d.local_seul
+      auteur = d.auteur or { nom: "", courriel: "" }
       corps[#corps + 1] = h.form { method: "post", action: "/suivi/commencer?nom=" .. E(d.nom),
+        h.p { class: "note", "L’état actuel du document deviendra la première version." },
+        h.label { ["for"]: "nom-auteur-suivi", "Votre nom" },
+        h.input { type: "text", id: "nom-auteur-suivi", name: "nom_auteur", value: E(auteur.nom or ""), autocomplete: "name" },
+        h.label { ["for"]: "courriel-auteur-suivi", "Votre courriel" },
+        h.input { type: "text", id: "courriel-auteur-suivi", name: "courriel", value: E(auteur.courriel or ""), autocomplete: "email" },
+        h.p { class: "note", "Ce nom et ce courriel seront publics dans l’historique du document." },
+        h.details {
+          h.summary "Réglages avancés",
+          h.label { ["for"]: "principale-suivi", "Nom de la branche principale" },
+          h.input { type: "text", id: "principale-suivi", name: "principale", value: "main" },
+        },
         icones.bouton("commencer_suivi", { type: "submit", class: "principal", avec_libelle: true }) }
     return pages.page("Suivi — " .. d.titre, corps)
 

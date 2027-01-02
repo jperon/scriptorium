@@ -101,7 +101,9 @@ obtenir 200 "/suivi/git?nom=$nom"
 contient 'Branches'
 contient 'variante du document'
 
-# première version sur main (pour avoir un historique)
+# première version sur main (pour avoir un historique) : le document initial
+# est déjà enregistré par le suivi à la création, on modifie donc le texte.
+printf 'Texte initial.\n' >> "$travail/donnees/documents/$nom/libre/document.sil"
 poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=document.sil" --data-urlencode "message=version initiale" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
 
 # création depuis la principale avec une modification en cours

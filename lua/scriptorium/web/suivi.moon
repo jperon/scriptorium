@@ -282,8 +282,24 @@ M.recuperer = (racine, opts) ->
     donnees.refus("La récupération a échoué : " .. tostring(resultat), 500)
   return resultat
 
--- Commencer le suivi d'un document libre existant (sans rien valider).
-M.suivre = (racine, nom) ->
+-- Validation commune du nom de la branche principale (utilisée par les routes).
+M.valider_principale = (git, principale) ->
+  if type(principale) != "string" or principale == ""
+    principale = "main"
+  principale = principale\match("^%s*(.-)%s*$")
+  if principale == ""
+    principale = "main"
+  if principale\sub(1, 12) == "scriptorium/"
+    donnees.refus("Ce nom de branche principale est réservé aux branches de travail : choisissez un autre nom.", 400)
+  ok_bp, err_bp = depot_git.valider_nom_branche(git, principale)
+  unless ok_bp
+    donnees.refus("Le nom de la branche principale n’est pas valable.", 400)
+  principale
+
+-- Commencer le suivi d'un document libre existant (ou lors de la création),
+-- avec une première version si le dépôt est nouveau.
+M.suivre = (racine, nom, opts) ->
+  opts = opts or {}
   g = M.git()
   reglages = donnees.reglages(racine, nom)
   if donnees.type(reglages) != "libre"
@@ -294,26 +310,87 @@ M.suivre = (racine, nom) ->
   etat_dir = unix.stat(libre)
   if not etat_dir or not unix.S_ISDIR(etat_dir\mode())
     donnees.refus("Le dossier du document est introuvable.", 404)
-  ok_init, err_init = depot_git.initialiser(g, libre)
-  if not ok_init
-    donnees.refus(message_erreur(err_init, "Impossible de commencer le suivi."), 500)
-  e = donnees.editable(reglages)
-  source = e and e.source or "document.sil"
-  M.appliquer_exclusions(g, libre, source)
-  auteur = M.lire_auteur(racine)
-  ok_branche, err_branche = assurer_branche_travail(g, libre, M.auteur(auteur.nom, auteur.courriel))
-  if not ok_branche
-    -- pas bloquant si le dépôt est vide, mais initialiser crée un dépôt vide
-    -- et on reste sur la branche initiale ; une erreur ici est réelle
-    donnees.refus(message_erreur(err_branche, "Impossible de préparer la branche de travail."), 500)
-  reglages = donnees.reglages(racine, nom)
-  reglages.depot = {
-    source: source,
-    confirmer: false,
-    a_confirmer: false,
-  }
-  donnees.enregistrer(racine, nom, reglages)
-  return reglages
+
+  principale = M.valider_principale(g, opts.principale)
+
+  -- auteur : fourni ou memorise
+  auteur_memoise = M.lire_auteur(racine)
+  nom_auteur = opts.nom_auteur
+  courriel = opts.courriel
+  fourni = (type(nom_auteur) == "string" and nom_auteur\match("%S")) or (type(courriel) == "string" and courriel\match("%S"))
+  auteur = nil
+  if fourni
+    auteur = M.auteur(nom_auteur, courriel)
+    M.enregistrer_auteur(racine, auteur.nom, auteur.courriel)
+  else
+    auteur = M.auteur(auteur_memoise.nom, auteur_memoise.courriel)
+
+  gravure = require "scriptorium.web.gravure"
+  nous_avons_initialise = false
+  resultat = nil
+  ok_pcall, err_pcall = pcall(() ->
+    gravure.exclusivement(racine, nom, () ->
+      st_git = unix.stat(libre .. "/.git")
+      deja_git = st_git != nil
+
+      e = donnees.editable(reglages)
+      source = e and e.source or "document.sil"
+
+      if deja_git
+        M.appliquer_exclusions(g, libre, source)
+        ok_branche, err_b = assurer_branche_travail(g, libre, auteur)
+        if not ok_branche
+          donnees.refus(message_erreur(err_b, "Impossible de préparer la branche de travail."), 500)
+        reglages_frais = donnees.reglages(racine, nom)
+        reglages_frais.depot = {
+          source: source,
+          confirmer: false,
+          a_confirmer: false,
+        }
+        donnees.enregistrer(racine, nom, reglages_frais)
+        resultat = reglages_frais
+        return resultat
+
+      -- nouveau depot : poser le drapeau avant initialiser
+      nous_avons_initialise = true
+      ok_init, err_init = depot_git.initialiser(g, libre, { branche: principale })
+      unless ok_init
+        donnees.refus(message_erreur(err_init, "Impossible de commencer le suivi."), 500)
+      M.appliquer_exclusions(g, libre, source)
+      etat, err_etat = depot_git.etat(g, libre)
+      if not etat
+        donnees.refus(message_erreur(err_etat, "Impossible de lire l’état du dépôt."), 500)
+      chemins = {}
+      for _, f in ipairs(etat.fichiers or {})
+        chemins[#chemins + 1] = f.chemin
+      if #chemins > 0
+        id, errv = depot_git.valider(g, libre, {
+          chemins: chemins,
+          message: "Première version",
+          nom: auteur.nom,
+          courriel: auteur.courriel,
+        })
+        if not id
+          donnees.refus(message_erreur(errv, "L’enregistrement de la première version a échoué."), 500)
+      ok_branche, err_b = assurer_branche_travail(g, libre, auteur)
+      if not ok_branche
+        donnees.refus(message_erreur(err_b, "Impossible de préparer la branche de travail."), 500)
+      reglages_frais = donnees.reglages(racine, nom)
+      reglages_frais.depot = {
+        source: source,
+        confirmer: false,
+        a_confirmer: false,
+      }
+      donnees.enregistrer(racine, nom, reglages_frais)
+      resultat = reglages_frais
+      return resultat
+    )
+  )
+  if not ok_pcall
+    if nous_avons_initialise
+      pcall(donnees.supprimer_dossier, libre .. "/.git")
+    error(err_pcall, 0)
+  return resultat
 
 M.etat_depot = (racine, nom) ->
   g = M.git()

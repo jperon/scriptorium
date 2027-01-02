@@ -204,9 +204,18 @@ M.routes = () ->
           suffixe = "&avis=source-exemple"
         requete.rediriger("/doc?nom=" .. nom .. suffixe)
 
-      ["/suivi/commencer"]: (nom, _p) ->
+      ["/suivi/commencer"]: (nom, p) ->
         acces.exiger_libre()
-        suivi.suivre(contexte.racine, nom)
+        p = p or {}
+        principale = (p.principale and p.principale[1]) or ""
+        g = suivi.git()
+        principale = suivi.valider_principale(g, principale)
+        opts = {
+          principale: principale,
+          nom_auteur: (p.nom_auteur and p.nom_auteur[1]) or "",
+          courriel: (p.courriel and p.courriel[1]) or "",
+        }
+        suivi.suivre(contexte.racine, nom, opts)
         requete.rediriger("/suivi/git?nom=" .. nom)
 
       ["/suivi/confirmer"]: (nom, _p) ->
