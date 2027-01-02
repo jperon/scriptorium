@@ -374,7 +374,7 @@ PY
       '';
 
       scriptorium =
-        pkgs.runCommand "scriptorium-0.1"
+        pkgs.runCommand "scriptorium-0.2"
           {
             nativeBuildInputs = [ pkgs.zip ];
             meta.mainProgram = "scriptorium.com";
