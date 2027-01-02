@@ -374,7 +374,7 @@ PY
       '';
 
       scriptorium =
-        pkgs.runCommand "scriptorium-0.1"
+        pkgs.runCommand "scriptorium-0.2"
           {
             nativeBuildInputs = [ pkgs.zip ];
             meta.mainProgram = "scriptorium.com";
@@ -657,7 +657,7 @@ PY
         # git portable : tests/git.sh sans réseau, avec python3 et le git
         # de nixpkgs (son git-http-backend sert les contrôles HTTP locaux).
         git = pkgs.runCommand "scriptorium-test-git"
-          { nativeBuildInputs = [ pkgs.python3 pkgs.git ]; }
+          { nativeBuildInputs = [ pkgs.python3 pkgs.git pkgs.openssl ]; }
           ''
             export HOME=$TMPDIR
             bash ${./tests}/git.sh ${git} --http
@@ -682,6 +682,18 @@ PY
             export HOME=$TMPDIR
             moonc -o systeme.lua ${./tests/systeme.moon}
             sh ${scriptorium}/bin/scriptorium.com -i systeme.lua
+            touch $out
+          '';
+
+        # Test de l'arrêt des sous-processus (SIGTERM répété, escalade SIGKILL).
+        processus-arret = pkgs.runCommand "scriptorium-test-processus-arret"
+          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            mkdir -p scriptorium
+            moonc -o scriptorium/processus.lua ${./lua/scriptorium/processus.moon}
+            moonc -o processus-arret.lua ${./tests/processus-arret.moon}
+            sh ${scriptorium}/bin/scriptorium.com -i processus-arret.lua "$PWD"
             touch $out
           '';
 

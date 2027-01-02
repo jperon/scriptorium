@@ -240,7 +240,8 @@ done
 duree=$(($(date +%s) - debut))
 obtenir 200 "/etat?nom=lent"
 grep -q '"etat"[[:space:]]*:[[:space:]]*"arrete"' "$travail/reponse" || echec "gravure lente non arrêtée (état : $(cat "$travail/reponse"))"
-[ "$duree" -lt 20 ] || echec "arrêt a pris ${duree}s (attendu < 20 s)"
+# Au-delà de 10 s, c'est le SIGKILL de secours qui a agi, pas l'arrêt normal.
+[ "$duree" -lt 10 ] || echec "arrêt a pris ${duree}s (attendu < 10 s)"
 
 # Les verrous sont rendus : une nouvelle gravure réussit.
 poster 303 "/graver?nom=libre1" -d ''

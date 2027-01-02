@@ -2,20 +2,34 @@
 
 processus = {}
 
-interruption, cible, suivis = nil, nil, {}
+interruption, cible, suivis, premier_signal = nil, nil, {}, nil
 
 tuer = (pid, signal) ->
   if pid
     unix.kill pid, signal
 
+maintenant_monotone = ->
+  s, ns = unix.clock_gettime unix.CLOCK_MONOTONIC
+  if ns == nil
+    return s
+  s + ns / 1000000000
+
 -- SIGINT, SIGTERM, SIGHUP : arrêter le sous-processus en cours et le noter.
+-- Le premier signal est mémorisé ; à partir de 3 s après ce premier signal,
+-- les suivants transmettent SIGKILL (le chef tue alors lui-même ses enfants
+-- qui ont avalé SIGTERM, par exemple entre fork et execve).
 processus.intercepter = ->
   for _, signal in ipairs { unix.SIGINT, unix.SIGTERM, unix.SIGHUP }
     unix.sigaction signal, ->
       interruption = signal
-      tuer cible, unix.SIGTERM
+      if not premier_signal
+        premier_signal = maintenant_monotone!
+      a_envoyer = unix.SIGTERM
+      if maintenant_monotone! - premier_signal >= 3
+        a_envoyer = unix.SIGKILL
+      tuer cible, a_envoyer
       for pid, _ in pairs suivis
-        tuer pid, unix.SIGTERM
+        tuer pid, a_envoyer
   unix.sigaction unix.SIGPIPE, unix.SIG_IGN
 
 -- Suivre/oublier un sous-processus lancé en parallèle : l'interruption le tue.

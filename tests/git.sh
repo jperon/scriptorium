@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Essaie le git portable d'un dossier de dérivation : contrôles locaux,
 # HTTP local (si python3 ou, sous Windows, python et git-http-backend de
-# l'hôte sont là, ou à défaut d'échouer avec --http), réseau seulement
-# avec --reseau.
+# l'hôte sont là, ou à défaut d'échouer avec --http), certificats locaux
+# (si python, openssl et https-certificats.py sont là, sans --reseau, ou
+# à défaut d'échouer avec --http), réseau seulement avec --reseau.
 #
 #   git.sh DOSSIER_GIT [--reseau] [--http]
 #
@@ -391,6 +392,153 @@ else
   serveur_pid=""
 fi
 
+# --- Certificats locaux ---------------------------------------------------
+raison=""
+if ! command -v "$python" >/dev/null 2>&1; then
+  raison="$python absent"
+elif [ ! -f "$script_dir/https-certificats.py" ]; then
+  raison="https-certificats.py absent à côté du script"
+elif ! command -v openssl >/dev/null 2>&1; then
+  raison="openssl absent"
+fi
+
+if [ -n "$raison" ]; then
+  if [ "$http" = 1 ]; then
+    printf '%s\n' "$raison" >"$journal"
+    echec "certificats locaux"
+  fi
+  printf 'git : certificats locaux : ignoré (%s)\n' "$raison"
+else
+  tls="$travail/tls"
+  mkdir -p "$tls"
+  cat >"$tls/c.cnf" <<'FINC'
+[req]
+prompt=no
+distinguished_name=dn
+[dn]
+CN=essai
+[v3_ca]
+basicConstraints=critical,CA:TRUE
+keyUsage=critical,keyCertSign,cRLSign
+subjectKeyIdentifier=hash
+[bon]
+subjectAltName=DNS:localhost
+[ailleurs]
+subjectAltName=DNS:ailleurs.invalid
+[ca]
+default_ca=x
+[x]
+dir=.
+database=index.txt
+serial=serie
+new_certs_dir=.
+default_md=sha256
+policy=p
+unique_subject=no
+[p]
+commonName=supplied
+FINC
+  # openssl (programme mingw natif sous Windows, où MSYS2_ARG_CONV_EXCL
+  # est exporté) ne comprend pas les chemins /c/… : il tourne dans
+  # "$tls" avec seulement des noms relatifs, jamais avec -subj.
+  if ! (
+    cd "$tls" || exit 1
+    : > index.txt
+    printf '1000\n' > serie
+    sed 's/^CN=.*/CN=Autorite/' c.cnf > ca.cnf || exit 1
+    openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -config ca.cnf -extensions v3_ca -keyout ca.key -out ca.pem || exit 1
+    sed 's/^CN=.*/CN=localhost/' c.cnf > f.cnf || exit 1
+    openssl req -new -newkey rsa:2048 -nodes -config f.cnf -keyout bon.key -out bon.csr || exit 1
+    openssl ca -batch -config c.cnf -cert ca.pem -keyfile ca.key -extensions bon -startdate 20200101000000Z -enddate 20400101000000Z -notext -in bon.csr -out bon.pem || exit 1
+    sed 's/^CN=.*/CN=ailleurs.invalid/' c.cnf > f.cnf || exit 1
+    openssl req -new -newkey rsa:2048 -nodes -config f.cnf -keyout ailleurs.key -out ailleurs.csr || exit 1
+    openssl ca -batch -config c.cnf -cert ca.pem -keyfile ca.key -extensions ailleurs -startdate 20200101000000Z -enddate 20400101000000Z -notext -in ailleurs.csr -out ailleurs.pem || exit 1
+    sed 's/^CN=.*/CN=localhost/' c.cnf > f.cnf || exit 1
+    openssl req -new -newkey rsa:2048 -nodes -config f.cnf -keyout expire.key -out expire.csr || exit 1
+    openssl ca -batch -config c.cnf -cert ca.pem -keyfile ca.key -extensions bon -startdate 20200101000000Z -enddate 20200201000000Z -notext -in expire.csr -out expire.pem || exit 1
+    sed 's/^CN=.*/CN=localhost/' c.cnf > f.cnf || exit 1
+    openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -config f.cnf -extensions bon -keyout auto.key -out auto.pem || exit 1
+  ) >"$tls/openssl.log" 2>&1; then
+    cat "$tls/openssl.log" >"$journal"
+    echec "certificats locaux, génération"
+  fi
+
+  fichier_ports_tls="$tls/ports"
+  "$python" "$(chemin_python "$script_dir/https-certificats.py")" \
+    "$(chemin_python "$fichier_ports_tls")" "$(chemin_python "$tls")" \
+    bon ailleurs expire auto \
+    >"$tls/serveur.log" 2>&1 &
+  serveur_pid=$!
+  attente=0
+  while [ "$attente" -lt 30 ]; do
+    if [ -s "$fichier_ports_tls" ]; then
+      break
+    fi
+    if ! kill -0 "$serveur_pid" 2>/dev/null; then
+      break
+    fi
+    attente=$((attente + 1))
+    sleep 1
+  done
+  if [ ! -s "$fichier_ports_tls" ]; then
+    cat "$tls/serveur.log" >"$journal"
+    echec "certificats locaux, démarrage du serveur"
+  fi
+  tr -d '\r' <"$fichier_ports_tls" >"$tls/ports-nettoyes"
+  port_bon=""
+  port_ailleurs=""
+  port_expire=""
+  port_auto=""
+  while read nom port_lu; do
+    case "$nom" in
+      bon) port_bon="$port_lu" ;;
+      ailleurs) port_ailleurs="$port_lu" ;;
+      expire) port_expire="$port_lu" ;;
+      auto) port_auto="$port_lu" ;;
+    esac
+  done <"$tls/ports-nettoyes"
+  for port in "$port_bon" "$port_ailleurs" "$port_expire" "$port_auto"; do
+    case "$port" in
+      ''|*[!0-9]*)
+        cat "$tls/serveur.log" >"$journal"
+        printf 'ports TLS incomplets ou inattendus : bon=%s ailleurs=%s expire=%s auto=%s\n' \
+          "$port_bon" "$port_ailleurs" "$port_expire" "$port_auto" >>"$journal"
+        echec "certificats locaux, démarrage du serveur"
+        ;;
+    esac
+  done
+
+  cainfo_defaut=$GIT_SSL_CAINFO
+  # $1 libellé, $2 fichier pour GIT_SSL_CAINFO, $3 port, $4 motif attendu
+  # dans le journal. Le bon certificat est « accepté » quand le TLS
+  # passe et que le 404 du serveur donne « not found » : dans tous les
+  # cas le ls-remote doit échouer, pour la seule cause du motif.
+  controle_certificat_local() {
+    ancien_cainfo=$GIT_SSL_CAINFO
+    export GIT_SSL_CAINFO="$2"
+    g ls-remote "https://localhost:$3/x" >"$journal" 2>&1
+    code=$?
+    export GIT_SSL_CAINFO="$ancien_cainfo"
+    if [ "$code" = 0 ]; then
+      echo "le ls-remote a réussi alors qu'il devait échouer" >>"$journal"
+      echec "$1"
+    fi
+    if ! grep -q "$4" "$journal"; then
+      echec "$1"
+    fi
+    reussi "$1"
+  }
+
+  controle_certificat_local "certificat local valable accepté" "$tls/ca.pem" "$port_bon" "not found"
+  controle_certificat_local "certificat auto-signé refusé" "$cainfo_defaut" "$port_auto" "not correctly signed by the trusted CA"
+  controle_certificat_local "certificat pour le mauvais hôte refusé" "$tls/ca.pem" "$port_ailleurs" "does not match with the expected CN"
+  controle_certificat_local "certificat expiré refusé" "$tls/ca.pem" "$port_expire" "certificate validity has expired"
+
+  kill "$serveur_pid" 2>/dev/null
+  wait "$serveur_pid" 2>/dev/null
+  serveur_pid=""
+fi
+
 # --- Réseau (seulement avec --reseau) -------------------------------------
 if [ "$reseau" = 1 ]; then
   github="https://github.com/octocat/Hello-World"
@@ -409,21 +557,6 @@ if [ "$reseau" = 1 ]; then
     echec "réseau, clone de GitHub"
   fi
   reussi "réseau, clone de GitHub"
-
-  certificat_refuse() {
-    if g ls-remote "$2" >"$journal" 2>&1; then
-      printf '%s a été acceptée à tort\n' "$2" >>"$journal"
-      echec "$1"
-    fi
-    if ! grep -qi 'certificate' "$journal"; then
-      echec "$1"
-    fi
-    reussi "$1"
-  }
-
-  certificat_refuse "réseau, certificat auto-signé refusé" "https://self-signed.badssl.com/x"
-  certificat_refuse "réseau, certificat pour le mauvais hôte refusé" "https://wrong.host.badssl.com/x"
-  certificat_refuse "réseau, certificat expiré refusé" "https://expired.badssl.com/x"
 fi
 
 exit 0
