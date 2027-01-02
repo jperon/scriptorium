@@ -920,8 +920,14 @@ programme, si bien que chaque programme de la chaîne appelle
 `systeme.garder_detache()` au démarrage (seulement si `SCRIPTORIUM_DETACHE`
 est non vide) ; et `unix.execve` peut rendre EACCES (win32 5) juste après la
 mort du père dans le double fork, d'où `systeme.execve` qui réessaie toutes
-les 20 ms pendant 3 s. Sous macOS, éviter `timeout`, `cp --no-preserve` et
-`realpath` dans les scripts.
+les 20 ms pendant 3 s. Sous Windows, il n'y a pas de groupe de processus :
+`kill(-pid, s)` n'atteint que `pid` ; pendant un arrêt, le superviseur renvoie
+donc `SIGTERM` à `-fils` environ une fois par seconde et garde `SIGKILL` après
+10 s comme dernier recours. Un fils peut aussi avaler `SIGTERM` entre `fork`
+et `execve` (gestionnaires hérités) : `processus.intercepter` mémorise le
+premier signal et, 3 s après, transmet `SIGKILL` au lieu de `SIGTERM` pour que
+le chef tue lui-même les enfants dont il connaît le pid. Sous macOS, éviter
+`timeout`, `cp --no-preserve` et `realpath` dans les scripts.
 
 ## Releases
 

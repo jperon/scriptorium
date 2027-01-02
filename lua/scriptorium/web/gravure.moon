@@ -642,7 +642,7 @@ M.superviser = (racine, nom, serveur, partie) ->
     io.stdout\flush()
     unix.exit(code)
   unix.setpgid(fils, fils)
-  local arret, depuis, statut
+  local arret, depuis, dernier_terme, statut
   while true
     fini, s = unix.wait(fils, unix.WNOHANG)
     if fini == fils
@@ -655,9 +655,15 @@ M.superviser = (racine, nom, serveur, partie) ->
         arret = "interrompu"
       if arret
         depuis = unix.clock_gettime()
+        dernier_terme = depuis
         unix.kill(-fils, unix.SIGTERM)
-    elseif unix.clock_gettime() - depuis > 10
-      unix.kill(-fils, unix.SIGKILL)
+    else
+      maintenant = unix.clock_gettime()
+      if maintenant - dernier_terme >= 1
+        unix.kill(-fils, unix.SIGTERM)
+        dernier_terme = maintenant
+      if maintenant - depuis > 10
+        unix.kill(-fils, unix.SIGKILL)
     unix.nanosleep(0, 200000000)
   -- Ne rien laisser du groupe (passes, ouvriers).
   unix.kill(-fils, unix.SIGKILL)
