@@ -2,6 +2,8 @@
 # Itération rapide hors de « nix build », à lancer depuis « nix develop » :
 # compile scriptorium.com dans un arbre cosmopolitan de travail
 # (externe/cosmopolitan, ignoré par git), sans recompiler ce qui l'est déjà.
+# Si l'arbre de travail ne vient pas de la révision courante, il est recopié,
+# sauf si TRAVAIL est fourni, où il est conservé avec un avertissement.
 # Résultat : build/scriptorium.com (natif et contenu Lua de /zip).
 # JOBS : compilations simultanées (2 par défaut).
 set -euo pipefail
@@ -12,11 +14,22 @@ cd "$(dirname "$0")/.."
 jobs=${JOBS:-2}
 travail=${TRAVAIL:-externe/cosmopolitan}
 
+if [ -d "$travail" ] &&
+  [ "$(cat "$travail.origine" 2>/dev/null || true)" != "$SCRIPTORIUM_ARBRE" ]; then
+  if [ -n "${TRAVAIL:-}" ]; then
+    echo "Attention : $travail ne vient pas de l'arbre cosmopolitan courant ($SCRIPTORIUM_ARBRE) ; il est conservé tel quel." >&2
+  else
+    echo "Arbre cosmopolitan périmé : nouvelle copie, suppression de build/lib."
+    rm -rf "$travail" build/lib
+  fi
+fi
+
 if [ ! -d "$travail" ]; then
   mkdir -p "$(dirname "$travail")"
   # cp -a garde les dates : make ne recompile pas l'arbre copié du store.
   cp -a "$SCRIPTORIUM_ARBRE" "$travail"
   chmod -R u+w "$travail"
+  printf '%s\n' "$SCRIPTORIUM_ARBRE" > "$travail.origine"
 fi
 
 bibliotheque=build/lib/libscriptorium.a
