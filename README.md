@@ -6,7 +6,8 @@ sile-gabc, gabc-engine et l'application Scriptorium (namespace Lua
 feuilles de chants, partitions, feuilles de messe et documents basés sur un
 modèle de document externe désigné par un chemin, pour quelques jours ou pour
 l'année, avec une interface dans le navigateur. Les documents libres peuvent aussi
-être suivis en git (historique, partage, branches) depuis l'interface.
+être suivis en git (historique à la création ou ensuite, partage, branches et
+dépôt partagé) depuis l'interface.
 
 ## Lancer Scriptorium
 

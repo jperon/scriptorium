@@ -202,6 +202,14 @@ jobs:
         shell: bash
         run: bash tests/suivi-branches.sh "${{ steps.binaires.outputs.universel }}"
 
+      - name: Création du suivi avec le binaire universel
+        shell: bash
+        run: bash tests/suivi-creer.sh "${{ steps.binaires.outputs.universel }}"
+
+      - name: Publication avec le binaire universel
+        shell: bash
+        run: bash tests/suivi-publier.sh "${{ steps.binaires.outputs.universel }}"
+
       - name: Essai avec le binaire dédié
         shell: bash
         run: |
@@ -227,3 +235,11 @@ jobs:
       - name: Branches avec le binaire dédié
         shell: bash
         run: bash tests/suivi-branches.sh "${{ steps.binaires.outputs.dedie }}"
+
+      - name: Création du suivi avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi-creer.sh "${{ steps.binaires.outputs.dedie }}"
+
+      - name: Publication avec le binaire dédié
+        shell: bash
+        run: bash tests/suivi-publier.sh "${{ steps.binaires.outputs.dedie }}"

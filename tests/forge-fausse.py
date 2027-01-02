@@ -122,7 +122,7 @@ class H(http.server.BaseHTTPRequestHandler):
         body_bytes = self._lire_corps()
         body = body_bytes.decode("utf-8", "replace")
         auth = self.headers.get("Authorization", "")
-        journaliser(self.command, path, body.replace(TOKEN, "***"))
+        journaliser(self.command, path, body)
         if path in ("/api/v3/user/repos", "/api/v1/user/repos", "/api/v4/projects"):
             # auth
             if path == "/api/v3/user/repos":
