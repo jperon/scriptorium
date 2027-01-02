@@ -685,6 +685,18 @@ PY
             touch $out
           '';
 
+        # Test de l'arrêt des sous-processus (SIGTERM répété, escalade SIGKILL).
+        processus-arret = pkgs.runCommand "scriptorium-test-processus-arret"
+          { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
+          ''
+            export HOME=$TMPDIR
+            mkdir -p scriptorium
+            moonc -o scriptorium/processus.lua ${./lua/scriptorium/processus.moon}
+            moonc -o processus-arret.lua ${./tests/processus-arret.moon}
+            sh ${scriptorium}/bin/scriptorium.com -i processus-arret.lua "$PWD"
+            touch $out
+          '';
+
         # Test du module jetons (mémoire partagée, concurrence).
         jetons = pkgs.runCommand "scriptorium-test-jetons"
           { nativeBuildInputs = [ pkgs.luajitPackages.moonscript ]; }
