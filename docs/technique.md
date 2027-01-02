@@ -947,6 +947,18 @@ cinquante : 61 gravures en échec sur 1 696 avant, aucune sur 6 229 après. Aucu
 refus naturel n'a été observé : ce n'est donc pas l'explication de l'échec
 restant.
 
+Troisième défaut du même `fork` : les projections privées de fichier
+(redbean projette ainsi son propre exécutable) ont un handle de section
+non héritable, que le fils fermait pourtant par son numéro. Il pouvait
+ainsi fermer un objet à lui portant le même numéro, parfois celui d'une
+bibliothèque du système : `WSAStartup` échouait alors (10107) ou
+plantait. La révision épinglée ne ferme plus rien (`libc/proc/fork-nt.c`).
+Mesure sur six machines Windows de la CI, 900 s chacune : avec la
+fermeture, 483 objets fermés à tort et 128 échecs de `WSAStartup` pour
+8 799 gravures, dont une en échec ; sans elle, aucun des trois pour
+7 458 gravures. L'échec de gravure est trop rare pour que cette mesure
+prouve à elle seule qu'il a disparu.
+
 ## Releases
 
 La construction continue et les releases sont pilotées par les workflows
