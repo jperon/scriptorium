@@ -2254,8 +2254,65 @@ M.pousser = (git, dossier, options) ->
     lien = M.lien_demande(adresse_origine, url, branche_valide, defaut or "main")
   { lien: lien, branche: branche_valide, distant: distant }
 
+-- Publication d'un dépôt neuf : la principale une seule fois, puis la branche
+-- de travail, avec upstream fixé pour les deux et origin/HEAD sur la principale.
+M.publier = (git, dossier, options) ->
+  options = options or {}
+  if not git_est_prepare(git)
+    return nil, erreur_git()
+  distant = options.distant or "origin"
+  if not nom_distant_valide(distant)
+    return nil, fabriquer_erreur("refuse", "Le nom du dépôt distant est invalide.", "")
+  principale = options.principale
+  travail = options.travail
+  if type(principale) != "string" or principale == ""
+    return nil, fabriquer_erreur("refuse", "La branche principale est invalide.", "")
+  if type(travail) != "string" or travail == ""
+    return nil, fabriquer_erreur("refuse", "La branche de travail est invalide.", "")
+  url, err_url = M.distant(git, dossier, distant)
+  if not url
+    return nil, err_url
+  options_lancer = { jeton: options.jeton, utilisateur: options.utilisateur, adresse: url }
+  if type(options.delai) == "number"
+    options_lancer.delai = options.delai
+  -- État distant : ls-remote --heads (mêmes options que pousser).
+  resultat_ls, err_ls = executer_ok(git, dossier, { "ls-remote", "--heads", url }, options_lancer, {
+    reseau: "Le dépôt distant est injoignable : vérifiez votre connexion ou l'adresse."
+  })
+  if not resultat_ls
+    return nil, err_ls
+  branches_dist = {}
+  for _, ligne in ipairs separer_lignes(resultat_ls.sortie)
+    commit, ref = ligne\match("^(%x+)%s+refs/heads/(.+)$")
+    if commit and ref
+      branches_dist[ref] = commit
+  nombre_branches = 0
+  for _ in pairs(branches_dist)
+    nombre_branches += 1
+  notre_principale, err_notre = resoudre_commit(git, dossier, principale, {})
+  if not notre_principale
+    return nil, err_notre
+  if nombre_branches == 0
+    -- dépôt neuf : pousser la principale une seule fois
+    res_p, err_p = M.pousser(git, dossier, { distant: distant, branche: principale, jeton: options.jeton, utilisateur: options.utilisateur, delai: options.delai, meme_principale: true })
+    if not res_p
+      return nil, err_p
+  else
+    commit_distant = branches_dist[principale]
+    if commit_distant and commit_distant == notre_principale
+      -- reprise : ne pas repousser la principale
+      nil
+    else
+      return nil, fabriquer_erreur("occupe", "Ce dépôt contient déjà des versions : utilisez « Récupérer un document partagé » pour les récupérer.", "")
+  -- puis la branche de travail
+  res_t, err_t = M.pousser(git, dossier, { distant: distant, branche: travail, jeton: options.jeton, utilisateur: options.utilisateur, delai: options.delai })
+  if not res_t
+    return nil, err_t
+  -- origin/HEAD sur la principale
+  executer(git, dossier, { "symbolic-ref", "refs/remotes/" .. distant .. "/HEAD", "refs/remotes/" .. distant .. "/" .. principale }, options_lancer)
+  { branches: { principale, travail } }
+
 -- Aucune fonction publique ne doit lever d'erreur pour un échec de git ou
--- du système de fichiers : un accident interne devient une erreur « git »
 -- dont « details » garde la trace pour le diagnostic.
 proteger = (f, lancer_brut) ->
   (...) ->
@@ -2298,6 +2355,7 @@ M.regler_distant = proteger(M.regler_distant, false)
 M.recuperer = proteger(M.recuperer, false)
 M.mettre_a_jour = proteger(M.mettre_a_jour, false)
 M.pousser = proteger(M.pousser, false)
+M.publier = proteger(M.publier, false)
 M.lien_demande = proteger(M.lien_demande, false)
 
 M
