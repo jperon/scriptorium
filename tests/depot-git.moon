@@ -263,8 +263,31 @@ controle("lancer --version", r.code == 0 and contient_texte(r.sortie, "git versi
 piege_shell = joindre(travail, "piege-shell")
 r = M.lancer(git, { "check-ref-format", "--branch", "x;touch " .. piege_shell }, {})
 controle("lancer sans shell : les métacaractères ne créent rien", r.code ~= 0 and not existe(piege_shell), tostring(r.sortie))
-r = M.lancer(git, { "--version" }, { delai: 0.001 })
+-- Délai dépassé : une socket d'écoute TCP locale ne répond jamais, donc
+-- git ls-remote attend sans fin tant qu'on ne le tue pas (fiable partout,
+-- contrairement à --version qui peut finir avant le délai sur une machine rapide).
+ip_locale = ParseIp("127.0.0.1")
+ecoute = unix.socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+if not ecoute
+  echec("création de la socket d'écoute impossible")
+if not unix.bind(ecoute, ip_locale, 0)
+  unix.close(ecoute)
+  echec("liaison de la socket d'écoute impossible")
+if not unix.listen(ecoute, 1)
+  unix.close(ecoute)
+  echec("mise en écoute de la socket impossible")
+_, port_ecoute = unix.getsockname(ecoute)
+if type(port_ecoute) != "number" or port_ecoute <= 0
+  unix.close(ecoute)
+  echec("port d'écoute introuvable")
+debut_delai, debut_delai_ns = unix.clock_gettime(unix.CLOCK_MONOTONIC)
+r = M.lancer(git, { "ls-remote", "http://127.0.0.1:" .. tostring(port_ecoute) .. "/x" }, { delai: 1 })
+fin_delai, fin_delai_ns = unix.clock_gettime(unix.CLOCK_MONOTONIC)
+unix.close(ecoute)
+duree_delai = (fin_delai - debut_delai) + ((fin_delai_ns or 0) - (debut_delai_ns or 0)) / 1000000000
 controle("lancer avec délai dépassé : code nil", r.code == nil, tostring(r.code))
+controle("lancer avec délai dépassé : signalé", r.delai_depasse == true, tostring(r.delai_depasse))
+controle("lancer avec délai dépassé : arrêté sans attendre", duree_delai >= 0.9 and duree_delai < 20, tostring(duree_delai) .. " s")
 
 -- ---------------------------------------------------------------------------
 -- Dépôt initial : init, exclusions, validation, lien symbolique, première poussée
