@@ -173,7 +173,8 @@ class H(http.server.BaseHTTPRequestHandler):
 
 class Srv(http.server.ThreadingHTTPServer):
     def server_bind(self):
-        http.server.HTTPServer.server_bind(self)
+        # Évite la résolution inverse du nom, très lente sur macOS et Windows.
+        socketserver.TCPServer.server_bind(self)
         self.server_name = "127.0.0.1"
         self.server_port = self.server_address[1]
 
