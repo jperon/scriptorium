@@ -1,0 +1,116 @@
+name: Vérifications
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+# Lecture seule des sources.
+permissions:
+  contents: read
+
+# Une vérification par référence ; la nouvelle annule celle en cours.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  git:
+    name: Construire git portable
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Récupérer les sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Installer Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Construire git portable
+        run: nix build --cores 4 -j1 .#git
+
+      - name: Préparer l'archive
+        run: |
+          cp -rL result git-portable
+          chmod -R u+w git-portable
+          # L'archivage garde les droits d'exécution, que upload-artifact perd.
+          tar -cf git-portable.tar git-portable
+
+      - name: Téléverser git portable
+        uses: actions/upload-artifact@v7
+        with:
+          name: git-portable
+          path: git-portable.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  portabilite:
+    name: Portabilité (${{ matrix.nom }})
+    needs: git
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: Linux x86_64
+            machine: ubuntu-latest
+          - nom: Linux ARM
+            machine: ubuntu-24.04-arm
+          - nom: macOS ARM
+            machine: macos-latest
+          - nom: macOS Intel
+            machine: macos-15-intel
+          - nom: Windows x86_64
+            machine: windows-latest
+          - nom: Windows ARM
+            machine: windows-11-arm
+    steps:
+      - name: Éviter les CRLF
+        # Sinon les scripts arrivent en CRLF sous Windows.
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - name: Récupérer les sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Télécharger git portable
+        uses: actions/download-artifact@v8
+        with:
+          name: git-portable
+
+      - name: Extraire git portable
+        shell: bash
+        run: tar -xf git-portable.tar
+
+      - name: Tester la portabilité
+        shell: bash
+        run: bash tests/git.sh git-portable --http --reseau
+
+  flake:
+    name: Tests du flake
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Récupérer les sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Installer Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Vérifier le flake
+        run: nix flake check -L --cores 4 -j1
