@@ -938,6 +938,15 @@ création pendant la copie (`third_party/nsync/common.c`,
 sur 5 011 gravures avant, 1 sur 10 745 après. L'échec restant (signal 11,
 sans message) n'est pas expliqué ; relancer la gravure suffit.
 
+Second défaut du même `fork` : si Windows refuse au fils le fichier partagé de
+ses signaux, `sigpending` restait nul et le fils mourait d'un SIGSEGV. La
+révision épinglée se rabat alors sur `__fake_process_signals`, comme
+`winmain.greg.c` (`libc/proc/fork-nt.c`) ; les signaux envoyés par un autre
+processus n'atteignent plus ce fils. Mesure avec un refus provoqué une fois sur
+cinquante : 61 gravures en échec sur 1 696 avant, aucune sur 6 229 après. Aucun
+refus naturel n'a été observé : ce n'est donc pas l'explication de l'échec
+restant.
+
 ## Releases
 
 La construction continue et les releases sont pilotées par les workflows

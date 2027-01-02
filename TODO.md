@@ -34,6 +34,7 @@ pièce, aucune police de modèle). Il manque :
 ## Échec très rare de gravure sous Windows
 
 Environ une gravure sur dix mille finit encore par un signal 11 sans message ;
-cause à trouver. Piste non prouvée : dans `libc/proc/fork-nt.c` du fork de
-cosmopolitan, `sigpending` reste nul dans le fils si `__sig_map_process`
-échoue, alors que `winmain.greg.c` prévoit un repli.
+cause à trouver. Le message manque peut-être parce que `__sig_death`
+(`libc/intrin/sig.c` du fork de cosmopolitan) écrit sans `OVERLAPPED`, ce qui
+échoue sur `gravure.log`, ouvert en mode asynchrone : le plantage aurait alors
+lieu pendant que les signaux sont bloqués.
