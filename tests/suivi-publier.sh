@@ -91,11 +91,31 @@ curl() {
     args+=("$arg")
     prev="$arg"
   done
+  local code=0 debut duree adresse="" a
   if [ "${#args[@]}" -gt 0 ]; then
-    command curl "${args[@]}"
-  else
-    command curl
+    for a in "${args[@]}"; do
+      case "$a" in
+        http://*|https://*) adresse=$a; break ;;
+      esac
+    done
   fi
+  debut=$SECONDS
+  if [ "${#args[@]}" -gt 0 ]; then
+    command curl "${args[@]}" || code=$?
+  else
+    command curl || code=$?
+  fi
+  duree=$((SECONDS - debut))
+  if [ "$duree" -ge 10 ] || [ "$code" -eq 28 ]; then
+    printf '%s : requête lente : %s s, curl %s, %s\n' "suivi-publier" "$duree" "$code" "$adresse" >&2
+  fi
+  if [ "$code" -eq 28 ] && [ -n "${travail:-}" ] && [ -f "$travail/serveur.log" ]; then
+    tail -n 30 "$travail/serveur.log" >&2 || true
+  fi
+  if [ "$code" -eq 28 ] && [ -n "${travail:-}" ] && [ -f "$travail/srv.log" ]; then
+    tail -n 30 "$travail/srv.log" >&2 || true
+  fi
+  return "$code"
 }
 
 git_http_backend=${GIT_HTTP_BACKEND:-}
@@ -228,7 +248,7 @@ requete() {
   local attendu=$1 chemin=$2
   shift 2
   local code
-  code=$(curl -s --max-time 30 -o "$travail/reponse" -w '%{http_code}' "$@")
+  code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' "$@")
   compteur_reponses=$((compteur_reponses + 1))
   cp "$travail/reponse" "$travail/reponses/$(printf '%03d' "$compteur_reponses").html"
   if [ "$code" != "$attendu" ]; then

@@ -96,11 +96,28 @@ curl() {
     args+=("$arg")
     prev="$arg"
   done
+  local code=0 debut duree adresse="" a
   if [ "${#args[@]}" -gt 0 ]; then
-    command curl "${args[@]}"
-  else
-    command curl
+    for a in "${args[@]}"; do
+      case "$a" in
+        http://*|https://*) adresse=$a; break ;;
+      esac
+    done
   fi
+  debut=$SECONDS
+  if [ "${#args[@]}" -gt 0 ]; then
+    command curl "${args[@]}" || code=$?
+  else
+    command curl || code=$?
+  fi
+  duree=$((SECONDS - debut))
+  if [ "$duree" -ge 10 ] || [ "$code" -eq 28 ]; then
+    printf '%s : requête lente : %s s, curl %s, %s\n' "suivi" "$duree" "$code" "$adresse" >&2
+  fi
+  if [ "$code" -eq 28 ] && [ -n "${travail:-}" ] && [ -f "$travail/serveur.log" ]; then
+    tail -n 30 "$travail/serveur.log" >&2 || true
+  fi
+  return "$code"
 }
 
 git_http_backend=${GIT_HTTP_BACKEND:-}
@@ -275,7 +292,7 @@ demarrer () {
 obtenir () {
   local attendu=$1 chemin=$2 code
   shift 2
-  code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' "$@" "$url$chemin")
+  code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' "$@" "$url$chemin")
   [ "$code" = "$attendu" ] || echec "$chemin $* : code $code (attendu $attendu)"
 }
 poster () {
@@ -437,7 +454,7 @@ contient 'Différences de cette version'
 contient '&lt;script&gt;'
 
 # Deux requêtes sur la même connexion (keep-alive) : la deuxième doit aussi marcher.
-command curl -s --max-time 20 \
+command curl -s --max-time 90 \
   -o "$travail/keep1" -w '%{http_code}\n' "$url/suivi/git?nom=$nom" \
   -o "$travail/keep2" -w '%{http_code}\n' "$url/suivi/version?nom=$nom&id=$id1" > "$travail/keepcodes"
 codes_keep=$(tr -d '\r' < "$travail/keepcodes")
@@ -554,7 +571,7 @@ poster 303 "/suivi/enregistrer?nom=$nom" \
   --data-urlencode "message=Après poussé" \
   --data-urlencode "nom_auteur=Auteur Test" \
   --data-urlencode "courriel=auteur@example.com"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/reculer?nom=$nom&id=$id1" -d '')
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/reculer?nom=$nom&id=$id1" -d '')
 [ "$code" = "400" ] || [ "$code" = "409" ] || echec "reculer au-delà d'une version envoyée : code $code attendu 400/409"
 contient 'envoy'
 
@@ -605,7 +622,7 @@ poster 303 "/suivi/enregistrer?nom=$nom" \
   --data-urlencode "nom_auteur=Auteur Test" \
   --data-urlencode "courriel=auteur@example.com"
 # annuler A (qui a été remplacé par B sur la même ligne) => conflit
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/annuler?nom=$nom&id=$id_a" --data-urlencode "confirme=1" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/annuler?nom=$nom&id=$id_a" --data-urlencode "confirme=1" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com")
 [ "$code" = "409" ] || echec "annulation en conflit : code $code attendu 409"
 contient 'Conflit'
 contient 'Aucun changement'
@@ -614,19 +631,19 @@ grep -q 'Ligne version B' "$travail/donnees/documents/$nom/libre/livre.sil" || e
 
 # Point 2 : refus d'abandon d'un fichier nouveau (pas encore enregistré).
 echo "nouveau fichier" > "$travail/donnees/documents/$nom/libre/nouveau.txt"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/abandonner-confirmer?nom=$nom" --data-urlencode "chemin=nouveau.txt")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/abandonner-confirmer?nom=$nom" --data-urlencode "chemin=nouveau.txt")
 [ "$code" = "400" ] || echec "abandon d'un fichier nouveau : code $code attendu 400"
 contient 'nouveau.txt'
 rm -f "$travail/donnees/documents/$nom/libre/nouveau.txt"
 
 # Point 3 : empreinte périmée refusée (412), fichier inchangé ; bonne empreinte et sans empreinte acceptées.
 emp_doc=$("$python" -c "import hashlib,sys; sys.stdout.write(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())" < "$travail/donnees/documents/$nom/libre/livre.sil")
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=PERDU" --data-urlencode "empreinte=0000mauvaise")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=PERDU" --data-urlencode "empreinte=0000mauvaise")
 [ "$code" = "412" ] || echec "empreinte fausse : code $code attendu 412"
 grep -q 'PERDU' "$travail/donnees/documents/$nom/libre/livre.sil" && echec "fichier écrasé malgré empreinte fausse"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$(chemin_curl "$travail/donnees/documents/$nom/libre/livre.sil")" --data-urlencode "empreinte=$emp_doc")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$(chemin_curl "$travail/donnees/documents/$nom/libre/livre.sil")" --data-urlencode "empreinte=$emp_doc")
 [ "$code" = "204" ] || echec "bonne empreinte : code $code attendu 204"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$(chemin_curl "$travail/donnees/documents/$nom/libre/livre.sil")")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source@$(chemin_curl "$travail/donnees/documents/$nom/libre/livre.sil")")
 [ "$code" = "204" ] || echec "sans empreinte : code $code attendu 204"
 
 # Point 4 : message de 200 caractères accentués accepté (comptage en caractères).

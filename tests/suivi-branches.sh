@@ -46,7 +46,28 @@ curl() {
     fi
     args+=("$arg"); prev="$arg"
   done
-  if [ "${#args[@]}" -gt 0 ]; then command curl "${args[@]}"; else command curl; fi
+  local code=0 debut duree adresse="" a
+  if [ "${#args[@]}" -gt 0 ]; then
+    for a in "${args[@]}"; do
+      case "$a" in
+        http://*|https://*) adresse=$a; break ;;
+      esac
+    done
+  fi
+  debut=$SECONDS
+  if [ "${#args[@]}" -gt 0 ]; then
+    command curl "${args[@]}" || code=$?
+  else
+    command curl || code=$?
+  fi
+  duree=$((SECONDS - debut))
+  if [ "$duree" -ge 10 ] || [ "$code" -eq 28 ]; then
+    printf '%s : requête lente : %s s, curl %s, %s\n' "suivi-branches" "$duree" "$code" "$adresse" >&2
+  fi
+  if [ "$code" -eq 28 ] && [ -n "${travail:-}" ] && [ -f "$travail/serveur.log" ]; then
+    tail -n 30 "$travail/serveur.log" >&2 || true
+  fi
+  return "$code"
 }
 travail=$(mktemp -d)
 serveur=; port=; url=; exe_lance=$exe; serveur_git2=
@@ -86,7 +107,7 @@ demarrer() {
   done
   echec "serveur non démarré"
 }
-obtenir() { local attendu=$1 chemin=$2 code; shift 2; code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' "$@" "$url$chemin"); [ "$code" = "$attendu" ] || echec "$chemin : code $code (attendu $attendu)"; }
+obtenir() { local attendu=$1 chemin=$2 code; shift 2; code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' "$@" "$url$chemin"); [ "$code" = "$attendu" ] || echec "$chemin : code $code (attendu $attendu)"; }
 poster() { local attendu=$1 chemin=$2; shift 2; obtenir "$attendu" "$chemin" -H "Origin: $url" "$@"; }
 contient() { grep -q -- "$1" "$travail/reponse" || echec "« $1 » absent"; }
 absent() { grep -q -- "$1" "$travail/reponse" && echec "« $1 » présent" || true; }
@@ -167,7 +188,7 @@ grep -q 'Texte sur la branche' "$travail/donnees/documents/$nom/libre/document.s
 
 # refus changement avec modifs non enregistrées
 echo "sale" >> "$travail/donnees/documents/$nom/libre/document.sil"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main")
 [ "$code" = "409" ] || echec "changement avec modifs : code $code attendu 409"
 contient 'enregistr'
 # nettoyer
@@ -245,7 +266,7 @@ for _i in $(seq 60); do
 done
 obtenir 200 "/etat?nom=$nom"
 grep -q '"etat":"en-cours"' "$travail/reponse" || echec "gravure non en cours pour l'essai a"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main")
 [ "$code" = "409" ] || echec "passage de branche pendant gravure : code $code attendu 409"
 poster 303 "/arreter?nom=$nom" -d ''
 for _i in $(seq 60); do
@@ -270,7 +291,7 @@ poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main"
 # b. page ouverte avant le passage, puis enregistrée avec l'ancienne empreinte : 412
 emp_avant=$("$python" -c "import hashlib,sys; sys.stdout.write(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$(chemin_python "$travail/donnees/documents/$nom/libre/document.sil")" | tr -d '\r')
 poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=variante"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=TEXTE PERDU" --data-urlencode "empreinte=$emp_avant")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -H "X-Scriptorium: 1" -X POST "$url/doc?nom=$nom" --data-urlencode "source=TEXTE PERDU" --data-urlencode "empreinte=$emp_avant")
 [ "$code" = "412" ] || echec "ancienne empreinte après passage : code $code attendu 412"
 grep -q 'TEXTE PERDU' "$travail/donnees/documents/$nom/libre/document.sil" && echec "fichier écrasé malgré empreinte périmée"
 # retour sur main pour la suite

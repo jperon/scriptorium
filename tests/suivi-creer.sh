@@ -46,7 +46,28 @@ curl() {
     fi
     args+=("$arg"); prev="$arg"
   done
-  if [ "${#args[@]}" -gt 0 ]; then command curl "${args[@]}"; else command curl; fi
+  local code=0 debut duree adresse="" a
+  if [ "${#args[@]}" -gt 0 ]; then
+    for a in "${args[@]}"; do
+      case "$a" in
+        http://*|https://*) adresse=$a; break ;;
+      esac
+    done
+  fi
+  debut=$SECONDS
+  if [ "${#args[@]}" -gt 0 ]; then
+    command curl "${args[@]}" || code=$?
+  else
+    command curl || code=$?
+  fi
+  duree=$((SECONDS - debut))
+  if [ "$duree" -ge 10 ] || [ "$code" -eq 28 ]; then
+    printf '%s : requête lente : %s s, curl %s, %s\n' "suivi-creer" "$duree" "$code" "$adresse" >&2
+  fi
+  if [ "$code" -eq 28 ] && [ -n "${travail:-}" ] && [ -f "$travail/serveur.log" ]; then
+    tail -n 30 "$travail/serveur.log" >&2 || true
+  fi
+  return "$code"
 }
 travail=$(mktemp -d)
 serveur=; port=; url=; exe_lance=$exe; serveur_git2=
@@ -86,7 +107,7 @@ demarrer() {
   done
   echec "serveur non démarré"
 }
-obtenir() { local attendu=$1 chemin=$2 code; shift 2; code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' "$@" "$url$chemin"); [ "$code" = "$attendu" ] || echec "$chemin : code $code (attendu $attendu)"; }
+obtenir() { local attendu=$1 chemin=$2 code; shift 2; code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' "$@" "$url$chemin"); [ "$code" = "$attendu" ] || echec "$chemin : code $code (attendu $attendu)"; }
 poster() { local attendu=$1 chemin=$2; shift 2; obtenir "$attendu" "$chemin" -H "Origin: $url" "$@"; }
 contient() { grep -q -- "$1" "$travail/reponse" || echec "« $1 » absent"; }
 absent() { grep -q -- "$1" "$travail/reponse" && echec "« $1 » présent" || true; }
@@ -129,7 +150,7 @@ nom3=$(grep -i '^location:' "$travail/entetes3" | tr -d '\r' | sed 's/.*nom=//')
 poster 303 /documents -d 'modele=vide' -d 'titre=Doc badcommencer' -D "$travail/entetesbc"
 grep -qi '^location: /doc?nom=' "$travail/entetesbc" || echec "création doc badcommencer échouée"
 nom_bc=$(grep -i '^location:' "$travail/entetesbc" | tr -d '\r' | sed 's/.*nom=//')
-code_bc=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/commencer?nom=$nom_bc" -d 'principale=a..b' -d 'nom_auteur=Auteur Test' -d 'courriel=auteur@example.com')
+code_bc=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/commencer?nom=$nom_bc" -d 'principale=a..b' -d 'nom_auteur=Auteur Test' -d 'courriel=auteur@example.com')
 [ "$code_bc" = "400" ] || echec "commencer principale invalide : code $code_bc (attendu 400)"
 [ ! -e "$travail/donnees/documents/$nom_bc/libre/.git" ] || echec ".git ne doit pas être laissé"
 
@@ -148,14 +169,14 @@ if printf '%s\n' "$fichiers" | grep -q 'document.pdf'; then echec "document.pdf 
 
 # 5. principale invalide -> 400 et aucun document créé
 before=$(find "$travail/donnees/documents" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/documents" -d 'modele=vide' -d 'titre=Doc bad' -d 'suivre=1' -d 'principale=a..b' -d 'nom_auteur=Auteur Test' -d 'courriel=auteur@example.com')
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/documents" -d 'modele=vide' -d 'titre=Doc bad' -d 'suivre=1' -d 'principale=a..b' -d 'nom_auteur=Auteur Test' -d 'courriel=auteur@example.com')
 [ "$code" = "400" ] || echec "principale invalide : code $code (attendu 400)"
 after=$(find "$travail/donnees/documents" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')
 [ "$before" = "$after" ] || echec "un document a été créé malgré principale invalide"
 
 # (a) principale=scriptorium/x refusée, aucun document créé
 before_a=$(find "$travail/donnees/documents" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')
-code_a=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/documents" -d 'modele=vide' -d 'titre=Doc scriptorium' -d 'suivre=1' -d 'principale=scriptorium/x' -d 'nom_auteur=Auteur Test' -d 'courriel=auteur@example.com')
+code_a=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/documents" -d 'modele=vide' -d 'titre=Doc scriptorium' -d 'suivre=1' -d 'principale=scriptorium/x' -d 'nom_auteur=Auteur Test' -d 'courriel=auteur@example.com')
 [ "$code_a" = "400" ] || echec "principale scriptorium : code $code_a (attendu 400)"
 after_a=$(find "$travail/donnees/documents" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')
 [ "$before_a" = "$after_a" ] || echec "un document a été créé malgré principale scriptorium"

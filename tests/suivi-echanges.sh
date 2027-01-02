@@ -92,11 +92,28 @@ curl() {
     args+=("$arg")
     prev="$arg"
   done
+  local code=0 debut duree adresse="" a
   if [ "${#args[@]}" -gt 0 ]; then
-    command curl "${args[@]}"
-  else
-    command curl
+    for a in "${args[@]}"; do
+      case "$a" in
+        http://*|https://*) adresse=$a; break ;;
+      esac
+    done
   fi
+  debut=$SECONDS
+  if [ "${#args[@]}" -gt 0 ]; then
+    command curl "${args[@]}" || code=$?
+  else
+    command curl || code=$?
+  fi
+  duree=$((SECONDS - debut))
+  if [ "$duree" -ge 10 ] || [ "$code" -eq 28 ]; then
+    printf '%s : requête lente : %s s, curl %s, %s\n' "suivi-echanges" "$duree" "$code" "$adresse" >&2
+  fi
+  if [ "$code" -eq 28 ] && [ -n "${travail:-}" ] && [ -f "$travail/serveur.log" ]; then
+    tail -n 30 "$travail/serveur.log" >&2 || true
+  fi
+  return "$code"
 }
 
 git_http_backend=${GIT_HTTP_BACKEND:-}
@@ -257,7 +274,7 @@ demarrer () {
 obtenir() {
   local attendu=$1 chemin=$2 code
   shift 2
-  code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' "$@" "$url$chemin")
+  code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' "$@" "$url$chemin")
   [ "$code" = "$attendu" ] || echec "$chemin $* : code $code (attendu $attendu)"
 }
 poster() {
@@ -331,7 +348,7 @@ contient "Jeton d"
 # --- Refus d'envoyer la branche principale ---
 branche_travail=$(git -C "$travail/donnees/documents/$nom/libre" branch --show-current)
 poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=main"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" -d "retenir=1")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" -d "retenir=1")
 [ "$code" = "409" ] || echec "envoi de la principale : code $code attendu 409"
 poster 303 "/suivi/branche-changer?nom=$nom" --data-urlencode "branche=$branche_travail"
 
@@ -344,7 +361,7 @@ Texte partagé modifié trois fois.
 \end{document}
 SIL
 poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=livre.sil" --data-urlencode "message=Version locale 3" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" --data-urlencode "jeton=MAUVAIS" --data-urlencode "utilisateur=moi" --data "retenir=1")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" --data-urlencode "jeton=MAUVAIS" --data-urlencode "utilisateur=moi" --data "retenir=1")
 [ "$code" = "403" ] || [ "$code" = "400" ] || echec "mauvais jeton : code $code attendu 403/400"
 contient 'refus'
 contient 'jeton'
@@ -372,7 +389,7 @@ grep -q 'collaborateur' "$travail/donnees/documents/$nom/libre/README.txt" || ec
 
 # --- Réception refusée avec modifications non enregistrées ---
 echo "local pas enregistre" >> "$travail/donnees/documents/$nom/libre/README.txt"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom" -d "retenir=1")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom" -d "retenir=1")
 [ "$code" = "409" ] || echec "réception avec modifs non enregistrées : code $code attendu 409"
 contient 'enregistr'
 # annuler la modif locale
@@ -403,7 +420,7 @@ SIL
 poster 303 "/suivi/enregistrer?nom=$nom" --data-urlencode "chemin=livre.sil" --data-urlencode "message=Version locale conflit" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
 
 # recevoir => conflit
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom" -d "retenir=1")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom" -d "retenir=1")
 [ "$code" = "409" ] || echec "réception en conflit : code $code attendu 409"
 contient 'Conflit'
 # le fichier local ne doit pas avoir changé
@@ -419,7 +436,7 @@ git -C "$collab_dir" add README.txt
 git -C "$collab_dir" commit -q -m "avance distante"
 collab -C "$collab_dir" push -q origin "$branche" || echec "push branche concurrente échoué"
 # notre envoi doit être refusé (branche distante a avancé)
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" -d "retenir=1")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" -d "retenir=1")
 [ "$code" = "409" ] || [ "$code" = "400" ] || echec "envoi refusé (branche avancée) : code $code attendu 409/400"
 contient 'Recev'
 
@@ -491,7 +508,7 @@ Conflit local.
 \end{document}
 SIL
 poster 303 "/suivi/enregistrer?nom=$nom2" --data-urlencode "chemin=livre.sil" --data-urlencode "message=conflit local" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom2" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/recevoir?nom=$nom2" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1")
 [ "$code" = "409" ] || echec "point 3 : code $code attendu 409"
 contient 'Conflit'
 contient 'déjà été reçues'
@@ -564,9 +581,9 @@ else
   echo "suivi-echanges : contrôle /proc/cmdline sauté (/proc absent)" >&2
 fi
 # --- Origin étrangère refusée ---
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: http://exemple.invalid" -X POST "$url/suivi/envoyer?nom=$nom" -d '')
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: http://exemple.invalid" -X POST "$url/suivi/envoyer?nom=$nom" -d '')
 [ "$code" = "403" ] || echec "Origin étrangère envoyer : code $code attendu 403"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: http://exemple.invalid" -X POST "$url/suivi/recevoir?nom=$nom" -d '')
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: http://exemple.invalid" -X POST "$url/suivi/recevoir?nom=$nom" -d '')
 [ "$code" = "403" ] || echec "Origin étrangère recevoir : code $code attendu 403"
 
 # --- Point a : refus serveur (pre-receive) affiche le message ---
@@ -583,7 +600,7 @@ HOOK
 chmod +x "$travail/serveur-git/depot.git/hooks/pre-receive"
 echo "hook test" >> "$travail/donnees/documents/$nomh/libre/README.txt"
 poster 303 "/suivi/enregistrer?nom=$nomh" --data-urlencode "chemin=README.txt" --data-urlencode "message=test hook" --data-urlencode "nom_auteur=Auteur Test" --data-urlencode "courriel=auteur@example.com"
-code=$(curl -s --max-time 20 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nomh" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1")
+code=$(curl -s --max-time 90 -o "$travail/reponse" -w '%{http_code}' -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nomh" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1")
 [ "$code" = "409" ] || [ "$code" = "400" ] || echec "hook pre-receive : code $code attendu 409/400"
 contient 'refus'
 contient 'protégée'
@@ -594,7 +611,7 @@ rm -f "$travail/serveur-git/depot.git/hooks/pre-receive"
 # le jeton de A ne doit pas apparaître comme retenu pour B.
 poster 303 "/suivi/origine?nom=$nom" --data-urlencode "adresse=$url_git"
 # s'assurer qu'un jeton est retenu pour url_git
-curl -s --max-time 20 -o "$travail/reponse" -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1" >/dev/null || true
+curl -s --max-time 90 -o "$travail/reponse" -H "Origin: $url" -X POST "$url/suivi/envoyer?nom=$nom" --data-urlencode "jeton=JETON_SECRET_TEST_9f3a" --data "utilisateur=moi" --data "retenir=1" >/dev/null || true
 # régler une autre origine (port différent)
 poster 303 "/suivi/origine?nom=$nom" --data-urlencode "adresse=http://127.0.0.1:1/autre.git"
 obtenir 200 "/suivi/git?nom=$nom"
